@@ -1,0 +1,46 @@
+diff --git a/forge-game/src/main/java/forge/game/player/Player.java b/forge-game/src/main/java/forge/game/player/Player.java
+index 68c3539a..1f1135e3 100644
+--- a/forge-game/src/main/java/forge/game/player/Player.java
++++ b/forge-game/src/main/java/forge/game/player/Player.java
+@@ -553,6 +553,17 @@ public class Player extends GameEntity implements Comparable<Player> {
+             return 0;
+         }
+ 
++        // MTG_Fabric patch 0002: "you can't lose more than N life each turn" (boss emblems).
++        // Checked here, once per life loss, so simultaneous combat damage from several sources
++        // still adds up correctly (each source's damage reaches this method one after another).
++        final int maxLossPerTurn = getMaxLifeLossPerTurn();
++        if (maxLossPerTurn >= 0) {
++            toLose = Math.min(toLose, Math.max(0, maxLossPerTurn - lifeLostThisTurn));
++            if (toLose <= 0) {
++                return 0;
++            }
++        }
++
+         life -= toLose;
+         view.updateLife(this);
+         shareLifeWithTeam();
+@@ -576,6 +587,23 @@ public class Player extends GameEntity implements Comparable<Player> {
+         return toLose;
+     }
+ 
++    /** MTG_Fabric patch 0002: the lowest "MaxLifeLossPerTurn" SVar among cards this player has in the
++     *  command zone or on the battlefield (e.g. a boss emblem with "SVar:MaxLifeLossPerTurn:5"); -1 = no cap. */
++    public final int getMaxLifeLossPerTurn() {
++        int cap = -1;
++        for (final Card c : getCardsIn(ZoneType.Command, ZoneType.Battlefield)) {
++            if (c.hasSVar("MaxLifeLossPerTurn")) {
++                try {
++                    final int v = Integer.parseInt(c.getSVar("MaxLifeLossPerTurn").trim());
++                    cap = cap < 0 ? v : Math.min(cap, v);
++                } catch (NumberFormatException ignored) {
++                    // not a number: ignore this card
++                }
++            }
++        }
++        return cap;
++    }
++
+     public final boolean canLoseLife() {
+         return isInGame() && !getLifeTeam().anyMatch(StaticAbilityCantGainLosePayLife::anyCantLoseLife);
+     }

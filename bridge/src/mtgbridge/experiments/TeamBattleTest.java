@@ -31,7 +31,10 @@ public class TeamBattleTest {
     public static void main(String[] args) throws Exception {
         String res = args[0].endsWith("/") ? args[0] : args[0] + "/";
         int games = Integer.parseInt(args[1]);
-        boolean sharedTurns = args[2].equals("shared");
+        // "separate" = normal turns; "shared" = Forge's Two-Headed Giant (shared turns AND shared life);
+        // "coop" = shared turns but individual life (our Forge patch 0001)
+        String mode = args[2];
+        boolean sharedTurns = mode.equals("shared") || mode.equals("coop");
         int bossLife = Integer.parseInt(args[3]);
         HeadlessMatch.startEngine(res);
         mtgbridge.CustomContent.loadCustomCards("content/custom_cards");
@@ -87,8 +90,9 @@ public class TeamBattleTest {
 
             GameRules rules = new GameRules(GameType.Constructed);
             // TwoHeadedGiant is the variant that turns on "teams take their turn together" in Forge.
-            rules.setAppliedVariants(sharedTurns ? EnumSet.of(GameType.Constructed, GameType.TwoHeadedGiant)
-                                                 : EnumSet.of(GameType.Constructed));
+            rules.setAppliedVariants(mode.equals("shared") ? EnumSet.of(GameType.Constructed, GameType.TwoHeadedGiant)
+                                                           : EnumSet.of(GameType.Constructed));
+            if (mode.equals("coop")) rules.setSharedTurnsIndividualLife(true); // MTG_Fabric patch 0001
             Match match = new Match(rules, players, "Team battle test");
             Game game = match.createGame();
             game.setNoGUIUser();
@@ -147,7 +151,7 @@ public class TeamBattleTest {
             }
         }
         System.out.printf("%nSUMMARY (%s turns, boss life %d): heroes %d - boss %d, avg turns %.1f, avg %.1fs per game%n",
-                sharedTurns ? "SHARED" : "SEPARATE", bossLife, heroWins, bossWins,
+                mode.toUpperCase(), bossLife, heroWins, bossWins,
                 (double) totalRounds / games, totalMs / 1000.0 / games);
     }
 }

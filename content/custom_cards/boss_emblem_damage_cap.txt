@@ -1,11 +1,8 @@
 Name:Boss Emblem - Unbreakable
 ManaCost:no cost
 Types:Enchantment
-# VERSION 3: caps damage PER SOURCE (works like the card Divine Presence).
-# Why not "at most 5 damage per turn"? Forge applies all combat damage at the same instant, so a
-# card script can't add up damage partway through combat (versions 1 and 2 were tested and failed).
-# A true per-turn cap needs a small engine patch; planned together with the
-# "shared turns + individual life" patch for Adventure mode.
-R:Event$ DamageDone | ActiveZones$ Command | ValidTarget$ You | DamageAmount$ GE4 | ReplaceWith$ Dmg3 | Description$ If a source would deal 4 or more damage to you, it deals 3 damage to you instead.
-SVar:Dmg3:DB$ ReplaceEffect | VarName$ DamageAmount | VarValue$ 3
-Oracle:If a source would deal 4 or more damage to you, it deals 3 damage to you instead.
+# VERSION 4: the true per-turn cap, using our engine patch 0002 (patches/forge-0002-max-life-loss-per-turn.patch).
+# The engine reads this SVar and limits total life loss per turn, including simultaneous combat damage.
+# (Versions 1-2 tried to do this in card script and failed; version 3 capped damage per source instead.)
+SVar:MaxLifeLossPerTurn:5
+Oracle:You can't lose more than 5 life each turn.

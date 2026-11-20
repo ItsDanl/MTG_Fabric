@@ -20,6 +20,10 @@ Unity is the screen, and Forge's open-source rules engine handles the rules, car
 | `build/` | Compiled output; can be deleted and rebuilt anytime | No (generated) |
 | `unity/` | *(coming in step 3)* The Unity project | Yes |
 
+## Forge patches
+Two small, labeled changes to Forge live in [patches/](patches/README.md): shared turns with individual life (Adventure mode),
+and a per-turn life-loss cap for boss emblems. Apply them with `bash tools/apply-forge-patches.sh` after downloading Forge.
+
 ## Forge version
 - Repo: https://github.com/Card-Forge/forge (GPL-3.0)
 - Commit: `24b9d9660371331996bd8e8b897072e05f9962cc` (2026-11-20)

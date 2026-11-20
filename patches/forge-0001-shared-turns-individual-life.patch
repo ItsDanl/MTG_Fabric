@@ -1,0 +1,170 @@
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilCombat.java b/forge-ai/src/main/java/forge/ai/ComputerUtilCombat.java
+index 475bee87..60c1a6f3 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilCombat.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilCombat.java
+@@ -386,7 +386,7 @@ public class ComputerUtilCombat {
+     /** The attackers whose damage reaches this player's life total: those attacking them, and in Two-Headed Giant those attacking a teammate (CR 810.4). */
+     private static List<Card> attackersOfTeam(final Player ai, final Combat combat) {
+         final CardCollection attackers = new CardCollection();
+-        for (final Player p : ai.getSharedTeam()) {
++        for (final Player p : ai.getLifeTeam()) { // MTG_Fabric patch 0001
+             attackers.addAll(combat.getAttackersOf(p));
+         }
+         return attackers;
+diff --git a/forge-game/src/main/java/forge/game/GameAction.java b/forge-game/src/main/java/forge/game/GameAction.java
+index 2fa9f2f3..4bcb3195 100644
+--- a/forge-game/src/main/java/forge/game/GameAction.java
++++ b/forge-game/src/main/java/forge/game/GameAction.java
+@@ -1981,7 +1981,7 @@ public class GameAction {
+         // CR 810.8a: a player who loses takes their team out with them
+         if (losers != null) {
+             for (Player p : Lists.newArrayList(losers)) {
+-                for (Player mate : p.getSharedTeam()) {
++                for (Player mate : p.getLifeTeam()) { // MTG_Fabric patch 0001
+                     if (losers.contains(mate) || mate.hasLost()) {
+                         continue;
+                     }
+diff --git a/forge-game/src/main/java/forge/game/GameRules.java b/forge-game/src/main/java/forge/game/GameRules.java
+index 690364f9..787eadf5 100644
+--- a/forge-game/src/main/java/forge/game/GameRules.java
++++ b/forge-game/src/main/java/forge/game/GameRules.java
+@@ -130,7 +130,26 @@ public class GameRules {
+ 
+     /** Teams take turns and hold priority together (CR 805), as in Two-Headed Giant. */
+     public boolean hasSharedTeamTurns() {
+-        return appliedVariants.contains(GameType.TwoHeadedGiant);
++        return appliedVariants.contains(GameType.TwoHeadedGiant) || sharedTurnsIndividualLife; // MTG_Fabric patch
++    }
++
++    // ---- MTG_Fabric patch 0001: shared turns WITHOUT shared life ----
++    // Teammates take turns, attack, block and hold priority together (like Two-Headed Giant),
++    // but each player keeps their own life total, poison, commander damage, and loses on their own.
++    // Used by MTG_Fabric's co-op Adventure mode (4 heroes vs 1 boss).
++    private boolean sharedTurnsIndividualLife = false;
++
++    public void setSharedTurnsIndividualLife(final boolean value) {
++        this.sharedTurnsIndividualLife = value;
++    }
++
++    public boolean hasSharedTurnsIndividualLife() {
++        return sharedTurnsIndividualLife;
++    }
++
++    /** Teammates share one life total, poison counters and losses (CR 810): real Two-Headed Giant only. */
++    public boolean hasSharedTeamLife() {
++        return appliedVariants.contains(GameType.TwoHeadedGiant) && !sharedTurnsIndividualLife;
+     }
+ 
+     public boolean useGrayText() {
+diff --git a/forge-game/src/main/java/forge/game/ability/effects/CountersProliferateEffect.java b/forge-game/src/main/java/forge/game/ability/effects/CountersProliferateEffect.java
+index 05a8be6b..3fd221d0 100644
+--- a/forge-game/src/main/java/forge/game/ability/effects/CountersProliferateEffect.java
++++ b/forge-game/src/main/java/forge/game/ability/effects/CountersProliferateEffect.java
+@@ -70,7 +70,7 @@ public class CountersProliferateEffect extends SpellAbilityEffect {
+                 for (final CounterType ct : ge.getCounters().elementSet()) {
+                     // CR 701.34b: poison counters are shared by a team, so only one chosen player of a team gets another
+                     if (ct.is(CounterEnumType.POISON) && ge instanceof Player pl) {
+-                        if (poisoned.stream().anyMatch(q -> q.getSharedTeam().contains(pl))) {
++                        if (poisoned.stream().anyMatch(q -> q.getLifeTeam().contains(pl) /* MTG_Fabric patch 0001 */)) {
+                             continue;
+                         }
+                         poisoned.add(pl);
+diff --git a/forge-game/src/main/java/forge/game/player/Player.java b/forge-game/src/main/java/forge/game/player/Player.java
+index bc17c7f4..68c3539a 100644
+--- a/forge-game/src/main/java/forge/game/player/Player.java
++++ b/forge-game/src/main/java/forge/game/player/Player.java
+@@ -355,7 +355,7 @@ public class Player extends GameEntity implements Comparable<Player> {
+         int total = 0;
+         for (final Player opponent : getOpponents()) {
+             if (!counted.contains(opponent)) {
+-                counted.addAll(opponent.getSharedTeam());
++                counted.addAll(opponent.getLifeTeam());
+                 total += opponent.getPoisonCounters();
+             }
+         }
+@@ -506,7 +506,7 @@ public class Player extends GameEntity implements Comparable<Player> {
+ 
+     // CR 810.9: one player gains or loses the life, and the result applies to the team's shared total
+     private void shareLifeWithTeam() {
+-        for (final Player p : getSharedTeam()) {
++        for (final Player p : getLifeTeam()) {
+             if (p != this) {
+                 final int old = p.life;
+                 p.life = life;
+@@ -518,7 +518,7 @@ public class Player extends GameEntity implements Comparable<Player> {
+ 
+     public final boolean canGainLife() {
+         // CR 810.9g, 810.9h, 810.10c: an effect that stops a player gaining or losing life, or getting poison counters, covers the shared team
+-        return isInGame() && !getSharedTeam().anyMatch(StaticAbilityCantGainLosePayLife::anyCantGainLife);
++        return isInGame() && !getLifeTeam().anyMatch(StaticAbilityCantGainLosePayLife::anyCantGainLife);
+     }
+ 
+     public final int loseLife(int toLose, final boolean damage, final boolean manaBurn, final SpellAbility cause) {
+@@ -577,7 +577,7 @@ public class Player extends GameEntity implements Comparable<Player> {
+     }
+ 
+     public final boolean canLoseLife() {
+-        return isInGame() && !getSharedTeam().anyMatch(StaticAbilityCantGainLosePayLife::anyCantLoseLife);
++        return isInGame() && !getLifeTeam().anyMatch(StaticAbilityCantGainLosePayLife::anyCantLoseLife);
+     }
+ 
+     public final boolean canPayLife(final int lifePayment, final boolean effect, SpellAbility cause) {
+@@ -585,7 +585,7 @@ public class Player extends GameEntity implements Comparable<Player> {
+             return false;
+         }
+         return lifePayment <= 0 || !StaticAbilityCantGainLosePayLife.anyCantPayLife(this, effect, cause)
+-                && !getSharedTeam().anyMatch(p -> p != this && StaticAbilityCantGainLosePayLife.anyCantLoseLife(p));
++                && !getLifeTeam().anyMatch(p -> p != this && StaticAbilityCantGainLosePayLife.anyCantLoseLife(p));
+     }
+ 
+     public final boolean payLife(final int lifePayment, final SpellAbility cause, final boolean effect) {
+@@ -719,7 +719,7 @@ public class Player extends GameEntity implements Comparable<Player> {
+             // In case that commander is merged permanent, get the real commander card
+             final Card realCommander = source.getRealCommander();
+             // not in the CR: the Two-Headed Giant format page counts commander damage per team
+-            for (final Player p : getSharedTeam()) {
++            for (final Player p : getLifeTeam()) {
+                 p.addCommanderDamage(realCommander, amount);
+                 p.view.updateCommanderDamage(p);
+                 if (realCommander != source) {
+@@ -868,7 +868,7 @@ public class Player extends GameEntity implements Comparable<Player> {
+         if (!isInGame()) {
+             return false;
+         }
+-        if (type.is(CounterEnumType.POISON) ? getSharedTeam().anyMatch(p -> StaticAbilityCantPutCounter.anyCantPutCounter(p, type))
++        if (type.is(CounterEnumType.POISON) ? getLifeTeam().anyMatch(p -> StaticAbilityCantPutCounter.anyCantPutCounter(p, type))
+                 : StaticAbilityCantPutCounter.anyCantPutCounter(this, type)) {
+             return false;
+         }
+@@ -958,7 +958,7 @@ public class Player extends GameEntity implements Comparable<Player> {
+         view.updateCounters(this);
+         // CR 810.10: one player gets the poison counters, and the team shares them
+         if (counterType.is(CounterEnumType.POISON)) {
+-            for (final Player p : getSharedTeam()) {
++            for (final Player p : getLifeTeam()) {
+                 if (p != this) {
+                     p.setCounters(counterType, num);
+                     p.view.updateCounters(p);
+@@ -2054,7 +2054,7 @@ public class Player extends GameEntity implements Comparable<Player> {
+                 return false;
+             }
+             // CR 810.8a: a teammate who can't lose the game keeps the whole team in it
+-            if (getSharedTeam().anyMatch(p -> p != this && p.cantLoseCheck(state))) {
++            if (getLifeTeam().anyMatch(p -> p != this && p.cantLoseCheck(state))) {
+                 return false;
+             }
+         }
+@@ -3847,6 +3847,13 @@ public class Player extends GameEntity implements Comparable<Player> {
+         return game.getRules().hasSharedTeamTurns() ? getTeamMates(true) : new PlayerCollection(this);
+     }
+ 
++    /** MTG_Fabric patch 0001: the players who share THIS player's life total, poison counters,
++     *  commander damage and losses. In real Two-Headed Giant that is the whole team (like getSharedTeam());
++     *  with GameRules.setSharedTurnsIndividualLife(true) it is just this player. */
++    public final PlayerCollection getLifeTeam() {
++        return game.getRules().hasSharedTeamLife() ? getTeamMates(true) : new PlayerCollection(this);
++    }
++
+     public final boolean sameTeam(final Player other) {
+         if (this.equals(other)) {
+             return true;
