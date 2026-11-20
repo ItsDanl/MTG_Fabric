@@ -1,0 +1,152 @@
+package mtgbridge;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import forge.game.GameView;
+import forge.game.card.CardView;
+import forge.game.card.CardView.CardStateView;
+import forge.game.player.PlayerView;
+import forge.game.spellability.StackItemView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Turns Forge's "view" objects (the read-only picture of a game that Forge
+ * itself gives to its UIs) into JSON that Unity can read.
+ *
+ * Every card gets an "id" that stays the same while it's in the game, so Unity
+ * can tell "this is the same Sol Ring that was in my hand" and animate it moving.
+ */
+public class StateJson {
+
+    /** Builds a full snapshot of the board. See docs/PROTOCOL.md for the shape. */
+    public static JsonObject snapshot(GameView game) {
+        JsonObject root = new JsonObject();
+        root.addProperty("type", "state");
+        root.addProperty("turn", game.getTurn());
+        root.addProperty("phase", game.getPhase() == null ? "" : game.getPhase().name());
+        PlayerView active = game.getPlayerTurn();
+        root.addProperty("activePlayerId", active == null ? -1 : active.getId());
+        root.addProperty("gameOver", game.isGameOver());
+
+        // Collect every commander in the game, so we can report commander damage per player.
+        List<CardView> allCommanders = new ArrayList<>();
+        for (PlayerView p : game.getPlayers()) {
+            if (p.getCommanders() != null) allCommanders.addAll(p.getCommanders());
+        }
+
+        JsonArray players = new JsonArray();
+        for (PlayerView p : game.getPlayers()) {
+            players.add(player(p, allCommanders));
+        }
+        root.add("players", players);
+
+        // The stack: spells and abilities waiting to resolve. Top of stack first.
+        JsonArray stack = new JsonArray();
+        if (game.getStack() != null) {
+            for (StackItemView item : game.getStack()) {
+                JsonObject s = new JsonObject();
+                s.addProperty("id", item.getId());
+                s.addProperty("text", item.getText());
+                s.addProperty("sourceCardId", item.getSourceCard() == null ? -1 : item.getSourceCard().getId());
+                s.addProperty("controllerId", item.getActivatingPlayer() == null ? -1 : item.getActivatingPlayer().getId());
+                stack.add(s);
+            }
+        }
+        root.add("stack", stack);
+        return root;
+    }
+
+    private static JsonObject player(PlayerView p, List<CardView> allCommanders) {
+        JsonObject o = new JsonObject();
+        o.addProperty("id", p.getId());
+        o.addProperty("name", p.getName());
+        o.addProperty("life", p.getLife());
+        o.addProperty("libraryCount", sizeOf(p.getLibrary()));
+
+        // Commander damage this player has TAKEN from each commander (only non-zero entries).
+        JsonArray cmdDamage = new JsonArray();
+        for (CardView cmd : allCommanders) {
+            int dmg = p.getCommanderDamage(cmd);
+            if (dmg > 0) {
+                JsonObject d = new JsonObject();
+                d.addProperty("commanderId", cmd.getId());
+                d.addProperty("damage", dmg);
+                cmdDamage.add(d);
+            }
+        }
+        o.add("commanderDamageTaken", cmdDamage);
+
+        JsonArray commanderIds = new JsonArray();
+        if (p.getCommanders() != null) for (CardView c : p.getCommanders()) commanderIds.add(c.getId());
+        o.add("commanderIds", commanderIds);
+
+        // NOTE: right now every hand is visible (AI vs AI, for watching/testing).
+        // When humans play, each player will only receive their own hand.
+        o.add("hand", cards(p.getHand()));
+        o.add("battlefield", cards(p.getBattlefield()));
+        o.add("graveyard", cards(p.getGraveyard()));
+        o.add("exile", cards(p.getExile()));
+        o.add("command", cards(p.getCommand()));
+        return o;
+    }
+
+    private static JsonArray cards(Iterable<CardView> list) {
+        JsonArray arr = new JsonArray();
+        if (list == null) return arr;
+        for (CardView c : list) {
+            // While Forge is in the middle of moving a card between zones, its view can be
+            // briefly empty (no name, no owner). Skip it; it appears complete in the next snapshot.
+            if (!c.isFaceDown() && (c.getCurrentState() == null || c.getCurrentState().getName() == null
+                    || c.getCurrentState().getName().isEmpty())) {
+                continue;
+            }
+            arr.add(card(c));
+        }
+        return arr;
+    }
+
+    static JsonObject card(CardView c) {
+        JsonObject o = new JsonObject();
+        o.addProperty("id", c.getId());
+        CardStateView state = c.getCurrentState();
+        boolean hidden = c.isFaceDown();
+        o.addProperty("name", hidden ? "Face-down card" : state.getName());
+        o.addProperty("faceDown", hidden);
+        if (!hidden) {
+            o.addProperty("setCode", state.getSetCode());
+            o.addProperty("manaCost", state.getManaCost() == null ? "" : state.getManaCost().toString());
+            o.addProperty("typeLine", state.getType() == null ? "" : state.getType().toString());
+            o.addProperty("text", state.getOracleText());
+            if (state.getType() != null && state.getType().isCreature()) {
+                o.addProperty("power", state.getPower());
+                o.addProperty("toughness", state.getToughness());
+            }
+        }
+        o.addProperty("tapped", c.isTapped());
+        o.addProperty("summoningSick", c.isSick());
+        o.addProperty("token", c.isToken());
+        o.addProperty("commander", c.isCommander());
+        o.addProperty("damage", c.getDamage());
+        o.addProperty("controllerId", c.getController() == null ? -1 : c.getController().getId());
+        o.addProperty("ownerId", c.getOwner() == null ? -1 : c.getOwner().getId());
+        if (c.getAttachedTo() != null) o.addProperty("attachedToId", c.getAttachedTo().getId());
+        if (c.getCounters() != null && !c.getCounters().isEmpty()) {
+            JsonObject counters = new JsonObject();
+            // getCounters() is a "Multiset": each counter type plus how many of it
+            for (var entry : c.getCounters().entrySet()) {
+                counters.addProperty(entry.getElement().getName(), entry.getCount());
+            }
+            o.add("counters", counters);
+        }
+        return o;
+    }
+
+    private static int sizeOf(Iterable<?> it) {
+        if (it == null) return 0;
+        int n = 0;
+        for (Object ignored : it) n++;
+        return n;
+    }
+}

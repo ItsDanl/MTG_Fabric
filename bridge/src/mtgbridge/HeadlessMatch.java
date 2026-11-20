@@ -4,7 +4,14 @@ import forge.CardStorageReader;
 import forge.StaticData;
 import forge.ai.AiProfileUtil;
 import forge.ai.LobbyPlayerAi;
+import forge.ai.simulation.AiCardLists;
+import forge.ai.simulation.ComboCatalog;
 import forge.card.CardDb;
+import forge.card.CardType;
+import forge.game.card.CardUtil;
+import forge.util.FileSection;
+import forge.util.FileUtil;
+import java.util.Map;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.game.Game;
@@ -77,6 +84,15 @@ public class HeadlessMatch {
             System.out.println(entry);
         }
         System.out.println();
+
+        // SANITY CHECK: a player who never cast anything usually means a setup bug
+        // (this is how we caught the "Forests make no mana" bug in step 2).
+        for (RegisteredPlayer rp : players) {
+            String name = rp.getPlayer().getName();
+            long casts = log.stream().filter(e -> e.message().startsWith(name + " cast ")).count();
+            System.out.println(name + " cast " + casts + " spells");
+            if (casts == 0) System.out.println("  WARNING: " + name + " never cast a spell - check the setup!");
+        }
         // Forge counts every player's turn separately (so 2 players x 8 rounds = ~15 turns)
         System.out.println("Total turns taken (all players): " + game.getPhaseHandler().getTurn());
         if (game.getOutcome().isDraw()) {
@@ -102,7 +118,27 @@ public class HeadlessMatch {
                 CardDb.CardArtPreference.LATEST_ART_ALL_EDITIONS.name(),
                 false, true, false, false);
 
+        // Card TYPE lists. IMPORTANT: this is what tells Forge that "Forest" is a basic
+        // land type, which is what gives a Forest its "{T}: Add {G}" ability.
+        // (Bug found in step 2: without it, colored basic lands made no mana!)
+        Map<String, List<String>> types = FileSection.parseSections(FileUtil.readFile(res + "lists/TypeLists.txt"));
+        for (Map.Entry<String, List<String>> section : types.entrySet()) {
+            CardType.Helper.parseTypes(section.getKey(), section.getValue());
+        }
+        CardType.Constant.LOADED.set();
+
+        // Keywords that don't stack (e.g. two copies of Flying don't do anything extra)
+        for (String kw : FileUtil.readFile(res + "lists/NonStackingKWList.txt")) {
+            if (kw.length() > 1) CardUtil.NON_STACKING_LIST.add(kw);
+        }
+
+        // AI settings and "card role" lists (which cards are ramp, removal, combo pieces...)
         AiProfileUtil.loadAllProfiles(res + "ai");
+        AiCardLists.configure(
+                () -> FileUtil.readFile(res + "lists/ai-card-roles.txt"),
+                () -> FileUtil.readFile(res + "lists/commander-bracket-combos.txt"),
+                () -> FileUtil.readFile(res + "lists/ai-commander-combos.txt"));
+        ComboCatalog.configure(() -> FileUtil.readFile(res + "lists/ai-combos.txt"));
     }
 
     /** Small helper used to check card names. */
