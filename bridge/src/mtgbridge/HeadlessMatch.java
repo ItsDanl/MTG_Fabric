@@ -1,6 +1,7 @@
 package mtgbridge;
 
 import forge.CardStorageReader;
+import forge.ImageKeys;
 import forge.StaticData;
 import forge.ai.AiProfileUtil;
 import forge.ai.LobbyPlayerAi;
@@ -104,7 +105,13 @@ public class HeadlessMatch {
     }
 
     /** Loads everything the rules engine needs. Mirrors the engine-only part of Forge's own startup. */
-    static void startEngine(String res) {
+    public static void startEngine(String res) {
+        // Forge's image-cache folders. We don't use Forge's images (Unity gets them from Scryfall),
+        // but loading .dck deck files touches these settings, so they must not be empty.
+        String cache = System.getProperty("java.io.tmpdir") + "/mtg-bridge-cache/";
+        ImageKeys.initializeDirs(cache + "cards/", new java.util.HashMap<>(), cache + "tokens/", cache + "icons/",
+                cache + "boosters/", cache + "fatpacks/", cache + "boosterboxes/", cache + "precons/", cache + "tournamentpacks/");
+
         Lang.createInstance("en-US");
         Localizer.getInstance().initialize("en-US", res + "languages/");
 
@@ -142,7 +149,7 @@ public class HeadlessMatch {
     }
 
     /** Small helper used to check card names. */
-    static PaperCard findCard(String name) {
+    public static PaperCard findCard(String name) {
         return StaticData.instance().getCommonCards().getCard(name);
     }
 }

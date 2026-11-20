@@ -21,5 +21,5 @@ fi
 
 echo "Compiling bridge..."
 rm -rf build/bridge-classes && mkdir -p build/bridge-classes
-javac -encoding UTF-8 --release 17 -cp "$LIBS:build/engine-classes" -d build/bridge-classes bridge/src/mtgbridge/*.java
+javac -encoding UTF-8 --release 17 -cp "$LIBS:build/engine-classes" -d build/bridge-classes bridge/src/mtgbridge/*.java bridge/src/mtgbridge/experiments/*.java
 echo "Build OK. Run with:  java -cp \"$LIBS:build/engine-classes:build/bridge-classes\" mtgbridge.<ClassName> ..."

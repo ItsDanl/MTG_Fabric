@@ -1,0 +1,105 @@
+package mtgbridge.experiments;
+
+import forge.StaticData;
+import forge.ai.LobbyPlayerAi;
+import forge.deck.Deck;
+import forge.deck.io.DeckSerializer;
+import forge.game.Game;
+import forge.game.GameLogEntry;
+import forge.game.GameRules;
+import forge.game.GameType;
+import forge.game.Match;
+import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
+import forge.item.IPaperCard;
+import mtgbridge.HeadlessMatch;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+
+/**
+ * EXPERIMENT for the Adventure / "Slay the Spire" mode:
+ * 4 hero players (one team, low life, 40-card decks) vs 1 boss (big life).
+ * Also applies a "relic" the same way Forge's Adventure mode does.
+ *
+ * Usage: TeamBattleTest <res> <games> <shared|separate> <bossLife> <boss.dck> <hero1.dck> ... <hero4.dck>
+ */
+public class TeamBattleTest {
+
+    public static void main(String[] args) throws Exception {
+        String res = args[0].endsWith("/") ? args[0] : args[0] + "/";
+        int games = Integer.parseInt(args[1]);
+        boolean sharedTurns = args[2].equals("shared");
+        int bossLife = Integer.parseInt(args[3]);
+        HeadlessMatch.startEngine(res);
+
+        int heroWins = 0, bossWins = 0, totalRounds = 0;
+        long totalMs = 0;
+        for (int g = 1; g <= games; g++) {
+            List<RegisteredPlayer> players = new ArrayList<>();
+
+            // The boss: team 2
+            Deck bossDeck = DeckSerializer.fromFile(new File(args[4]));
+            RegisteredPlayer boss = new RegisteredPlayer(bossDeck);
+            boss.setStartingLife(bossLife);
+            boss.setTeamNumber(2);
+            boss.setPlayer(new LobbyPlayerAi("BOSS (" + bossDeck.getName() + ")", null));
+            players.add(boss);
+
+            // The heroes: team 1
+            for (int h = 5; h < args.length; h++) {
+                Deck d = DeckSerializer.fromFile(new File(args[h]));
+                RegisteredPlayer hero = new RegisteredPlayer(d);
+                hero.setStartingLife(10);
+                hero.setTeamNumber(1);
+                hero.setPlayer(new LobbyPlayerAi("Hero " + (h - 4) + " (" + d.getName().replace("Adventure - Low ", "") + ")", null));
+                if (h == 5) {
+                    // RELIC TEST, same calls as Forge's Adventure DuelScene.addEffects():
+                    // "Amulet of the Ancients": +2 starting life, start with Sol Ring in play.
+                    hero.setStartingLife(hero.getStartingLife() + 2);
+                    List<IPaperCard> relicCards = new ArrayList<>();
+                    relicCards.add(StaticData.instance().getCommonCards().getCard("Sol Ring"));
+                    hero.addExtraCardsOnBattlefield(relicCards);
+                }
+                players.add(hero);
+            }
+
+            GameRules rules = new GameRules(GameType.Constructed);
+            // TwoHeadedGiant is the variant that turns on "teams take their turn together" in Forge.
+            rules.setAppliedVariants(sharedTurns ? EnumSet.of(GameType.Constructed, GameType.TwoHeadedGiant)
+                                                 : EnumSet.of(GameType.Constructed));
+            Match match = new Match(rules, players, "Team battle test");
+            Game game = match.createGame();
+            game.setNoGUIUser();
+
+            long start = System.currentTimeMillis();
+            match.startGame(game);
+            long ms = System.currentTimeMillis() - start;
+            totalMs += ms;
+
+            int turns = game.getPhaseHandler().getTurn();
+            boolean bossWon = !game.getOutcome().isDraw()
+                    && game.getOutcome().getWinningLobbyPlayer().getName().startsWith("BOSS");
+            if (bossWon) bossWins++; else heroWins++;
+            totalRounds += turns;
+
+            // Did the relic actually work? Look for Sol Ring on hero 1's side at game start.
+            List<GameLogEntry> log = game.getGameLog().getLogEntries(null);
+            StringBuilder lives = new StringBuilder();
+            for (Player p : game.getPlayers()) lives.append(p.getName()).append("=").append(p.getLife()).append("  ");
+            System.out.printf("Game %d: %s won | turns=%d | %.1fs | final life: %s%n",
+                    g, bossWon ? "BOSS" : "HEROES", turns, ms / 1000.0, lives);
+            if (g == 1) {
+                long solRingUses = log.stream().filter(e -> e.message().contains("Sol Ring")).count();
+                System.out.println("   relic check: log lines mentioning Sol Ring = " + solRingUses);
+                Player hero1 = game.getPlayers().get(1);
+                System.out.println("   hero 1 starting life setting = " + players.get(1).getStartingLife());
+            }
+        }
+        System.out.printf("%nSUMMARY (%s turns, boss life %d): heroes %d - boss %d, avg turns %.1f, avg %.1fs per game%n",
+                sharedTurns ? "SHARED" : "SEPARATE", bossLife, heroWins, bossWins,
+                (double) totalRounds / games, totalMs / 1000.0 / games);
+    }
+}
