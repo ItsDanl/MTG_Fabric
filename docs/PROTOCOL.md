@@ -1,4 +1,12 @@
-# Bridge ⇄ Unity protocol (version 1)
+# Bridge ⇄ Unity protocol
+
+Two versions exist:
+- **Version 2 (use this for playing):** `mtgbridge.human.HumanGameServer`. Human seats play through Forge's own
+  human controller. Two-way. See **"Version 2"** at the bottom of this file. Built on top of everything in v1.
+- **Version 1 (watching only):** `mtgbridge.GameServer`. AI-only games streamed to a viewer. The `state` message
+  described below is shared by both versions.
+
+# Version 1
 
 How the Java bridge (`GameServer`) talks to the game client (Unity, or `tools/watch_game.py` for testing).
 
@@ -112,3 +120,113 @@ Cache images on disk after the first download. Scryfall asks for about 10 reques
 java -cp "<classpath>" mtgbridge.GameServer vendor/forge/forge-gui/res --delay-ms 100 deckA.txt deckB.txt
 python tools/watch_game.py 7777      # in a second terminal
 ```
+
+---
+
+# Version 2: human players (Option B)
+
+Server: `mtgbridge.human.HumanGameServer` (Forge's own `PlayerControllerHuman` + our `JsonGuiGame`).
+Test client: `tools/scripted_human.py` (plays a whole game through this protocol; `--manual-mana` taps lands by hand).
+
+```bash
+java -cp "<classpath incl. build/gui-classes>" mtgbridge.human.HumanGameServer vendor/forge/forge-gui --port 7777 --humans 2 deckA.txt deckB.txt deckC.txt
+python tools/scripted_human.py 7777            # one per human seat
+```
+The first `--humans N` decks are human seats, assigned in the order screens connect; the rest are AI.
+
+## Big picture
+Forge drives the game. For each human seat it calls our screen class exactly as it would call its desktop window.
+- **Server → screen:** `hello`, `openView`, `state`, `prompt`, `buttons`, `selection`, `request`, `message`, `error`,
+  `alertUser`, `flashIncorrectAction`, `afterGameEnd`, `finishGame`, `gameOver`.
+- **Screen → server:** `action` (clicks) and `reply` (answers to a `request`).
+
+Most of the game is **click-based**, like Forge desktop and Arena: Forge shows a **prompt** and **buttons**, tells you
+what is **selectable**, and you respond by clicking a card/player or pressing OK/Cancel. Only some decisions are
+**requests** (dialog-style questions that need a `reply`).
+
+## Server → screen
+
+### `hello` (first)
+`{"type":"hello","protocolVersion":2,"gameType":"Commander","seat":1}`
+
+### `openView`
+`{"type":"openView","myPlayerIds":[0]}`. The player id(s) this screen controls. Use it to find "me" in `state`.
+
+### `state`
+Same as v1, plus:
+- **Hidden information:** `hand` is only filled for **your** players. Everyone has `handCount`.
+- `manaPool`: floating mana, e.g. `{"G":2,"C":1}` (keys W U B R G C).
+A snapshot is sent before every prompt/request and after board changes (at most one per 40 ms).
+
+### `prompt`: what Forge is asking you right now
+`{"type":"prompt","playerId":0,"message":"Priority: Player 1 ...\nPhase: Main phase, precombat\nStack: Empty","cardId":57}`
+`cardId` is present when the prompt is about a specific card. The message is human-readable English text: show it, don't parse it
+(the scripted test client does some text matching, but Unity should drive its UI from `buttons`, `selection` and `state`).
+
+### `buttons`
+`{"type":"buttons","ok":{"label":"OK","enabled":true},"cancel":{"label":"End Turn","enabled":true},"focusOk":true}`
+Labels change with context. Seen in tests: OK / End Turn (priority), Keep / Mulligan, OK / Alpha Strike (declare attackers),
+**Auto** / Cancel (paying mana), OK / Undo, OK / Call Back.
+
+### `selection`: what can be clicked (Arena-style highlights)
+```json
+{"type":"selection",
+ "selectableCardIds":[12,40],      // valid picks for the current prompt (targets, cards to choose)
+ "actionableCardIds":[52,31,31],   // cards you can play/activate now. While paying mana: mana sources;
+                                   // an id listed TWICE = "Auto" would tap it (stronger highlight)
+ "chosenIds":[2],                  // already picked / declared (e.g. attackers chosen so far)
+ "selectablePlayerIds":[1],        // players that can be picked (e.g. as a target)
+ "selectableStackIds":[],          // stack items that can be picked (e.g. counterspell targets)
+ "min":0,"max":0}                  // how many must/can be picked (0/0 = not a "pick N" prompt)
+```
+
+### `request`: a question that needs a `reply`
+Common fields: `type:"request"`, `requestId`, `kind`, plus kind-specific fields. **Always reply with the same `requestId`.**
+The game waits until you answer.
+
+| `kind` | Fields | Reply |
+|---|---|---|
+| `confirm` | `title`, `message`, `cardId?`, `options:[{index,label}]` (yes/no), `default` | `{"index":0}` (0 = yes) |
+| `option` | `title`, `message`, `options:[{index,label}]`, `default` | `{"index":N}` |
+| `choose` | `title`, `min`, `max`, `options:[{index,kind,label,cardId?/playerId?}]` | `{"indices":[0,2]}` |
+| `chooseEntity` | same as `choose` (cards/players for an effect) | `{"indices":[1]}` |
+| `chooseAbility` | same; only sent when a card has 2+ abilities | `{"indices":[0]}` or `[]` to cancel |
+| `order` | `title`, `options` (current order) | `{"indices":[2,0,1]}` (new order, all indices) |
+| `number` / `text` | `title`, `message`, `initial` | `{"value":"3"}` |
+| `assignCombatDamage` | `attackerId`, `blockerIds`, `damage`, `defenderId` | `{"assignments":{"40":3,"41":2}}` (id -1 = defending player). Totals must equal `damage`. Send `{}` to use the default (lethal damage in order). |
+| `assignAmount` | `amount`, `label`, `options` | `{"amounts":[2,3]}` (same order as options). `{}` = spread evenly. |
+
+Option `kind`s: `card` (has `cardId`), `player` (`playerId`), `ability` (`cardId` of its card), `stackItem` (`stackId`), `text`.
+An invalid or missing answer falls back to the default / minimum.
+
+### Popups and signals
+`{"type":"message","message":"...","title":"..."}`, `{"type":"error",...}` (also used when an action was invalid),
+`{"type":"alertUser"}` (it's your priority: flash/beep), `{"type":"flashIncorrectAction"}` (that click wasn't allowed).
+
+### End
+`afterGameEnd` / `finishGame` from Forge, then our `gameOver`: `{"type":"gameOver","draw":false,"winner":"...","turns":29}`.
+
+## Screen → server: `action`
+`{"type":"action","action":"<name>", ...}`
+
+| action | Extra fields | What it does |
+|---|---|---|
+| `ok` | | Press OK / pass priority / Keep / confirm attackers or blockers / **Auto**-pay mana |
+| `cancel` | | Press Cancel / End Turn / Mulligan / Undo (depends on the `buttons` label) |
+| `selectCard` | `cardId` | Click a card: play/cast it, pick it as a target, declare it as attacker/blocker, **tap it for mana while paying** |
+| `selectPlayer` | `playerId` | Click a player (target, attack target) |
+| `selectStackItem` | `stackId` | Click a spell/ability on the stack |
+| `useMana` | `color` (`"G"`, ...) | Spend floating mana of that color from your pool |
+| `alphaStrike` | | Declare all possible attackers |
+| `undo` | | Undo the last undoable action (e.g. tapping a land) |
+| `concede` | | Concede |
+| `setPhaseStops` | `myTurn:[...]`, `othersTurns:[...]` | Which phases stop for you (PhaseType names). Default: `MAIN1`, `MAIN2` on your turn; `END_OF_TURN` on others'. Other phases are auto-passed. Attacks, blocks, targets and questions always stop. |
+
+## Threading note (server side)
+Actions are executed on their own thread. Forge may ask a question (request) *during* an action, and the reader thread
+must stay free to receive the reply. (Running actions on the reader thread caused a deadlock in testing.)
+
+## Tested (2026-11-20, scripted clients)
+- 1 human vs 1 AI: lands, spells (auto-pay and **manual tapping**: 31 lands clicked), targets, attacks, choose/order requests, full game.
+- **2 humans + 1 AI** (Commander): full 29-turn game, both seats acting, 0 server errors.
+- Hidden information: no screen ever received another player's hand.

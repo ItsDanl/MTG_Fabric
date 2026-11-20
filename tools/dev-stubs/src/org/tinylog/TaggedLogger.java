@@ -7,7 +7,7 @@ public class TaggedLogger {
     public void debug(String message, Object... args) {}
     public void debug(Object message) {}
     public void trace(String message, Object... args) {}
-    public void info(String message, Object... args) { System.out.println("[" + tag + "] " + message); }
+    public void info(String message, Object... args) { if (!"NETWORK".equals(tag)) System.out.println("[" + tag + "] " + message); }
     public void info(Object message) { System.out.println("[" + tag + "] " + message); }
     public void warn(String message, Object... args) { System.err.println("[" + tag + " warn] " + message); }
     public void warn(Throwable t, String message, Object... args) { System.err.println("[" + tag + " warn] " + message); }

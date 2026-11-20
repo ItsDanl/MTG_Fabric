@@ -20,8 +20,17 @@ import java.util.List;
  */
 public class StateJson {
 
-    /** Builds a full snapshot of the board. See docs/PROTOCOL.md for the shape. */
+    /** Snapshot with everything visible (AI vs AI watching / testing). */
     public static JsonObject snapshot(GameView game) {
+        return snapshot(game, null);
+    }
+
+    /**
+     * Builds a full snapshot of the board. See docs/PROTOCOL.md for the shape.
+     * @param viewerIds the player ids this screen controls: only THEIR hands are included
+     *                  (other hands show "handCount" only). null = show every hand.
+     */
+    public static JsonObject snapshot(GameView game, java.util.Set<Integer> viewerIds) {
         JsonObject root = new JsonObject();
         root.addProperty("type", "state");
         root.addProperty("turn", game.getTurn());
@@ -38,7 +47,7 @@ public class StateJson {
 
         JsonArray players = new JsonArray();
         for (PlayerView p : game.getPlayers()) {
-            players.add(player(p, allCommanders));
+            players.add(player(p, allCommanders, viewerIds));
         }
         root.add("players", players);
 
@@ -58,7 +67,7 @@ public class StateJson {
         return root;
     }
 
-    private static JsonObject player(PlayerView p, List<CardView> allCommanders) {
+    private static JsonObject player(PlayerView p, List<CardView> allCommanders, java.util.Set<Integer> viewerIds) {
         JsonObject o = new JsonObject();
         o.addProperty("id", p.getId());
         o.addProperty("name", p.getName());
@@ -82,9 +91,18 @@ public class StateJson {
         if (p.getCommanders() != null) for (CardView c : p.getCommanders()) commanderIds.add(c.getId());
         o.add("commanderIds", commanderIds);
 
-        // NOTE: right now every hand is visible (AI vs AI, for watching/testing).
-        // When humans play, each player will only receive their own hand.
-        o.add("hand", cards(p.getHand()));
+        // Hidden information: you only see your own hand. Everyone sees how many cards each player holds.
+        boolean canSeeHand = viewerIds == null || viewerIds.contains(p.getId());
+        o.addProperty("handCount", sizeOf(p.getHand()));
+        o.add("hand", canSeeHand ? cards(p.getHand()) : new JsonArray());
+
+        // Mana pool (floating mana), e.g. {"G": 2, "C": 1}. Needed for manual mana tapping.
+        JsonObject pool = new JsonObject();
+        for (byte color : forge.card.MagicColor.WUBRGC) {
+            int n = p.getMana(color);
+            if (n > 0) pool.addProperty(forge.card.MagicColor.toShortString(color), n);
+        }
+        o.add("manaPool", pool);
         o.add("battlefield", cards(p.getBattlefield()));
         o.add("graveyard", cards(p.getGraveyard()));
         o.add("exile", cards(p.getExile()));

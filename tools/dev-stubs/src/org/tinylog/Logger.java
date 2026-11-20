@@ -9,6 +9,7 @@ public final class Logger {
     public static TaggedLogger tag(String tag) { return new TaggedLogger(tag); }
     public static void debug(String message, Object... args) {}
     public static void debug(Object message) {}
+    public static void debug(Throwable t, String message, Object... args) {}
     public static void info(String message, Object... args) { System.out.println("[info] " + message); }
     public static void warn(String message, Object... args) { System.err.println("[warn] " + message); }
     public static void warn(Throwable t, String message, Object... args) { System.err.println("[warn] " + message); }
