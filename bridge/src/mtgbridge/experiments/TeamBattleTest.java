@@ -58,6 +58,12 @@ public class TeamBattleTest {
             boss.setStartingLife(bossLife);
             boss.setTeamNumber(2);
             if (!emblems.isEmpty()) boss.addExtraCardsInCommandZone(emblems); // same call Adventure uses
+            // Optional cards the boss starts with in play: -DbossStart="Grizzly Bears;Grizzly Bears"
+            List<IPaperCard> bossStart = new ArrayList<>();
+            for (String name : System.getProperty("bossStart", "").split(";")) {
+                if (!name.isBlank()) bossStart.add(StaticData.instance().getCommonCards().getCard(name.trim()));
+            }
+            if (!bossStart.isEmpty()) boss.addExtraCardsOnBattlefield(bossStart);
             boss.setPlayer(new LobbyPlayerAi("BOSS (" + bossDeck.getName() + ")", null));
             players.add(boss);
 
@@ -87,6 +93,22 @@ public class TeamBattleTest {
             Game game = match.createGame();
             game.setNoGUIUser();
 
+            // At the first turn, print the boss's creatures' actual vs printed power (checks static emblems)
+            game.subscribeToEvents(new Object() {
+                boolean done = false;
+                @com.google.common.eventbus.Subscribe
+                public void on(forge.game.event.GameEventTurnBegan ev) {
+                    if (done) return;
+                    done = true;
+                    StringBuilder sb = new StringBuilder("   turn-1 boss creatures (actual vs printed):");
+                    for (forge.game.card.Card c : game.getPlayers().get(0).getCreaturesInPlay()) {
+                        sb.append(" ").append(c.getName()).append(" ").append(c.getNetPower()).append("/").append(c.getNetToughness())
+                          .append(" (").append(c.getBasePower()).append("/").append(c.getBaseToughness()).append(")");
+                    }
+                    System.out.println(sb);
+                }
+            });
+
             long start = System.currentTimeMillis();
             match.startGame(game);
             long ms = System.currentTimeMillis() - start;
@@ -114,16 +136,13 @@ public class TeamBattleTest {
                 long spirits = log.stream().filter(x -> x.message().contains("Spirit Token")).count();
                 ev.append(" [Spirit token mentions: ").append(spirits).append("]");
                 System.out.println(ev);
-                if (g == 1) {
-                    List<String> lines = new ArrayList<>(log.stream().map(Object::toString).toList());
-                    java.util.Collections.reverse(lines); // oldest first
-                    java.nio.file.Files.write(java.nio.file.Path.of("build/emblem-game1.log"), lines);
-                }
+                List<String> lines = new ArrayList<>(log.stream().map(Object::toString).toList());
+                java.util.Collections.reverse(lines); // oldest first
+                java.nio.file.Files.write(java.nio.file.Path.of("build/emblem-game" + g + ".log"), lines);
             }
             if (g == 1) {
                 long solRingUses = log.stream().filter(e -> e.message().contains("Sol Ring")).count();
                 System.out.println("   relic check: log lines mentioning Sol Ring = " + solRingUses);
-                Player hero1 = game.getPlayers().get(1);
                 System.out.println("   hero 1 starting life setting = " + players.get(1).getStartingLife());
             }
         }

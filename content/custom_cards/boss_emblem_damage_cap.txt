@@ -1,14 +1,11 @@
 Name:Boss Emblem - Unbreakable
 ManaCost:no cost
 Types:Enchantment
-# VERSION 2: caps LIFE LOSS (like Worship) instead of preventing damage.
-# Rule 1: if you've already lost 5+ life this turn, you lose no more.
-R:Event$ LifeReduced | ValidPlayer$ You | ActiveZones$ Command | CheckSVar$ X | SVarCompare$ GE5 | ReplaceWith$ LoseNone | Description$ You can't lose more than 5 life each turn.
-SVar:LoseNone:DB$ ReplaceEffect | VarName$ Amount | VarValue$ 0
-# Rule 2: otherwise, if this loss would take you past 5 this turn, you only lose what's left of the 5.
-R:Event$ LifeReduced | ValidPlayer$ You | ActiveZones$ Command | CheckSVar$ Total | SVarCompare$ GT5 | ReplaceWith$ LoseRest | Secondary$ True | Description$ You can't lose more than 5 life each turn.
-SVar:LoseRest:DB$ ReplaceEffect | VarName$ Amount | VarValue$ Rest
-SVar:X:Count$LifeYouLostThisTurn
-SVar:Total:ReplaceCount$Amount/Plus.X
-SVar:Rest:Number$5/Minus.X
-Oracle:You can't lose more than 5 life each turn.
+# VERSION 3: caps damage PER SOURCE (works like the card Divine Presence).
+# Why not "at most 5 damage per turn"? Forge applies all combat damage at the same instant, so a
+# card script can't add up damage partway through combat (versions 1 and 2 were tested and failed).
+# A true per-turn cap needs a small engine patch; planned together with the
+# "shared turns + individual life" patch for Adventure mode.
+R:Event$ DamageDone | ActiveZones$ Command | ValidTarget$ You | DamageAmount$ GE4 | ReplaceWith$ Dmg3 | Description$ If a source would deal 4 or more damage to you, it deals 3 damage to you instead.
+SVar:Dmg3:DB$ ReplaceEffect | VarName$ DamageAmount | VarValue$ 3
+Oracle:If a source would deal 4 or more damage to you, it deals 3 damage to you instead.
