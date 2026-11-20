@@ -21,7 +21,7 @@ Unity is the screen, and Forge's open-source rules engine handles the rules, car
 | `unity/` | *(coming in step 3)* The Unity project | Yes |
 
 ## Forge patches
-Two small, labeled changes to Forge live in [patches/](patches/README.md): shared turns with individual life (Adventure mode),
+Two small, labeled changes to Forge live in [patches/](patches/README.md): shared turns with individual life (Campaign mode),
 and a per-turn life-loss cap for boss emblems. Apply them with `bash tools/apply-forge-patches.sh` after downloading Forge.
 
 ## Forge version

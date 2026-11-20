@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Campaign: party vs boss (interactive)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:Inter,system-ui,sans-serif}
+.hc{transition:transform .12s ease;position:relative}
+.hc:hover{transform:translateY(-60px) scale(1.15);z-index:30}
+.tile{transition:transform .12s ease}
+.tile:hover{transform:translateY(-3px) scale(1.04);z-index:5}
+.ally{transition:transform .15s ease, box-shadow .15s ease;transform-origin:100% 50%}
+.ally.zoomed{transform:scale(1.35);z-index:40;box-shadow:0 20px 50px rgba(0,0,0,0.7)}
+@keyframes hexpulse{0%,100%{opacity:.35}50%{opacity:.8}}
+@keyframes lifepulse{0%,100%{box-shadow:inset 0 0 10px rgba(255,214,120,.35)}50%{box-shadow:inset 0 0 22px rgba(255,214,120,.8)}}
+@keyframes smoke{0%,100%{opacity:.45}50%{opacity:.85}}
+@keyframes bosspulse{0%,100%{box-shadow:0 0 0 2px #7C3AED, 0 0 30px rgba(124,58,237,.35)}50%{box-shadow:0 0 0 2px #A78BFA, 0 0 46px rgba(167,139,250,.55)}}
+.fx-hex{animation:hexpulse 2.4s ease-in-out infinite}
+.fx-life{animation:lifepulse 2.2s ease-in-out infinite}
+.fx-smoke{animation:smoke 2.8s ease-in-out infinite}
+.boss{animation:bosspulse 3s ease-in-out infinite}
+</style>
+</helmet>
+<div style="width: 1600px; height: 900px; box-sizing: border-box; background: #0E1217; color: #E6EAF0; font-family: Inter, system-ui, sans-serif; display: flex; gap: 12px; padding: 12px; position: relative; overflow: hidden">
+
+  <!-- ============ MAIN COLUMN ============ -->
+  <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+
+    <!-- ENEMY (always visible) -->
+    <div class="boss" style="background: #1A1424; border-radius: 16px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; height: 300px; box-sizing: border-box">
+      <div style="display: flex; align-items: center; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 2px; min-width: 260px">
+          <span style="font-size: 11px; color: #C4B5DA; letter-spacing: 0.08em">ELITE · ACT 1 · FLOOR 5</span>
+          <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 24px">Garruk, the Veil-Cursed</span>
+        </div>
+        <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #C4B5DA"><span>Health</span><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 16px; color: #E6EAF0">54 / 80</span></div>
+          <div style="height: 14px; border-radius: 999px; background: #2E2638; overflow: hidden" role="img" aria-label="Boss health 54 of 80"><div style="width: 67%; height: 100%; background: #E5484D"></div></div>
+          <div style="display: flex; justify-content: space-between; font-size: 11px; color: #C4B5DA"><span>Unbreakable: life lost this turn</span><span style="color: #F2B447; font-weight: 700">3 / 5</span></div>
+        </div>
+        <div style="display: flex; gap: 8px">
+          <sc-for list="{{ emblems }}" as="e" hint-placeholder-count="2">
+            <button type="button" onMouseEnter="{{ e.hover }}" style="height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #5B4A78; background: #2A2236; color: #E6EAF0; font-size: 12px; font-weight: 700; cursor: pointer">{{ e.name }}</button>
+          </sc-for>
+        </div>
+        <div style="display: flex; gap: 6px; font-size: 11px; color: #C4B5DA">
+          <span style="padding: 4px 8px; border-radius: 7px; background: #241C30">Hand 5</span>
+          <span style="padding: 4px 8px; border-radius: 7px; background: #241C30">Library 52</span>
+          <span style="padding: 4px 8px; border-radius: 7px; background: #241C30">GY 7</span>
+        </div>
+      </div>
+      <div style="display: flex; gap: 12px; align-items: flex-end; flex-grow: 1">
+        <sc-for list="{{ bossBoard }}" as="t" hint-placeholder-count="4">
+          <div class="tile" onMouseEnter="{{ t.hover }}" role="img" aria-label="{{ t.aria }}" style="{{ t.style }}">
+            <span style="{{ t.artStyle }}"></span>
+            <sc-if value="{{ t.fx.smoke }}" hint-placeholder-val="{{ false }}"><span class="fx-smoke" style="position: absolute; inset: 0; box-shadow: inset 0 -18px 22px rgba(120,20,30,0.85)" aria-hidden="true"></span></sc-if>
+            <sc-if value="{{ t.fx.life }}" hint-placeholder-val="{{ false }}"><span class="fx-life" style="position: absolute; inset: 0; border-radius: 9px" aria-hidden="true"></span></sc-if>
+            <span style="{{ t.nameStyle }}">{{ t.name }}</span>
+            <sc-if value="{{ t.hasPt }}" hint-placeholder-val="{{ true }}"><span style="{{ t.ptStyle }}">{{ t.pt }}</span></sc-if>
+            <sc-if value="{{ t.hasCount }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; right: 5px; top: 5px; font-size: 12px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: #E6EAF0; color: #0E1217">×{{ t.count }}</span></sc-if>
+          </div>
+        </sc-for>
+        <div style="margin-left: auto; display: flex; gap: 8px; align-items: center">
+          <span style="font-size: 12px; padding: 6px 10px; border-radius: 8px; background: #4F473D">Swamp ×4 · 1 untapped</span>
+          <span style="font-size: 12px; padding: 6px 10px; border-radius: 8px; background: #4F473D">Forest ×4 · 0 untapped</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- shared turn banner -->
+    <div style="display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 12px; background: #12303F; border: 1px solid #2B6E8F">
+      <span style="font-weight: 800; font-size: 14px; color: #8FD8FF">PARTY TURN · everyone acts at once</span>
+      <span style="font-size: 13px; color: #C9D1DC">Main 1</span>
+      <div style="margin-left: auto; display: flex; gap: 6px">
+        <sc-for list="{{ readiness }}" as="r" hint-placeholder-count="4"><span style="{{ r.style }}">{{ r.label }}</span></sc-for>
+      </div>
+    </div>
+
+    <!-- YOUR BOARD -->
+    <div style="flex-grow: 1; min-height: 0; background: #121820; border: 2px solid #2DD4BF; border-radius: 16px; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <div style="width: 50px; height: 50px; border-radius: 50%; background: #18303A; box-shadow: 0 0 0 3px #2DD4BF; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">9</div>
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-weight: 700; font-size: 15px">You · 9 / 12 HP</span>
+          <span style="font-size: 11px; color: #9AA5B4">Library 31 · GY 4 · Exile 0 · Deck 41/41</span>
+        </div>
+        <div style="margin-left: auto; display: flex; gap: 6px; font-size: 11px">
+          <span style="padding: 4px 8px; border-radius: 7px; background: #1C2430; color: #C9D1DC">Bigger Pockets</span>
+          <span style="padding: 4px 8px; border-radius: 7px; background: #1C2430; color: #C9D1DC">Leather Boots</span>
+        </div>
+      </div>
+      <div style="display: flex; gap: 12px; align-items: flex-end; flex-grow: 1">
+        <sc-for list="{{ myBoard }}" as="t" hint-placeholder-count="3">
+          <div class="tile" onMouseEnter="{{ t.hover }}" role="img" aria-label="{{ t.aria }}" style="{{ t.style }}">
+            <span style="{{ t.artStyle }}"></span>
+            <sc-if value="{{ t.fx.hex }}" hint-placeholder-val="{{ false }}">
+              <svg class="fx-hex" width="100%" height="100%" style="position: absolute; inset: 0" aria-hidden="true"><defs><pattern id="hexc" width="14" height="24" patternUnits="userSpaceOnUse"><path d="M7 0l7 4v8l-7 4-7-4V4z M7 16l0 8" fill="none" stroke="#7CC4FF" stroke-width="1"></path></pattern></defs><rect width="100%" height="100%" fill="url(#hexc)"></rect></svg>
+            </sc-if>
+            <span style="{{ t.nameStyle }}">{{ t.name }}</span>
+            <sc-if value="{{ t.hasPt }}" hint-placeholder-val="{{ true }}"><span style="{{ t.ptStyle }}">{{ t.pt }}</span></sc-if>
+          </div>
+        </sc-for>
+        <div style="margin-left: auto; display: flex; gap: 8px; align-items: center">
+          <span style="font-size: 12px; padding: 6px 10px; border-radius: 8px; background: #4F473D; box-shadow: 0 0 0 2px #66CCFF">Forest ×3 · 2 untapped</span>
+          <span style="font-size: 12px; padding: 6px 10px; border-radius: 8px; background: #4F473D; box-shadow: 0 0 0 2px #66CCFF">Island ×2 · 2 untapped</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- HAND + PROMPT -->
+    <div style="height: 150px; display: flex; gap: 14px; align-items: flex-end">
+      <div style="flex-grow: 1; display: flex; justify-content: center; align-items: flex-end; padding-left: 30px">
+        <sc-for list="{{ hand }}" as="c" hint-placeholder-count="5">
+          <div class="hc" onMouseEnter="{{ c.hover }}" style="{{ c.style }}">
+            <span style="display: flex; justify-content: space-between; gap: 4px; font-size: 11px; font-weight: 700"><span>{{ c.name }}</span><span style="font-family: 'Space Grotesk', sans-serif">{{ c.cost }}</span></span>
+            <span style="{{ c.artStyle }}"></span>
+            <span style="font-size: 10px; font-weight: 600">{{ c.type }}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="width: 240px; display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px">
+        <div style="font-size: 13px; font-weight: 600">Cast spells, then attack the boss.</div>
+        <button type="button" style="height: 56px; border-radius: 999px; border: none; background: #66CCFF; color: #0B1A24; font-size: 16px; font-weight: 800; cursor: pointer">Ready (pass)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ RIGHT: allies ============ -->
+  <div style="width: 300px; display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 11px; color: #8A96A6; letter-spacing: 0.08em">PARTY</div>
+    <sc-for list="{{ allies }}" as="a" hint-placeholder-count="3">
+      <div class="{{ a.cls }}" style="{{ a.style }}">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <div style="{{ a.avatarStyle }}">{{ a.hp }}</div>
+          <div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0">
+            <span style="font-weight: 700; font-size: 14px">{{ a.player }}</span>
+            <span style="font-size: 11px; color: #9AA5B4">{{ a.status }}</span>
+          </div>
+          <button type="button" onClick="{{ a.toggleZoom }}" aria-label="{{ a.zoomLabel }}" title="{{ a.zoomLabel }}" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #3A4658; background: transparent; color: #E6EAF0; cursor: pointer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"></path></svg>
+          </button>
+          <button type="button" onClick="{{ a.maximize }}" aria-label="{{ a.maxLabel }}" title="{{ a.maxLabel }}" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #3A4658; background: transparent; color: #E6EAF0; cursor: pointer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
+          </button>
+        </div>
+        <div style="height: 8px; border-radius: 999px; background: #2A3240; overflow: hidden" role="img" aria-label="{{ a.hpLabel }}"><div style="{{ a.barStyle }}"></div></div>
+        <div style="display: flex; gap: 5px; flex-wrap: wrap">
+          <sc-for list="{{ a.mini }}" as="t" hint-placeholder-count="3">
+            <span onMouseEnter="{{ t.hover }}" title="{{ t.name }}" style="{{ t.miniStyle }}">{{ t.miniLabel }}</span>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+    <div style="margin-top: auto; font-size: 11px; color: #8A96A6; line-height: 1.5">Magnifier = zoom in place · corners = open full board · hover a chip to read the card</div>
+  </div>
+
+  <!-- maximized ally overlay -->
+  <sc-if value="{{ max.open }}" hint-placeholder-val="{{ false }}">
+    <div role="dialog" aria-label="{{ max.title }}" style="position: absolute; left: 12px; right: 324px; top: 322px; height: 400px; background: rgba(18,24,32,0.98); border: 2px solid #A78BFA; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; z-index: 50; box-shadow: 0 24px 60px rgba(0,0,0,0.7)">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <span style="font-weight: 700; font-size: 16px">{{ max.title }}</span>
+        <button type="button" onClick="{{ closeMax }}" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #3A4658; background: transparent; color: #E6EAF0; font-weight: 600; cursor: pointer">Back to my board</button>
+      </div>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end">
+        <sc-for list="{{ max.board }}" as="t" hint-placeholder-count="3">
+          <div class="tile" onMouseEnter="{{ t.hover }}" role="img" aria-label="{{ t.aria }}" style="{{ t.style }}">
+            <span style="{{ t.artStyle }}"></span>
+            <sc-if value="{{ t.fx.life }}" hint-placeholder-val="{{ false }}"><span class="fx-life" style="position: absolute; inset: 0; border-radius: 9px" aria-hidden="true"></span></sc-if>
+            <span style="{{ t.nameStyle }}">{{ t.name }}</span>
+            <sc-if value="{{ t.hasPt }}" hint-placeholder-val="{{ true }}"><span style="{{ t.ptStyle }}">{{ t.pt }}</span></sc-if>
+          </div>
+        </sc-for>
+      </div>
+      <div style="font-size: 12px; color: #9AA5B4">Allies' hands stay hidden; you can see their battlefield, graveyard and exile.</div>
+    </div>
+  </sc-if>
+
+  <!-- floating inspector -->
+  <sc-if value="{{ insp.has }}" hint-placeholder-val="{{ false }}">
+    <div style="{{ insp.frameStyle }}">
+      <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700; font-size: 15px">{{ insp.name }}</span><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 12px">{{ insp.cost }}</span></div>
+      <div style="font-size: 12px; font-weight: 600">{{ insp.type }}</div>
+      <div style="font-size: 13px; line-height: 1.45; background: rgba(0,0,0,0.25); border-radius: 8px; padding: 8px 10px">{{ insp.text }}</div>
+      <sc-for list="{{ insp.glossary }}" as="k" hint-placeholder-count="1"><div style="font-size: 12px; line-height: 1.4"><span style="font-weight: 700">{{ k.term }}:</span> {{ k.desc }}</div></sc-for>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { hover: null, zoom: null, max: null }; }
+  renderVals() {
+    const S = this.state; const set = (o) => this.setState(o);
+    const TINT = {
+      G: { bg: '#2F6B40', art: '#3F8A54', ink: '#EEF8F0' }, B: { bg: '#3A3245', art: '#4A4058', ink: '#EEE8F5' },
+      U: { bg: '#2C5E91', art: '#3A73AD', ink: '#F1F6FC' }, R: { bg: '#8C3B2F', art: '#A94B3C', ink: '#FCEFEC' },
+      W: { bg: '#D9D1B4', art: '#E8E2CB', ink: '#1E1B12' }, C: { bg: '#5F6673', art: '#7A8291', ink: '#F4F6F8' },
+      P: { bg: '#2A2236', art: '#3B2F4C', ink: '#F1E9FB' }, M: { bg: '#8A6D2B', art: '#A8873B', ink: '#FFF8E7' }
+    };
+    const GLOSS = { Deathtouch: 'Any damage it deals to a creature destroys it.', Lifelink: 'Damage it deals also gains its controller that much life.',
+      Menace: 'Must be blocked by two or more creatures.', Hexproof: "Can't be the target of opponents' spells or abilities.", Flying: 'Can only be blocked by flying or reach.', Vigilance: "Attacking doesn't tap it." };
+    const C = {
+      wolf: { name: 'Wolf token', type: 'Token Creature — Wolf', text: 'Deathtouch. Boosted by Swarm Strength.', pt: '4/4', tint: 'G', kw: ['Deathtouch'] },
+      gpw: { name: 'Garruk Relentless', cost: '{3}{G}', type: 'Legendary Planeswalker', text: '0: Garruk deals 3 damage to target creature... 0: Create a 2/2 Wolf.', tint: 'G' },
+      vamp: { name: 'Vampire Nighthawk', cost: '{1}{B}{B}', type: 'Creature — Vampire', text: 'Flying, deathtouch, lifelink.', pt: '2/3', tint: 'B', kw: ['Flying', 'Deathtouch', 'Lifelink'] },
+      e1: { name: 'Swarm Strength', type: 'Boss emblem', text: 'Creatures you control get +1/+1 for each other creature you control.', tint: 'P' },
+      e2: { name: 'Unbreakable', type: 'Boss emblem', text: "You can't lose more than 5 life each turn.", tint: 'P' },
+      kraken: { name: 'Tidal Kraken', cost: '{5}{U}{U}{U}', type: 'Creature — Kraken', text: "Can't be blocked. Equipped: hexproof.", pt: '6/6', tint: 'U', kw: ['Hexproof'] },
+      elves: { name: 'Llanowar Elves', cost: '{G}', type: 'Creature — Elf', text: '{T}: Add {G}.', pt: '1/1', tint: 'G' },
+      wurm: { name: 'Wurmcoil Engine', cost: '{6}', type: 'Artifact Creature — Phyrexian Wurm', text: 'Deathtouch, lifelink. Splits into two 3/3s when it dies.', pt: '6/6', tint: 'C', kw: ['Deathtouch', 'Lifelink'] },
+      angel: { name: 'Serra Angel', cost: '{3}{W}{W}', type: 'Creature — Angel', text: 'Flying, vigilance.', pt: '4/4', tint: 'W', kw: ['Flying', 'Vigilance'] },
+      goblin: { name: 'Goblin token', type: 'Token Creature', text: '1/1 red Goblin.', pt: '1/1', tint: 'R' },
+      counter: { name: 'Counterspell', cost: '{U}{U}', type: 'Instant', text: 'Counter target spell.', tint: 'U' },
+      growth: { name: 'Giant Growth', cost: '{G}', type: 'Instant', text: 'Target creature gets +3/+3 until end of turn.', tint: 'G' },
+      island: { name: 'Island', type: 'Basic Land', text: '{T}: Add {U}.', tint: 'U' }
+    };
+    const hoverFn = (k) => () => { if (S.hover !== k) set({ hover: k }); };
+    const tile = (key, o) => {
+      o = o || {}; const c = C[key]; const t = TINT[c.tint]; const kw = c.kw || []; const has = (k) => kw.includes(k);
+      const w = o.w || 104, h = o.h || 134;
+      let shadow = has('Flying') ? '0 16px 18px rgba(0,0,0,0.55)' : '0 3px 8px rgba(0,0,0,0.55)';
+      if (has('Deathtouch')) shadow += ', 0 0 14px rgba(74,222,128,0.65)';
+      return {
+        name: c.name, pt: c.pt || '', hasPt: !!c.pt, count: o.count || 0, hasCount: (o.count || 0) > 1, hover: hoverFn(key),
+        aria: c.name + (kw.length ? ' (' + kw.join(', ') + ')' : ''),
+        fx: { hex: has('Hexproof'), life: has('Lifelink'), smoke: has('Menace') },
+        style: 'position:relative;box-sizing:border-box;width:' + w + 'px;height:' + h + 'px;border-radius:9px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;background:' + t.bg + ';color:' + t.ink + ';box-shadow:' + shadow + ';' + (has('Flying') ? 'margin-bottom:10px;' : ''),
+        artStyle: 'flex-grow:1;background:' + t.art + ';',
+        nameStyle: 'position:relative;font-size:11px;font-weight:700;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
+        ptStyle: 'position:absolute;right:5px;bottom:24px;font-family:"Space Grotesk",sans-serif;font-size:13px;font-weight:700;padding:0 5px;border-radius:5px;background:rgba(0,0,0,0.6);color:#FFFFFF;',
+        miniLabel: c.name.split(' ')[0] + (c.pt ? ' ' + c.pt : '') + (o.count > 1 ? ' ×' + o.count : ''),
+        miniStyle: 'font-size:11px;font-weight:600;padding:3px 7px;border-radius:6px;background:' + t.bg + ';color:' + t.ink + ';cursor:pointer;' + (has('Deathtouch') ? 'box-shadow:0 0 0 1px #4ADE80;' : '')
+      };
+    };
+    const allyDefs = [
+      { id: 'sam', player: 'Sam', accent: '#A78BFA', hp: 14, max: 12, status: 'Ready · overhealed (caps after fight)', board: [['wurm'], ['angel']] },
+      { id: 'alex', player: 'Alex', accent: '#F472B6', hp: 3, max: 14, status: 'Choosing attackers…', board: [['vamp'], ['goblin', { count: 3 }]] },
+      { id: 'jo', player: 'Jo', accent: '#F97316', hp: 0, max: 10, status: 'Fallen · revives at 1 HP if the party wins', board: [], fallen: true }
+    ];
+    const allies = allyDefs.map((a) => {
+      const zoomed = S.zoom === a.id;
+      return {
+        player: a.player, hp: a.hp, status: a.status, cls: 'ally' + (zoomed ? ' zoomed' : ''),
+        hpLabel: a.player + ' ' + a.hp + ' of ' + a.max + ' HP',
+        avatarStyle: 'width:40px;height:40px;flex-shrink:0;border-radius:50%;background:#1C2430;box-shadow:0 0 0 3px ' + a.accent + ';display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:16px;',
+        barStyle: 'height:100%;width:' + Math.min(100, Math.round(a.hp / a.max * 100)) + '%;background:' + (a.hp > a.max ? '#F2B447' : a.hp / a.max <= 0.25 ? '#E5484D' : '#46A758') + ';',
+        style: 'position:relative;box-sizing:border-box;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;' + (a.fallen ? 'background:#121519;border:1px dashed #3A4250;opacity:0.6;' : 'background:#161C25;border:1px solid #2A3240;'),
+        mini: a.board.map(([k, o]) => tile(k, o)),
+        toggleZoom: () => set({ zoom: zoomed ? null : a.id }), zoomLabel: zoomed ? 'Zoom out' : 'Zoom in on ' + a.player,
+        maximize: () => set({ max: a.id, zoom: null }), maxLabel: "Open " + a.player + "'s full board"
+      };
+    });
+    let max = { open: false, title: '', board: [] };
+    if (S.max) { const a = allyDefs.find((x) => x.id === S.max); max = { open: true, title: a.player + "'s board · " + a.hp + ' / ' + a.max + ' HP', board: a.board.map(([k, o]) => tile(k, Object.assign({ w: 120, h: 156 }, o))) }; }
+    const ready = (label, on) => ({ label, style: 'font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;' + (on ? 'background:#1F3A27;color:#9BE0AE;' : 'background:#232B36;color:#9AA5B4;') });
+    const handKeys = ['counter', 'growth', 'island', 'angel'];
+    const hand = handKeys.map((k, i) => { const c = C[k]; const t = TINT[c.tint];
+      return { name: c.name, cost: c.cost || '', type: c.type.split(' — ')[0], hover: hoverFn(k),
+        style: 'margin-left:-20px;box-sizing:border-box;width:110px;height:154px;padding:7px;border-radius:10px;display:flex;flex-direction:column;gap:5px;cursor:pointer;background:' + t.bg + ';color:' + t.ink + ';rotate:' + ((i - 1.5) * 3) + 'deg;margin-bottom:-36px;box-shadow:' + (k !== 'angel' ? '0 0 0 3px #66CCFF' : '0 4px 10px rgba(0,0,0,0.5)') + ';',
+        artStyle: 'flex-grow:1;border-radius:6px;background:' + t.art + ';' }; });
+    let insp = { has: false };
+    if (S.hover && C[S.hover]) { const c = C[S.hover]; const t = TINT[c.tint];
+      insp = { has: true, name: c.name, cost: c.cost || '', type: c.type, text: c.text, glossary: (c.kw || []).map((k) => ({ term: k, desc: GLOSS[k] })),
+        frameStyle: 'position:absolute;left:24px;bottom:180px;width:280px;box-sizing:border-box;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;z-index:60;box-shadow:0 18px 40px rgba(0,0,0,0.6);background:' + t.bg + ';color:' + t.ink + ';' }; }
+    return {
+      emblems: [{ name: 'Swarm Strength', hover: hoverFn('e1') }, { name: 'Unbreakable', hover: hoverFn('e2') }],
+      bossBoard: [tile('wolf'), tile('wolf'), tile('vamp'), tile('gpw')],
+      readiness: [ready('You · acting', false), ready('Sam · ready', true), ready('Alex · choosing', false), ready('Jo · fallen', false)],
+      myBoard: [tile('kraken'), tile('elves')],
+      hand, allies, max, closeMax: () => set({ max: null }), insp
+    };
+  }
+}
+</script>
+</body>
+</html>

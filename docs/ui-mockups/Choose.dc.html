@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Choice dialog</title>
+<title>Card browser: split into zones (Cultivate, Scry)</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -11,60 +11,151 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
 <style>
 body{margin:0}
-a{color:#8FD8FF}a:hover{color:#C2EAFF}
+button{font-family:Inter,system-ui,sans-serif}
+.bcard{transition:transform .1s ease}
+.bcard:hover{transform:translateY(-4px)}
 </style>
 </helmet>
 <div style="width: 1600px; height: 900px; box-sizing: border-box; background: #0B0E12; color: #E6EAF0; font-family: Inter, system-ui, sans-serif; position: relative; display: flex; align-items: center; justify-content: center">
 
-  <!-- dimmed table behind the dialog -->
-  <div style="position: absolute; inset: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 160px 1fr 200px; gap: 12px; opacity: 0.25" aria-hidden="true">
-    <div style="background: #1A2029; border-radius: 12px"></div>
-    <div style="background: #1A2029; border-radius: 12px"></div>
-    <div style="background: #1A2029; border-radius: 12px"></div>
-    <div style="grid-column: span 3; background: #151A21; border-radius: 12px"></div>
-    <div style="grid-column: span 3; background: #151A21; border-radius: 12px"></div>
-  </div>
+  <!-- dimmed table behind -->
+  <div style="position: absolute; inset: 0; background: #0E1217; opacity: 0.5" aria-hidden="true"></div>
 
-  <div role="dialog" aria-labelledby="choose-title" style="position: relative; width: 980px; background: #1A2029; border: 1px solid #3A4658; border-radius: 16px; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.6)">
-    <div style="display: flex; gap: 18px; align-items: flex-start">
-      <dc-import name="Card" card-title="Cultivate" cost="{2}{G}" type-line="Sorcery" pt="" tint="G" glow="none" tapped="" hint-size="112px,156px"></dc-import>
-      <div style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1">
-        <div style="font-size: 12px; color: #9AA5B4; letter-spacing: 0.06em; text-transform: uppercase">Cultivate · resolving</div>
-        <h1 id="choose-title" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700">Choose up to two basic land cards</h1>
-        <div style="font-size: 14px; color: #9AA5B4; line-height: 1.5">One goes onto the battlefield tapped, the other into your hand.</div>
-      </div>
-      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px">
-        <div style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700">1 / 2</div>
-        <div style="font-size: 12px; color: #9AA5B4">chosen (min 0)</div>
-      </div>
+  <div role="dialog" aria-labelledby="browser-title" style="position: relative; width: 1240px; background: #141A22; border: 1px solid #3A4658; border-radius: 18px; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 30px 80px rgba(0,0,0,0.7)">
+
+    <!-- demo switch (prototype only) -->
+    <div style="display: flex; gap: 8px; align-items: center">
+      <span style="font-size: 11px; color: #8A96A6; letter-spacing: 0.08em">PROTOTYPE · TRY</span>
+      <sc-for list="{{ demos }}" as="d" hint-placeholder-count="2">
+        <button type="button" onClick="{{ d.pick }}" style="{{ d.style }}">{{ d.label }}</button>
+      </sc-for>
     </div>
 
-    <div style="display: flex; gap: 12px; flex-wrap: wrap; padding: 14px; background: #151A21; border-radius: 12px">
-      <sc-for list="{{ options }}" as="c" hint-placeholder-count="6">
-        <dc-import name="Card" card-title="{{ c.title }}" cost="" type-line="Basic Land" pt="" tint="L" glow="{{ c.glow }}" tapped="" hint-size="112px,156px"></dc-import>
+    <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 11px; color: #8FD8FF; font-weight: 700; letter-spacing: 0.08em">{{ kicker }}</div>
+        <h1 id="browser-title" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700">{{ title }}</h1>
+        <div style="font-size: 14px; color: #9AA5B4">{{ subtitle }}</div>
+      </div>
+      <div style="font-size: 12px; color: #8A96A6; text-align: right; line-height: 1.5">Drag cards between zones.<br>Or click a card's arrow to move it.</div>
+    </div>
+
+    <div style="{{ zonesStyle }}">
+      <sc-for list="{{ zones }}" as="z" hint-placeholder-count="2">
+        <div onDragOver="{{ allowDrop }}" onDrop="{{ z.drop }}" style="{{ z.style }}">
+          <div style="display: flex; justify-content: space-between; align-items: baseline">
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <span style="font-weight: 700; font-size: 16px">{{ z.label }}</span>
+              <span style="font-size: 12px; color: #9AA5B4">{{ z.hint }}</span>
+            </div>
+            <span style="{{ z.countStyle }}">{{ z.countLabel }}</span>
+          </div>
+          <div style="display: flex; gap: 12px; align-items: flex-start; min-height: 196px; flex-wrap: wrap">
+            <sc-for list="{{ z.cards }}" as="c" hint-placeholder-count="2">
+              <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+                <div class="bcard" draggable="true" onDragStart="{{ c.dragStart }}" onDragOver="{{ allowDrop }}" onDrop="{{ c.dropOn }}" style="{{ c.style }}">
+                  <span style="display: flex; justify-content: space-between; gap: 4px; font-size: 11px; font-weight: 700; line-height: 1.15"><span>{{ c.name }}</span><span style="font-family: 'Space Grotesk', sans-serif; white-space: nowrap">{{ c.cost }}</span></span>
+                  <span style="{{ c.artStyle }}"></span>
+                  <span style="font-size: 10px; font-weight: 600; opacity: 0.9">{{ c.type }}</span>
+                  <sc-if value="{{ c.hasPos }}" hint-placeholder-val="{{ false }}">
+                    <span style="position: absolute; left: -8px; top: -8px; width: 24px; height: 24px; border-radius: 50%; background: #E6EAF0; color: #0E1217; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ c.pos }}</span>
+                  </sc-if>
+                </div>
+                <button type="button" onClick="{{ c.move }}" aria-label="{{ c.moveLabel }}" style="height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid #3A4658; background: #1A2029; color: #C9D1DC; font-size: 12px; font-weight: 600; cursor: pointer">{{ c.moveText }}</button>
+              </div>
+            </sc-for>
+            <sc-if value="{{ z.isEmpty }}" hint-placeholder-val="{{ false }}">
+              <div style="flex-grow: 1; min-height: 168px; border: 2px dashed #3A4658; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #8A96A6; font-size: 13px">Drop a card here</div>
+            </sc-if>
+          </div>
+        </div>
       </sc-for>
     </div>
 
     <div style="display: flex; gap: 12px; align-items: center">
-      <div style="font-size: 13px; color: #9AA5B4; flex-grow: 1">Click a card to choose it; click again to unchoose.</div>
-      <button type="button" style="height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid #3A4658; background: transparent; color: #E6EAF0; font-family: Inter, sans-serif; font-weight: 600; font-size: 15px; cursor: pointer">Choose none</button>
-      <button type="button" style="height: 48px; padding: 0 28px; border-radius: 10px; border: none; background: #66CCFF; color: #0B1A24; font-family: Inter, sans-serif; font-weight: 700; font-size: 15px; cursor: pointer">Confirm (1)</button>
+      <div style="font-size: 13px; color: #9AA5B4; flex-grow: 1">{{ status }}</div>
+      <button type="button" onClick="{{ reset }}" style="height: 48px; padding: 0 20px; border-radius: 10px; border: 1px solid #3A4658; background: transparent; color: #E6EAF0; font-weight: 600; font-size: 15px; cursor: pointer">Reset</button>
+      <button type="button" onClick="{{ confirm }}" style="{{ confirmStyle }}">Done</button>
     </div>
   </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
 class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.initial('cultivate');
+  }
+  initial(demo) {
+    return demo === 'cultivate'
+      ? { demo, z: { a: ['f1'], b: ['f2'] }, done: false }
+      : { demo, z: { a: ['titan', 'island', 'beast'], b: [] }, done: false };
+  }
   renderVals() {
+    const S = this.state;
+    const CARDS = {
+      f1: { name: 'Forest', cost: '', type: 'Basic Land', tint: 'L' },
+      f2: { name: 'Forest', cost: '', type: 'Basic Land', tint: 'L' },
+      titan: { name: 'Primeval Titan', cost: '{4}{G}{G}', type: 'Creature', tint: 'G' },
+      island: { name: 'Forest', cost: '', type: 'Basic Land', tint: 'L' },
+      beast: { name: 'Beast Within', cost: '{2}{G}', type: 'Instant', tint: 'G' }
+    };
+    const TINT = { G: { bg: '#2F6B40', art: '#3F8A54', ink: '#EEF8F0' }, L: { bg: '#4F473D', art: '#685D4F', ink: '#F6F1EA' } };
+    const cult = S.demo === 'cultivate';
+    const cfg = cult
+      ? { kicker: 'CULTIVATE · RESOLVING', title: 'Put one land onto the battlefield and one into your hand',
+          a: { label: 'Battlefield (tapped)', hint: 'Exactly 1 card', need: 1 }, b: { label: 'Hand', hint: 'The other card', need: 1 }, ordered: false,
+          subtitle: 'You found 2 basic lands.' }
+      : { kicker: 'SCRY 3', title: 'Put any number on the bottom, the rest back on top in any order',
+          a: { label: 'Top of library', hint: 'Card 1 is drawn next. Drag onto a card to reorder.', need: null }, b: { label: 'Bottom of library', hint: 'Any number', need: null }, ordered: true,
+          subtitle: 'Looking at the top 3 cards of your library.' };
+
+    const move = (id, to, beforeId) => {
+      const z = { a: S.z.a.filter((x) => x !== id), b: S.z.b.filter((x) => x !== id) };
+      const list = z[to];
+      const at = beforeId ? list.indexOf(beforeId) : -1;
+      if (at >= 0) list.splice(at, 0, id); else list.push(id);
+      this.setState({ z });
+    };
+    const zoneOf = (id) => (S.z.a.includes(id) ? 'a' : 'b');
+    const allowDrop = (e) => e.preventDefault();
+
+    const valid = cult ? (S.z.a.length === 1 && S.z.b.length === 1) : true;
+    const zones = ['a', 'b'].map((k) => {
+      const zc = cfg[k]; const ids = S.z[k]; const other = k === 'a' ? 'b' : 'a';
+      const ok = zc.need == null || ids.length === zc.need;
+      return {
+        label: zc.label, hint: zc.hint, isEmpty: ids.length === 0,
+        countLabel: zc.need == null ? ids.length + ' card' + (ids.length === 1 ? '' : 's') : ids.length + ' / ' + zc.need,
+        countStyle: 'font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:16px;' + (ok ? 'color:#9BE0AE;' : 'color:#F2B447;'),
+        drop: (e) => { e.preventDefault(); if (this._drag) move(this._drag, k); this._drag = null; },
+        style: 'flex:1 1 0;min-width:0;box-sizing:border-box;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:12px;background:#0F141B;border:2px solid ' + (ok ? '#2A3240' : '#5A4A2A') + ';',
+        cards: ids.map((id, i) => {
+          const c = CARDS[id]; const t = TINT[c.tint];
+          return {
+            name: c.name, cost: c.cost, type: c.type, pos: i + 1, hasPos: cfg.ordered && k === 'a',
+            dragStart: (e) => { this._drag = id; try { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; } catch (err) {} },
+            dropOn: (e) => { e.preventDefault(); e.stopPropagation(); if (this._drag && this._drag !== id) move(this._drag, k, id); this._drag = null; },
+            move: () => move(id, other),
+            moveText: k === 'a' ? (cult ? 'To hand →' : 'To bottom →') : (cult ? '← To battlefield' : '← To top'),
+            moveLabel: 'Move ' + c.name + ' to ' + cfg[other].label,
+            style: 'position:relative;box-sizing:border-box;width:120px;height:168px;padding:7px;border-radius:10px;display:flex;flex-direction:column;gap:5px;cursor:grab;background:' + t.bg + ';color:' + t.ink + ';box-shadow:0 4px 12px rgba(0,0,0,0.5);',
+            artStyle: 'flex-grow:1;border-radius:6px;background:' + t.art + ';'
+          };
+        })
+      };
+    });
+    const demoBtn = (key, label) => ({ label, pick: () => this.setState(this.initial(key)),
+      style: 'height:32px;padding:0 12px;border-radius:999px;cursor:pointer;font-size:12px;font-weight:700;' + (S.demo === key ? 'background:#E6EAF0;color:#0E1217;border:none;' : 'background:transparent;color:#C9D1DC;border:1px solid #3A4658;') });
     return {
-      options: [
-        { title: 'Forest', glow: 'chosen' },
-        { title: 'Forest', glow: 'actionable' },
-        { title: 'Forest', glow: 'actionable' },
-        { title: 'Forest', glow: 'actionable' },
-        { title: 'Forest', glow: 'actionable' },
-        { title: 'Forest', glow: 'actionable' }
-      ]
+      demos: [demoBtn('cultivate', 'Cultivate (battlefield / hand)'), demoBtn('scry', 'Scry 3 (top / bottom)')],
+      kicker: cfg.kicker, title: cfg.title, subtitle: cfg.subtitle,
+      zonesStyle: 'display:flex;gap:16px;align-items:stretch;',
+      zones, allowDrop,
+      status: S.done ? 'Sent to the game.' : (valid ? 'Ready. Press Done.' : 'Put exactly one card in each zone.'),
+      reset: () => this.setState(this.initial(S.demo)),
+      confirm: () => { if (valid) this.setState({ done: true }); },
+      confirmStyle: 'height:48px;padding:0 30px;border-radius:10px;border:none;font-weight:700;font-size:15px;cursor:pointer;' + (valid ? 'background:#66CCFF;color:#0B1A24;' : 'background:#2A3240;color:#8A96A6;')
     };
   }
 }
