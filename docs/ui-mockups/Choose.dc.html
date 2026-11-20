@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choice dialog</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8FD8FF}a:hover{color:#C2EAFF}
+</style>
+</helmet>
+<div style="width: 1600px; height: 900px; box-sizing: border-box; background: #0B0E12; color: #E6EAF0; font-family: Inter, system-ui, sans-serif; position: relative; display: flex; align-items: center; justify-content: center">
+
+  <!-- dimmed table behind the dialog -->
+  <div style="position: absolute; inset: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 160px 1fr 200px; gap: 12px; opacity: 0.25" aria-hidden="true">
+    <div style="background: #1A2029; border-radius: 12px"></div>
+    <div style="background: #1A2029; border-radius: 12px"></div>
+    <div style="background: #1A2029; border-radius: 12px"></div>
+    <div style="grid-column: span 3; background: #151A21; border-radius: 12px"></div>
+    <div style="grid-column: span 3; background: #151A21; border-radius: 12px"></div>
+  </div>
+
+  <div role="dialog" aria-labelledby="choose-title" style="position: relative; width: 980px; background: #1A2029; border: 1px solid #3A4658; border-radius: 16px; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.6)">
+    <div style="display: flex; gap: 18px; align-items: flex-start">
+      <dc-import name="Card" card-title="Cultivate" cost="{2}{G}" type-line="Sorcery" pt="" tint="G" glow="none" tapped="" hint-size="112px,156px"></dc-import>
+      <div style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1">
+        <div style="font-size: 12px; color: #9AA5B4; letter-spacing: 0.06em; text-transform: uppercase">Cultivate · resolving</div>
+        <h1 id="choose-title" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700">Choose up to two basic land cards</h1>
+        <div style="font-size: 14px; color: #9AA5B4; line-height: 1.5">One goes onto the battlefield tapped, the other into your hand.</div>
+      </div>
+      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px">
+        <div style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700">1 / 2</div>
+        <div style="font-size: 12px; color: #9AA5B4">chosen (min 0)</div>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 12px; flex-wrap: wrap; padding: 14px; background: #151A21; border-radius: 12px">
+      <sc-for list="{{ options }}" as="c" hint-placeholder-count="6">
+        <dc-import name="Card" card-title="{{ c.title }}" cost="" type-line="Basic Land" pt="" tint="L" glow="{{ c.glow }}" tapped="" hint-size="112px,156px"></dc-import>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; gap: 12px; align-items: center">
+      <div style="font-size: 13px; color: #9AA5B4; flex-grow: 1">Click a card to choose it; click again to unchoose.</div>
+      <button type="button" style="height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid #3A4658; background: transparent; color: #E6EAF0; font-family: Inter, sans-serif; font-weight: 600; font-size: 15px; cursor: pointer">Choose none</button>
+      <button type="button" style="height: 48px; padding: 0 28px; border-radius: 10px; border: none; background: #66CCFF; color: #0B1A24; font-family: Inter, sans-serif; font-weight: 700; font-size: 15px; cursor: pointer">Confirm (1)</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      options: [
+        { title: 'Forest', glow: 'chosen' },
+        { title: 'Forest', glow: 'actionable' },
+        { title: 'Forest', glow: 'actionable' },
+        { title: 'Forest', glow: 'actionable' },
+        { title: 'Forest', glow: 'actionable' },
+        { title: 'Forest', glow: 'actionable' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

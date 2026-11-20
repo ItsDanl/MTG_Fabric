@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Card component</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="{{ rootStyle }}">
+  <div style="{{ frameStyle }}">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 4px">
+      <div style="{{ nameStyle }}">{{ title }}</div>
+      <div style="{{ costStyle }}">{{ cost }}</div>
+    </div>
+    <div style="{{ artStyle }}">
+      <span style="font-size: 10px; opacity: 0.75; letter-spacing: 0.04em">ART · Scryfall</span>
+    </div>
+    <div style="{{ typeStyle }}">{{ typeLine }}</div>
+    <sc-if value="{{ hasPt }}" hint-placeholder-val="{{ true }}">
+      <div style="{{ ptStyle }}">{{ pt }}</div>
+    </sc-if>
+    <sc-if value="{{ isChosen }}" hint-placeholder-val="{{ false }}">
+      <div style="position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF; color: #10141A; display: flex; align-items: center; justify-content: center">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"cardTitle":{"editor":"text","default":"Llanowar Elves"},"cost":{"editor":"text","default":"{G}"},"typeLine":{"editor":"text","default":"Creature"},"pt":{"editor":"text","default":"1/1"},"tint":{"editor":"enum","options":["W","U","B","R","G","C","L","E"],"default":"G"},"glow":{"editor":"enum","options":["none","actionable","autotap","chosen","target","dim"],"default":"actionable"},"tapped":{"editor":"text","default":""},"$preview":{"width":156,"height":156}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tints = {
+      W: { bg: '#D9D1B4', ink: '#1E1B12', art: '#C4BB9B' },
+      U: { bg: '#2C5E91', ink: '#F1F6FC', art: '#244E79' },
+      B: { bg: '#3A3245', ink: '#EEE8F5', art: '#2E2737' },
+      R: { bg: '#8C3B2F', ink: '#FCEFEC', art: '#733026' },
+      G: { bg: '#2F6B40', ink: '#EEF8F0', art: '#255634' },
+      C: { bg: '#6C7380', ink: '#F4F6F8', art: '#5A606C' },
+      L: { bg: '#5C5246', ink: '#F6F1EA', art: '#4B4339' },
+      E: { bg: '#2A2236', ink: '#F1E9FB', art: '#3B2F4C' }
+    };
+    const t = tints[this.props.tint] || tints.G;
+    const glow = this.props.glow || 'none';
+    const tapped = !!this.props.tapped;
+    const rings = {
+      none: '0 2px 6px rgba(0,0,0,0.45)',
+      actionable: '0 0 0 3px #66CCFF, 0 0 18px rgba(102,204,255,0.55)',
+      autotap: '0 0 0 3px #F2B447, 0 0 16px rgba(242,180,71,0.55)',
+      chosen: '0 0 0 3px #FFFFFF, 0 0 14px rgba(255,255,255,0.35)',
+      target: '0 0 0 3px #FF8A3D, 0 0 16px rgba(255,138,61,0.55)',
+      dim: '0 2px 6px rgba(0,0,0,0.45)'
+    };
+    const pt = this.props.pt ?? '';
+    return {
+      title: this.props.cardTitle ?? 'Llanowar Elves',
+      cost: this.props.cost ?? '',
+      typeLine: this.props.typeLine ?? '',
+      pt,
+      hasPt: !!pt,
+      isChosen: glow === 'chosen',
+      rootStyle: 'width:' + (tapped ? 156 : 112) + 'px;height:156px;display:flex;align-items:center;justify-content:center;flex-shrink:0;',
+      frameStyle: 'position:relative;box-sizing:border-box;width:112px;height:156px;border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px;font-family:Inter,sans-serif;' +
+        'background:' + t.bg + ';color:' + t.ink + ';box-shadow:' + (rings[glow] || rings.none) + ';' +
+        (glow === 'dim' ? 'opacity:0.45;' : '') + (tapped ? 'transform:rotate(90deg);opacity:0.85;' : ''),
+      nameStyle: 'font-size:10px;font-weight:700;line-height:1.15;overflow:hidden;max-height:24px;',
+      costStyle: 'font-family:"Space Grotesk",sans-serif;font-size:9px;font-weight:700;white-space:nowrap;',
+      artStyle: 'flex-grow:1;border-radius:4px;background:' + t.art + ';display:flex;align-items:center;justify-content:center;color:' + t.ink + ';',
+      typeStyle: 'font-size:9px;font-weight:600;opacity:0.9;',
+      ptStyle: 'position:absolute;right:6px;bottom:6px;font-family:"Space Grotesk",sans-serif;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,0.45);color:#FFFFFF;'
+    };
+  }
+}
+</script>
+</body>
+</html>

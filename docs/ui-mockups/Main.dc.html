@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Commander table: your main phase</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8FD8FF}a:hover{color:#C2EAFF}
+</style>
+</helmet>
+<div style="width: 1600px; height: 900px; box-sizing: border-box; background: #10141A; color: #E6EAF0; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; padding: 16px 20px; gap: 12px; position: relative; overflow: hidden">
+
+  <!-- Opponents -->
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+    <sc-for list="{{ opponents }}" as="op" hint-placeholder-count="3">
+      <div style="background: #1A2029; border: 1px solid #2A3240; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <div style="width: 40px; height: 40px; border-radius: 50%; background: #2A3240; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 16px; color: #C9D1DC">{{ op.initial }}</div>
+          <div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0">
+            <div style="font-weight: 600; font-size: 15px">{{ op.player }}</div>
+            <div style="font-size: 12px; color: #9AA5B4">Hand {{ op.hand }} · Library {{ op.library }} · {{ op.commander }}</div>
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: flex-end">
+            <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 30px; line-height: 1">{{ op.life }}</div>
+            <div style="font-size: 11px; color: #9AA5B4">life</div>
+          </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <sc-for list="{{ op.board }}" as="perm" hint-placeholder-count="4">
+            <div style="font-size: 12px; padding: 4px 8px; border-radius: 6px; background: #232B36; border: 1px solid #323C4B; color: #C9D1DC">{{ perm }}</div>
+          </sc-for>
+        </div>
+        <div style="font-size: 11px; color: #9AA5B4">Commander damage to you: <span style="color: #F2B447; font-weight: 600">{{ op.cmdDamage }}</span></div>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- Middle: your battlefield + stack -->
+  <div style="display: flex; gap: 12px; flex-grow: 1; min-height: 0">
+    <div style="flex-grow: 1; background: #151A21; border: 1px solid #222A35; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 12px; color: #9AA5B4; letter-spacing: 0.06em; text-transform: uppercase">Your battlefield</div>
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+        <sc-for list="{{ creatures }}" as="c" hint-placeholder-count="3">
+          <dc-import name="Card" card-title="{{ c.title }}" cost="{{ c.cost }}" type-line="{{ c.typeLine }}" pt="{{ c.pt }}" tint="{{ c.tint }}" glow="{{ c.glow }}" tapped="{{ c.tapped }}" hint-size="156px,156px"></dc-import>
+        </sc-for>
+      </div>
+      <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap">
+        <sc-for list="{{ lands }}" as="c" hint-placeholder-count="6">
+          <dc-import name="Card" card-title="{{ c.title }}" cost="" type-line="{{ c.typeLine }}" pt="" tint="L" glow="{{ c.glow }}" tapped="{{ c.tapped }}" hint-size="156px,156px"></dc-import>
+        </sc-for>
+      </div>
+    </div>
+    <div style="width: 300px; display: flex; flex-direction: column; gap: 12px">
+      <div style="background: #1A2029; border: 1px solid #2A3240; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+        <div style="font-size: 12px; color: #9AA5B4; letter-spacing: 0.06em; text-transform: uppercase">Stack</div>
+        <div style="font-size: 13px; color: #9AA5B4">Empty</div>
+      </div>
+      <div style="background: #1A2029; border: 1px solid #2A3240; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+        <div style="font-size: 12px; color: #9AA5B4; letter-spacing: 0.06em; text-transform: uppercase">Game log</div>
+        <div style="font-size: 12px; color: #C9D1DC; line-height: 1.5">Turn 7 · You played Forest<br>You cast Cultivate<br>AI 2 attacked AI 3 with Reality Smasher</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phase strip -->
+  <div style="display: flex; align-items: center; gap: 6px">
+    <sc-for list="{{ phases }}" as="ph" hint-placeholder-count="9">
+      <div style="{{ ph.style }}">
+        <span style="{{ ph.dotStyle }}" aria-hidden="true"></span>{{ ph.label }}
+      </div>
+    </sc-for>
+    <div style="margin-left: auto; font-size: 12px; color: #9AA5B4">Dot = auto-stop · Turn 7 · Your turn</div>
+  </div>
+
+  <!-- Bottom: you, hand, prompt -->
+  <div style="display: flex; gap: 14px; align-items: flex-end">
+    <div style="width: 220px; background: #1A2029; border: 1px solid #2A3240; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <div style="font-weight: 600; font-size: 15px">You</div>
+        <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 34px; line-height: 1">38</div>
+      </div>
+      <div style="font-size: 12px; color: #9AA5B4">Library 84 · Graveyard 3</div>
+      <div style="display: flex; gap: 6px; align-items: center">
+        <span style="font-size: 12px; color: #9AA5B4">Mana pool</span>
+        <span style="font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #1F3A27; color: #9BE0AE">G 1</span>
+      </div>
+      <div style="font-size: 12px; color: #9AA5B4">Command zone</div>
+      <dc-import name="Card" card-title="Omnath, Locus of Mana" cost="{2}{G}" type-line="Legendary Creature" pt="1/1" tint="G" glow="actionable" tapped="" hint-size="156px,156px"></dc-import>
+    </div>
+
+    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0">
+      <div style="font-size: 12px; color: #9AA5B4; letter-spacing: 0.06em; text-transform: uppercase">Your hand (7)</div>
+      <div style="display: flex; gap: 8px; align-items: flex-end">
+        <sc-for list="{{ hand }}" as="c" hint-placeholder-count="7">
+          <dc-import name="Card" card-title="{{ c.title }}" cost="{{ c.cost }}" type-line="{{ c.typeLine }}" pt="{{ c.pt }}" tint="{{ c.tint }}" glow="{{ c.glow }}" tapped="" hint-size="156px,156px"></dc-import>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="width: 320px; background: #1A2029; border: 1px solid #3A4658; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+      <div style="font-size: 12px; color: #8FD8FF; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase">Your priority</div>
+      <div style="font-size: 16px; font-weight: 600; line-height: 1.35">Main phase. Play a land or cast a spell.</div>
+      <div style="font-size: 12px; color: #9AA5B4">3 cards you can play are highlighted.</div>
+      <div style="display: flex; gap: 10px">
+        <button type="button" style="flex-grow: 1; height: 48px; border-radius: 10px; border: none; background: #66CCFF; color: #0B1A24; font-family: Inter, sans-serif; font-weight: 700; font-size: 15px; cursor: pointer">Pass (OK)</button>
+        <button type="button" style="flex-grow: 1; height: 48px; border-radius: 10px; border: 1px solid #3A4658; background: transparent; color: #E6EAF0; font-family: Inter, sans-serif; font-weight: 600; font-size: 15px; cursor: pointer">End Turn</button>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const phaseNames = [
+      ['Untap', false], ['Upkeep', false], ['Draw', false], ['Main 1', true], ['Combat', false],
+      ['Blockers', false], ['Damage', false], ['Main 2', true], ['End', false]
+    ];
+    const phases = phaseNames.map(([label, stop]) => {
+      const current = label === 'Main 1';
+      return {
+        label,
+        style: 'display:flex;align-items:center;gap:6px;font-size:12px;padding:6px 10px;border-radius:999px;' +
+          (current ? 'background:#66CCFF;color:#0B1A24;font-weight:700;' : 'background:#1A2029;color:#9AA5B4;border:1px solid #2A3240;'),
+        dotStyle: 'width:6px;height:6px;border-radius:50%;' + (stop ? (current ? 'background:#0B1A24;' : 'background:#9AA5B4;') : 'background:transparent;')
+      };
+    });
+    return {
+      opponents: [
+        { initial: 'K', player: 'Sam (Kozilek)', hand: 5, library: 81, commander: 'Kozilek, the Great Distortion', life: 31, cmdDamage: 0,
+          board: ['Sol Ring', 'Reality Smasher', 'Thought-Knot Seer', 'Eldrazi Temple', '6 lands'] },
+        { initial: 'A', player: 'AI 3 (Atraxa)', hand: 4, library: 79, commander: 'Atraxa', life: 27, cmdDamage: 0,
+          board: ['Arcane Signet', 'Wall of Roots', '7 lands'] },
+        { initial: 'J', player: 'Jo (Krenko)', hand: 2, library: 83, commander: 'Krenko, Mob Boss', life: 22, cmdDamage: 4,
+          board: ['Krenko, Mob Boss', '9 Goblin tokens', 'Impact Tremors', '5 lands'] }
+      ],
+      creatures: [
+        { title: 'Llanowar Elves', cost: '{G}', typeLine: 'Creature', pt: '1/1', tint: 'G', glow: 'actionable', tapped: '' },
+        { title: 'Craw Wurm', cost: '{4}{G}{G}', typeLine: 'Creature', pt: '6/4', tint: 'G', glow: 'none', tapped: '' },
+        { title: 'Sol Ring', cost: '{1}', typeLine: 'Artifact', pt: '', tint: 'C', glow: 'none', tapped: 'yes' }
+      ],
+      lands: [
+        { title: 'Forest', typeLine: 'Basic Land', glow: 'none', tapped: 'yes' },
+        { title: 'Forest', typeLine: 'Basic Land', glow: 'none', tapped: 'yes' },
+        { title: 'Forest', typeLine: 'Basic Land', glow: 'actionable', tapped: '' },
+        { title: 'Forest', typeLine: 'Basic Land', glow: 'actionable', tapped: '' },
+        { title: 'Command Tower', typeLine: 'Land', glow: 'actionable', tapped: '' }
+      ],
+      hand: [
+        { title: 'Forest', cost: '', typeLine: 'Basic Land', pt: '', tint: 'L', glow: 'actionable' },
+        { title: 'Garruk Wildspeaker', cost: '{2}{G}{G}', typeLine: 'Planeswalker', pt: '', tint: 'G', glow: 'actionable' },
+        { title: 'Cultivate', cost: '{2}{G}', typeLine: 'Sorcery', pt: '', tint: 'G', glow: 'actionable' },
+        { title: 'Primeval Titan', cost: '{4}{G}{G}', typeLine: 'Creature', pt: '6/6', tint: 'G', glow: 'dim' },
+        { title: 'Beast Within', cost: '{2}{G}', typeLine: 'Instant', pt: '', tint: 'G', glow: 'none' },
+        { title: 'Swiftfoot Boots', cost: '{2}', typeLine: 'Artifact', pt: '', tint: 'C', glow: 'none' },
+        { title: 'Craterhoof Behemoth', cost: '{5}{G}{G}{G}', typeLine: 'Creature', pt: '5/5', tint: 'G', glow: 'dim' }
+      ],
+      phases
+    };
+  }
+}
+</script>
+</body>
+</html>

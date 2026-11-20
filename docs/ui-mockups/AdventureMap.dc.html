@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Adventure map: team vote</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8FD8FF}a:hover{color:#C2EAFF}
+</style>
+</helmet>
+<div style="width: 1600px; height: 900px; box-sizing: border-box; background: #10141A; color: #E6EAF0; font-family: Inter, system-ui, sans-serif; display: flex; gap: 16px; padding: 20px">
+
+  <!-- Party -->
+  <div style="width: 300px; display: flex; flex-direction: column; gap: 12px">
+    <div style="font-size: 12px; color: #9AA5B4; letter-spacing: 0.06em; text-transform: uppercase">Act 1 · Zendikar · Floor 4</div>
+    <sc-for list="{{ heroes }}" as="h" hint-placeholder-count="4">
+      <div style="background: #1A2029; border: 1px solid #2A3240; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; justify-content: space-between">
+          <div style="font-weight: 600; font-size: 15px">{{ h.player }}</div>
+          <div style="font-size: 12px; color: #9AA5B4">{{ h.colors }}</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <div style="flex-grow: 1; height: 10px; border-radius: 999px; background: #2A3240; overflow: hidden" role="img" aria-label="{{ h.hpLabel }}">
+            <div style="{{ h.barStyle }}"></div>
+          </div>
+          <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 15px; min-width: 52px; text-align: right">{{ h.hp }} / {{ h.maxHp }}</div>
+        </div>
+        <div style="font-size: 12px; color: #9AA5B4">Deck {{ h.deck }} / {{ h.deckMax }} · {{ h.gear }}</div>
+      </div>
+    </sc-for>
+    <div style="margin-top: auto; background: #151A21; border: 1px solid #222A35; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 12px; color: #9AA5B4; letter-spacing: 0.06em; text-transform: uppercase">Team inventory</div>
+      <div style="font-size: 14px">23 unused cards · 340 gold</div>
+      <a href="#" style="font-size: 13px; font-weight: 600">Open inventory and decks</a>
+    </div>
+  </div>
+
+  <!-- Map -->
+  <div style="flex-grow: 1; position: relative; background: #151A21; border: 1px solid #222A35; border-radius: 16px; overflow: hidden">
+    <svg width="100%" height="100%" viewBox="0 0 900 860" preserveAspectRatio="none" style="position: absolute; inset: 0" aria-hidden="true">
+      <sc-for list="{{ edges }}" as="e" hint-placeholder-count="12">
+        <line x1="{{ e.x1 }}" y1="{{ e.y1 }}" x2="{{ e.x2 }}" y2="{{ e.y2 }}" stroke="{{ e.color }}" stroke-width="{{ e.width }}" stroke-dasharray="{{ e.dash }}"></line>
+      </sc-for>
+    </svg>
+    <sc-for list="{{ nodes }}" as="n" hint-placeholder-count="16">
+      <div style="{{ n.wrapStyle }}">
+        <button type="button" aria-label="{{ n.label }}" style="{{ n.style }}">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ n.d }}"></path></svg>
+        </button>
+        <sc-if value="{{ n.hasVotes }}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; top: -10px; right: -16px; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #F2B447; color: #231804">{{ n.votes }}</div>
+        </sc-if>
+        <div style="font-size: 11px; color: #C9D1DC; text-align: center; white-space: nowrap">{{ n.caption }}</div>
+      </div>
+    </sc-for>
+    <div style="position: absolute; left: 16px; bottom: 14px; display: flex; gap: 14px; font-size: 12px; color: #9AA5B4">
+      <span>Battle</span><span>Elite</span><span>Event ?</span><span>Shop</span><span>Treasure</span><span>Campfire</span><span>Draft</span><span>Boss</span>
+    </div>
+  </div>
+
+  <!-- Vote -->
+  <div style="width: 320px; display: flex; flex-direction: column; gap: 12px">
+    <div style="background: #1A2029; border: 1px solid #3A4658; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <div style="font-size: 16px; font-weight: 700">Where next?</div>
+        <div style="font-family: 'Space Grotesk', sans-serif; font-size: 14px; font-weight: 700; color: #F2B447">0:12</div>
+      </div>
+      <sc-for list="{{ choices }}" as="c" hint-placeholder-count="3">
+        <button type="button" style="{{ c.style }}">
+          <span style="display: flex; flex-direction: column; gap: 2px; text-align: left">
+            <span style="font-weight: 600; font-size: 14px">{{ c.title }}</span>
+            <span style="font-size: 12px; color: #9AA5B4">{{ c.detail }}</span>
+          </span>
+          <span style="font-size: 12px; font-weight: 700">{{ c.voters }}</span>
+        </button>
+      </sc-for>
+      <div style="font-size: 12px; color: #9AA5B4; line-height: 1.5">Tie? The Pathfinder decides. Pathfinder this floor: <span style="color: #E6EAF0; font-weight: 600">Jo</span></div>
+    </div>
+    <div style="background: #151A21; border: 1px solid #222A35; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 12px; color: #9AA5B4; letter-spacing: 0.06em; text-transform: uppercase">Scouting (Leather Boots)</div>
+      <div style="font-size: 13px; line-height: 1.5">Elite ahead: <span style="font-weight: 600">Garruk, the Veil-Cursed</span>. Emblem: Swarm Strength. Colors: G, B.</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const icons = {
+      battle: 'M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2',
+      elite: 'M12 2a7 7 0 0 0-4 12.7V18h8v-3.3A7 7 0 0 0 12 2zM9 22h6M9 10h.01M15 10h.01',
+      event: 'M9 9a3 3 0 1 1 4 2.8c-.6.3-1 1-1 1.7V15M12 19h.01',
+      shop: 'M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0',
+      treasure: 'M3 10h18v10H3zM3 10l2-5h14l2 5M12 10v4',
+      camp: 'M12 2c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 3-7 1 2 2 3 3 3 0-3-1-5 0-7z',
+      draft: 'M4 4h11v16H4zM9 2h11v16',
+      boss: 'M2 18l2-12 5 5 3-7 3 7 5-5 2 12zM2 21h20'
+    };
+    const pos = {
+      a: [60, 430], b1: [200, 250], b2: [200, 610], c1: [340, 160], c2: [340, 430], c3: [340, 700],
+      d1: [480, 250], d2: [480, 470], d3: [480, 690], e1: [620, 170], e2: [620, 430], e3: [620, 690],
+      f1: [740, 300], f2: [740, 560], boss: [850, 430]
+    };
+    const N = (id, type, state, caption, votes) => ({ id, type, state, caption, votes: votes || '' });
+    const list = [
+      N('a', 'battle', 'visited', 'Start'), N('b1', 'event', 'future', ''), N('b2', 'battle', 'visited', 'Won'),
+      N('c1', 'shop', 'future', ''), N('c2', 'treasure', 'future', ''), N('c3', 'camp', 'current', 'You are here'),
+      N('d1', 'elite', 'future', ''), N('d2', 'shop', 'option', 'Booster shop', '2 votes'), N('d3', 'elite', 'option', 'Elite', '1 vote'),
+      N('e1', 'battle', 'future', ''), N('e2', 'draft', 'future', ''), N('e3', 'event', 'option', 'Event ?', '1 vote'),
+      N('f1', 'camp', 'future', ''), N('f2', 'treasure', 'future', ''), N('boss', 'boss', 'future', 'Act boss')
+    ];
+    // NOTE: e3 sits two columns ahead; in the real game only the next column is votable. Shown here as a "Shortcut" rune option.
+    const links = [['a','b1'],['a','b2'],['b1','c1'],['b1','c2'],['b2','c2'],['b2','c3'],['c1','d1'],['c2','d1'],['c2','d2'],['c3','d2'],['c3','d3'],
+      ['d1','e1'],['d2','e2'],['d3','e3'],['d2','e1'],['e1','f1'],['e2','f1'],['e2','f2'],['e3','f2'],['f1','boss'],['f2','boss'],['c3','e3']];
+    const state = Object.fromEntries(list.map((n) => [n.id, n.state]));
+    const sx = (x) => x, sy = (y) => y;
+    const edges = links.map(([p, q]) => {
+      const hot = state[p] === 'current' && state[q] === 'option';
+      const done = state[p] === 'visited' && (state[q] === 'visited' || state[q] === 'current');
+      const shortcut = p === 'c3' && q === 'e3';
+      return { x1: sx(pos[p][0]), y1: sy(pos[p][1]), x2: sx(pos[q][0]), y2: sy(pos[q][1]),
+        color: hot ? '#66CCFF' : done ? '#6E7A8A' : '#2E3846', width: hot ? 3 : 2, dash: shortcut ? '6 6' : (hot || done ? '' : '4 6') };
+    });
+    const nodes = list.map((n) => {
+      const [x, y] = pos[n.id];
+      const looks = {
+        visited: 'background:#232B36;color:#6E7A8A;border:2px solid #323C4B;',
+        current: 'background:#E6EAF0;color:#10141A;border:2px solid #FFFFFF;box-shadow:0 0 0 4px rgba(230,234,240,0.25);',
+        option: 'background:#12303F;color:#8FD8FF;border:2px solid #66CCFF;box-shadow:0 0 16px rgba(102,204,255,0.45);',
+        future: 'background:#1A2029;color:#9AA5B4;border:2px solid #2E3846;'
+      };
+      const size = n.type === 'boss' ? 64 : 48;
+      return {
+        ...n,
+        d: icons[n.type],
+        label: n.type + (n.caption ? ': ' + n.caption : ''),
+        hasVotes: !!n.votes,
+        wrapStyle: 'position:absolute;left:calc(' + (x / 900 * 100) + '% - ' + size / 2 + 'px);top:calc(' + (y / 860 * 100) + '% - ' + size / 2 + 'px);display:flex;flex-direction:column;align-items:center;gap:6px;',
+        style: 'width:' + size + 'px;height:' + size + 'px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;' + looks[n.state]
+      };
+    });
+    const choice = (title, detail, voters, mine) => ({ title, detail, voters,
+      style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:10px 12px;border-radius:10px;cursor:pointer;font-family:Inter,sans-serif;color:#E6EAF0;' +
+        (mine ? 'background:#12303F;border:2px solid #66CCFF;' : 'background:#151A21;border:1px solid #2E3846;') });
+    const hero = (player, colors, hp, maxHp, deck, deckMax, gear) => ({ player, colors, hp, maxHp, deck, deckMax, gear,
+      hpLabel: player + ' health ' + hp + ' of ' + maxHp,
+      barStyle: 'height:100%;border-radius:999px;width:' + Math.round(hp / maxHp * 100) + '%;background:' + (hp / maxHp <= 0.25 ? '#E5484D' : '#46A758') + ';' });
+    return {
+      nodes, edges,
+      heroes: [
+        hero('You', 'G · U', 9, 12, 41, 41, 'Bigger Pockets, Leather Boots'),
+        hero('Sam', 'C', 12, 12, 40, 45, 'Satchel'),
+        hero('Jo', 'R · W', 1, 10, 40, 40, 'Revived at 1 HP'),
+        hero('Alex', 'B · G', 7, 14, 43, 50, 'Backpack, Life Amulet')
+      ],
+      choices: [
+        choice('Booster shop', 'Buy packs, heal, remove a card', 'You, Sam', true),
+        choice('Elite: Garruk', 'Guaranteed relic. Emblem fight.', 'Alex', false),
+        choice('Event ? (Shortcut rune)', 'Skips a row. Uses your rune.', 'Jo', false)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
