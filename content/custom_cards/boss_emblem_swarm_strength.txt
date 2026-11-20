@@ -1,0 +1,7 @@
+Name:Boss Emblem - Swarm Strength
+ManaCost:no cost
+Types:Enchantment
+S:Mode$ Continuous | EffectZone$ Command | Affected$ Creature.YouCtrl | AddPower$ X | AddToughness$ X | Description$ Creatures you control get +1/+1 for each other creature you control.
+# Number of creatures you control, minus 1 (the creature itself) = "each OTHER creature"
+SVar:X:Count$Valid Creature.YouCtrl/Minus.1
+Oracle:Creatures you control get +1/+1 for each other creature you control.

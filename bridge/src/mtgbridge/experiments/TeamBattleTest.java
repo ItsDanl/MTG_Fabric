@@ -34,6 +34,18 @@ public class TeamBattleTest {
         boolean sharedTurns = args[2].equals("shared");
         int bossLife = Integer.parseInt(args[3]);
         HeadlessMatch.startEngine(res);
+        mtgbridge.CustomContent.loadCustomCards("content/custom_cards");
+
+        // Optional boss emblems: -Demblems="Boss Emblem - Spirit Ward;Boss Emblem - Blood Harvest"
+        List<IPaperCard> emblems = new ArrayList<>();
+        String emblemProp = System.getProperty("emblems", "");
+        for (String name : emblemProp.split(";")) {
+            if (name.isBlank()) continue;
+            IPaperCard c = StaticData.instance().getCommonCards().getCard(name.trim());
+            if (c == null) { System.out.println("Unknown emblem: " + name); return; }
+            emblems.add(c);
+        }
+        System.out.println("Boss emblems: " + (emblems.isEmpty() ? "none" : emblemProp));
 
         int heroWins = 0, bossWins = 0, totalRounds = 0;
         long totalMs = 0;
@@ -45,6 +57,7 @@ public class TeamBattleTest {
             RegisteredPlayer boss = new RegisteredPlayer(bossDeck);
             boss.setStartingLife(bossLife);
             boss.setTeamNumber(2);
+            if (!emblems.isEmpty()) boss.addExtraCardsInCommandZone(emblems); // same call Adventure uses
             boss.setPlayer(new LobbyPlayerAi("BOSS (" + bossDeck.getName() + ")", null));
             players.add(boss);
 
@@ -91,6 +104,22 @@ public class TeamBattleTest {
             for (Player p : game.getPlayers()) lives.append(p.getName()).append("=").append(p.getLife()).append("  ");
             System.out.printf("Game %d: %s won | turns=%d | %.1fs | final life: %s%n",
                     g, bossWon ? "BOSS" : "HEROES", turns, ms / 1000.0, lives);
+            // Emblem evidence: count log lines mentioning each emblem or its tokens
+            if (!emblems.isEmpty()) {
+                StringBuilder ev = new StringBuilder("   emblem activity:");
+                for (IPaperCard e : emblems) {
+                    long n = log.stream().filter(x -> x.message().contains(e.getName())).count();
+                    ev.append(" [").append(e.getName().replace("Boss Emblem - ", "")).append(": ").append(n).append(" log lines]");
+                }
+                long spirits = log.stream().filter(x -> x.message().contains("Spirit Token")).count();
+                ev.append(" [Spirit token mentions: ").append(spirits).append("]");
+                System.out.println(ev);
+                if (g == 1) {
+                    List<String> lines = new ArrayList<>(log.stream().map(Object::toString).toList());
+                    java.util.Collections.reverse(lines); // oldest first
+                    java.nio.file.Files.write(java.nio.file.Path.of("build/emblem-game1.log"), lines);
+                }
+            }
             if (g == 1) {
                 long solRingUses = log.stream().filter(e -> e.message().contains("Sol Ring")).count();
                 System.out.println("   relic check: log lines mentioning Sol Ring = " + solRingUses);

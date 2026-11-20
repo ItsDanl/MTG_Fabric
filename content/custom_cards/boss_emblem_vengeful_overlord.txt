@@ -1,0 +1,7 @@
+Name:Boss Emblem - Vengeful Overlord
+ManaCost:no cost
+Types:Enchantment
+T:Mode$ DamageDoneOnce | ValidTarget$ You | TriggerZones$ Command | Execute$ TrigDamage | TriggerDescription$ Whenever you're dealt damage, you may have this emblem deal 3 damage to target creature. Then you may cast a spell from your hand without paying its mana cost.
+SVar:TrigDamage:DB$ DealDamage | ValidTgts$ Creature | TgtPrompt$ Select target creature | NumDmg$ 3 | Optional$ True | SubAbility$ DBPlay
+SVar:DBPlay:DB$ Play | Valid$ Card.nonLand+YouOwn | ValidZone$ Hand | WithoutManaCost$ True | Amount$ 1 | Controller$ You | Optional$ True
+Oracle:Whenever you're dealt damage, you may have this emblem deal 3 damage to target creature. Then you may cast a spell from your hand without paying its mana cost.

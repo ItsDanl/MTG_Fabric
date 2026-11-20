@@ -1,0 +1,6 @@
+Name:Boss Emblem - Spirit Ward
+ManaCost:no cost
+Types:Enchantment
+T:Mode$ DamageDoneOnce | ValidTarget$ You | TriggerZones$ Command | Execute$ TrigToken | TriggerDescription$ Whenever you're dealt damage, create a 1/1 white Spirit creature token with flying.
+SVar:TrigToken:DB$ Token | TokenScript$ w_1_1_spirit_flying | TokenOwner$ You
+Oracle:Whenever you're dealt damage, create a 1/1 white Spirit creature token with flying.
