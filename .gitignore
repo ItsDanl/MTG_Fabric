@@ -1,0 +1,5 @@
+# Compiled output - can always be rebuilt
+build/
+
+# Forge is downloaded separately (it's its own git repo). See README for the exact version.
+vendor/forge/
