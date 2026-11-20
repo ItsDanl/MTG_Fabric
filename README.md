@@ -12,7 +12,8 @@ Unity is the screen, and Forge's open-source rules engine handles the rules, car
 
 | Folder | What's in it | Do we edit it? |
 |---|---|---|
-| `vendor/forge/` | Forge's engine, AI and card data, downloaded unchanged | **Never** |
+| `vendor/forge/` | Forge's engine, AI, GUI logic (`forge-gui`) and card data, downloaded unchanged | **Never** |
+| `content/custom_cards/` | Our custom card scripts (boss emblems, later: your custom cards) | Yes |
 | `bridge/` | Our Java code that drives Forge (later: talks to Unity) | Yes |
 | `bridge/test-decks/` | Test decks in Moxfield "Export for MTG Arena" format | Yes |
 | `tools/dev-stubs/` | Stand-ins used only in Claude's cloud workspace (see below) | Rarely |
@@ -38,6 +39,18 @@ a JSON snapshot of the board after every game event. The message format is in **
 - Bug found and fixed: Forge's land-type list wasn't loaded, so Forests/Islands/etc. made no mana
   (the green AI never cast a spell). `HeadlessMatch` now prints spells cast per player and warns on zero.
 
+## Step 2b result: human players (Option B) ✅
+`bridge/src/mtgbridge/human/`: human seats play through **Forge's own human controller** (`PlayerControllerHuman`,
+from `forge-gui`), with every screen call translated to JSON. Protocol v2 in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+- `HumanGameServer`: N human seats (in connection order) + AI seats, Commander rules, Forge's `HostedMatch`.
+- `JsonGuiGame`: prompts, buttons, Arena-style highlights (playable cards, auto-tap preview), questions/replies.
+- `tools/scripted_human.py`: a test "human" that plays full games over the protocol (`--manual-mana` = tap lands by hand).
+- Tested: 1 human vs AI, **2 humans + 1 AI**, manual mana tapping, hidden hands.
+
+## Boss emblems and custom cards
+`content/custom_cards/`: our own Forge card scripts, loaded by `CustomContent.java` (same approach as Forge's Adventure mode).
+7 boss emblems so far, all tested in 4-heroes-vs-boss fights (`experiments/TeamBattleTest.java`).
+
 ## Building and running (Claude's cloud workspace)
 ```bash
 bash tools/dev-build.sh                 # add --engine to rebuild Forge too
@@ -45,12 +58,17 @@ CP="$(cat build/classpath.txt):build/engine-classes:build/bridge-classes"
 java -cp "$CP" mtgbridge.HeadlessMatch vendor/forge/forge-gui/res bridge/test-decks/eldrazi-kozilek.txt bridge/test-decks/green-omnath.txt
 java -cp "$CP" mtgbridge.GameServer   vendor/forge/forge-gui/res --delay-ms 100 bridge/test-decks/*.txt
 python3 tools/watch_game.py 7777        # second terminal
+
+# Human players (protocol v2) - needs build/gui-classes on the classpath
+CPH="$(cat build/human-classpath.txt)"
+java -cp "$CPH" mtgbridge.human.HumanGameServer vendor/forge/forge-gui --port 7777 --humans 1 bridge/test-decks/green-omnath.txt bridge/test-decks/eldrazi-kozilek.txt
+python3 tools/scripted_human.py 7777    # second terminal (add --manual-mana to tap lands by hand)
 ```
 On a normal PC this will be replaced by a Maven or Gradle build of `bridge/` that depends on Forge's modules (handoff task).
 
 ## About `tools/dev-stubs/`
 Claude's cloud workspace can't download from Maven Central, so a few small libraries
-(Sentry crash reporting, tinylog logging, one newer commons-lang3 helper) are replaced
+(Sentry crash reporting, tinylog logging, jupnp port mapping, one newer commons-lang3 helper) are replaced
 there by do-nothing stand-ins, and one Forge file is compiled from a patched copy
 (`getIfNull` → `defaultIfNull`, same behavior). **On a normal PC none of this is needed**:
 Maven downloads the real libraries.
