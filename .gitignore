@@ -18,3 +18,6 @@ unity/.vs/
 
 # Maven output of our bridge
 bridge/target/
+
+# Temporary scenes the Unity test runner leaves behind when a run is interrupted
+unity/Assets/InitTestScene*
