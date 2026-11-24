@@ -3,3 +3,15 @@ build/
 
 # Forge is downloaded separately (it's its own git repo). See README for the exact version.
 vendor/forge/
+
+# Unity (generated folders - rebuilt by the editor)
+unity/[Ll]ibrary/
+unity/[Tt]emp/
+unity/[Ll]ogs/
+unity/[Oo]bj/
+unity/[Bb]uild/
+unity/[Bb]uilds/
+unity/[Uu]ser[Ss]ettings/
+unity/*.csproj
+unity/*.sln
+unity/.vs/

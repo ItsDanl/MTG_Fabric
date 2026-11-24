@@ -1,0 +1,50 @@
+# MTG Fabric — notes for Claude (read first)
+
+Free, private, non-commercial Magic: The Gathering game for friends. **Never add monetization of any kind.**
+Unity (C#) is the client; Forge (Java, GPL-3.0) is the authoritative rules engine, cards and AI.
+Repo: https://github.com/ItsDanl/MTG_Fabric (private — never change visibility). Branch `main`.
+
+The user is an experienced developer but **new to Unity and has never used Java**: explain Unity/Java
+decisions in plain words, give exact commands (PowerShell unless noted), warn before anything destructive.
+Plan larger steps briefly, then do the work.
+
+**Start here:** `docs/HANDOFF.md` (where the project stands, first tasks, known gaps) and
+`docs/DIRECTIVE.md` (the user's full development directive). Keep `DEVELOPMENT_STATUS.md` updated.
+
+## Architecture (decided — don't redesign without a demonstrated need)
+- **Forge = authority.** Rules, stack, mana, combat, AI, decisions all happen in Forge. Unity only renders
+  the state Forge sends and sends player actions back. Never assume an action succeeded.
+- **Human input = "Option B":** Forge's own `PlayerControllerHuman` (from `forge-gui`) drives human seats;
+  our `JsonGuiGame` (implements Forge's `IGuiGame` via `AbstractGuiGame`) turns every screen call into JSON.
+  Do not rebuild Forge's decision system in C#.
+- **Protocol:** JSON Lines over TCP on localhost (default port 7777). v1 = AI-only stream (`GameServer`),
+  v2 = humans (`human/HumanGameServer`). Spec: `docs/PROTOCOL.md`. Extend it, don't replace it.
+- **Forge is vendored unchanged** in `vendor/forge/` (git-ignored, downloaded separately) **except our two
+  patches** in `patches/` (shared turns with individual life; per-turn life-loss cap). Apply with
+  `bash tools/apply-forge-patches.sh` (Git Bash). Never edit Forge files directly — add a new numbered patch.
+- **Our content** (custom cards, boss emblems) lives in `content/custom_cards/` in Forge script format,
+  loaded by `CustomContent.java`. Never mixed into Forge's folders.
+- Card images: Scryfall, downloaded on first use and cached. Never bundle images.
+- Deck import: Moxfield "Export for MTG Arena" text (`DeckText.java` already parses it).
+
+## Pinned versions
+- Forge: https://github.com/Card-Forge/forge commit `24b9d9660371331996bd8e8b897072e05f9962cc`
+  (Maven multi-module; we need `forge-core`, `forge-game`, `forge-ai`, `forge-gui` + `forge-gui/res` data).
+- Java: Forge and the bridge compile with `--release 17`. A JDK 17 or 21 works; keep `release 17`.
+- Unity: Unity 6 LTS (6000.x). The Unity project goes in `unity/` at the repo root.
+
+## Things that will bite you
+- `tools/dev-build.sh` and `tools/dev-stubs/` exist **only** because Claude's cloud workspace couldn't
+  reach Maven Central. On this PC, use Maven with the real libraries; don't use the stubs.
+- Headless startup needs Forge's TypeLists.txt etc. — see `HeadlessMatch.startEngine` (AI tools) and
+  `HumanGameServer` (uses Forge's `FModel.initialize`). Without TypeLists, basic lands make no mana.
+- `HeadlessGuiBase` appends `/` to the assets path; check paths work with Windows backslashes.
+- Patch files must keep LF line endings (`.gitattributes` enforces this). If `git apply` fails, check CRLF first.
+- Actions from the client run on their own thread (`ClientConnection.actionThread`) — running them on the
+  socket reader thread deadlocks Forge. Keep it that way.
+- Two Forge preferences are switched on in `HumanGameServer`: `UI_SHOW_ACTIONABLE_HIGHLIGHTS` and
+  `UI_SHOW_AUTOTAP_PREVIEW` (without them the `selection` message has no playable/auto-tap info).
+
+## Git rules
+Meaningful commits; end messages with the attribution lines your harness specifies. **Ask before pushing.**
+Never commit `vendor/forge/`, `build/`, Unity `Library/`/`Temp/`/`Logs/`/`UserSettings/`, secrets or local paths.
