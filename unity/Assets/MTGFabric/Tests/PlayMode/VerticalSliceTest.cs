@@ -204,7 +204,7 @@ namespace MTGFabric.Tests
                     var blocker = Me.battlefield.FirstOrDefault(c => sel.actionableCardIds.Contains(c.id) && Session.CombatOf(c.id) == null);
                     if (blocker != null)
                     {
-                        ClickCardWidget(blocker.id);
+                        DragCardOnto(blocker.id, Session.State.combat.Select(a => a.attackerId).First(id => FindCardWidget("Table", id) != null)); // Arena-style drag to block
                         yield return WaitUntil(() => Session.CombatOf(blocker.id)?.blockerIds.Contains(blocker.id) == true, 10, "block not declared in Forge");
                         yield return null;
                         Assert.IsTrue(HasCombatStrip(blocker.id), "blocker not marked on the table");
@@ -381,6 +381,20 @@ namespace MTGFabric.Tests
             var b = GameObject.Find(name)?.GetComponent<Button>();
             Assert.IsNotNull(b, "button " + name);
             if (b.interactable) b.onClick.Invoke();
+        }
+
+        static void DragCardOnto(int cardId, int targetCardId)
+        {
+            var go = FindCardWidget("My Board", cardId);
+            var target = FindCardWidget("Table", targetCardId);
+            Assert.IsNotNull(go, "blocker widget");
+            Assert.IsNotNull(target, "attacker widget");
+            var data = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+            ExecuteEvents.Execute(go, data, ExecuteEvents.beginDragHandler);
+            data.position = RectTransformUtility.WorldToScreenPoint(null, target.transform.position);
+            ExecuteEvents.Execute(go, data, ExecuteEvents.dragHandler);
+            data.pointerCurrentRaycast = new RaycastResult { gameObject = target };
+            ExecuteEvents.Execute(go, data, ExecuteEvents.endDragHandler);
         }
 
         static GameObject FindCardWidget(string area, int cardId)

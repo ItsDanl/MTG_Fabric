@@ -47,6 +47,10 @@ namespace MTGFabric.UI
         Image myInfoImage;
         RequestDialog requestDialog;
         RectTransform noticeLayer, picker;
+        Arrows arrows;
+        readonly Dictionary<int, RectTransform> cardAnchors = new Dictionary<int, RectTransform>();
+        readonly Dictionary<int, RectTransform> playerAnchors = new Dictionary<int, RectTransform>();
+        readonly Dictionary<int, RectTransform> stackAnchors = new Dictionary<int, RectTransform>();
         int inspectedId = -1, inspectorArtId = -1;
         int viewPlayerId = -1;   // zone popup opened by the player (-1 = none)
         string viewZone;
@@ -188,6 +192,7 @@ namespace MTGFabric.UI
             flash = Ui.Panel(root, "Incorrect Flash", new Color(Theme.Danger.r, Theme.Danger.g, Theme.Danger.b, 0.18f), false);
             Ui.Stretch(flash.rectTransform);
             flash.enabled = false;
+            arrows = new Arrows(Ui.Stretch(Ui.Rect(root, "Arrows")));
             picker = Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, 0.55f)).rectTransform);
             picker.gameObject.SetActive(false);
             requestDialog = new RequestDialog(root, session, Inspect);
@@ -244,6 +249,9 @@ namespace MTGFabric.UI
             RefreshTopBar(s);
             RefreshHistory();
             RefreshPrompt();
+            cardAnchors.Clear();
+            playerAnchors.Clear();
+            stackAnchors.Clear();
             if (s != null)
             {
                 RefreshOpponents(s);
@@ -251,6 +259,7 @@ namespace MTGFabric.UI
                 RefreshStack(s);
             }
             RefreshPicker();
+            RefreshArrows(s);
             var inspected = session.FindCard(inspectedId);
             if (inspected != null) Inspect(inspected); // keep the inspector in sync with Forge's latest state
             else if (inspectedId >= 0) { inspectedId = inspectorArtId = -1; inspectorArt.enabled = false; inspectorText.text = "Hover a card to see its details."; inspectorText.rectTransform.anchorMax = Vector2.one; }
@@ -372,10 +381,22 @@ namespace MTGFabric.UI
 
             var b = session.Buttons;
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen;
-            Ui.SetLabel(okButton, string.IsNullOrEmpty(b.ok.label) ? "OK" : b.ok.label + "  (Space)");
+            Ui.SetLabel(okButton, ContextLabel(p?.message ?? "", b.ok.label));
             okButton.interactable = live && b.ok.enabled;
             Ui.SetLabel(cancelButton, string.IsNullOrEmpty(b.cancel.label) ? "Cancel" : b.cancel.label);
             cancelButton.interactable = live && b.cancel.enabled;
+        }
+
+        /// <summary>Arena-style label for the main button, from what Forge is waiting for; Forge's label otherwise.</summary>
+        string ContextLabel(string prompt, string forgeLabel)
+        {
+            var s = session.State;
+            if (prompt.StartsWith("Priority:")) return s != null && s.stack.Count > 0 ? "Resolve" : "Pass";
+            if (prompt.StartsWith("Select creatures to attack"))
+                return s != null && s.combat.Count > 0 ? "Attack" : "No attacks";
+            if (prompt.StartsWith("Select creatures to block"))
+                return s != null && s.combat.Any(a => a.blockerIds.Count > 0) ? "Block" : "No blocks";
+            return string.IsNullOrEmpty(forgeLabel) ? "OK" : forgeLabel;
         }
 
         void RefreshOpponents(StateMessage s)
@@ -403,7 +424,7 @@ namespace MTGFabric.UI
                 gl.cellSize = new Vector2(CardWidget.BaseHeight * 0.62f, CardWidget.BaseHeight * 0.62f);
                 // Non-lands first, then lands, so creatures stay visible when space runs out.
                 foreach (var group in Piles(p.battlefield.OrderBy(c => c.IsLand ? 1 : 0)))
-                    CardWidget.Create(grid, group[0], session.HighlightFor(group[0].id), 0.6f, Inspect, ClickCard, group.Count, session.CombatNote(group[0].id));
+                    Anchor(group, CardWidget.Create(grid, group[0], session.HighlightFor(group[0].id), 0.6f, Inspect, ClickCard, group.Count, session.CombatNote(group[0].id)));
             }
         }
 
@@ -425,10 +446,14 @@ namespace MTGFabric.UI
             Ui.Clear(myBattlefieldMain);
             Ui.Clear(myBattlefieldLands);
             foreach (var group in Piles(me.battlefield.Where(c => !c.IsLand)))
-                CardWidget.Create(myBattlefieldMain, group[0], session.HighlightFor(group[0].id), 0.75f, Inspect, ClickCard, group.Count, session.CombatNote(group[0].id));
+            {
+                var mine = CardWidget.Create(myBattlefieldMain, group[0], session.HighlightFor(group[0].id), 0.75f, Inspect, ClickCard, group.Count, session.CombatNote(group[0].id));
+                Anchor(group, mine);
+                if (group[0].IsCreature) BattlefieldDrag.Attach(mine, arrows, target => DropOn(group[0].id, target));
+            }
             // Lands are never piled: each one can be tapped separately for mana.
             foreach (var land in me.battlefield.Where(c => c.IsLand))
-                CardWidget.Create(myBattlefieldLands, land, session.HighlightFor(land.id), 0.75f, Inspect, ClickCard);
+                cardAnchors[land.id] = (RectTransform)CardWidget.Create(myBattlefieldLands, land, session.HighlightFor(land.id), 0.75f, Inspect, ClickCard).transform;
 
             Ui.Clear(myHand);
             float cell = CardWidget.BaseHeight, width = myHand.rect.width;
@@ -467,6 +492,7 @@ namespace MTGFabric.UI
             foreach (var cd in p.commanderDamageTaken)
                 sb.Append("    ").Append(Icons.Game(Icons.CrossedSwords, "#F87171")).Append(' ').Append(cd.damage);
             var t = Ui.Text(row, sb.ToString(), 15, Theme.Text, TextAlignmentOptions.MidlineLeft, "Player " + p.id);
+            playerAnchors[p.id] = t.rectTransform;
             t.textWrappingMode = TextWrappingModes.NoWrap;
             Ui.Size(t, -1, -1, 1);
             // Clicking the player line picks the player (targets, attack targets).
@@ -493,6 +519,7 @@ namespace MTGFabric.UI
             {
                 bool selectable = session.Selection.selectableStackIds.Contains(item.id);
                 var row = Ui.Panel(stackContent, "Stack " + item.id, selectable ? Theme.Selectable : Theme.Panel);
+                stackAnchors[item.id] = row.rectTransform;
                 var t = Ui.Text(row.transform, item.text, 14, Theme.Text);
                 Ui.Stretch(t.rectTransform, 6, 4, 6, 4);
                 Ui.Size(row, -1, 54);
@@ -518,6 +545,61 @@ namespace MTGFabric.UI
                     : "id:" + c.id)
                 .Select(g => g.ToList());
         }
+
+        void Anchor(List<CardState> pile, CardWidget widget)
+        {
+            foreach (var c in pile) cardAnchors[c.id] = (RectTransform)widget.transform;
+        }
+
+        static readonly Color TargetArrow = new Color(0.96f, 0.62f, 0.04f, 0.9f);
+        static readonly Color AttackArrow = new Color(0.9f, 0.28f, 0.3f, 0.9f);
+        static readonly Color BlockArrow = new Color(0.45f, 0.65f, 1f, 0.9f);
+
+        /// <summary>Targets of everything on the stack, attackers to what they attack, blockers to what they block.</summary>
+        void RefreshArrows(StateMessage s)
+        {
+            arrows.Clear();
+            if (s == null) return;
+            Canvas.ForceUpdateCanvases(); // widgets were just rebuilt: lay them out before reading positions
+            foreach (var item in s.stack)
+            {
+                stackAnchors.TryGetValue(item.id, out var from);
+                foreach (int id in item.targetCardIds) arrows.Draw(from, Get(cardAnchors, id), TargetArrow);
+                foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow);
+                foreach (int id in item.targetStackIds) arrows.Draw(from, Get(stackAnchors, id), TargetArrow);
+            }
+            foreach (var a in s.combat)
+            {
+                var attacker = Get(cardAnchors, a.attackerId);
+                if (a.blockerIds.Count == 0)
+                    arrows.Draw(attacker, a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : Get(cardAnchors, a.defenderId), AttackArrow);
+                foreach (int b in a.blockerIds) arrows.Draw(Get(cardAnchors, b), attacker, BlockArrow);
+            }
+        }
+
+        /// <summary>
+        /// Dropping my creature on an attacker = block it; on a player = attack them. Forge's combat input is
+        /// click-based (pick the attacker/defender, then my creature), so the drop becomes those two clicks.
+        /// </summary>
+        void DropOn(int myCreatureId, GameObject target)
+        {
+            string prompt = session.Prompt?.message ?? "";
+            var card = target.GetComponentInParent<CardWidget>();
+            if (prompt.StartsWith("Select creatures to block") && card != null && session.CombatOf(card.CardId)?.attackerId == card.CardId)
+            {
+                session.ClickCard(card.CardId);
+                session.ClickCard(myCreatureId);
+            }
+            else if (prompt.StartsWith("Select creatures to attack"))
+            {
+                var player = playerAnchors.FirstOrDefault(kv => target.transform.IsChildOf(kv.Value) || target.transform == kv.Value);
+                if (player.Value != null) session.ClickPlayer(player.Key);
+                else if (card != null) session.ClickCard(card.CardId); // a planeswalker or battle
+                session.ClickCard(myCreatureId);
+            }
+        }
+
+        static RectTransform Get(Dictionary<int, RectTransform> map, int id) => map.TryGetValue(id, out var rt) ? rt : null;
 
         /// <summary>Tokens pile only with tokens in the same combat role against the same defender.</summary>
         string CombatKey(int id)

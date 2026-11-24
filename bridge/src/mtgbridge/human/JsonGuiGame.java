@@ -269,15 +269,52 @@ public class JsonGuiGame extends AbstractGuiGame {
         return result;
     }
 
+    /**
+     * Scry and similar: {@code cards} is the whole zone (e.g. the library), {@code manipulable} the cards the player
+     * may move. Only the movable cards are sent ("arrange"); the reply puts each on top or bottom, in order.
+     * The result is the whole zone: top cards, the untouched rest in its order, then bottom cards.
+     */
     @Override
     public List<CardView> manipulateCardList(String title, Iterable<CardView> cards, Iterable<CardView> manipulable, boolean toTop, boolean toBottom, boolean toAnywhere) {
-        List<CardView> list = new ArrayList<>();
-        cards.forEach(list::add);
-        List<Integer> order = askChoose("order", title, list.size(), list.size(), list, null);
-        if (order == null || order.size() != list.size()) return list;
+        List<CardView> all = new ArrayList<>();
+        cards.forEach(all::add);
+        List<CardView> movable = new ArrayList<>();
+        manipulable.forEach(movable::add);
+
+        JsonObject r = new JsonObject();
+        r.addProperty("kind", "arrange");
+        r.addProperty("title", title);
+        r.addProperty("topOK", toTop || toAnywhere);
+        r.addProperty("bottomOK", toBottom || toAnywhere);
+        JsonArray opts = new JsonArray();
+        for (int i = 0; i < movable.size(); i++) {
+            JsonObject o = describe(movable.get(i), null);
+            o.addProperty("index", i);
+            opts.add(o);
+        }
+        r.add("options", opts);
+        JsonObject reply = ask(r);
+
+        List<Integer> top = indices(reply, "top"), bottom = indices(reply, "bottom");
+        Set<Integer> placed = new HashSet<>(top);
+        placed.addAll(bottom);
+        boolean valid = top.size() + bottom.size() == movable.size() && placed.size() == movable.size()
+                && placed.stream().allMatch(i -> i >= 0 && i < movable.size())
+                && (toTop || toAnywhere || top.isEmpty()) && (toBottom || toAnywhere || bottom.isEmpty());
+        if (!valid) return all; // no usable answer: leave everything where it is
+
         List<CardView> result = new ArrayList<>();
-        for (int i : order) result.add(list.get(i));
+        for (int i : top) result.add(movable.get(i));
+        for (CardView c : all) if (!movable.contains(c)) result.add(c);
+        for (int i : bottom) result.add(movable.get(i));
         return result;
+    }
+
+    private static List<Integer> indices(JsonObject reply, String key) {
+        List<Integer> out = new ArrayList<>();
+        if (reply != null && reply.has(key) && reply.get(key).isJsonArray())
+            for (JsonElement e : reply.getAsJsonArray(key)) out.add(e.getAsInt());
+        return out;
     }
 
     @Override
@@ -295,35 +332,71 @@ public class JsonGuiGame extends AbstractGuiGame {
      */
     @Override
     public Map<CardView, Integer> assignCombatDamage(CardView attacker, List<CardView> blockers, int damage, GameEntityView defender, boolean overrideOrder, boolean maySkip) {
+        // Same rules as Forge desktop's VAssignCombatDamage: the defender can be assigned damage only with trample
+        // (or a "divide as you choose" override); blockers in order unless overridden; deathtouch makes 1 lethal.
+        boolean deathtouch = attacker.getCurrentState().hasDeathtouch();
+        boolean defenderAllowed = defender != null && (attacker.getCurrentState().hasTrample() || overrideOrder);
+        List<Integer> lethal = new ArrayList<>();
+        for (CardView b : blockers) lethal.add(deathtouch ? Math.min(1, Math.max(0, b.getLethalDamage())) : Math.max(0, b.getLethalDamage()));
+
         JsonObject r = new JsonObject();
         r.addProperty("kind", "assignCombatDamage");
         r.addProperty("attackerId", attacker.getId());
-        r.add("blockerIds", ids(blockers));
         r.addProperty("damage", damage);
-        r.addProperty("defenderId", defender == null ? -1 : defender.getId());
-        JsonObject reply = ask(r);
-        Map<CardView, Integer> result = new LinkedHashMap<>();
-        if (reply != null && reply.has("assignments") && reply.get("assignments").isJsonObject()) {
-            int total = 0;
-            for (Map.Entry<String, JsonElement> e : reply.getAsJsonObject("assignments").entrySet()) {
-                int id = Integer.parseInt(e.getKey());
-                int amount = e.getValue().getAsInt();
-                total += amount;
-                if (id == -1) { result.put(null, amount); continue; } // -1 = the defending player/planeswalker
-                for (CardView b : blockers) if (b.getId() == id) result.put(b, amount);
-            }
-            if (total == damage) return result;
-            result.clear(); // invalid total: fall back to the default below
+        r.addProperty("ordered", !overrideOrder);
+        r.addProperty("defenderId", defenderAllowed ? defender.getId() : -1);
+        r.addProperty("defenderIsPlayer", defender instanceof PlayerView);
+        JsonArray targets = new JsonArray();
+        for (int i = 0; i < blockers.size(); i++) {
+            JsonObject t = new JsonObject();
+            t.addProperty("cardId", blockers.get(i).getId());
+            t.addProperty("lethal", lethal.get(i));
+            targets.add(t);
         }
+        r.add("targets", targets);
+        r.add("blockerIds", ids(blockers));
+        JsonObject reply = ask(r);
+
+        if (reply != null && reply.has("assignments") && reply.get("assignments").isJsonObject()) {
+            JsonObject a = reply.getAsJsonObject("assignments");
+            int[] amounts = new int[blockers.size()];
+            int toDefender = 0, total = 0;
+            boolean known = true;
+            for (Map.Entry<String, JsonElement> e : a.entrySet()) {
+                int id = Integer.parseInt(e.getKey()), amount = e.getValue().getAsInt();
+                if (amount < 0) known = false;
+                total += amount;
+                if (id == -1) { toDefender = amount; continue; } // -1 = the defending player/planeswalker
+                int index = -1;
+                for (int i = 0; i < blockers.size(); i++) if (blockers.get(i).getId() == id) index = i;
+                if (index < 0) known = false; else amounts[index] = amount;
+            }
+            boolean valid = known && total == damage && (toDefender == 0 || defenderAllowed);
+            for (int i = 0; valid && i < blockers.size(); i++) {
+                boolean earlierLethal = true;
+                for (int j = 0; j < i; j++) earlierLethal &= amounts[j] >= lethal.get(j);
+                if (!overrideOrder && amounts[i] > 0 && !earlierLethal) valid = false;
+            }
+            if (valid && toDefender > 0)
+                for (int i = 0; i < blockers.size(); i++) valid &= amounts[i] >= lethal.get(i);
+            if (valid) {
+                Map<CardView, Integer> result = new LinkedHashMap<>();
+                for (int i = 0; i < blockers.size(); i++) if (amounts[i] > 0) result.put(blockers.get(i), amounts[i]);
+                if (toDefender > 0) result.put(null, toDefender);
+                return result;
+            }
+        }
+
+        // Default: lethal damage to each blocker in order, the rest to the defender (if allowed) or the last blocker.
+        Map<CardView, Integer> result = new LinkedHashMap<>();
         int left = damage;
-        for (CardView b : blockers) {
-            int lethal = Math.max(0, b.getCurrentState().getToughness() - b.getDamage());
-            int give = Math.min(left, Math.max(lethal, 1));
-            result.put(b, give);
+        for (int i = 0; i < blockers.size() && left > 0; i++) {
+            int give = Math.min(left, Math.max(lethal.get(i), 1));
+            result.put(blockers.get(i), give);
             left -= give;
         }
         if (left > 0) {
-            if (defender != null && overrideOrder) result.put(null, left);
+            if (defenderAllowed) result.put(null, left);
             else if (!blockers.isEmpty()) result.merge(blockers.get(blockers.size() - 1), left, Integer::sum);
         }
         return result;
@@ -519,12 +592,13 @@ public class JsonGuiGame extends AbstractGuiGame {
 
     /** Turns any choice Forge offers (a card, a player, an ability, plain text...) into JSON. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static JsonObject describe(Object o, FSerializableFunction display) {
+    private JsonObject describe(Object o, FSerializableFunction display) {
         JsonObject j = new JsonObject();
+        boolean hidden = o instanceof CardView card && !canSee(card);
         if (o instanceof CardView c) {
             j.addProperty("kind", "card");
             j.addProperty("cardId", c.getId());
-            j.addProperty("label", c.isFaceDown() ? "Face-down card" : c.getCurrentState().getName());
+            j.addProperty("label", hidden ? "Hidden card" : c.isFaceDown() ? "Face-down card" : c.getCurrentState().getName());
         } else if (o instanceof PlayerView p) {
             j.addProperty("kind", "player");
             j.addProperty("playerId", p.getId());
@@ -541,10 +615,19 @@ public class JsonGuiGame extends AbstractGuiGame {
             j.addProperty("kind", "text");
             j.addProperty("label", String.valueOf(o));
         }
-        if (display != null) {
+        if (display != null && !hidden) {
             try { j.addProperty("label", String.valueOf(display.apply(o))); } catch (Exception ignored) {}
         }
         return j;
+    }
+
+    /** Forge's own visibility rule, as in the state snapshots: may one of this screen's players see the card? */
+    private boolean canSee(CardView c) {
+        GameView gv = getGameView();
+        if (gv == null) return false;
+        List<PlayerView> viewers = new ArrayList<>();
+        for (PlayerView p : gv.getPlayers()) if (myPlayerIds.contains(p.getId())) viewers.add(p);
+        return c.canBeShownToAny(viewers);
     }
 
     private static JsonArray ids(Iterable<? extends TrackableObject> objects) {

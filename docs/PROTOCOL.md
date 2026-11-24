@@ -54,7 +54,8 @@ Check `protocolVersion` and refuse to continue if it's not one you understand.
   "gameOver": false,
   "players": [ /* one per player, see below */ ],
   "stack": [                        // top of the stack first
-    {"id": 812, "text": "Kozilek, the Great Distortion - ...", "sourceCardId": 100, "controllerId": 0}
+    {"id": 812, "text": "Kozilek, the Great Distortion - ...", "sourceCardId": 100, "controllerId": 0,
+     "targetCardIds": [57], "targetPlayerIds": [], "targetStackIds": []}
   ],
   "combat": [                       // one entry per attacker; empty outside combat
     {"attackerId": 65, "defenderId": 1, "defenderIsPlayer": true,   // defender: player id, or planeswalker/battle card id
@@ -217,10 +218,12 @@ The game waits until you answer.
 | `chooseAbility` | same; only sent when a card has 2+ abilities | `{"indices":[0]}` or `[]` to cancel |
 | `order` | `title`, `options` (current order) | `{"indices":[2,0,1]}` (new order, all indices) |
 | `number` / `text` | `title`, `message`, `initial` | `{"value":"3"}` |
-| `assignCombatDamage` | `attackerId`, `blockerIds`, `damage`, `defenderId` | `{"assignments":{"40":3,"41":2}}` (id -1 = defending player). Totals must equal `damage`. Send `{}` to use the default (lethal damage in order). |
+| `assignCombatDamage` | `attackerId`, `damage`, `targets:[{cardId,lethal}]` (blockers in order), `ordered`, `defenderId` (-1 = no trample: can't assign to the defender), `defenderIsPlayer` | `{"assignments":{"40":3,"-1":2}}` (-1 = defender). Total must equal `damage`; if `ordered`, a blocker gets damage only after earlier ones have `lethal`; the defender only after all blockers have lethal. Invalid or `{}` = Forge's default. |
+| `arrange` | `title`, `options` (the movable cards only, e.g. the scried cards), `topOK`, `bottomOK` | `{"top":[i,...],"bottom":[i,...]}` every option exactly once; first in `top` = top card. Invalid = no change. |
 | `assignAmount` | `amount`, `label`, `options` | `{"amounts":[2,3]}` (same order as options). `{}` = spread evenly. |
 
 Option `kind`s: `card` (has `cardId`), `player` (`playerId`), `ability` (`cardId` of its card), `stackItem` (`stackId`), `text`.
+Card options are labelled by name only if Forge lets your player see the card (otherwise "Hidden card").
 An invalid or missing answer falls back to the default / minimum.
 
 ### Popups and signals

@@ -75,7 +75,14 @@ namespace MTGFabric.Cards
                 var (key, name, set) = queue.Dequeue();
                 byte[] bytes = null;
                 // Forge's set code can differ from Scryfall's (e.g. very new sets); fall back to any printing.
-                foreach (string url in new[] { string.IsNullOrEmpty(set) ? null : Url(name, set), Url(name, null) })
+                // Forge calls tokens "Plant Token" with the parent set code; Scryfall files them as "Plant" in set "t" + code.
+                string lookup = name, lookupSet = set;
+                if (name.EndsWith(" Token"))
+                {
+                    lookup = name.Substring(0, name.Length - " Token".Length);
+                    if (!string.IsNullOrEmpty(set)) lookupSet = "t" + set;
+                }
+                foreach (string url in new[] { string.IsNullOrEmpty(lookupSet) ? null : Url(lookup, lookupSet), Url(lookup, null) })
                 {
                     if (url == null) continue;
                     using (var req = UnityWebRequest.Get(url))

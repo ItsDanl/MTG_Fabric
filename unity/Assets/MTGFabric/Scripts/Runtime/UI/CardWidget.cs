@@ -23,6 +23,7 @@ namespace MTGFabric.UI
         public const float BaseWidth = 100, BaseHeight = 140;
 
         CardState card;
+        public int CardId => card.id;
         Action<CardState> onHover;
         Action<CardState> onClick;
 

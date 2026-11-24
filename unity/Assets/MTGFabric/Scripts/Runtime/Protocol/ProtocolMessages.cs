@@ -105,6 +105,9 @@ namespace MTGFabric.Protocol
         public string text = "";
         public int sourceCardId = -1;
         public int controllerId = -1;
+        public List<int> targetCardIds = new List<int>();
+        public List<int> targetPlayerIds = new List<int>();
+        public List<int> targetStackIds = new List<int>();
     }
 
     public sealed class PromptMessage : ServerMessage
@@ -168,10 +171,22 @@ namespace MTGFabric.Protocol
         public int attackerId;
         public List<int> blockerIds = new List<int>();
         public int damage;
-        public int defenderId = -1;
+        public int defenderId = -1;        // -1 = damage can't go to the defender (no trample)
+        public bool defenderIsPlayer;
+        public bool ordered;               // blockers must get lethal damage in order
+        public List<DamageTarget> targets = new List<DamageTarget>();
         // assignAmount
         public int amount;
         public string label;
+        // arrange (Scry): where the movable cards may go
+        public bool topOK = true;
+        public bool bottomOK = true;
+    }
+
+    public sealed class DamageTarget
+    {
+        public int cardId;
+        public int lethal;
     }
 
     /// <summary>message / error / alertUser / flashIncorrectAction / afterGameEnd / finishGame.</summary>

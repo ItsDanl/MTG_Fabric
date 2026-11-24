@@ -94,6 +94,9 @@ namespace MTGFabric.UI
                 case "assignAmount":
                     BuildAssignAmount(col, r);
                     break;
+                case "arrange":
+                    BuildArrange(col, r);
+                    break;
                 case "assignCombatDamage":
                     BuildCombatDamage(col, r);
                     break;
@@ -112,6 +115,7 @@ namespace MTGFabric.UI
                 case "chooseAbility": return "Choose an ability";
                 case "assignCombatDamage": return "Assign combat damage";
                 case "assignAmount": return "Divide the amount";
+                case "arrange": return "Arrange";
                 default: return "Choose";
             }
         }
@@ -260,16 +264,121 @@ namespace MTGFabric.UI
             Update();
         }
 
-        // assignCombatDamage: the full damage-assignment UI (with lethal-damage ordering rules) is a Phase 2 task.
-        // For now the player explicitly accepts Forge's standard assignment (lethal damage to each blocker in order).
+        // arrange (Scry and similar): two named zones; click a card to move it to the end of the other zone.
+        void BuildArrange(RectTransform col, RequestMessage r)
+        {
+            var top = r.options.Select(o => o.index).ToList();
+            var bottom = new List<int>();
+            if (!r.topOK) { bottom.AddRange(top); top.Clear(); }
+            RectTransform topRow = Zone(col, "Top of library"), bottomRow = Zone(col, "Bottom of library");
+
+            void Redraw()
+            {
+                Ui.Clear(topRow);
+                Ui.Clear(bottomRow);
+                Fill(topRow, top, bottom, r.bottomOK);
+                Fill(bottomRow, bottom, top, r.topOK);
+            }
+
+            void Fill(RectTransform row, List<int> from, List<int> to, bool canMove)
+            {
+                for (int pos = 0; pos < from.Count; pos++)
+                {
+                    int index = from[pos];
+                    var o = r.options.First(x => x.index == index);
+                    var card = o.cardId.HasValue ? session.FindCard(o.cardId.Value) : null;
+                    if (card == null) card = new CardState { id = o.cardId ?? -1, name = o.label };
+                    var w = CardWidget.Create(row, card, CardHighlight.None, 0.9f, inspect, _ =>
+                    {
+                        if (!canMove) return;
+                        from.Remove(index);
+                        to.Add(index);
+                        Redraw();
+                    });
+                    var badge = Ui.Text(w.transform, (pos + 1).ToString(), 18, Color.white, TextAlignmentOptions.TopLeft, "Position");
+                    Ui.Stretch(badge.rectTransform, 4, 0, 0, 2);
+                    badge.fontStyle = FontStyles.Bold;
+                }
+            }
+
+            Redraw();
+            var footer = AddFooter(col, "Done", () => session.Reply(ProtocolParser.Reply(r.requestId,
+                new JObject { ["top"] = new JArray(top), ["bottom"] = new JArray(bottom) })), () => true);
+            AddFooterButton(footer.transform.parent, "Reset", () =>
+            {
+                top.Clear(); bottom.Clear();
+                (r.topOK ? top : bottom).AddRange(r.options.Select(o => o.index));
+                Redraw();
+            });
+        }
+
+        static RectTransform Zone(RectTransform col, string title)
+        {
+            Ui.Size(Ui.Text(col, title, 16, Theme.TextDim), -1, 24, -1, 0);
+            var row = Ui.Panel(col, title, new Color(0, 0, 0, 0.25f)).rectTransform;
+            Ui.Size(row, -1, CardWidget.BaseHeight + 10, -1, 0);
+            Ui.HRow(row, 4, 4);
+            return row;
+        }
+
+        // assignCombatDamage: split the attacker's damage among its blockers (and the defender with trample).
+        // The same rules as Forge desktop, which the server checks again: blockers in order unless "ordered" is false,
+        // and damage to the defender only once every blocker has lethal damage.
         void BuildCombatDamage(RectTransform col, RequestMessage r)
         {
             var attacker = session.FindCard(r.attackerId);
-            string blockers = string.Join(", ", r.blockerIds.Select(id => session.FindCard(id)?.name ?? ("#" + id)));
-            Ui.Text(col, $"{attacker?.name ?? "Attacker"} deals {r.damage} damage. Blocked by: {blockers}.", 17, Theme.Text);
-            Ui.Text(col, "Forge will assign lethal damage to each blocker in order, and any rest to the last one " +
-                         "(or the player, if allowed). Choosing your own split comes in a later version.", 15, Theme.TextDim);
-            AddFooter(col, "Assign automatically", () => session.Reply(ProtocolParser.ReplyDefault(r.requestId)), () => true);
+            var slots = r.targets.Select(t => (id: t.cardId, lethal: t.lethal, label: session.FindCard(t.cardId)?.name ?? "#" + t.cardId)).ToList();
+            if (r.defenderId >= 0)
+                slots.Add((id: -1, lethal: int.MaxValue, label: r.defenderIsPlayer ? session.FindPlayer(r.defenderId)?.name ?? "Defender" : session.FindCard(r.defenderId)?.name ?? "Defender"));
+            var amounts = new int[slots.Count];
+            var hint = Ui.Text(col, "", 17, Theme.Text);
+            Button done = null;
+            var labels = new List<TextMeshProUGUI>();
+
+            bool CanAdd(int k)
+            {
+                if (amounts.Sum() >= r.damage) return false;
+                if (slots[k].id == -1) return Enumerable.Range(0, slots.Count - 1).All(i => amounts[i] >= slots[i].lethal);
+                return !r.ordered || Enumerable.Range(0, k).All(i => amounts[i] >= slots[i].lethal);
+            }
+
+            void Update()
+            {
+                hint.text = $"{Icons.Game(Icons.Sword)} {attacker?.name ?? "Attacker"}: {r.damage - amounts.Sum()} of {r.damage} left";
+                for (int i = 0; i < slots.Count; i++)
+                    labels[i].text = amounts[i] + (slots[i].id != -1 && amounts[i] >= slots[i].lethal ? "  " + Icons.Game(Icons.Skull, "#F87171") : "");
+                done.interactable = amounts.Sum() == r.damage;
+            }
+
+            for (int i = 0; i < slots.Count; i++)
+            {
+                int k = i;
+                var row = Ui.Panel(col, "Slot " + k, Theme.PanelLight);
+                Ui.Size(row, -1, 44, -1, 0);
+                Ui.HRow(row.rectTransform, 6, 4);
+                string lethalText = slots[k].id == -1 ? "" : $"  <color=#8A93A6>(lethal {slots[k].lethal})</color>";
+                var t = Ui.Text(row.transform, slots[k].label + lethalText, 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                Ui.Size(t, -1, -1, 1);
+                Ui.Size(Ui.Button(row.transform, "-", () => { if (amounts[k] > 0) amounts[k]--; Update(); }), 44);
+                var v = Ui.Text(row.transform, "0", 18, Theme.Text, TextAlignmentOptions.Center);
+                Ui.Size(v, 70);
+                labels.Add(v);
+                Ui.Size(Ui.Button(row.transform, "+", () => { if (CanAdd(k)) amounts[k]++; Update(); }), 44);
+                if (slots[k].id != -1)
+                {
+                    var c = session.FindCard(slots[k].id);
+                    if (c != null) AddHoverInspect(row.gameObject, new RequestOption { cardId = c.id });
+                }
+            }
+
+            done = AddFooter(col, "Done", () =>
+            {
+                var assignments = new JObject();
+                for (int i = 0; i < slots.Count; i++) if (amounts[i] > 0) assignments[slots[i].id.ToString()] = amounts[i];
+                session.Reply(ProtocolParser.Reply(r.requestId, new JObject { ["assignments"] = assignments }));
+            }, () => amounts.Sum() == r.damage);
+            AddFooterButton(done.transform.parent, "Assign automatically", () => session.Reply(ProtocolParser.ReplyDefault(r.requestId)));
+            Update();
         }
 
         string OptionLabel(RequestOption o)

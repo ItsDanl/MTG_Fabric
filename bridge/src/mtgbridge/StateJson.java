@@ -70,6 +70,14 @@ public class StateJson {
                 s.addProperty("text", item.getText());
                 s.addProperty("sourceCardId", item.getSourceCard() == null ? -1 : item.getSourceCard().getId());
                 s.addProperty("controllerId", item.getActivatingPlayer() == null ? -1 : item.getActivatingPlayer().getId());
+                // Targets, as Forge desktop draws its targeting arrows (TargetingOverlay).
+                JsonArray tc = new JsonArray(), tp = new JsonArray(), ts = new JsonArray();
+                for (CardView c : item.getTargetCards()) tc.add(c.getId());
+                for (PlayerView p : item.getTargetPlayers()) tp.add(p.getId());
+                for (StackItemView t : item.getTargetStackItems()) ts.add(t.getId());
+                s.add("targetCardIds", tc);
+                s.add("targetPlayerIds", tp);
+                s.add("targetStackIds", ts);
                 stack.add(s);
             }
         }
