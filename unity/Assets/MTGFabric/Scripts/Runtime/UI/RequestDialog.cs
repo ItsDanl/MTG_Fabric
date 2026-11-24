@@ -296,7 +296,7 @@ namespace MTGFabric.UI
         {
             var row = Ui.Rect(col, "Footer");
             Ui.HRow(row, 10, 4, TextAnchor.MiddleRight);
-            Ui.Size(row, -1, 52);
+            Ui.Size(row, -1, 52, -1, 0); // fixed height: no share of leftover space
             var b = Ui.Button(row, label, () => { if (valid()) onClick(); }, 18);
             Ui.Size(b, 220);
             b.GetComponent<Image>().color = Theme.Accent;

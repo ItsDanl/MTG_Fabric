@@ -63,7 +63,8 @@ namespace MTGFabric.App
             StartGame();
         }
 
-        void StartGame()
+        /// <summary>Stops any running game and Forge server, then starts a new one.</summary>
+        public void StartGame()
         {
             CleanUp();
             connectStarted = false;

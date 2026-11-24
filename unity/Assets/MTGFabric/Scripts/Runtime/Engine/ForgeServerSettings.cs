@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace MTGFabric.Engine
 {
@@ -64,7 +65,10 @@ namespace MTGFabric.Engine
             return "java";
         }
 
-        /// <summary>Default dev settings: 1 human (first deck) vs AI, using the repo's test decks.</summary>
+        /// <summary>
+        /// Default dev settings: 1 human (first deck) vs AI, using the repo's test decks.
+        /// MTGFABRIC_DECKS (deck files separated by ';', relative to the repo root) overrides the decks.
+        /// </summary>
         public static ForgeServerSettings CreateDefault(string startDirectory)
         {
             string root = FindRoot(startDirectory);
@@ -72,6 +76,15 @@ namespace MTGFabric.Engine
                 throw new InvalidOperationException(
                     "Could not find the MTG Fabric folder (one containing bridge/pom.xml) above " + startDirectory +
                     ". Set the MTGFABRIC_HOME environment variable to the repository folder.");
+            var decks = new List<string>
+            {
+                Path.Combine(root, "bridge", "test-decks", "green-omnath.txt"),
+                Path.Combine(root, "bridge", "test-decks", "eldrazi-kozilek.txt"),
+            };
+            string envDecks = Environment.GetEnvironmentVariable("MTGFABRIC_DECKS");
+            if (!string.IsNullOrEmpty(envDecks))
+                decks = envDecks.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(d => Path.Combine(root, d.Trim())).ToList();
             return new ForgeServerSettings
             {
                 RootDirectory = root,
@@ -79,11 +92,7 @@ namespace MTGFabric.Engine
                 BridgeJar = Path.Combine(root, "bridge", "target", "mtg-bridge.jar"),
                 ForgeGuiDirectory = Path.Combine(root, "vendor", "forge", "forge-gui"),
                 HumanSeats = 1,
-                DeckFiles = new List<string>
-                {
-                    Path.Combine(root, "bridge", "test-decks", "green-omnath.txt"),
-                    Path.Combine(root, "bridge", "test-decks", "eldrazi-kozilek.txt"),
-                },
+                DeckFiles = decks,
             };
         }
 

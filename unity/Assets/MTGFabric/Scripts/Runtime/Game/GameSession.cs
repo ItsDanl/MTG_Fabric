@@ -157,7 +157,7 @@ namespace MTGFabric.Game
             if (State == null) return null;
             foreach (var p in State.players)
             {
-                foreach (var zone in new[] { p.hand, p.battlefield, p.graveyard, p.exile, p.command })
+                foreach (var zone in new[] { p.hand, p.battlefield, p.graveyard, p.exile, p.command, p.library })
                     foreach (var c in zone)
                         if (c.id == id) return c;
             }

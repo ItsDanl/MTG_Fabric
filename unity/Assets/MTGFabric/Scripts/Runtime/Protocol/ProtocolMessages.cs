@@ -46,6 +46,8 @@ namespace MTGFabric.Protocol
         public List<CommanderDamage> commanderDamageTaken = new List<CommanderDamage>();
         public Dictionary<string, int> manaPool = new Dictionary<string, int>();
         public List<CardState> hand = new List<CardState>();
+        /// <summary>Only the library cards Forge currently lets you see (e.g. while searching).</summary>
+        public List<CardState> library = new List<CardState>();
         public List<CardState> battlefield = new List<CardState>();
         public List<CardState> graveyard = new List<CardState>();
         public List<CardState> exile = new List<CardState>();

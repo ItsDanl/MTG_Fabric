@@ -1,6 +1,6 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-11-24 (first session on the Windows PC)._
+_Last updated: 2026-11-24 (first session on the Windows PC; library-search fix)._
 
 ## Current phase
 **Phase 0 (audit) — done. Phase 1 (Unity foundation) — first vertical slice working end to end.**
@@ -31,6 +31,8 @@ git fetch --depth 1 origin 24b9d9660371331996bd8e8b897072e05f9962cc; git checkou
 & "D:\Unity\6000.3.2f1\Editor\Unity.exe" -batchmode -quit -projectPath unity -executeMethod MTGFabric.EditorTools.BuildWindows.Run
 ```
 Pressing Play starts the Java server automatically (1 human = green-omnath vs AI = eldrazi-kozilek for now).
+Other decks until there is a deck menu: set `MTGFABRIC_DECKS` (deck files separated by `;`, relative to the repo, yours first)
+before starting Unity, e.g. `$env:MTGFABRIC_DECKS="bridge/test-decks/test-library-search.txt;bridge/test-decks/eldrazi-kozilek.txt"`.
 Logs: `%USERPROFILE%\AppData\LocalLow\MTG Fabric\MTG Fabric\Logs\` (`forge-server-*.log`, `protocol-*.log`).
 
 ## Test results (2026-11-24, Windows)
@@ -42,7 +44,8 @@ Logs: `%USERPROFILE%\AppData\LocalLow\MTG Fabric\MTG Fabric\Logs\` (`forge-serve
 | same with `--manual-mana` | ✅ full game, 13 manual payments, 0 errors |
 | `TeamBattleTest` coop + Unbreakable emblem, 2 games | ✅ heroes won both; boss lost **max 5 life per turn** (patch 0002); individual hero life (patch 0001) |
 | Unity EditMode tests (protocol, session, settings) | ✅ 11 / 11 |
-| Unity PlayMode `VerticalSliceTest` (real Forge) | ✅ start Forge → state → render → click OK / answer dialog → click land → land on battlefield (state + UI) → cast creature with Auto-pay → resolves |
+| Unity PlayMode `VerticalSliceTest` (real Forge) | ✅ start Forge → state → render → click OK / answer dialog → click land → land on battlefield (state + UI) → cast a spell (with a target if needed) with Auto-pay → resolves |
+| Unity PlayMode library search (Sakura-Tribe Elder) | ✅ library cards reach the client, card picker popup, pick → land enters tapped, library hidden again (2 runs in a row) |
 | Windows player build + launch | ✅ builds in ~30 s; receives game state 16 s after launch |
 | Crash safety | ✅ hard-killing the game ends the Java server (`--parent-pid` watchdog) |
 
@@ -82,6 +85,10 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - JDK 25 prints a harmless "restricted method / native access" warning at server start.
 
 ## Known bugs
+- Fixed 2026-11-24: choosing cards outside the battlefield/hand (library searches such as Sakura-Tribe Elder,
+  graveyard/exile picks) showed nothing. Root cause: the bridge used its own "only your hand" visibility rule instead of
+  Forge's, so cards Forge temporarily shows the player never reached the client, and the client had no place to show them.
+  The bridge now uses Forge's `canBeShownToAny`; the client shows a card picker popup for selectable cards not on the table.
 - None open from this session. (Fixed: `HumanGameServer` worked; `TeamBattleTest` failed on a fresh clone because `build/` didn't exist — `build-bridge.ps1` now creates it.)
 
 ## Roadmap (next concrete tasks)

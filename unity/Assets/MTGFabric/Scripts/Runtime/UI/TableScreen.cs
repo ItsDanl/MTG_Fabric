@@ -43,7 +43,7 @@ namespace MTGFabric.UI
         Button okButton, cancelButton;
         Image myInfoImage;
         RequestDialog requestDialog;
-        RectTransform noticeLayer;
+        RectTransform noticeLayer, picker;
         Image flash;
         float flashUntil;
         int lastHistoryCount = -1;
@@ -164,6 +164,8 @@ namespace MTGFabric.UI
             flash = Ui.Panel(root, "Incorrect Flash", new Color(Theme.Danger.r, Theme.Danger.g, Theme.Danger.b, 0.18f), false);
             Ui.Stretch(flash.rectTransform);
             flash.enabled = false;
+            picker = Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, 0.55f)).rectTransform);
+            picker.gameObject.SetActive(false);
             requestDialog = new RequestDialog(root, session, Inspect);
             noticeLayer = Ui.Rect(root, "Notices");
             Ui.Stretch(noticeLayer);
@@ -208,7 +210,55 @@ namespace MTGFabric.UI
                 RefreshMe(s);
                 RefreshStack(s);
             }
+            RefreshPicker();
             requestDialog.Refresh();
+        }
+
+        /// <summary>
+        /// Forge lets players pick cards from any zone (library search, graveyard, exile...).
+        /// Cards the table doesn't draw are shown here, with Forge's prompt and buttons.
+        /// </summary>
+        void RefreshPicker()
+        {
+            var cards = session.Selection.selectableCardIds.Concat(session.Selection.chosenIds)
+                .Distinct().Where(id => !IsOnTable(id)).Select(session.FindCard).Where(c => c != null).ToList();
+            Ui.Clear(picker);
+            picker.gameObject.SetActive(cards.Count > 0 && session.GameOver == null);
+            if (cards.Count == 0) return;
+
+            var box = Ui.Panel(picker, "Box", Theme.Panel).rectTransform;
+            Ui.Anchor(box, 0.15f, 0.15f, 0.85f, 0.85f);
+            Ui.VCol(box, 8, 16);
+            Ui.Text(box, session.Prompt?.message ?? "", 20, Theme.Text);
+            var list = Ui.ScrollList(box, "Cards", out _);
+            Ui.Size(list.parent.GetComponent<Image>(), -1, -1, -1, 1);
+            Object.DestroyImmediate(list.GetComponent<VerticalLayoutGroup>()); // one layout group per object
+            var grid = list.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(CardWidget.BaseHeight, CardWidget.BaseHeight);
+            grid.spacing = new Vector2(6, 6);
+            foreach (var c in cards)
+                CardWidget.Create(list, c, session.HighlightFor(c.id), 1f, Inspect, ClickCard);
+
+            var row = Ui.Rect(box, "Buttons");
+            Ui.Size(row, -1, 52, -1, 0); // fixed height: no share of leftover space
+            Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
+            var b = session.Buttons;
+            var ok = Ui.Button(row, string.IsNullOrEmpty(b.ok.label) ? "OK" : b.ok.label, () => session.PressOk(), 18);
+            Ui.Size(ok, 200);
+            ok.interactable = b.ok.enabled;
+            ok.GetComponent<Image>().color = Theme.Accent;
+            var cancel = Ui.Button(row, string.IsNullOrEmpty(b.cancel.label) ? "Cancel" : b.cancel.label, () => session.PressCancel(), 18);
+            Ui.Size(cancel, 200);
+            cancel.interactable = b.cancel.enabled;
+        }
+
+        /// <summary>True if the table already draws this card (battlefields, your hand, your commanders).</summary>
+        bool IsOnTable(int id)
+        {
+            var me = session.Me;
+            if (session.State == null) return false;
+            if (session.State.players.Any(p => p.battlefield.Any(c => c.id == id))) return true;
+            return me != null && (me.hand.Any(c => c.id == id) || (me.commanderIds.Contains(id) && me.command.Any(c => c.id == id)));
         }
 
         void RefreshTopBar(StateMessage s)
@@ -327,7 +377,7 @@ namespace MTGFabric.UI
             foreach (var cd in p.commanderDamageTaken)
                 sb.Append("   Cmdr dmg ").Append(cd.damage);
             if (targetable) sb.Append("   <color=#F43F5E><b>[click to pick]</b></color>");
-            var t = Ui.Text(row, sb.ToString(), 15, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            var t = Ui.Text(row, sb.ToString(), 15, Theme.Text, TextAlignmentOptions.MidlineLeft, "Player " + p.id);
             t.textWrappingMode = TextWrappingModes.NoWrap;
             Ui.Size(t, -1, -1, 1);
             // Clicking the player line picks the player (targets, attack targets).

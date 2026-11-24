@@ -1,0 +1,7 @@
+// Test deck for library searches (Sakura-Tribe Elder). Not a legal Commander deck: it is only for automated tests.
+Commander
+1 Omnath, Locus of Mana (WWK) 107
+
+Deck
+50 Forest
+49 Sakura-Tribe Elder

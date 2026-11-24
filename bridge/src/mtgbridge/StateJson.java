@@ -27,10 +27,15 @@ public class StateJson {
 
     /**
      * Builds a full snapshot of the board. See docs/PROTOCOL.md for the shape.
-     * @param viewerIds the player ids this screen controls: only THEIR hands are included
-     *                  (other hands show "handCount" only). null = show every hand.
+     * @param viewerIds the player ids this screen controls. Cards are included only if Forge lets one of
+     *                  them see the card (CardView.canBeShownToAny). null = show everything.
      */
     public static JsonObject snapshot(GameView game, java.util.Set<Integer> viewerIds) {
+        List<PlayerView> viewers = null;
+        if (viewerIds != null) {
+            viewers = new ArrayList<>();
+            for (PlayerView p : game.getPlayers()) if (viewerIds.contains(p.getId())) viewers.add(p);
+        }
         JsonObject root = new JsonObject();
         root.addProperty("type", "state");
         root.addProperty("turn", game.getTurn());
@@ -47,7 +52,7 @@ public class StateJson {
 
         JsonArray players = new JsonArray();
         for (PlayerView p : game.getPlayers()) {
-            players.add(player(p, allCommanders, viewerIds));
+            players.add(player(p, allCommanders, viewers));
         }
         root.add("players", players);
 
@@ -67,7 +72,7 @@ public class StateJson {
         return root;
     }
 
-    private static JsonObject player(PlayerView p, List<CardView> allCommanders, java.util.Set<Integer> viewerIds) {
+    private static JsonObject player(PlayerView p, List<CardView> allCommanders, List<PlayerView> viewers) {
         JsonObject o = new JsonObject();
         o.addProperty("id", p.getId());
         o.addProperty("name", p.getName());
@@ -91,10 +96,10 @@ public class StateJson {
         if (p.getCommanders() != null) for (CardView c : p.getCommanders()) commanderIds.add(c.getId());
         o.add("commanderIds", commanderIds);
 
-        // Hidden information: you only see your own hand. Everyone sees how many cards each player holds.
-        boolean canSeeHand = viewerIds == null || viewerIds.contains(p.getId());
         o.addProperty("handCount", sizeOf(p.getHand()));
-        o.add("hand", canSeeHand ? cards(p.getHand()) : new JsonArray());
+        o.add("hand", cards(p.getHand(), viewers));
+        // Usually empty; holds library cards Forge lets the viewer see (searches, "look at the top N").
+        o.add("library", viewers == null ? new JsonArray() : cards(p.getLibrary(), viewers));
 
         // Mana pool (floating mana), e.g. {"G": 2, "C": 1}. Needed for manual mana tapping.
         JsonObject pool = new JsonObject();
@@ -103,17 +108,18 @@ public class StateJson {
             if (n > 0) pool.addProperty(forge.card.MagicColor.toShortString(color), n);
         }
         o.add("manaPool", pool);
-        o.add("battlefield", cards(p.getBattlefield()));
-        o.add("graveyard", cards(p.getGraveyard()));
-        o.add("exile", cards(p.getExile()));
-        o.add("command", cards(p.getCommand()));
+        o.add("battlefield", cards(p.getBattlefield(), viewers));
+        o.add("graveyard", cards(p.getGraveyard(), viewers));
+        o.add("exile", cards(p.getExile(), viewers));
+        o.add("command", cards(p.getCommand(), viewers));
         return o;
     }
 
-    private static JsonArray cards(Iterable<CardView> list) {
+    private static JsonArray cards(Iterable<CardView> list, List<PlayerView> viewers) {
         JsonArray arr = new JsonArray();
         if (list == null) return arr;
         for (CardView c : list) {
+            if (viewers != null && !c.canBeShownToAny(viewers)) continue;
             // While Forge is in the middle of moving a card between zones, its view can be
             // briefly empty (no name, no owner). Skip it; it appears complete in the next snapshot.
             if (!c.isFaceDown() && (c.getCurrentState() == null || c.getCurrentState().getName() == null

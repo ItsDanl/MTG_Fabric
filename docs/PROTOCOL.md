@@ -112,8 +112,8 @@ Cache images on disk after the first download. Scryfall asks for about 10 reques
   next one with the same `id`.
 - **Volume:** about 3,000–7,000 messages per game (2–3 players). Fine on localhost; online play will need smaller
   "diff" messages instead of full snapshots (planned for step 7).
-- **Hidden information:** v1 shows every player's hand (it's for AI vs AI testing). From v2, each client only sees its
-  own hand, and `libraryCount` stays public.
+- **Hidden information:** v1 shows every player's hand (it's for AI vs AI testing). From v2, each client sees what
+  Forge's visibility rules allow (see v2 `state`), and `libraryCount` stays public.
 
 ## Testing without Unity
 ```bash
@@ -156,7 +156,12 @@ what is **selectable**, and you respond by clicking a card/player or pressing OK
 
 ### `state`
 Same as v1, plus:
-- **Hidden information:** `hand` is only filled for **your** players. Everyone has `handCount`.
+- **Hidden information:** a card is included only if Forge lets one of your players see it (`CardView.canBeShownToAny`,
+  the rule Forge's own UIs use). So `hand` normally holds only your hand, but also cards Forge reveals
+  (e.g. Titan's Presence, "Looking at cards in ...'s hand"). Everyone has `handCount` and `libraryCount`.
+- `library`: normally empty; holds the library cards Forge currently lets you see, e.g. during a search
+  ("Select a card from your library") or "look at the top N". Forge then lists them in `selection.selectableCardIds`,
+  so the client must be able to show and click cards from any zone, not only the battlefield and hand.
 - `manaPool`: floating mana, e.g. `{"G":2,"C":1}` (keys W U B R G C).
 A snapshot is sent before every prompt/request and after board changes (at most one per 40 ms).
 
@@ -232,3 +237,5 @@ must stay free to receive the reply. (Running actions on the reader thread cause
 - 1 human vs 1 AI: lands, spells (auto-pay and **manual tapping**: 31 lands clicked), targets, attacks, choose/order requests, full game.
 - **2 humans + 1 AI** (Commander): full 29-turn game, both seats acting, 0 server errors.
 - Hidden information: no screen ever received another player's hand.
+- 2026-11-24 (Windows): visibility follows Forge's rules; opponents' hand cards are only sent while Forge reveals them
+  (checked by `scripted_human.py`), library cards only during searches (Unity `SearchesTheLibraryThroughTheCardPicker`).

@@ -207,6 +207,8 @@ threading.Thread(target=decider, daemon=True).start()
 threading.Thread(target=watchdog, daemon=True).start()
 
 game_over = None
+opponent_hand_visible = False
+in_reveal = False
 for line in reader:
     if transcript:
         transcript.write("<< " + line)
@@ -219,12 +221,21 @@ for line in reader:
         elif t == "openView":
             my_ids = set(msg["myPlayerIds"])
         elif t == "state":
-            # hidden information check: we must never see another player's hand
-            for p in msg["players"]:
-                if p["id"] not in my_ids and my_ids and p["hand"]:
-                    stats["PROBLEM: saw opponent hand"] += 1
+            # Hidden information: another player's hand may only be visible while Forge reveals it.
+            # A reveal is announced by a "Looking at cards in ..." prompt and lasts until the cards are hidden again.
+            visible = bool(my_ids) and any(p["id"] not in my_ids and p["hand"] for p in msg["players"])
+            if not visible:
+                in_reveal = False
+            opponent_hand_visible = visible and not in_reveal
             state = msg
         elif t == "prompt":
+            if opponent_hand_visible:
+                if msg["message"].startswith("Looking at cards"):
+                    stats["opponent hand revealed by Forge"] += 1
+                    in_reveal = True
+                else:
+                    stats["PROBLEM: saw opponent hand"] += 1
+                opponent_hand_visible = False
             prompt = msg
             input_generation += 1
             nudges_this_input = 0

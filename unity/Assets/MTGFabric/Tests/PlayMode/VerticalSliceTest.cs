@@ -92,6 +92,7 @@ namespace MTGFabric.Tests
                         continue;
                     }
                 }
+                if (spellId >= 0 && PickTarget()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
                 if (spellId >= 0 && Me.battlefield.Any(c => c.id == spellId)) break;
                 if (spellId >= 0 && Me.graveyard.Any(c => c.id == spellId)) break; // an instant/sorcery resolved
                 if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK"); // Auto-pay, or pass
@@ -103,6 +104,64 @@ namespace MTGFabric.Tests
             yield return null;
             Debug.Log("[slice] spell resolved");
             yield return Screenshot("04-after-spell");
+        }
+
+        /// <summary>
+        /// Sakura-Tribe Elder: Forge asks the player to click a basic land in their library.
+        /// The library cards must reach the client and be pickable from the card picker popup.
+        /// </summary>
+        [UnityTest, Timeout(420000)]
+        public IEnumerator SearchesTheLibraryThroughTheCardPicker()
+        {
+            yield return WaitUntil(() => FabricApp.Instance != null, 10, "FabricApp did not start");
+            Environment.SetEnvironmentVariable("MTGFABRIC_DECKS", "bridge/test-decks/test-library-search.txt;bridge/test-decks/eldrazi-kozilek.txt");
+            try
+            {
+                FabricApp.Instance.StartGame();
+                yield return WaitUntil(() => Me != null && Me.name.Contains("test-library-search"),
+                    StartupTimeout, () => "No game with the search deck. " + FabricApp.Instance.Server?.Tail);
+
+                int picked = -1;
+                float deadline = Time.realtimeSinceStartup + 300;
+                while (picked < 0 && Time.realtimeSinceStartup < deadline)
+                {
+                    Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                    var picker = GameObject.Find("Card Picker");
+                    if (picker != null && picker.activeInHierarchy)
+                    {
+                        var card = Me.library.FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Selectable);
+                        Assert.IsNotNull(card, "picker is open but no selectable library card was sent");
+                        picked = card.id;
+                        yield return Screenshot("05-library-search");
+                        ClickCardWidget(picked);
+                        break;
+                    }
+                    if (AnswerOpenDialog()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
+
+                    bool myMain = Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN") && Session.State.stack.Count == 0;
+                    var playable = Me.hand.Concat(Me.battlefield).FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Playable
+                        && (c.IsLand || c.name == "Sakura-Tribe Elder"));
+                    if (myMain && playable != null) { ClickCardWidget(playable.id); yield return new WaitForSecondsRealtime(0.6f); continue; }
+                    if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK");
+                    yield return new WaitForSecondsRealtime(0.4f);
+                }
+                Assert.GreaterOrEqual(picked, 0, "Forge never asked to search the library");
+
+                // Forge may need OK to confirm the pick; then the land arrives tapped.
+                yield return WaitUntil(() =>
+                {
+                    if (Session.Buttons.ok.enabled && Session.PendingRequest == null && Me.library.Any(c => c.id == picked)) ClickButton("OK");
+                    return Me.battlefield.Any(c => c.id == picked);
+                }, 20, "the chosen land did not enter the battlefield");
+                Assert.IsTrue(Me.battlefield.First(c => c.id == picked).tapped, "Sakura-Tribe Elder puts the land onto the battlefield tapped");
+                yield return null;
+                Assert.IsFalse(GameObject.Find("Card Picker")?.activeInHierarchy ?? false, "picker closes when Forge stops asking");
+                Assert.IsEmpty(Me.library, "library cards are hidden again after the search");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("MTGFABRIC_DECKS", null);
+            }
         }
 
         // ------------------------------------------------------------------
@@ -124,6 +183,21 @@ namespace MTGFabric.Tests
             var row = dialog.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name.StartsWith("Option"));
             if (row != null) { row.onClick.Invoke(); return true; }
             return false;
+        }
+
+        /// <summary>If Forge is asking for a target, click the first highlighted card or player on the table.</summary>
+        bool PickTarget()
+        {
+            var sel = Session.Selection;
+            if (sel.max == 0 || sel.chosenIds.Count >= sel.max) return false;
+            int card = sel.selectableCardIds.Where(id => !sel.chosenIds.Contains(id) && FindCardWidget("Table", id) != null).DefaultIfEmpty(-1).First();
+            if (card >= 0) { Debug.Log("[slice] target card " + card); ClickCardWidget(card); return true; }
+            if (sel.selectablePlayerIds.Count == 0) return false;
+            var player = GameObject.Find("Player " + sel.selectablePlayerIds[0])?.GetComponent<Button>();
+            Assert.IsNotNull(player, "selectable player is not clickable");
+            Debug.Log("[slice] target player " + sel.selectablePlayerIds[0]);
+            player.onClick.Invoke();
+            return true;
         }
 
         static void ClickButton(string name)
