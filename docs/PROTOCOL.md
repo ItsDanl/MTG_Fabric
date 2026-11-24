@@ -55,6 +55,10 @@ Check `protocolVersion` and refuse to continue if it's not one you understand.
   "players": [ /* one per player, see below */ ],
   "stack": [                        // top of the stack first
     {"id": 812, "text": "Kozilek, the Great Distortion - ...", "sourceCardId": 100, "controllerId": 0}
+  ],
+  "combat": [                       // one entry per attacker; empty outside combat
+    {"attackerId": 65, "defenderId": 1, "defenderIsPlayer": true,   // defender: player id, or planeswalker/battle card id
+     "blockerIds": [351]}                                          // includes blocks still being declared
   ]
 }
 ```
@@ -181,11 +185,24 @@ Labels change with context. Seen in tests: OK / End Turn (priority), Keep / Mull
  "selectableCardIds":[12,40],      // valid picks for the current prompt (targets, cards to choose)
  "actionableCardIds":[52,31,31],   // cards you can play/activate now. While paying mana: mana sources;
                                    // an id listed TWICE = "Auto" would tap it (stronger highlight)
- "chosenIds":[2],                  // already picked / declared (e.g. attackers chosen so far)
+ "chosenIds":[2],                  // CARDS already picked / declared (e.g. attackers chosen so far,
+                                   // the attacker you are declaring blockers for)
+ "chosenPlayerIds":[1],            // players already picked (e.g. the player your attackers will attack)
+ "chosenStackIds":[],              // stack items already picked
  "selectablePlayerIds":[1],        // players that can be picked (e.g. as a target)
  "selectableStackIds":[],          // stack items that can be picked (e.g. counterspell targets)
  "min":0,"max":0}                  // how many must/can be picked (0/0 = not a "pick N" prompt)
 ```
+Card, player and stack ids are separate number spaces (a card and a player can both have id 1), so they are
+always in separate lists.
+
+Combat declarations are click-based, like the desktop:
+- **Attack:** prompt "Select creatures to attack ...". Possible attackers are in `actionableCardIds`; click one to
+  declare/undeclare it (`chosenIds`). The defender being attacked is in `chosenPlayerIds` (or `chosenIds` for a
+  planeswalker/battle); click another player/card to switch. OK confirms; Cancel = "Alpha Strike" / "Call Back".
+- **Block:** prompt "Select creatures to block X ...". The attacker you are blocking is in `chosenIds`; your possible
+  blockers are in `actionableCardIds`. Click a blocker to block it, click another attacker to switch. OK confirms.
+The resulting `state.combat` shows what was declared.
 
 ### `request`: a question that needs a `reply`
 Common fields: `type:"request"`, `requestId`, `kind`, plus kind-specific fields. **Always reply with the same `requestId`.**

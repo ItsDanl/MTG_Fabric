@@ -31,11 +31,9 @@ namespace MTGFabric.Tests
         [UnityTest, Timeout(360000)]
         public IEnumerator PlaysALandAndCastsASpellThroughTheUi()
         {
-            // 1) The app boots by itself ([RuntimeInitializeOnLoadMethod]) and starts the Java server.
+            // 1) Unity starts the Java server and a game.
             float t0 = Time.realtimeSinceStartup;
-            yield return WaitUntil(() => FabricApp.Instance != null, 10, "FabricApp did not start");
-            yield return WaitUntil(() => Session?.State != null && Session.MyPlayerIds.Count > 0, StartupTimeout,
-                () => "No game state from Forge. Server: " + FabricApp.Instance.Server?.Status + "\n" + FabricApp.Instance.Server?.Tail);
+            yield return StartFreshGame("green-omnath", "eldrazi-kozilek");
             Debug.Log($"[slice] first state after {Time.realtimeSinceStartup - t0:F1}s");
             Assert.IsNotNull(GameObject.Find("Table"), "table UI exists");
             yield return Screenshot("01-first-state");
@@ -113,56 +111,124 @@ namespace MTGFabric.Tests
         [UnityTest, Timeout(420000)]
         public IEnumerator SearchesTheLibraryThroughTheCardPicker()
         {
-            yield return WaitUntil(() => FabricApp.Instance != null, 10, "FabricApp did not start");
-            Environment.SetEnvironmentVariable("MTGFABRIC_DECKS", "bridge/test-decks/test-library-search.txt;bridge/test-decks/eldrazi-kozilek.txt");
-            try
+            yield return StartFreshGame("test-library-search", "eldrazi-kozilek");
+
+            int picked = -1;
+            float deadline = Time.realtimeSinceStartup + 300;
+            while (picked < 0 && Time.realtimeSinceStartup < deadline)
             {
-                FabricApp.Instance.StartGame();
-                yield return WaitUntil(() => Me != null && Me.name.Contains("test-library-search"),
-                    StartupTimeout, () => "No game with the search deck. " + FabricApp.Instance.Server?.Tail);
-
-                int picked = -1;
-                float deadline = Time.realtimeSinceStartup + 300;
-                while (picked < 0 && Time.realtimeSinceStartup < deadline)
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                var picker = GameObject.Find("Card Picker");
+                if (picker != null && picker.activeInHierarchy)
                 {
-                    Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
-                    var picker = GameObject.Find("Card Picker");
-                    if (picker != null && picker.activeInHierarchy)
-                    {
-                        var card = Me.library.FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Selectable);
-                        Assert.IsNotNull(card, "picker is open but no selectable library card was sent");
-                        picked = card.id;
-                        yield return Screenshot("05-library-search");
-                        ClickCardWidget(picked);
-                        break;
-                    }
-                    if (AnswerOpenDialog()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
-
-                    bool myMain = Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN") && Session.State.stack.Count == 0;
-                    var playable = Me.hand.Concat(Me.battlefield).FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Playable
-                        && (c.IsLand || c.name == "Sakura-Tribe Elder"));
-                    if (myMain && playable != null) { ClickCardWidget(playable.id); yield return new WaitForSecondsRealtime(0.6f); continue; }
-                    if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK");
-                    yield return new WaitForSecondsRealtime(0.4f);
+                    var card = Me.library.FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Selectable);
+                    Assert.IsNotNull(card, "picker is open but no selectable library card was sent");
+                    picked = card.id;
+                    yield return Screenshot("05-library-search");
+                    ClickCardWidget(picked);
+                    break;
                 }
-                Assert.GreaterOrEqual(picked, 0, "Forge never asked to search the library");
+                if (AnswerOpenDialog()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
 
-                // Forge may need OK to confirm the pick; then the land arrives tapped.
-                yield return WaitUntil(() =>
-                {
-                    if (Session.Buttons.ok.enabled && Session.PendingRequest == null && Me.library.Any(c => c.id == picked)) ClickButton("OK");
-                    return Me.battlefield.Any(c => c.id == picked);
-                }, 20, "the chosen land did not enter the battlefield");
-                Assert.IsTrue(Me.battlefield.First(c => c.id == picked).tapped, "Sakura-Tribe Elder puts the land onto the battlefield tapped");
-                yield return null;
-                Assert.IsFalse(GameObject.Find("Card Picker")?.activeInHierarchy ?? false, "picker closes when Forge stops asking");
-                Assert.IsEmpty(Me.library, "library cards are hidden again after the search");
+                bool myMain = Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN") && Session.State.stack.Count == 0;
+                var playable = Me.hand.Concat(Me.battlefield).FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Playable
+                    && (c.IsLand || c.name == "Sakura-Tribe Elder"));
+                if (myMain && playable != null) { ClickCardWidget(playable.id); yield return new WaitForSecondsRealtime(0.6f); continue; }
+                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK");
+                yield return new WaitForSecondsRealtime(0.4f);
             }
-            finally
+            Assert.GreaterOrEqual(picked, 0, "Forge never asked to search the library");
+
+            // Forge may need OK to confirm the pick; then the land arrives tapped.
+            yield return WaitUntil(() =>
             {
-                Environment.SetEnvironmentVariable("MTGFABRIC_DECKS", null);
-            }
+                if (Session.Buttons.ok.enabled && Session.PendingRequest == null && Me.library.Any(c => c.id == picked)) ClickButton("OK");
+                return Me.battlefield.Any(c => c.id == picked);
+            }, 20, "the chosen land did not enter the battlefield");
+            Assert.IsTrue(Me.battlefield.First(c => c.id == picked).tapped, "Sakura-Tribe Elder puts the land onto the battlefield tapped");
+            yield return null;
+            Assert.IsFalse(GameObject.Find("Card Picker")?.activeInHierarchy ?? false, "picker closes when Forge stops asking");
+            Assert.IsEmpty(Me.library, "library cards are hidden again after the search");
         }
+
+        /// <summary>
+        /// Attack and block by clicking creatures, as Forge's click-based combat input expects.
+        /// The declared combat must come back in state.combat and show on the cards.
+        /// Blocking depends on the AI choosing to attack; if it never does, that part is inconclusive.
+        /// </summary>
+        [UnityTest, Timeout(480000)]
+        public IEnumerator AttacksAndBlocksThroughTheUi()
+        {
+            yield return StartFreshGame("test-library-search", "green-omnath");
+
+            bool attacked = false, blocked = false;
+            float deadline = Time.realtimeSinceStartup + 360;
+            while (!(attacked && blocked) && Time.realtimeSinceStartup < deadline && Session.GameOver == null)
+            {
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                if (AnswerOpenDialog()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
+                string prompt = Session.Prompt?.message ?? "";
+                var sel = Session.Selection;
+
+                // Attack with one creature only when another stays home to block.
+                if (!attacked && prompt.StartsWith("Select creatures to attack"))
+                {
+                    var candidates = Me.battlefield.Where(c => sel.actionableCardIds.Contains(c.id) && !sel.chosenIds.Contains(c.id)).ToList();
+                    var attacker = candidates.Count >= 2 ? candidates[0] : null;
+                    if (attacker != null)
+                    {
+                        ClickCardWidget(attacker.id);
+                        yield return WaitUntil(() => Session.CombatOf(attacker.id)?.attackerId == attacker.id, 10, "attack not declared in Forge");
+                        yield return null;
+                        Assert.IsTrue(HasCombatStrip(attacker.id), "attacker not marked on the table");
+                        yield return Screenshot("06-attacking");
+                        attacked = true;
+                        ClickButton("OK");
+                        yield return new WaitForSecondsRealtime(0.6f);
+                        continue;
+                    }
+                }
+                if (!blocked && prompt.StartsWith("Select creatures to block"))
+                {
+                    var blocker = Me.battlefield.FirstOrDefault(c => sel.actionableCardIds.Contains(c.id) && Session.CombatOf(c.id) == null);
+                    if (blocker != null)
+                    {
+                        ClickCardWidget(blocker.id);
+                        yield return WaitUntil(() => Session.CombatOf(blocker.id)?.blockerIds.Contains(blocker.id) == true, 10, "block not declared in Forge");
+                        yield return null;
+                        Assert.IsTrue(HasCombatStrip(blocker.id), "blocker not marked on the table");
+                        yield return Screenshot("07-blocking");
+                        blocked = true;
+                        ClickButton("OK");
+                        yield return new WaitForSecondsRealtime(0.6f);
+                        continue;
+                    }
+                }
+
+                bool myMain = Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN") && Session.State.stack.Count == 0;
+                var fromHand = Me.hand.FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Playable);
+                if (myMain && fromHand != null) { ClickCardWidget(fromHand.id); yield return new WaitForSecondsRealtime(0.6f); continue; }
+                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK");
+                yield return new WaitForSecondsRealtime(0.4f);
+            }
+            Assert.IsTrue(attacked, "never got to declare an attack");
+            if (!blocked) Assert.Inconclusive("the AI never attacked, so blocking was not exercised");
+        }
+
+        /// <summary>Starts a new game (decks from bridge/test-decks, yours first) so each test is independent.</summary>
+        IEnumerator StartFreshGame(string myDeck, string aiDeck)
+        {
+            yield return WaitUntil(() => FabricApp.Instance != null, 10, "FabricApp did not start");
+            // StartGame reads the decks immediately, so the variable can be cleared right after.
+            Environment.SetEnvironmentVariable("MTGFABRIC_DECKS", $"bridge/test-decks/{myDeck}.txt;bridge/test-decks/{aiDeck}.txt");
+            FabricApp.Instance.StartGame();
+            Environment.SetEnvironmentVariable("MTGFABRIC_DECKS", null);
+            yield return WaitUntil(() => Me != null && Me.name.Contains(myDeck), StartupTimeout,
+                () => "No game with " + myDeck + ". " + FabricApp.Instance.Server?.Status + "\n" + FabricApp.Instance.Server?.Tail);
+        }
+
+        static bool HasCombatStrip(int cardId) =>
+            FindCardWidget("Table", cardId)?.GetComponentsInChildren<Transform>().Any(t => t.name == "Combat") == true;
 
         // ------------------------------------------------------------------
 

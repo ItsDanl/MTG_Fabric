@@ -332,7 +332,7 @@ namespace MTGFabric.UI
                 gl.cellSize = new Vector2(CardWidget.BaseHeight * 0.62f, CardWidget.BaseHeight * 0.62f);
                 // Non-lands first, then lands, so creatures stay visible when space runs out.
                 foreach (var group in Piles(p.battlefield.OrderBy(c => c.IsLand ? 1 : 0)))
-                    CardWidget.Create(grid, group[0], session.HighlightFor(group[0].id), 0.6f, Inspect, ClickCard, group.Count);
+                    CardWidget.Create(grid, group[0], session.HighlightFor(group[0].id), 0.6f, Inspect, ClickCard, group.Count, session.CombatNote(group[0].id));
             }
         }
 
@@ -354,7 +354,7 @@ namespace MTGFabric.UI
             Ui.Clear(myBattlefieldMain);
             Ui.Clear(myBattlefieldLands);
             foreach (var group in Piles(me.battlefield.Where(c => !c.IsLand)))
-                CardWidget.Create(myBattlefieldMain, group[0], session.HighlightFor(group[0].id), 0.75f, Inspect, ClickCard, group.Count);
+                CardWidget.Create(myBattlefieldMain, group[0], session.HighlightFor(group[0].id), 0.75f, Inspect, ClickCard, group.Count, session.CombatNote(group[0].id));
             // Lands are never piled: each one can be tapped separately for mana.
             foreach (var land in me.battlefield.Where(c => c.IsLand))
                 CardWidget.Create(myBattlefieldLands, land, session.HighlightFor(land.id), 0.75f, Inspect, ClickCard);
@@ -376,7 +376,8 @@ namespace MTGFabric.UI
             sb.Append("   Grave ").Append(p.graveyard.Count).Append("   Exile ").Append(p.exile.Count);
             foreach (var cd in p.commanderDamageTaken)
                 sb.Append("   Cmdr dmg ").Append(cd.damage);
-            if (targetable) sb.Append("   <color=#F43F5E><b>[click to pick]</b></color>");
+            if (session.Selection.chosenPlayerIds.Contains(p.id)) sb.Append("   <b>[chosen]</b>");
+            else if (targetable) sb.Append("   <color=#F43F5E><b>[click to pick]</b></color>");
             var t = Ui.Text(row, sb.ToString(), 15, Theme.Text, TextAlignmentOptions.MidlineLeft, "Player " + p.id);
             t.textWrappingMode = TextWrappingModes.NoWrap;
             Ui.Size(t, -1, -1, 1);
@@ -415,10 +416,10 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Groups identical tokens/cards (same name, state, counters) into piles, e.g. "Eldrazi Spawn ×5".</summary>
-        static IEnumerable<List<CardState>> Piles(IEnumerable<CardState> cards)
+        IEnumerable<List<CardState>> Piles(IEnumerable<CardState> cards)
         {
             return cards
-                .GroupBy(c => c.token
+                .GroupBy(c => c.token && session.CombatOf(c.id) == null
                     ? $"{c.name}|{c.tapped}|{c.power}/{c.toughness}|{c.damage}|{c.summoningSick}|{CounterKey(c)}"
                     : "id:" + c.id)
                 .Select(g => g.ToList());
@@ -450,6 +451,8 @@ namespace MTGFabric.UI
                 case CardHighlight.Selectable: sb.Append("<color=#F43F5E>You can pick this.</color>\n"); break;
                 case CardHighlight.Chosen: sb.Append("Chosen.\n"); break;
             }
+            string combat = session.CombatDescription(c.id);
+            if (combat != null) sb.Append("<color=#F87171>").Append(combat).Append("</color>\n");
             if (c.tapped) sb.Append("Tapped. ");
             if (c.summoningSick && c.IsCreature) sb.Append("Summoning sick. ");
             if (c.damage > 0) sb.Append("Damage: ").Append(c.damage).Append(". ");

@@ -33,6 +33,16 @@ namespace MTGFabric.Protocol
         public bool gameOver;
         public List<PlayerState> players = new List<PlayerState>();
         public List<StackItemState> stack = new List<StackItemState>();
+        public List<CombatEntry> combat = new List<CombatEntry>();
+    }
+
+    /// <summary>One attacker in the current combat. Blockers include blocks still being declared.</summary>
+    public sealed class CombatEntry
+    {
+        public int attackerId;
+        public int defenderId = -1;
+        public bool defenderIsPlayer;
+        public List<int> blockerIds = new List<int>();
     }
 
     public sealed class PlayerState
@@ -119,6 +129,8 @@ namespace MTGFabric.Protocol
         /// <summary>Cards you can play/activate now. While paying mana: mana sources; an id listed twice = Auto would tap it.</summary>
         public List<int> actionableCardIds = new List<int>();
         public List<int> chosenIds = new List<int>();
+        public List<int> chosenPlayerIds = new List<int>();
+        public List<int> chosenStackIds = new List<int>();
         public List<int> selectablePlayerIds = new List<int>();
         public List<int> selectableStackIds = new List<int>();
         public int min;

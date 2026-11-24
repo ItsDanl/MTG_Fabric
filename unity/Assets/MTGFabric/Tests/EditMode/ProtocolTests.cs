@@ -135,6 +135,24 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void SessionDescribesCombat()
+        {
+            var conn = new ForgeConnection();
+            var session = new GameSession(conn);
+            // Mystic (13) attacks player 1 and is blocked by the Forest id 5 (ids only matter for lookup here).
+            string withCombat = State.Replace("\"stack\":[", "\"combat\":[{\"attackerId\":13,\"defenderId\":1,\"defenderIsPlayer\":true,\"blockerIds\":[5]}],\"stack\":[");
+            foreach (var line in new[] { Hello, OpenView, withCombat })
+                conn.Incoming.Enqueue(ProtocolParser.Parse(line));
+            session.Pump();
+
+            Assert.AreEqual("BLOCKED", session.CombatNote(13));
+            Assert.AreEqual("BLOCKING", session.CombatNote(5));
+            Assert.IsNull(session.CombatNote(28));
+            Assert.AreEqual("Attacking AI 2 (eldrazi-kozilek). Blocked by Forest.", session.CombatDescription(13));
+            Assert.AreEqual("Blocking Elvish Mystic.", session.CombatDescription(5));
+        }
+
+        [Test]
         public void SessionRejectsWrongProtocolVersion()
         {
             var conn = new ForgeConnection();

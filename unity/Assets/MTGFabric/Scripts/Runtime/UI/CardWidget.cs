@@ -30,7 +30,7 @@ namespace MTGFabric.UI
         /// <paramref name="scale"/> 1 = 100×140 px card.
         /// </summary>
         public static CardWidget Create(Transform parent, CardState card, CardHighlight highlight, float scale,
-            Action<CardState> onHover, Action<CardState> onClick, int stackCount = 1)
+            Action<CardState> onHover, Action<CardState> onClick, int stackCount = 1, string combatNote = null)
         {
             float w = BaseWidth * scale, h = BaseHeight * scale;
             var cell = Ui.Rect(parent, "Card " + card.id);
@@ -102,6 +102,17 @@ namespace MTGFabric.UI
                 badge.rectTransform.anchoredPosition = new Vector2(-4, -4);
                 var t = Ui.Text(badge.transform, "×" + stackCount, fs, Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);
+            }
+
+            if (combatNote != null)
+            {
+                var strip = Ui.Panel(frame.transform, "Combat", new Color(0.55f, 0.1f, 0.12f, 0.95f), false);
+                strip.rectTransform.anchorMin = new Vector2(0, 0.4f);
+                strip.rectTransform.anchorMax = new Vector2(1, 0.6f);
+                strip.rectTransform.offsetMin = strip.rectTransform.offsetMax = Vector2.zero;
+                var t = Ui.Text(strip.transform, combatNote, fs * 0.8f, Color.white, TextAlignmentOptions.Center);
+                Ui.Stretch(t.rectTransform, 2, 0, 2, 0);
+                t.fontStyle = FontStyles.Bold;
             }
 
             string badgeText = HighlightBadge(highlight);

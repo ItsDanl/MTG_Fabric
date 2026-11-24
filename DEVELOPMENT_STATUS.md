@@ -45,6 +45,7 @@ Logs: `%USERPROFILE%\AppData\LocalLow\MTG Fabric\MTG Fabric\Logs\` (`forge-serve
 | `TeamBattleTest` coop + Unbreakable emblem, 2 games | ✅ heroes won both; boss lost **max 5 life per turn** (patch 0002); individual hero life (patch 0001) |
 | Unity EditMode tests (protocol, session, settings) | ✅ 11 / 11 |
 | Unity PlayMode `VerticalSliceTest` (real Forge) | ✅ start Forge → state → render → click OK / answer dialog → click land → land on battlefield (state + UI) → cast a spell (with a target if needed) with Auto-pay → resolves |
+| Unity PlayMode combat | ✅ attack by clicking a creature, block by clicking a creature; both appear in `state.combat` and on the cards |
 | Unity PlayMode library search (Sakura-Tribe Elder) | ✅ library cards reach the client, card picker popup, pick → land enters tapped, library hidden again (2 runs in a row) |
 | Windows player build + launch | ✅ builds in ~30 s; receives game state 16 s after launch |
 | Crash safety | ✅ hard-killing the game ends the Java server (`--parent-pid` watchdog) |
@@ -76,7 +77,7 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - **No card images yet** (Scryfall + cache = Phase 3). Cards are text frames.
 - **Deck choice is hard-coded** (test decks); no menu, no Moxfield import UI yet.
 - **No reconnect**: a lost connection shows an error screen with "Try again" (restarts the game). Forge can't resume a game in progress yet.
-- Graveyard / exile counts shown but not browsable; no attack/block arrows; no combat display in `state` (attackers/blockers aren't in the protocol yet).
+- Graveyard / exile counts shown but not browsable. Combat is shown as labels (ATTACKING / BLOCKED / BLOCKING); arrows come with the UI pass.
 - Poison counters, commander tax, phase-stop settings UI: not in the protocol/UI yet.
 - `HumanGameServer` doesn't expose coop rules / emblems (only `TeamBattleTest`) — needed for Phase 4/5.
 - Protocol additions planned: `arrange` (Scry browser), destination hints (Cultivate), combat info, poison, `event` messages for animations in v2.
@@ -89,6 +90,8 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   graveyard/exile picks) showed nothing. Root cause: the bridge used its own "only your hand" visibility rule instead of
   Forge's, so cards Forge temporarily shows the player never reached the client, and the client had no place to show them.
   The bridge now uses Forge's `canBeShownToAny`; the client shows a card picker popup for selectable cards not on the table.
+- Fixed 2026-11-24: `selection.chosenIds` mixed card and player ids (e.g. the defending player during attack
+  declaration showed up as card id 1). Now split into `chosenIds` (cards), `chosenPlayerIds`, `chosenStackIds`.
 - None open from this session. (Fixed: `HumanGameServer` worked; `TeamBattleTest` failed on a fresh clone because `build/` didn't exist — `build-bridge.ps1` now creates it.)
 
 ## Roadmap (next concrete tasks)

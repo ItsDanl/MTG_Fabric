@@ -166,6 +166,31 @@ namespace MTGFabric.Game
 
         public PlayerState FindPlayer(int id) => State?.players.FirstOrDefault(p => p.id == id);
 
+        public CombatEntry CombatOf(int cardId) =>
+            State?.combat.FirstOrDefault(a => a.attackerId == cardId || a.blockerIds.Contains(cardId));
+
+        /// <summary>Short combat label for a card on the battlefield, or null if it isn't in combat.</summary>
+        public string CombatNote(int cardId)
+        {
+            var a = CombatOf(cardId);
+            if (a == null) return null;
+            if (a.attackerId != cardId) return "BLOCKING";
+            return a.blockerIds.Count > 0 ? "BLOCKED" : "ATTACKING";
+        }
+
+        /// <summary>Full sentence for the inspector, e.g. "Attacking AI 2. Blocked by Llanowar Elves."</summary>
+        public string CombatDescription(int cardId)
+        {
+            var a = CombatOf(cardId);
+            if (a == null) return null;
+            string Name(int id) => FindCard(id)?.name ?? "#" + id;
+            if (a.attackerId != cardId) return "Blocking " + Name(a.attackerId) + ".";
+            string defender = a.defenderIsPlayer ? FindPlayer(a.defenderId)?.name ?? "a player" : Name(a.defenderId);
+            string text = "Attacking " + defender + ".";
+            if (a.blockerIds.Count > 0) text += " Blocked by " + string.Join(", ", a.blockerIds.Select(Name)) + ".";
+            return text;
+        }
+
         /// <summary>How Forge currently lets the player interact with a card (drives the highlight colour).</summary>
         public CardHighlight HighlightFor(int cardId)
         {

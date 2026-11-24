@@ -2,11 +2,14 @@ package mtgbridge;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import forge.game.GameEntityView;
 import forge.game.GameView;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
+import forge.game.combat.CombatView;
 import forge.game.player.PlayerView;
 import forge.game.spellability.StackItemView;
+import forge.util.collect.FCollection;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,7 +72,29 @@ public class StateJson {
             }
         }
         root.add("stack", stack);
+        root.add("combat", combat(game.getCombat()));
         return root;
+    }
+
+    /** One entry per attacker, read the same way Forge desktop draws its combat arrows (TargetingOverlay). */
+    private static JsonArray combat(CombatView combat) {
+        JsonArray arr = new JsonArray();
+        if (combat == null) return arr;
+        for (CardView attacker : combat.getAttackers()) {
+            JsonObject a = new JsonObject();
+            a.addProperty("attackerId", attacker.getId());
+            GameEntityView defender = combat.getDefender(attacker);
+            if (defender != null) {
+                a.addProperty("defenderId", defender.getId());
+                a.addProperty("defenderIsPlayer", defender instanceof PlayerView);
+            }
+            JsonArray blockers = new JsonArray();
+            FCollection<CardView> planned = combat.getPlannedBlockers(attacker); // includes blocks being declared
+            if (planned != null) for (CardView b : planned) blockers.add(b.getId());
+            a.add("blockerIds", blockers);
+            arr.add(a);
+        }
+        return arr;
     }
 
     private static JsonObject player(PlayerView p, List<CardView> allCommanders, List<PlayerView> viewers) {

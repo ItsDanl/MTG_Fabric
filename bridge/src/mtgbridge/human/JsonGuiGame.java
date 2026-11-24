@@ -163,17 +163,24 @@ public class JsonGuiGame extends AbstractGuiGame {
         m.addProperty("type", "selection");
         m.add("selectableCardIds", ids(next.cards()));
         m.add("actionableCardIds", ids(next.actionable()));
-        m.add("chosenIds", ids(next.chosen()));
-        JsonArray players = new JsonArray(), stack = new JsonArray();
-        for (TrackableObject t : next.targets()) {
-            if (t instanceof PlayerView) players.add(t.getId());
-            else if (t instanceof StackItemView) stack.add(t.getId());
-        }
-        m.add("selectablePlayerIds", players);
-        m.add("selectableStackIds", stack);
+        addByKind(m, next.chosen(), "chosenIds", "chosenPlayerIds", "chosenStackIds");
+        addByKind(m, next.targets(), null, "selectablePlayerIds", "selectableStackIds");
         m.addProperty("min", next.min());
         m.addProperty("max", next.max());
         client.send(m);
+    }
+
+    /** Forge mixes cards, players and stack items in one list; the protocol keeps them apart (ids can collide). */
+    private static void addByKind(JsonObject m, List<TrackableObject> objects, String cardsKey, String playersKey, String stackKey) {
+        JsonArray cards = new JsonArray(), players = new JsonArray(), stack = new JsonArray();
+        for (TrackableObject t : objects) {
+            if (t instanceof CardView) cards.add(t.getId());
+            else if (t instanceof PlayerView) players.add(t.getId());
+            else if (t instanceof StackItemView) stack.add(t.getId());
+        }
+        if (cardsKey != null) m.add(cardsKey, cards);
+        m.add(playersKey, players);
+        m.add(stackKey, stack);
     }
 
     @Override public void flashIncorrectAction() { simple("flashIncorrectAction", null); }
