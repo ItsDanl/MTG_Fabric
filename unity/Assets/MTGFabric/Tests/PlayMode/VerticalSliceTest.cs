@@ -56,7 +56,7 @@ namespace MTGFabric.Tests
                     ClickCardWidget(landId);
                     break;
                 }
-                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK");
+                Proceed();
                 yield return new WaitForSecondsRealtime(0.4f);
             }
             Assert.GreaterOrEqual(landId, 0, "never got a playable land in our main phase");
@@ -90,10 +90,9 @@ namespace MTGFabric.Tests
                         continue;
                     }
                 }
-                if (spellId >= 0 && PickTarget()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
                 if (spellId >= 0 && Me.battlefield.Any(c => c.id == spellId)) break;
                 if (spellId >= 0 && Me.graveyard.Any(c => c.id == spellId)) break; // an instant/sorcery resolved
-                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK"); // Auto-pay, or pass
+                Proceed(); // targets, Auto-pay, or pass
                 yield return new WaitForSecondsRealtime(0.4f);
             }
             Assert.GreaterOrEqual(spellId, 0, "never had a castable spell");
@@ -134,7 +133,7 @@ namespace MTGFabric.Tests
                 var playable = Me.hand.Concat(Me.battlefield).FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Playable
                     && (c.IsLand || c.name == "Sakura-Tribe Elder"));
                 if (myMain && playable != null) { ClickCardWidget(playable.id); yield return new WaitForSecondsRealtime(0.6f); continue; }
-                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK");
+                Proceed();
                 yield return new WaitForSecondsRealtime(0.4f);
             }
             Assert.GreaterOrEqual(picked, 0, "Forge never asked to search the library");
@@ -219,11 +218,36 @@ namespace MTGFabric.Tests
                 bool myMain = Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN") && Session.State.stack.Count == 0;
                 var fromHand = Me.hand.FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Playable);
                 if (myMain && fromHand != null) { ClickCardWidget(fromHand.id); yield return new WaitForSecondsRealtime(0.6f); continue; }
-                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK");
+                Proceed();
                 yield return new WaitForSecondsRealtime(0.4f);
             }
             Assert.IsTrue(attacked, "never got to declare an attack");
             if (!blocked) Assert.Inconclusive("the AI never attacked, so blocking was not exercised");
+        }
+
+        /// <summary>The start menu lists decks and starts a real game with the selected ones.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator StartsAGameFromTheMenu()
+        {
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "FabricApp did not start");
+            FabricApp.Instance.ShowMenu();
+            yield return null;
+            Assert.IsTrue(GameObject.Find("Menu") != null, "menu is shown");
+            Assert.IsNotNull(GameObject.Find("Deck green-omnath"), "repo test decks are listed");
+            GameObject.Find("Deck green-omnath").GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("Button 3 opponents").GetComponent<Button>().onClick.Invoke();
+            yield return Screenshot("00-menu");
+            GameObject.Find("Start game").GetComponent<Button>().onClick.Invoke();
+            yield return WaitUntil(() => Me != null && Me.name.Contains("green-omnath") && Session.State.players.Count == 4,
+                StartupTimeout, () => "no 4-player game from the menu. " + FabricApp.Instance.Server?.Tail);
+            // Let a few turns pass so every board has permanents, then look at the 4-player table.
+            float until = Time.realtimeSinceStartup + 60;
+            while (Time.realtimeSinceStartup < until && Session.GameOver == null)
+            {
+                Proceed();
+                yield return new WaitForSecondsRealtime(0.3f);
+            }
+            yield return Screenshot("09-four-players");
         }
 
         /// <summary>Cast the commander from the command zone; Forge counts the cast and the player bar shows the tax.</summary>
@@ -251,7 +275,7 @@ namespace MTGFabric.Tests
                 }
                 var land = Me.hand.FirstOrDefault(c => c.IsLand && Session.HighlightFor(c.id) == CardHighlight.Playable);
                 if (myMain && land != null) { ClickCardWidget(land.id); yield return new WaitForSecondsRealtime(0.6f); continue; }
-                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK"); // Auto-pay, or pass
+                Proceed(); // targets, Auto-pay, or pass
                 yield return new WaitForSecondsRealtime(0.4f);
             }
             Assert.IsTrue(Me.battlefield.Any(c => c.id == commander), "the commander never resolved");
@@ -263,7 +287,7 @@ namespace MTGFabric.Tests
         /// <summary>Starts a new game (decks from bridge/test-decks, yours first) so each test is independent.</summary>
         IEnumerator StartFreshGame(string myDeck, string aiDeck)
         {
-            yield return WaitUntil(() => FabricApp.Instance != null, 10, "FabricApp did not start");
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "FabricApp did not start");
             // StartGame reads the decks immediately, so the variable can be cleared right after.
             Environment.SetEnvironmentVariable("MTGFABRIC_DECKS", $"bridge/test-decks/{myDeck}.txt;bridge/test-decks/{aiDeck}.txt");
             FabricApp.Instance.StartGame();
@@ -294,6 +318,15 @@ namespace MTGFabric.Tests
             var row = dialog.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name.StartsWith("Option"));
             if (row != null) { row.onClick.Invoke(); return true; }
             return false;
+        }
+
+        /// <summary>Handles Forge's routine prompts like a player would: answer a dialog, make a requested pick, else press OK.</summary>
+        bool Proceed()
+        {
+            if (AnswerOpenDialog() || PickTarget()) return true;
+            if (!Session.Buttons.ok.enabled || Session.PendingRequest != null) return false;
+            ClickButton("OK");
+            return true;
         }
 
         /// <summary>If Forge is asking for a target, click the first highlighted card or player on the table.</summary>

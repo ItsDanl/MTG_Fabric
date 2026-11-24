@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using MTGFabric.Cards;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
 using TMPro;
@@ -38,22 +39,26 @@ namespace MTGFabric.UI
         RectTransform opponentsArea;
         RectTransform myInfoBar, myBattlefieldMain, myBattlefieldLands, myHand;
         TextMeshProUGUI inspectorText;
+        RawImage inspectorArt;
         RectTransform stackContent;
         TextMeshProUGUI promptText;
         Button okButton, cancelButton;
         Image myInfoImage;
         RequestDialog requestDialog;
         RectTransform noticeLayer, picker;
-        int inspectedId = -1;
+        int inspectedId = -1, inspectorArtId = -1;
         int viewPlayerId = -1;   // zone popup opened by the player (-1 = none)
         string viewZone;
         Image flash;
         float flashUntil;
         int lastHistoryCount = -1;
 
-        public TableScreen(Transform canvas, GameSession session)
+        readonly System.Action onMenu;
+
+        public TableScreen(Transform canvas, GameSession session, System.Action onMenu)
         {
             this.session = session;
+            this.onMenu = onMenu;
             root = Ui.Stretch(Ui.Panel(canvas, "Table", Theme.Background).rectTransform);
             Build();
             session.Changed += Refresh;
@@ -85,6 +90,8 @@ namespace MTGFabric.UI
                 Ui.Stretch(t.rectTransform);
                 phaseChips.Add(chip);
             }
+            var menuButton = Ui.Button(top, "Menu", () => onMenu(), 16, "Menu");
+            Ui.Size(menuButton, 100);
 
             // Left: history
             var left = Ui.Panel(root, "History", Theme.Panel).rectTransform;
@@ -106,13 +113,20 @@ namespace MTGFabric.UI
             right.offsetMax = new Vector2(0, -52);
 
             var inspector = Ui.Panel(right, "Inspector", Theme.PanelLight).rectTransform;
-            Ui.Anchor(inspector, 0, 0.58f, 1, 1, 6);
-            inspectorText = Ui.Text(inspector, "Hover a card to see its details.", 17, Theme.Text);
+            Ui.Anchor(inspector, 0, 0.46f, 1, 1, 6);
+            var artArea = Ui.Rect(inspector, "Art Area"); // the fitter below resizes within its parent
+            Ui.Anchor(artArea, 0, 0.45f, 1, 1, 8);
+            inspectorArt = Ui.Rect(artArea, "Art").gameObject.AddComponent<RawImage>();
+            var fitter = inspectorArt.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fitter.aspectRatio = CardWidget.BaseWidth / CardWidget.BaseHeight;
+            inspectorArt.enabled = false;
+            inspectorText = Ui.Text(inspector, "Hover a card to see its details.", 15, Theme.Text);
             Ui.Stretch(inspectorText.rectTransform, 12, 10, 12, 10);
             inspectorText.overflowMode = TextOverflowModes.Truncate;
 
             var stackBox = Ui.Panel(right, "Stack", Theme.PanelLight).rectTransform;
-            Ui.Anchor(stackBox, 0, 0.36f, 1, 0.58f, 6);
+            Ui.Anchor(stackBox, 0, 0.32f, 1, 0.46f, 6);
             var stackTitle = Ui.Text(stackBox, "Stack", 15, Theme.TextDim);
             stackTitle.rectTransform.anchorMin = new Vector2(0, 1);
             stackTitle.rectTransform.anchorMax = new Vector2(1, 1);
@@ -122,7 +136,7 @@ namespace MTGFabric.UI
             Ui.Stretch((RectTransform)stackContent.parent, 0, 0, 0, 26);
 
             var promptBox = Ui.Panel(right, "Prompt", Theme.PanelLight).rectTransform;
-            Ui.Anchor(promptBox, 0, 0, 1, 0.36f, 6);
+            Ui.Anchor(promptBox, 0, 0, 1, 0.32f, 6);
             promptText = Ui.Text(promptBox, "", 17, Theme.Text);
             Ui.Stretch(promptText.rectTransform, 12, 128, 12, 10);
             var buttons = Ui.Rect(promptBox, "Buttons");
@@ -216,7 +230,7 @@ namespace MTGFabric.UI
             RefreshPicker();
             var inspected = session.FindCard(inspectedId);
             if (inspected != null) Inspect(inspected); // keep the inspector in sync with Forge's latest state
-            else if (inspectedId >= 0) { inspectedId = -1; inspectorText.text = "Hover a card to see its details."; }
+            else if (inspectedId >= 0) { inspectedId = inspectorArtId = -1; inspectorArt.enabled = false; inspectorText.text = "Hover a card to see its details."; inspectorText.rectTransform.anchorMax = Vector2.one; }
             requestDialog.Refresh();
         }
 
@@ -472,32 +486,55 @@ namespace MTGFabric.UI
             session.ClickCard(c.id);
         }
 
+        /// <summary>
+        /// Shows a card: its image (or printed text until the image is available) and, below it,
+        /// what is true right now in the game (playable, combat, tapped, damage, counters).
+        /// </summary>
         void Inspect(CardState c)
         {
             inspectedId = c.id;
-            var sb = new StringBuilder();
-            sb.Append("<size=22><b>").Append(c.faceDown ? "Face-down card" : c.name).Append("</b></size>");
-            if (!string.IsNullOrEmpty(c.manaCost) && c.manaCost != "no cost") sb.Append("   ").Append(c.manaCost);
-            sb.Append('\n');
-            if (!string.IsNullOrEmpty(c.typeLine)) sb.Append("<color=#8A93A6>").Append(c.typeLine).Append("</color>\n");
-            if (c.IsCreature) sb.Append("<b>").Append(c.power).Append('/').Append(c.toughness).Append("</b>\n");
-            if (!string.IsNullOrEmpty(c.text)) sb.Append('\n').Append(c.text.Replace("\r\n", "\n")).Append('\n');
-            sb.Append('\n');
+            if (inspectorArtId != c.id)
+            {
+                inspectorArtId = c.id;
+                inspectorArt.enabled = false;
+                int id = c.id;
+                if (!c.faceDown)
+                    CardImages.Instance.Get(c.name, c.setCode, tex =>
+                    {
+                        if (inspectorArtId != id) return; // another card is inspected now
+                        inspectorArt.texture = tex;
+                        inspectorArt.enabled = true;
+                        var current = session.FindCard(id);
+                        if (current != null) Inspect(current);
+                    });
+            }
+
+            var printed = new StringBuilder();
+            printed.Append("<size=22><b>").Append(c.faceDown ? "Face-down card" : c.name).Append("</b></size>");
+            if (!string.IsNullOrEmpty(c.manaCost) && c.manaCost != "no cost") printed.Append("   ").Append(c.manaCost);
+            printed.Append('\n');
+            if (!string.IsNullOrEmpty(c.typeLine)) printed.Append("<color=#8A93A6>").Append(c.typeLine).Append("</color>\n");
+            if (!string.IsNullOrEmpty(c.text)) printed.Append('\n').Append(c.text.Replace("\r\n", "\n")).Append('\n');
+
+            var live = new StringBuilder();
             switch (session.HighlightFor(c.id))
             {
-                case CardHighlight.Playable: sb.Append("<color=#3B82F6>You can play or use this now.</color>\n"); break;
-                case CardHighlight.AutoTap: sb.Append("<color=#F59E0B>Auto-pay would tap this.</color>\n"); break;
-                case CardHighlight.Selectable: sb.Append("<color=#F43F5E>You can pick this.</color>\n"); break;
-                case CardHighlight.Chosen: sb.Append("Chosen.\n"); break;
+                case CardHighlight.Playable: live.Append("<color=#3B82F6>You can play or use this now.</color>\n"); break;
+                case CardHighlight.AutoTap: live.Append("<color=#F59E0B>Auto-pay would tap this.</color>\n"); break;
+                case CardHighlight.Selectable: live.Append("<color=#F43F5E>You can pick this.</color>\n"); break;
+                case CardHighlight.Chosen: live.Append("Chosen.\n"); break;
             }
             string combat = session.CombatDescription(c.id);
-            if (combat != null) sb.Append("<color=#F87171>").Append(combat).Append("</color>\n");
-            if (c.tapped) sb.Append("Tapped. ");
-            if (c.summoningSick && c.IsCreature) sb.Append("Summoning sick. ");
-            if (c.damage > 0) sb.Append("Damage: ").Append(c.damage).Append(". ");
-            if (c.counters != null) foreach (var kv in c.counters) sb.Append(kv.Value).Append(' ').Append(kv.Key).Append(" counter(s). ");
-            if (c.setCode != null) sb.Append("\n<color=#8A93A6><size=13>").Append(c.setCode).Append(" · id ").Append(c.id).Append("</size></color>");
-            inspectorText.text = sb.ToString();
+            if (combat != null) live.Append("<color=#F87171>").Append(combat).Append("</color>\n");
+            if (c.IsCreature) live.Append("<b>").Append(c.power).Append('/').Append(c.toughness).Append("</b>  ");
+            if (c.tapped) live.Append("Tapped. ");
+            if (c.summoningSick && c.IsCreature) live.Append("Summoning sick. ");
+            if (c.damage > 0) live.Append("Damage: ").Append(c.damage).Append(". ");
+            if (c.counters != null) foreach (var kv in c.counters) live.Append(kv.Value).Append(' ').Append(kv.Key).Append(" counter(s). ");
+
+            bool image = inspectorArt.enabled;
+            inspectorText.text = image ? live.ToString() : printed + "\n" + live;
+            inspectorText.rectTransform.anchorMax = new Vector2(1, image ? 0.45f : 1);
         }
 
         void ShowNotice(NoticeMessage n)

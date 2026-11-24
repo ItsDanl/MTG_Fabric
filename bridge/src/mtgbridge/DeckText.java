@@ -1,5 +1,6 @@
 package mtgbridge;
 
+import forge.StaticData;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 
@@ -14,21 +15,30 @@ import java.util.regex.Pattern;
  * Reads a deck from text in Moxfield's "Export for MTG Arena" format:
  *
  *   Commander
- *   1 Kozilek, the Great Distortion
+ *   1 Kozilek, the Great Distortion (CMM) 2
  *
  *   Deck
- *   1 Sol Ring
+ *   1 Sol Ring (C21) 263
  *   30 Wastes
  *
- * Set codes at the end of a line, like "1 Sol Ring (C21) 263", are ignored.
+ * "(SET) number" picks that printing when Forge has it; otherwise any printing is used.
  * Lines starting with "//" are comments.
  */
 public class DeckText {
 
-    // "1 Sol Ring (C21) 263"  ->  count = 1, name = "Sol Ring"
-    private static final Pattern LINE = Pattern.compile("^(\\d+)x?\\s+(.+?)(\\s+\\([A-Za-z0-9]+\\)(\\s+\\S+)?)?\\s*$");
+    // "1 Sol Ring (C21) 263"  ->  count 1, name "Sol Ring", set "C21", number "263"
+    private static final Pattern LINE = Pattern.compile("^(\\d+)x?\\s+(.+?)(?:\\s+\\(([A-Za-z0-9]+)\\)(?:\\s+(\\S+))?)?\\s*$");
 
+    /** Reads the deck and prints any problems. Returns null if the deck can't be played. */
     public static Deck read(File file) throws Exception {
+        List<String> problems = new ArrayList<>();
+        Deck deck = read(file, problems);
+        for (String p : problems) System.out.println("Deck '" + file.getName() + "': " + p);
+        return deck;
+    }
+
+    /** Reads the deck; problems for the player (unknown cards, unreadable lines) are added to {@code problems}. */
+    public static Deck read(File file, List<String> problems) throws Exception {
         String name = file.getName().replaceFirst("\\.txt$", "");
         Deck deck = new Deck(name);
         DeckSection section = DeckSection.Main;
@@ -39,32 +49,34 @@ public class DeckText {
             String line = raw.trim();
             if (line.isEmpty() || line.startsWith("//")) continue;
 
-            // Section headers
             if (line.equalsIgnoreCase("Commander")) { section = DeckSection.Commander; continue; }
             if (line.equalsIgnoreCase("Deck"))      { section = DeckSection.Main; continue; }
             if (line.equalsIgnoreCase("Sideboard")) { section = DeckSection.Sideboard; continue; }
 
             Matcher m = LINE.matcher(line);
             if (!m.matches()) {
-                System.out.println("Skipping line I don't understand: " + line);
+                problems.add("Line not understood: " + line);
                 continue;
             }
             int count = Integer.parseInt(m.group(1));
             String cardName = m.group(2).trim();
+            String set = m.group(3), number = m.group(4);
 
             if (HeadlessMatch.findCard(cardName) == null) {
                 unknown.add(cardName);
                 continue;
             }
-            deck.getOrCreate(section).add(cardName, count);
+            // Forge's card request format "Name|SET|number" selects a printing; fall back to any printing.
+            String request = cardName;
+            if (set != null && StaticData.instance().getCommonCards().getCard(cardName, set, number) != null)
+                request = cardName + "|" + set + (number != null ? "|" + number : "");
+            deck.getOrCreate(section).add(request, count);
             if (section != DeckSection.Sideboard) total += count;
         }
 
-        if (!unknown.isEmpty()) {
-            System.out.println("Deck '" + name + "': these cards weren't found and were left out: " + unknown);
-        }
+        if (!unknown.isEmpty()) problems.add("Cards not found (left out): " + String.join(", ", unknown));
         if (deck.getCommanders().isEmpty()) {
-            System.out.println("Deck '" + name + "' has no Commander section - can't start a Commander game.");
+            problems.add("No Commander section - a Commander game needs one.");
             return null;
         }
         System.out.println("Deck '" + name + "' loaded: " + total + " cards, commander: " + deck.getCommanders().get(0).getName());

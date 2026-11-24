@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -35,12 +36,16 @@ namespace MTGFabric.App
         readonly object protocolLogLock = new object();
         string logDirectory;
         bool connectStarted;
+        MenuScreen menu;
+        List<string> lastDecks;
 
         /// <summary>The running app (null before startup). Used by PlayMode tests and debug tools.</summary>
         public static FabricApp Instance { get; private set; }
         /// <summary>The current game, built from Forge's messages (null until connected).</summary>
         public GameSession Session => session;
         public ForgeServerProcess Server => server;
+        /// <summary>True once the UI (menu) exists and games can be started.</summary>
+        public bool IsReady => menu != null;
 
         void Awake() => Instance = this;
 
@@ -60,18 +65,33 @@ namespace MTGFabric.App
             logDirectory = Path.Combine(Application.persistentDataPath, "Logs");
             EnsureCameraAndEventSystem();
             BuildCanvas();
-            StartGame();
+            menu = new MenuScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath), StartGame);
+            ShowMenu();
         }
 
-        /// <summary>Stops any running game and Forge server, then starts a new one.</summary>
-        public void StartGame()
+        /// <summary>Stops any running game and returns to the start menu.</summary>
+        public void ShowMenu()
         {
             CleanUp();
+            statusScreen.gameObject.SetActive(false);
+            menu.Show();
+        }
+
+        /// <summary>
+        /// Stops any running game and Forge server, then starts a new one.
+        /// Deck files: yours first, then the AI opponents. null = the default test decks (or MTGFABRIC_DECKS).
+        /// </summary>
+        public void StartGame(List<string> deckFiles = null)
+        {
+            CleanUp();
+            menu.Hide();
+            lastDecks = deckFiles;
             connectStarted = false;
             ShowStatus("Starting the Forge rules engine...\n<size=16><color=#8A93A6>Loading about 34,000 cards takes 5–15 seconds.</color></size>");
             try
             {
                 settings = ForgeServerSettings.CreateDefault(Application.dataPath);
+                if (deckFiles != null) settings.DeckFiles = deckFiles;
             }
             catch (InvalidOperationException e)
             {
@@ -127,7 +147,7 @@ namespace MTGFabric.App
             connection = new ForgeConnection { RawLog = WriteProtocolLog };
             session = new GameSession(connection);
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
-            table = new TableScreen(canvas.transform, session);
+            table = new TableScreen(canvas.transform, session, ShowMenu);
             statusScreen.SetAsLastSibling();
             connection.ConnectAsync("127.0.0.1", server.Port);
         }
@@ -161,7 +181,8 @@ namespace MTGFabric.App
             statusText.text = "<b>" + title + "</b>\n\n<size=15><color=#C9CED8>" + Escape(details) + "</color></size>";
             var buttons = statusScreen.Find("Buttons");
             Ui.Clear(buttons);
-            Ui.Size(Ui.Button(buttons, "Try again", StartGame, 18), 200);
+            Ui.Size(Ui.Button(buttons, "Try again", () => StartGame(lastDecks), 18), 200);
+            Ui.Size(Ui.Button(buttons, "Menu", ShowMenu, 18), 200);
             if (server?.LogFilePath != null || Directory.Exists(logDirectory))
                 Ui.Size(Ui.Button(buttons, "Open log folder", () => Application.OpenURL("file:///" + logDirectory.Replace('\\', '/')), 18), 200);
             Ui.Size(Ui.Button(buttons, "Quit", Quit, 18), 200);

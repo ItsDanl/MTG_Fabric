@@ -127,6 +127,14 @@ namespace MTGFabric.Game
                             break;
                     }
                     break;
+                case DeckReportMessage dr:
+                    foreach (var d in dr.decks.Where(d => d.problems.Count > 0))
+                    {
+                        string text = "Deck " + d.name + ": " + string.Join(" ", d.problems);
+                        AddHistory(text);
+                        Notice?.Invoke(new NoticeMessage { type = "message", title = "Deck " + d.name, message = string.Join("\n", d.problems) });
+                    }
+                    break;
                 case UnknownMessage u:
                     Log?.Invoke("Unknown message type '" + u.type + "' (ignored): " + u.Raw);
                     break;

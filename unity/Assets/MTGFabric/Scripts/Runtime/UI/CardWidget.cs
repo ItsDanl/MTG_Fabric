@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text;
+using MTGFabric.Cards;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
 using TMPro;
@@ -49,6 +50,12 @@ namespace MTGFabric.UI
                 border.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
             }
 
+            var art = Ui.Rect(frame.transform, "Art").gameObject.AddComponent<RawImage>();
+            Ui.Stretch(art.rectTransform, 2, 2, 2, 2);
+            art.raycastTarget = false;
+            art.enabled = false;
+
+            // Text face, shown until the card image is available.
             var inner = Ui.Panel(frame.transform, "Inner", new Color(0.07f, 0.08f, 0.1f, 0.82f), false);
             Ui.Stretch(inner.rectTransform, 4 * scale, 4 * scale, 4 * scale, 4 * scale);
 
@@ -74,24 +81,42 @@ namespace MTGFabric.UI
                 }
             }
 
-            // Bottom line: P/T (with damage), counters, status.
+            // Live game info (stays visible over the image): counters, status, current P/T with damage.
             var sb = new StringBuilder();
             if (card.counters != null)
                 foreach (var kv in card.counters) sb.Append(kv.Value).Append(' ').Append(CounterName(kv.Key)).Append("  ");
             if (card.summoningSick && card.IsCreature) sb.Append("sick ");
             if (card.token) sb.Append("token ");
-            var status = Ui.Text(inner.transform, sb.ToString().Trim(), fs * 0.75f, Theme.TextDim, TextAlignmentOptions.BottomLeft, "Status");
-            Ui.Stretch(status.rectTransform, 4, 3, 30 * scale, 0);
-            status.rectTransform.anchorMax = new Vector2(1, 0.4f);
-
-            if (card.IsCreature)
+            if (sb.Length > 0 || card.IsCreature)
             {
-                string pt = card.power + "/" + card.toughness;
-                if (card.damage > 0) pt += " <color=#F87171>(-" + card.damage + ")</color>";
-                var ptText = Ui.Text(inner.transform, pt, fs * 1.05f, Theme.Text, TextAlignmentOptions.BottomRight, "PT");
-                Ui.Stretch(ptText.rectTransform, 2, 2, 4, 0);
-                ptText.fontStyle = FontStyles.Bold;
-                ptText.rectTransform.anchorMax = new Vector2(1, 0.3f);
+                var bar = Ui.Panel(frame.transform, "Info", new Color(0, 0, 0, 0.72f), false);
+                bar.rectTransform.anchorMin = Vector2.zero;
+                bar.rectTransform.anchorMax = new Vector2(1, 0.18f);
+                bar.rectTransform.offsetMin = new Vector2(2, 2);
+                bar.rectTransform.offsetMax = new Vector2(-2, 0);
+                var status = Ui.Text(bar.transform, sb.ToString().Trim(), fs * 0.75f, Theme.Text, TextAlignmentOptions.MidlineLeft, "Status");
+                Ui.Stretch(status.rectTransform, 3, 0, 28 * scale, 0);
+                status.textWrappingMode = TextWrappingModes.NoWrap;
+                if (card.IsCreature)
+                {
+                    string pt = card.power + "/" + card.toughness;
+                    if (card.damage > 0) pt += " <color=#F87171>(-" + card.damage + ")</color>";
+                    var ptText = Ui.Text(bar.transform, pt, fs * 1.05f, Color.white, TextAlignmentOptions.MidlineRight, "PT");
+                    Ui.Stretch(ptText.rectTransform, 2, 0, 3, 0);
+                    ptText.fontStyle = FontStyles.Bold;
+                    ptText.textWrappingMode = TextWrappingModes.NoWrap;
+                }
+            }
+
+            if (!card.faceDown)
+            {
+                CardImages.Instance.Get(card.name, card.setCode, tex =>
+                {
+                    if (art == null) return; // widget was redrawn meanwhile
+                    art.texture = tex;
+                    art.enabled = true;
+                    inner.gameObject.SetActive(false);
+                });
             }
 
             if (stackCount > 1)

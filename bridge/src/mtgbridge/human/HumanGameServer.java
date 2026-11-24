@@ -86,10 +86,19 @@ public class HumanGameServer {
         System.out.printf("Forge model ready in %.1f s%n", (System.currentTimeMillis() - t0) / 1000.0);
 
         List<Deck> decks = new ArrayList<>();
+        com.google.gson.JsonArray deckReports = new com.google.gson.JsonArray();
         for (String f : deckFiles) {
-            Deck d = DeckText.read(new File(f));
+            List<String> problems = new ArrayList<>();
+            Deck d = DeckText.read(new File(f), problems);
+            for (String p : problems) System.out.println("Deck '" + f + "': " + p);
             if (d == null) return;
             decks.add(d);
+            JsonObject r = new JsonObject();
+            r.addProperty("name", d.getName());
+            com.google.gson.JsonArray pr = new com.google.gson.JsonArray();
+            problems.forEach(pr::add);
+            r.add("problems", pr);
+            deckReports.add(r);
         }
 
         // 2) Wait for the human players' screens to connect (localhost only for now)
@@ -105,6 +114,10 @@ public class HumanGameServer {
                 hello.addProperty("gameType", "Commander");
                 hello.addProperty("seat", i + 1);
                 c.send(hello);
+                JsonObject report = new JsonObject();
+                report.addProperty("type", "deckReport");
+                report.add("decks", deckReports);
+                c.send(report);
                 clients.add(c);
                 System.out.println("Player screen " + (i + 1) + " connected");
             }

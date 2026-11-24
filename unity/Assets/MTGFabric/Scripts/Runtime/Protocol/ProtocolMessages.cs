@@ -188,6 +188,18 @@ namespace MTGFabric.Protocol
         public int turns;
     }
 
+    /// <summary>Sent after hello: how Forge read each deck (unknown cards, unreadable lines).</summary>
+    public sealed class DeckReportMessage : ServerMessage
+    {
+        public List<DeckReport> decks = new List<DeckReport>();
+    }
+
+    public sealed class DeckReport
+    {
+        public string name = "";
+        public List<string> problems = new List<string>();
+    }
+
     /// <summary>A message type this client doesn't know yet. Kept (not dropped) so it shows up in the log.</summary>
     public sealed class UnknownMessage : ServerMessage { }
 }
