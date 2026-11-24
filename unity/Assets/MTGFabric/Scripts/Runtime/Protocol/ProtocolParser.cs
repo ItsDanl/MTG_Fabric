@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace MTGFabric.Protocol
+{
+    /// <summary>
+    /// Turns one JSON line from the Forge bridge into a typed message, and builds the JSON lines we send back.
+    /// Pure C#: safe to call from any thread.
+    /// </summary>
+    public static class ProtocolParser
+    {
+        /// <summary>The bridge protocol version this client understands (HumanGameServer.PROTOCOL_VERSION).</summary>
+        public const int SupportedProtocolVersion = 2;
+
+        static readonly JsonSerializer Serializer = JsonSerializer.Create(new JsonSerializerSettings
+        {
+            MissingMemberHandling = MissingMemberHandling.Ignore, // new fields from the server must not break old clients
+            NullValueHandling = NullValueHandling.Ignore,
+        });
+
+        /// <summary>Parses one line. Throws <see cref="FormatException"/> if it isn't a JSON object with a "type".</summary>
+        public static ServerMessage Parse(string line)
+        {
+            JObject json;
+            try
+            {
+                json = JObject.Parse(line);
+            }
+            catch (JsonException e)
+            {
+                throw new FormatException("Not valid JSON: " + Shorten(line), e);
+            }
+
+            string type = (string)json["type"];
+            if (string.IsNullOrEmpty(type)) throw new FormatException("Message without \"type\": " + Shorten(line));
+
+            ServerMessage msg;
+            switch (type)
+            {
+                case "hello": msg = json.ToObject<HelloMessage>(Serializer); break;
+                case "openView": msg = json.ToObject<OpenViewMessage>(Serializer); break;
+                case "state": msg = json.ToObject<StateMessage>(Serializer); break;
+                case "prompt": msg = json.ToObject<PromptMessage>(Serializer); break;
+                case "buttons": msg = json.ToObject<ButtonsMessage>(Serializer); break;
+                case "selection": msg = json.ToObject<SelectionMessage>(Serializer); break;
+                case "request": msg = json.ToObject<RequestMessage>(Serializer); break;
+                case "gameOver": msg = json.ToObject<GameOverMessage>(Serializer); break;
+                case "message":
+                case "error":
+                case "alertUser":
+                case "flashIncorrectAction":
+                case "afterGameEnd":
+                case "finishGame":
+                    msg = json.ToObject<NoticeMessage>(Serializer); break;
+                default: msg = new UnknownMessage(); break;
+            }
+            msg.type = type;
+            msg.Raw = json;
+            return msg;
+        }
+
+        static string Shorten(string s) => s == null ? "<null>" : (s.Length > 200 ? s.Substring(0, 200) + "..." : s);
+
+        // ------------------------------------------------------------------
+        //  Client → server
+        // ------------------------------------------------------------------
+
+        public static string Action(string action, Action<JObject> extra = null)
+        {
+            var o = new JObject { ["type"] = "action", ["action"] = action };
+            extra?.Invoke(o);
+            return o.ToString(Formatting.None);
+        }
+
+        public static string Ok() => Action("ok");
+        public static string Cancel() => Action("cancel");
+        public static string SelectCard(int cardId) => Action("selectCard", o => o["cardId"] = cardId);
+        public static string SelectPlayer(int playerId) => Action("selectPlayer", o => o["playerId"] = playerId);
+        public static string SelectStackItem(int stackId) => Action("selectStackItem", o => o["stackId"] = stackId);
+        public static string UseMana(string color) => Action("useMana", o => o["color"] = color);
+        public static string AlphaStrike() => Action("alphaStrike");
+        public static string Undo() => Action("undo");
+        public static string Concede() => Action("concede");
+
+        public static string SetPhaseStops(IEnumerable<string> myTurn, IEnumerable<string> othersTurns) =>
+            Action("setPhaseStops", o =>
+            {
+                o["myTurn"] = new JArray(myTurn);
+                o["othersTurns"] = new JArray(othersTurns);
+            });
+
+        /// <summary>Reply to a request. <paramref name="body"/> holds the kind-specific fields (index, indices, value, ...).</summary>
+        public static string Reply(int requestId, JObject body)
+        {
+            var o = body != null ? (JObject)body.DeepClone() : new JObject();
+            o["type"] = "reply";
+            o["requestId"] = requestId;
+            return o.ToString(Formatting.None);
+        }
+
+        public static string ReplyIndex(int requestId, int index) => Reply(requestId, new JObject { ["index"] = index });
+        public static string ReplyIndices(int requestId, IEnumerable<int> indices) => Reply(requestId, new JObject { ["indices"] = new JArray(indices) });
+        public static string ReplyValue(int requestId, string value) => Reply(requestId, new JObject { ["value"] = value });
+        /// <summary>An empty reply: the server uses Forge's default (used for damage assignment until its UI exists).</summary>
+        public static string ReplyDefault(int requestId) => Reply(requestId, new JObject());
+    }
+}

@@ -133,6 +133,8 @@ java -cp "<classpath incl. build/gui-classes>" mtgbridge.human.HumanGameServer v
 python tools/scripted_human.py 7777            # one per human seat
 ```
 The first `--humans N` decks are human seats, assigned in the order screens connect; the rest are AI.
+`--parent-pid <pid>`: the server exits when that process ends (Unity passes its own pid, so a crashed client never
+leaves Java running). The server prints `READY - waiting for ...` on stdout once Forge has loaded; connect after that line.
 
 ## Big picture
 Forge drives the game. For each human seat it calls our screen class exactly as it would call its desktop window.

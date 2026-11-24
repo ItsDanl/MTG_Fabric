@@ -8,8 +8,9 @@ The user is an experienced developer but **new to Unity and has never used Java*
 decisions in plain words, give exact commands (PowerShell unless noted), warn before anything destructive.
 Plan larger steps briefly, then do the work.
 
-**Start here:** `docs/HANDOFF.md` (where the project stands, first tasks, known gaps) and
-`docs/DIRECTIVE.md` (the user's full development directive). Keep `DEVELOPMENT_STATUS.md` updated.
+**Start here:** `DEVELOPMENT_STATUS.md` (current phase, build steps, test results, next tasks) and
+`docs/DIRECTIVE.md` (the user's full development directive). `docs/HANDOFF.md` is the history of the cloud → PC
+handoff. Keep `DEVELOPMENT_STATUS.md` updated.
 
 ## Architecture (decided — don't redesign without a demonstrated need)
 - **Forge = authority.** Rules, stack, mana, combat, AI, decisions all happen in Forge. Unity only renders
@@ -30,10 +31,16 @@ Plan larger steps briefly, then do the work.
 ## Pinned versions
 - Forge: https://github.com/Card-Forge/forge commit `24b9d9660371331996bd8e8b897072e05f9962cc`
   (Maven multi-module; we need `forge-core`, `forge-game`, `forge-ai`, `forge-gui` + `forge-gui/res` data).
-- Java: Forge and the bridge compile with `--release 17`. A JDK 17 or 21 works; keep `release 17`.
-- Unity: Unity 6 LTS (6000.x). The Unity project goes in `unity/` at the repo root.
+- Java: Forge and the bridge compile with `--release 17`. The dev PC uses JDK 25 (works); keep `release 17`.
+- Unity: **6000.3.2f1** (Unity 6.3 LTS), installed in `D:\Unity`. Project in `unity/`; our code in `unity/Assets/MTGFabric/`.
+- Build the Java side with `.\tools\build-bridge.ps1` (Forge → ~/.m2, then `bridge/pom.xml` → `bridge/target/mtg-bridge.jar`).
 
 ## Things that will bite you
+- Forge's POMs use a `${revision}` version placeholder: install Forge with the flatten plugin (`build-bridge.ps1`
+  does) or the bridge build can't resolve Forge.
+- Unity UI is built from code (uGUI + TextMeshPro); `FabricApp` boots itself on Play (no scene wiring).
+  TMP essential resources are imported by `MTGFabric.EditorTools.ProjectSetup` (run it without `-quit`).
+- Unity tests: EditMode (pure logic) and PlayMode `VerticalSliceTest` (starts real Forge, clicks the real UI).
 - `tools/dev-build.sh` and `tools/dev-stubs/` exist **only** because Claude's cloud workspace couldn't
   reach Maven Central. On this PC, use Maven with the real libraries; don't use the stubs.
 - Headless startup needs Forge's TypeLists.txt etc. — see `HeadlessMatch.startEngine` (AI tools) and

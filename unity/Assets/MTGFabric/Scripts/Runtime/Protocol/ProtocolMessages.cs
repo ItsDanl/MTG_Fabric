@@ -1,0 +1,175 @@
+// Typed versions of the JSON messages described in docs/PROTOCOL.md (version 2).
+// Field names match the JSON exactly (camelCase), so Newtonsoft can fill them without attributes.
+// These are plain data: no Unity types, so they can be parsed on a background thread and unit-tested.
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+
+namespace MTGFabric.Protocol
+{
+    /// <summary>Base class for every server → client message. <see cref="Raw"/> keeps the original JSON for logging/debugging.</summary>
+    public abstract class ServerMessage
+    {
+        public string type;
+        [Newtonsoft.Json.JsonIgnore] public JObject Raw;
+    }
+
+    public sealed class HelloMessage : ServerMessage
+    {
+        public int protocolVersion;
+        public string gameType;
+        public int seat;
+    }
+
+    public sealed class OpenViewMessage : ServerMessage
+    {
+        public List<int> myPlayerIds = new List<int>();
+    }
+
+    public sealed class StateMessage : ServerMessage
+    {
+        public int turn;
+        public string phase = "";
+        public int activePlayerId = -1;
+        public bool gameOver;
+        public List<PlayerState> players = new List<PlayerState>();
+        public List<StackItemState> stack = new List<StackItemState>();
+    }
+
+    public sealed class PlayerState
+    {
+        public int id;
+        public string name = "";
+        public int life;
+        public int libraryCount;
+        public int handCount;
+        public List<int> commanderIds = new List<int>();
+        public List<CommanderDamage> commanderDamageTaken = new List<CommanderDamage>();
+        public Dictionary<string, int> manaPool = new Dictionary<string, int>();
+        public List<CardState> hand = new List<CardState>();
+        public List<CardState> battlefield = new List<CardState>();
+        public List<CardState> graveyard = new List<CardState>();
+        public List<CardState> exile = new List<CardState>();
+        public List<CardState> command = new List<CardState>();
+    }
+
+    public sealed class CommanderDamage
+    {
+        public int commanderId;
+        public int damage;
+    }
+
+    public sealed class CardState
+    {
+        public int id;
+        public string name = "";
+        public bool faceDown;
+        public string setCode;
+        public string manaCost;
+        public string typeLine;
+        public string text;
+        public int? power;
+        public int? toughness;
+        public bool tapped;
+        public bool summoningSick;
+        public bool token;
+        public bool commander;
+        public int damage;
+        public int controllerId = -1;
+        public int ownerId = -1;
+        public int? attachedToId;
+        public Dictionary<string, int> counters;
+
+        public bool IsCreature => power.HasValue && toughness.HasValue;
+        public bool IsLand => typeLine != null && typeLine.Contains("Land");
+    }
+
+    public sealed class StackItemState
+    {
+        public int id;
+        public string text = "";
+        public int sourceCardId = -1;
+        public int controllerId = -1;
+    }
+
+    public sealed class PromptMessage : ServerMessage
+    {
+        public int playerId = -1;
+        public string message = "";
+        public int? cardId;
+    }
+
+    public sealed class ButtonState
+    {
+        public string label = "";
+        public bool enabled;
+    }
+
+    public sealed class ButtonsMessage : ServerMessage
+    {
+        public ButtonState ok = new ButtonState();
+        public ButtonState cancel = new ButtonState();
+        public bool focusOk;
+    }
+
+    public sealed class SelectionMessage : ServerMessage
+    {
+        public List<int> selectableCardIds = new List<int>();
+        /// <summary>Cards you can play/activate now. While paying mana: mana sources; an id listed twice = Auto would tap it.</summary>
+        public List<int> actionableCardIds = new List<int>();
+        public List<int> chosenIds = new List<int>();
+        public List<int> selectablePlayerIds = new List<int>();
+        public List<int> selectableStackIds = new List<int>();
+        public int min;
+        public int max;
+    }
+
+    public sealed class RequestOption
+    {
+        public int index;
+        public string kind;   // card | player | ability | stackItem | text (absent for confirm/option)
+        public string label = "";
+        public int? cardId;
+        public int? playerId;
+        public int? stackId;
+    }
+
+    /// <summary>A question that needs a reply. Which fields are set depends on <see cref="kind"/> (see PROTOCOL.md).</summary>
+    public sealed class RequestMessage : ServerMessage
+    {
+        public int requestId;
+        public string kind = "";
+        public string title;
+        public string message;
+        public int? cardId;
+        public List<RequestOption> options = new List<RequestOption>();
+        public int @default;
+        public int min;
+        public int max;
+        public string initial;
+        // assignCombatDamage
+        public int attackerId;
+        public List<int> blockerIds = new List<int>();
+        public int damage;
+        public int defenderId = -1;
+        // assignAmount
+        public int amount;
+        public string label;
+    }
+
+    /// <summary>message / error / alertUser / flashIncorrectAction / afterGameEnd / finishGame.</summary>
+    public sealed class NoticeMessage : ServerMessage
+    {
+        public string message;
+        public string title;
+    }
+
+    public sealed class GameOverMessage : ServerMessage
+    {
+        public bool draw;
+        public string winner = "";
+        public int turns;
+    }
+
+    /// <summary>A message type this client doesn't know yet. Kept (not dropped) so it shows up in the log.</summary>
+    public sealed class UnknownMessage : ServerMessage { }
+}

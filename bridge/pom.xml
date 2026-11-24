@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  MTG Fabric bridge: our Java code that drives Forge and talks JSON to Unity.
+
+  Build (PowerShell, from the repo root, after Forge is built once with
+  `mvn -pl forge-gui -am install -DskipTests` inside vendor/forge):
+      mvn -f bridge/pom.xml package
+  Output:
+      bridge/target/mtg-bridge.jar   our classes; its manifest lists every library in lib/
+      bridge/target/lib/*.jar        Forge modules + their libraries (copied by Maven)
+  Run:
+      java -cp bridge/target/mtg-bridge.jar mtgbridge.human.HumanGameServer vendor/forge/forge-gui ...
+
+  Forge is NOT built here: it is a separate Maven project in vendor/forge whose modules are
+  installed into your local Maven repository (~/.m2). This file just depends on them.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>mtgfabric</groupId>
+    <artifactId>mtg-bridge</artifactId>
+    <version>0.1.0</version>
+    <packaging>jar</packaging>
+
+    <properties>
+        <!-- Must match vendor/forge/pom.xml (versionCode + snapshotName) at the pinned commit. -->
+        <forge.version>2.0.17-SNAPSHOT</forge.version>
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <!-- forge-gui brings forge-core and forge-game; forge-ai is listed explicitly because we use it directly. -->
+        <dependency>
+            <groupId>forge</groupId>
+            <artifactId>forge-gui</artifactId>
+            <version>${forge.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>forge</groupId>
+            <artifactId>forge-ai</artifactId>
+            <version>${forge.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>2.13.2</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <sourceDirectory>src</sourceDirectory>
+        <finalName>mtg-bridge</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <release>17</release>
+                </configuration>
+            </plugin>
+            <!-- Copy every library jar to target/lib so the bridge runs with one classpath entry. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>copy-libs</id>
+                        <phase>package</phase>
+                        <goals><goal>copy-dependencies</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- The jar's manifest points at lib/*.jar, so `java -cp mtg-bridge.jar <MainClass>` is enough. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <addClasspath>true</addClasspath>
+                            <classpathPrefix>lib/</classpathPrefix>
+                            <mainClass>mtgbridge.human.HumanGameServer</mainClass>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

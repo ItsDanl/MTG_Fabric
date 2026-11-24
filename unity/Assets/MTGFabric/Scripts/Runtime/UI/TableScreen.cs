@@ -1,0 +1,423 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using MTGFabric.Game;
+using MTGFabric.Protocol;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace MTGFabric.UI
+{
+    /// <summary>
+    /// The game table (first vertical slice, a simple "Focus view"):
+    ///   top bar      turn, active player, phase ladder
+    ///   left         history (recent prompts and events)
+    ///   centre       opponents' boards on top, your board below, your hand at the bottom
+    ///   right        card inspector, stack, Forge's prompt and the OK / Cancel buttons
+    /// Everything is redrawn from <see cref="GameSession"/> whenever Forge sends something new.
+    /// Clicks only send actions; nothing on screen changes until Forge answers.
+    /// </summary>
+    public sealed class TableScreen
+    {
+        static readonly string[] Phases =
+        {
+            "UNTAP", "UPKEEP", "DRAW", "MAIN1", "COMBAT_BEGIN", "COMBAT_DECLARE_ATTACKERS", "COMBAT_DECLARE_BLOCKERS",
+            "COMBAT_FIRST_STRIKE_DAMAGE", "COMBAT_DAMAGE", "COMBAT_END", "MAIN2", "END_OF_TURN", "CLEANUP",
+        };
+        static readonly string[] PhaseLabels =
+            { "Untap", "Upkeep", "Draw", "Main 1", "Combat", "Attack", "Block", "1st Strike", "Damage", "End Combat", "Main 2", "End", "Cleanup" };
+
+        readonly GameSession session;
+        readonly RectTransform root;
+
+        TextMeshProUGUI turnText;
+        readonly List<Image> phaseChips = new List<Image>();
+        RectTransform historyContent;
+        ScrollRect historyScroll;
+        RectTransform opponentsArea;
+        RectTransform myInfoBar, myBattlefieldMain, myBattlefieldLands, myHand;
+        TextMeshProUGUI inspectorText;
+        RectTransform stackContent;
+        TextMeshProUGUI promptText;
+        Button okButton, cancelButton;
+        Image myInfoImage;
+        RequestDialog requestDialog;
+        RectTransform noticeLayer;
+        Image flash;
+        float flashUntil;
+        int lastHistoryCount = -1;
+
+        public TableScreen(Transform canvas, GameSession session)
+        {
+            this.session = session;
+            root = Ui.Stretch(Ui.Panel(canvas, "Table", Theme.Background).rectTransform);
+            Build();
+            session.Changed += Refresh;
+            session.Notice += ShowNotice;
+            session.IncorrectAction += () => { flashUntil = Time.time + 0.25f; };
+        }
+
+        public bool RequestOpen => requestDialog.IsOpen;
+
+        // ------------------------------------------------------------------
+        //  Layout (built once)
+        // ------------------------------------------------------------------
+
+        void Build()
+        {
+            // Top bar
+            var top = Ui.Panel(root, "Top Bar", Theme.Panel).rectTransform;
+            Ui.Anchor(top, 0, 1, 1, 1);
+            top.offsetMin = new Vector2(0, -48);
+            top.offsetMax = Vector2.zero;
+            Ui.HRow(top, 4, 6);
+            turnText = Ui.Text(top, "", 18, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            Ui.Size(turnText, 380);
+            for (int i = 0; i < Phases.Length; i++)
+            {
+                var chip = Ui.Panel(top, Phases[i], Theme.PanelLight, false);
+                Ui.Size(chip, 92);
+                var t = Ui.Text(chip.transform, PhaseLabels[i], 14, Theme.TextDim, TextAlignmentOptions.Center);
+                Ui.Stretch(t.rectTransform);
+                phaseChips.Add(chip);
+            }
+
+            // Left: history
+            var left = Ui.Panel(root, "History", Theme.Panel).rectTransform;
+            Ui.Anchor(left, 0, 0, 0, 1);
+            left.offsetMin = new Vector2(0, 0);
+            left.offsetMax = new Vector2(260, -52);
+            var histTitle = Ui.Text(left, "History", 16, Theme.TextDim);
+            histTitle.rectTransform.anchorMin = new Vector2(0, 1);
+            histTitle.rectTransform.anchorMax = new Vector2(1, 1);
+            histTitle.rectTransform.offsetMin = new Vector2(8, -28);
+            histTitle.rectTransform.offsetMax = new Vector2(-8, -4);
+            historyContent = Ui.ScrollList(left, "History List", out historyScroll);
+            Ui.Stretch((RectTransform)historyContent.parent, 0, 0, 0, 30);
+
+            // Right: inspector, stack, prompt + buttons
+            var right = Ui.Panel(root, "Right", Theme.Panel).rectTransform;
+            Ui.Anchor(right, 1, 0, 1, 1);
+            right.offsetMin = new Vector2(-360, 0);
+            right.offsetMax = new Vector2(0, -52);
+
+            var inspector = Ui.Panel(right, "Inspector", Theme.PanelLight).rectTransform;
+            Ui.Anchor(inspector, 0, 0.58f, 1, 1, 6);
+            inspectorText = Ui.Text(inspector, "Hover a card to see its details.", 17, Theme.Text);
+            Ui.Stretch(inspectorText.rectTransform, 12, 10, 12, 10);
+            inspectorText.overflowMode = TextOverflowModes.Truncate;
+
+            var stackBox = Ui.Panel(right, "Stack", Theme.PanelLight).rectTransform;
+            Ui.Anchor(stackBox, 0, 0.36f, 1, 0.58f, 6);
+            var stackTitle = Ui.Text(stackBox, "Stack", 15, Theme.TextDim);
+            stackTitle.rectTransform.anchorMin = new Vector2(0, 1);
+            stackTitle.rectTransform.anchorMax = new Vector2(1, 1);
+            stackTitle.rectTransform.offsetMin = new Vector2(8, -24);
+            stackTitle.rectTransform.offsetMax = new Vector2(-8, -2);
+            stackContent = Ui.ScrollList(stackBox, "Stack List", out _);
+            Ui.Stretch((RectTransform)stackContent.parent, 0, 0, 0, 26);
+
+            var promptBox = Ui.Panel(right, "Prompt", Theme.PanelLight).rectTransform;
+            Ui.Anchor(promptBox, 0, 0, 1, 0.36f, 6);
+            promptText = Ui.Text(promptBox, "", 17, Theme.Text);
+            Ui.Stretch(promptText.rectTransform, 12, 128, 12, 10);
+            var buttons = Ui.Rect(promptBox, "Buttons");
+            Ui.Anchor(buttons, 0, 0, 1, 0);
+            buttons.offsetMin = new Vector2(8, 8);
+            buttons.offsetMax = new Vector2(-8, 120);
+            Ui.VCol(buttons, 6, 0);
+            okButton = Ui.Button(buttons, "OK", () => session.PressOk(), 20, "OK");
+            Ui.Size(okButton, -1, 52);
+            okButton.GetComponent<Image>().color = Theme.Accent;
+            // Forge relabels this button by context: Cancel / End Turn / Mulligan / Undo / No blocks...
+            // (Z also sends Forge's undo; see FabricApp.HandleKeyboard.)
+            cancelButton = Ui.Button(buttons, "Cancel", () => session.PressCancel(), 18, "Cancel");
+            Ui.Size(cancelButton, -1, 52);
+
+            // Centre
+            var centre = Ui.Rect(root, "Centre");
+            Ui.Stretch(centre, 264, 0, 364, 52);
+
+            opponentsArea = Ui.Rect(centre, "Opponents");
+            Ui.Anchor(opponentsArea, 0, 0.56f, 1, 1, 2);
+            Ui.HRow(opponentsArea, 6, 0, TextAnchor.UpperLeft, true);
+
+            var me = Ui.Panel(centre, "My Board", Theme.Panel).rectTransform;
+            Ui.Anchor(me, 0, 0.215f, 1, 0.56f, 2);
+            myInfoImage = me.GetComponent<Image>();
+            myInfoBar = Ui.Rect(me, "Info");
+            Ui.Anchor(myInfoBar, 0, 1, 1, 1);
+            myInfoBar.offsetMin = new Vector2(6, -34);
+            myInfoBar.offsetMax = new Vector2(-6, -2);
+            Ui.HRow(myInfoBar, 10, 0);
+            myBattlefieldMain = Grid(me, "Battlefield", 0.42f, 1, 36);
+            myBattlefieldLands = Grid(me, "Lands", 0, 0.42f, 0);
+
+            var hand = Ui.Panel(centre, "Hand", new Color(0, 0, 0, 0.25f)).rectTransform;
+            Ui.Anchor(hand, 0, 0, 1, 0.215f, 2);
+            myHand = Ui.Rect(hand, "Cards");
+            Ui.Stretch(myHand, 4, 4, 4, 4);
+            Ui.HRow(myHand, 4, 2, TextAnchor.MiddleCenter);
+
+            // Overlays
+            flash = Ui.Panel(root, "Incorrect Flash", new Color(Theme.Danger.r, Theme.Danger.g, Theme.Danger.b, 0.18f), false);
+            Ui.Stretch(flash.rectTransform);
+            flash.enabled = false;
+            requestDialog = new RequestDialog(root, session, Inspect);
+            noticeLayer = Ui.Rect(root, "Notices");
+            Ui.Stretch(noticeLayer);
+        }
+
+        static RectTransform Grid(RectTransform parent, string name, float y0, float y1, float topPad)
+        {
+            var rt = Ui.Rect(parent, name);
+            Ui.Anchor(rt, 0, y0, 1, y1);
+            rt.offsetMin = new Vector2(6, 2);
+            rt.offsetMax = new Vector2(-6, -topPad);
+            var g = rt.gameObject.AddComponent<GridLayoutGroup>();
+            g.cellSize = new Vector2(CardWidget.BaseHeight * 0.75f, CardWidget.BaseHeight * 0.75f);
+            g.spacing = new Vector2(2, 2);
+            g.childAlignment = TextAnchor.UpperLeft;
+            rt.gameObject.AddComponent<RectMask2D>();
+            return rt;
+        }
+
+        // ------------------------------------------------------------------
+        //  Per-frame (keyboard, flash)
+        // ------------------------------------------------------------------
+
+        public void Tick()
+        {
+            flash.enabled = Time.time < flashUntil;
+        }
+
+        // ------------------------------------------------------------------
+        //  Redraw from the session
+        // ------------------------------------------------------------------
+
+        void Refresh()
+        {
+            var s = session.State;
+            RefreshTopBar(s);
+            RefreshHistory();
+            RefreshPrompt();
+            if (s != null)
+            {
+                RefreshOpponents(s);
+                RefreshMe(s);
+                RefreshStack(s);
+            }
+            requestDialog.Refresh();
+        }
+
+        void RefreshTopBar(StateMessage s)
+        {
+            if (s == null) { turnText.text = "Waiting for the game to start..."; return; }
+            var active = session.FindPlayer(s.activePlayerId);
+            bool mine = active != null && session.MyPlayerIds.Contains(active.id);
+            turnText.text = $"Turn {s.turn}  ·  " + (active == null ? "-" : mine ? "<color=#5B8DEF>Your turn</color>" : active.name + "'s turn");
+            for (int i = 0; i < Phases.Length; i++)
+            {
+                bool current = s.phase == Phases[i];
+                phaseChips[i].color = current ? (mine ? Theme.Accent : Theme.PanelActive) : Theme.PanelLight;
+                phaseChips[i].GetComponentInChildren<TextMeshProUGUI>().color = current ? Color.white : Theme.TextDim;
+            }
+        }
+
+        void RefreshHistory()
+        {
+            if (session.History.Count == lastHistoryCount) return;
+            lastHistoryCount = session.History.Count;
+            Ui.Clear(historyContent);
+            foreach (string h in session.History.Skip(System.Math.Max(0, session.History.Count - 60)))
+            {
+                var t = Ui.Text(historyContent, h, 13, Theme.TextDim);
+                t.overflowMode = TextOverflowModes.Overflow;
+            }
+            Canvas.ForceUpdateCanvases();
+            historyScroll.verticalNormalizedPosition = 0;
+        }
+
+        void RefreshPrompt()
+        {
+            var p = session.Prompt;
+            string text = p?.message ?? "";
+            if (session.GameOver != null)
+                text = session.GameOver.draw ? "Game over: draw." : $"Game over: {session.GameOver.winner} won after {session.GameOver.turns} turns.";
+            else if (session.Selection.min > 0 || session.Selection.max > 0)
+                text += $"\n<color=#8A93A6>(pick {session.Selection.min}–{session.Selection.max})</color>";
+            promptText.text = text;
+
+            var b = session.Buttons;
+            bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen;
+            Ui.SetLabel(okButton, string.IsNullOrEmpty(b.ok.label) ? "OK" : b.ok.label + "  (Space)");
+            okButton.interactable = live && b.ok.enabled;
+            Ui.SetLabel(cancelButton, string.IsNullOrEmpty(b.cancel.label) ? "Cancel" : b.cancel.label);
+            cancelButton.interactable = live && b.cancel.enabled;
+        }
+
+        void RefreshOpponents(StateMessage s)
+        {
+            Ui.Clear(opponentsArea);
+            foreach (var p in session.Opponents)
+            {
+                bool active = p.id == s.activePlayerId;
+                bool targetable = session.Selection.selectablePlayerIds.Contains(p.id);
+                var panel = Ui.Panel(opponentsArea, "Opponent " + p.id, active ? Theme.PanelActive : Theme.Panel);
+                Ui.Size(panel, -1, -1, 1, 1);
+                var outline = panel.gameObject.AddComponent<Outline>();
+                outline.effectColor = targetable ? Theme.Selectable : Color.clear;
+                outline.effectDistance = new Vector2(3, 3);
+
+                var info = Ui.Rect(panel.transform, "Info");
+                Ui.Anchor(info, 0, 1, 1, 1);
+                info.offsetMin = new Vector2(6, -34);
+                info.offsetMax = new Vector2(-6, -2);
+                Ui.HRow(info, 10, 0);
+                PlayerInfo(info, p, targetable);
+
+                var grid = Grid((RectTransform)panel.transform, "Battlefield", 0, 1, 36);
+                var gl = grid.GetComponent<GridLayoutGroup>();
+                gl.cellSize = new Vector2(CardWidget.BaseHeight * 0.62f, CardWidget.BaseHeight * 0.62f);
+                // Non-lands first, then lands, so creatures stay visible when space runs out.
+                foreach (var group in Piles(p.battlefield.OrderBy(c => c.IsLand ? 1 : 0)))
+                    CardWidget.Create(grid, group[0], session.HighlightFor(group[0].id), 0.6f, Inspect, ClickCard, group.Count);
+            }
+        }
+
+        void RefreshMe(StateMessage s)
+        {
+            var me = session.Me;
+            if (me == null) return;
+            myInfoImage.color = me.id == s.activePlayerId ? Theme.PanelActive : Theme.Panel;
+            Ui.Clear(myInfoBar);
+            bool targetable = session.Selection.selectablePlayerIds.Contains(me.id);
+            PlayerInfo(myInfoBar, me, targetable);
+            foreach (var kv in me.manaPool)
+            {
+                string color = kv.Key;
+                var b = Ui.Button(myInfoBar, $"{kv.Value} {color}", () => session.UseMana(color), 15);
+                Ui.Size(b, 64);
+            }
+
+            Ui.Clear(myBattlefieldMain);
+            Ui.Clear(myBattlefieldLands);
+            foreach (var group in Piles(me.battlefield.Where(c => !c.IsLand)))
+                CardWidget.Create(myBattlefieldMain, group[0], session.HighlightFor(group[0].id), 0.75f, Inspect, ClickCard, group.Count);
+            // Lands are never piled: each one can be tapped separately for mana.
+            foreach (var land in me.battlefield.Where(c => c.IsLand))
+                CardWidget.Create(myBattlefieldLands, land, session.HighlightFor(land.id), 0.75f, Inspect, ClickCard);
+
+            Ui.Clear(myHand);
+            foreach (var c in me.hand)
+                CardWidget.Create(myHand, c, session.HighlightFor(c.id), 1.0f, Inspect, ClickCard);
+            // Commanders waiting in the command zone can be cast from there: show them with the hand.
+            foreach (var c in me.command.Where(c => me.commanderIds.Contains(c.id)))
+                CardWidget.Create(myHand, c, session.HighlightFor(c.id), 1.0f, Inspect, ClickCard);
+        }
+
+        void PlayerInfo(RectTransform row, PlayerState p, bool targetable)
+        {
+            var sb = new StringBuilder();
+            sb.Append("<b>").Append(p.name).Append("</b>   ");
+            sb.Append("Life <color=#F87171><b>").Append(p.life).Append("</b></color>   ");
+            sb.Append("Hand ").Append(p.handCount).Append("   Library ").Append(p.libraryCount);
+            sb.Append("   Grave ").Append(p.graveyard.Count).Append("   Exile ").Append(p.exile.Count);
+            foreach (var cd in p.commanderDamageTaken)
+                sb.Append("   Cmdr dmg ").Append(cd.damage);
+            if (targetable) sb.Append("   <color=#F43F5E><b>[click to pick]</b></color>");
+            var t = Ui.Text(row, sb.ToString(), 15, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            Ui.Size(t, -1, -1, 1);
+            // Clicking the player line picks the player (targets, attack targets).
+            t.raycastTarget = true; // the text itself receives the click (a GameObject can hold only one Graphic)
+            int id = p.id;
+            Ui.Clickable(t.gameObject, () => session.ClickPlayer(id));
+        }
+
+        void RefreshStack(StateMessage s)
+        {
+            Ui.Clear(stackContent);
+            if (s.stack.Count == 0)
+            {
+                Ui.Text(stackContent, "(empty)", 14, Theme.TextDim);
+                return;
+            }
+            foreach (var item in s.stack)
+            {
+                bool selectable = session.Selection.selectableStackIds.Contains(item.id);
+                var row = Ui.Panel(stackContent, "Stack " + item.id, selectable ? Theme.Selectable : Theme.Panel);
+                var t = Ui.Text(row.transform, item.text, 14, Theme.Text);
+                Ui.Stretch(t.rectTransform, 6, 4, 6, 4);
+                Ui.Size(row, -1, 54);
+                int id = item.id;
+                Ui.Clickable(row.gameObject, () => session.ClickStackItem(id));
+                var src = session.FindCard(item.sourceCardId);
+                if (src != null)
+                {
+                    var trigger = row.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+                    var e = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
+                    e.callback.AddListener(_ => Inspect(src));
+                    trigger.triggers.Add(e);
+                }
+            }
+        }
+
+        /// <summary>Groups identical tokens/cards (same name, state, counters) into piles, e.g. "Eldrazi Spawn ×5".</summary>
+        static IEnumerable<List<CardState>> Piles(IEnumerable<CardState> cards)
+        {
+            return cards
+                .GroupBy(c => c.token
+                    ? $"{c.name}|{c.tapped}|{c.power}/{c.toughness}|{c.damage}|{c.summoningSick}|{CounterKey(c)}"
+                    : "id:" + c.id)
+                .Select(g => g.ToList());
+        }
+
+        static string CounterKey(CardState c) =>
+            c.counters == null ? "" : string.Join(",", c.counters.OrderBy(k => k.Key).Select(k => k.Key + k.Value));
+
+        void ClickCard(CardState c)
+        {
+            if (requestDialog.IsOpen) return;
+            session.ClickCard(c.id);
+        }
+
+        void Inspect(CardState c)
+        {
+            var sb = new StringBuilder();
+            sb.Append("<size=22><b>").Append(c.faceDown ? "Face-down card" : c.name).Append("</b></size>");
+            if (!string.IsNullOrEmpty(c.manaCost) && c.manaCost != "no cost") sb.Append("   ").Append(c.manaCost);
+            sb.Append('\n');
+            if (!string.IsNullOrEmpty(c.typeLine)) sb.Append("<color=#8A93A6>").Append(c.typeLine).Append("</color>\n");
+            if (c.IsCreature) sb.Append("<b>").Append(c.power).Append('/').Append(c.toughness).Append("</b>\n");
+            if (!string.IsNullOrEmpty(c.text)) sb.Append('\n').Append(c.text.Replace("\r\n", "\n")).Append('\n');
+            sb.Append('\n');
+            switch (session.HighlightFor(c.id))
+            {
+                case CardHighlight.Playable: sb.Append("<color=#3B82F6>You can play or use this now.</color>\n"); break;
+                case CardHighlight.AutoTap: sb.Append("<color=#F59E0B>Auto-pay would tap this.</color>\n"); break;
+                case CardHighlight.Selectable: sb.Append("<color=#F43F5E>You can pick this.</color>\n"); break;
+                case CardHighlight.Chosen: sb.Append("Chosen.\n"); break;
+            }
+            if (c.tapped) sb.Append("Tapped. ");
+            if (c.summoningSick && c.IsCreature) sb.Append("Summoning sick. ");
+            if (c.damage > 0) sb.Append("Damage: ").Append(c.damage).Append(". ");
+            if (c.counters != null) foreach (var kv in c.counters) sb.Append(kv.Value).Append(' ').Append(kv.Key).Append(" counter(s). ");
+            if (c.setCode != null) sb.Append("\n<color=#8A93A6><size=13>").Append(c.setCode).Append(" · id ").Append(c.id).Append("</size></color>");
+            inspectorText.text = sb.ToString();
+        }
+
+        void ShowNotice(NoticeMessage n)
+        {
+            var box = Ui.Panel(noticeLayer, "Notice", n.type == "error" ? Theme.Danger : Theme.PanelActive);
+            box.rectTransform.anchorMin = new Vector2(0.35f, 0.82f);
+            box.rectTransform.anchorMax = new Vector2(0.65f, 0.92f);
+            box.rectTransform.offsetMin = box.rectTransform.offsetMax = Vector2.zero;
+            var t = Ui.Text(box.transform, (string.IsNullOrEmpty(n.title) ? "" : "<b>" + n.title + "</b>\n") + n.message, 16, Color.white, TextAlignmentOptions.Center);
+            Ui.Stretch(t.rectTransform, 10, 6, 10, 6);
+            Ui.Clickable(box.gameObject, () => Object.Destroy(box.gameObject)); // click to dismiss
+            Object.Destroy(box.gameObject, 6f);
+        }
+    }
+}

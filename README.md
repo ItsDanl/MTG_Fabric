@@ -18,7 +18,7 @@ Unity is the screen, and Forge's open-source rules engine handles the rules, car
 | `bridge/test-decks/` | Test decks in Moxfield "Export for MTG Arena" format | Yes |
 | `tools/dev-stubs/` | Stand-ins used only in Claude's cloud workspace (see below) | Rarely |
 | `build/` | Compiled output; can be deleted and rebuilt anytime | No (generated) |
-| `unity/` | *(coming in step 3)* The Unity project | Yes |
+| `unity/` | The Unity 6 client; our code is in `unity/Assets/MTGFabric/` | Yes |
 
 ## Forge patches
 Two small, labeled changes to Forge live in [patches/](patches/README.md): shared turns with individual life (Campaign mode),
@@ -55,7 +55,12 @@ from `forge-gui`), with every screen call translated to JSON. Protocol v2 in [do
 `content/custom_cards/`: our own Forge card scripts, loaded by `CustomContent.java` (same approach as Forge's Adventure mode).
 7 boss emblems so far, all tested in 4-heroes-vs-boss fights (`experiments/TeamBattleTest.java`).
 
-## Building and running (Claude's cloud workspace)
+## Building and running on Windows
+See **[DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)** (Build instructions). Short version: run `.\tools\build-bridge.ps1`,
+then open `unity/` in Unity 6000.3 and press Play — Unity starts the Forge server by itself.
+Java tools run with `java -cp bridge/target/mtg-bridge.jar mtgbridge.<ClassName> ...`.
+
+## Building and running (Claude's cloud workspace, historical)
 ```bash
 bash tools/dev-build.sh                 # add --engine to rebuild Forge too
 CP="$(cat build/classpath.txt):build/engine-classes:build/bridge-classes"

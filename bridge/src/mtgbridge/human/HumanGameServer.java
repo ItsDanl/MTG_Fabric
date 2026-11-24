@@ -38,6 +38,22 @@ public class HumanGameServer {
 
     public static final int PROTOCOL_VERSION = 2;
 
+    /**
+     * When Unity starts this server it passes its own process id. If Unity exits or crashes without
+     * stopping us, we notice here and exit too, so no orphaned Java process keeps running (and holding the port).
+     */
+    static void exitWhenParentDies(long parentPid) {
+        java.util.Optional<ProcessHandle> parent = ProcessHandle.of(parentPid);
+        if (parent.isEmpty()) {
+            System.out.println("Parent process " + parentPid + " is not running. Exiting.");
+            System.exit(2);
+        }
+        parent.get().onExit().thenRun(() -> {
+            System.out.println("Parent process " + parentPid + " exited. Stopping the server.");
+            System.exit(3);
+        });
+    }
+
     public static void main(String[] args) throws Exception {
         String assets = null;
         int port = 7777, humans = 1;
@@ -46,11 +62,12 @@ public class HumanGameServer {
             switch (args[i]) {
                 case "--port" -> port = Integer.parseInt(args[++i]);
                 case "--humans" -> humans = Integer.parseInt(args[++i]);
+                case "--parent-pid" -> exitWhenParentDies(Long.parseLong(args[++i]));
                 default -> { if (assets == null) assets = args[i]; else deckFiles.add(args[i]); }
             }
         }
         if (assets == null || deckFiles.size() < 2 || humans > deckFiles.size()) {
-            System.out.println("Usage: HumanGameServer <forge-gui-folder> [--port 7777] [--humans 1] <deck1.txt> <deck2.txt> ...");
+            System.out.println("Usage: HumanGameServer <forge-gui-folder> [--port 7777] [--humans 1] [--parent-pid <pid>] <deck1.txt> <deck2.txt> ...");
             return;
         }
 

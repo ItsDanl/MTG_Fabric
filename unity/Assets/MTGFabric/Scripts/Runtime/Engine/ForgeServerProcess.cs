@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+
+namespace MTGFabric.Engine
+{
+    public enum ServerStatus { NotStarted, Starting, Ready, Exited, FailedToStart }
+
+    /// <summary>
+    /// Starts and stops the Java rules server as a child process.
+    ///
+    /// - Everything Java prints goes to a log file (see <see cref="LogFilePath"/>) and to a small in-memory tail
+    ///   used for error messages.
+    /// - The server prints "READY - waiting for ..." once Forge has loaded; only then do we connect.
+    /// - We pass our own process id (--parent-pid), so Java exits by itself if Unity crashes (no orphans).
+    ///
+    /// Thread safety: Java output arrives on thread-pool threads. Status fields are volatile; read them from the
+    /// main thread (e.g. every frame) rather than subscribing to callbacks.
+    /// </summary>
+    public sealed class ForgeServerProcess : IDisposable
+    {
+        public const string ReadyMarker = "READY - waiting for";
+
+        readonly object logLock = new object();
+        readonly LinkedList<string> tail = new LinkedList<string>();
+        const int TailLines = 40;
+
+        Process process;
+        StreamWriter log;
+        volatile ServerStatus status = ServerStatus.NotStarted;
+        volatile int exitCode;
+        DateTime startedAt;
+
+        public ServerStatus Status => status;
+        public int ExitCode => exitCode;
+        public string LogFilePath { get; private set; }
+        public string FailureReason { get; private set; }
+        public int Port { get; private set; }
+        public TimeSpan Uptime => status == ServerStatus.NotStarted ? TimeSpan.Zero : DateTime.Now - startedAt;
+
+        /// <summary>Last lines Java printed (for showing why something failed).</summary>
+        public string Tail
+        {
+            get { lock (logLock) return string.Join("\n", tail); }
+        }
+
+        /// <summary>Starts the server. Never throws: on failure, <see cref="Status"/> is FailedToStart and <see cref="FailureReason"/> says why.</summary>
+        public void Start(ForgeServerSettings settings, int port, string logDirectory)
+        {
+            if (process != null) throw new InvalidOperationException("Server already started.");
+            Port = port;
+            startedAt = DateTime.Now;
+
+            var problems = settings.Validate();
+            if (problems.Count > 0)
+            {
+                Fail(string.Join("\n\n", problems));
+                return;
+            }
+
+            Directory.CreateDirectory(logDirectory);
+            LogFilePath = Path.Combine(logDirectory, "forge-server-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log");
+            log = new StreamWriter(LogFilePath, false, new UTF8Encoding(false)) { AutoFlush = true };
+
+            var args = new StringBuilder();
+            args.Append("-Xmx").Append(settings.MaxHeap).Append(' ');
+            args.Append("-Dfile.encoding=UTF-8 ");
+            args.Append("-cp ").Append(Quote(settings.BridgeJar)).Append(' ');
+            args.Append(settings.MainClass).Append(' ');
+            args.Append(Quote(settings.ForgeGuiDirectory)).Append(' ');
+            args.Append("--port ").Append(port).Append(' ');
+            args.Append("--humans ").Append(settings.HumanSeats).Append(' ');
+            args.Append("--parent-pid ").Append(Process.GetCurrentProcess().Id);
+            foreach (string deck in settings.DeckFiles) args.Append(' ').Append(Quote(deck));
+
+            var psi = new ProcessStartInfo(settings.JavaExecutable, args.ToString())
+            {
+                WorkingDirectory = settings.RootDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+            WriteLog("> " + psi.FileName + " " + psi.Arguments);
+            WriteLog("> working directory: " + psi.WorkingDirectory);
+
+            try
+            {
+                process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                process.OutputDataReceived += (_, e) => OnLine(e.Data);
+                process.ErrorDataReceived += (_, e) => OnLine(e.Data);
+                process.Exited += (_, __) => OnExited();
+                status = ServerStatus.Starting;
+                process.Start();
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+            }
+            catch (Exception e)
+            {
+                // Typically: java.exe not found (Win32Exception).
+                Fail("Could not start Java (" + settings.JavaExecutable + "): " + e.Message +
+                     "\nInstall a JDK 17+ and set JAVA_HOME, or set MTGFABRIC_JAVA to java.exe.");
+                process = null;
+            }
+        }
+
+        /// <summary>Call every frame while Starting: turns a too-slow startup into a failure.</summary>
+        public void CheckStartupTimeout(int timeoutSeconds)
+        {
+            if (status == ServerStatus.Starting && Uptime.TotalSeconds > timeoutSeconds)
+            {
+                Fail("The Forge server did not become ready within " + timeoutSeconds + " seconds.");
+                Stop();
+            }
+        }
+
+        void OnLine(string line)
+        {
+            if (line == null) return;
+            WriteLog(line);
+            if (status == ServerStatus.Starting && line.Contains(ReadyMarker)) status = ServerStatus.Ready;
+        }
+
+        void OnExited()
+        {
+            try { exitCode = process.ExitCode; } catch (Exception) { exitCode = -1; }
+            WriteLog("> server process exited with code " + exitCode);
+            if (status == ServerStatus.Starting && FailureReason == null)
+                FailureReason = "The Forge server stopped during startup (exit code " + exitCode + ").";
+            if (status != ServerStatus.FailedToStart) status = ServerStatus.Exited;
+        }
+
+        void Fail(string reason)
+        {
+            FailureReason = reason;
+            status = ServerStatus.FailedToStart;
+            WriteLog("> FAILED: " + reason);
+        }
+
+        void WriteLog(string line)
+        {
+            lock (logLock)
+            {
+                tail.AddLast(line);
+                while (tail.Count > TailLines) tail.RemoveFirst();
+                try { log?.WriteLine(line); }
+                catch (ObjectDisposedException) { /* log closed during shutdown; line is still in the tail */ }
+            }
+        }
+
+        static string Quote(string s) => "\"" + s.TrimEnd('\\') + "\"";
+
+        /// <summary>Kills the Java process if it is still running. Safe to call more than once.</summary>
+        public void Stop()
+        {
+            var p = process;
+            if (p == null) return;
+            try
+            {
+                if (!p.HasExited)
+                {
+                    WriteLog("> stopping server");
+                    p.Kill();
+                    p.WaitForExit(3000);
+                }
+            }
+            catch (Exception e)
+            {
+                // Already exited between the check and Kill(), or access denied. Log it; nothing else to do.
+                WriteLog("> stop: " + e.Message);
+            }
+        }
+
+        public void Dispose()
+        {
+            Stop();
+            process?.Dispose();
+            process = null;
+            lock (logLock)
+            {
+                log?.Dispose();
+                log = null;
+            }
+        }
+    }
+}

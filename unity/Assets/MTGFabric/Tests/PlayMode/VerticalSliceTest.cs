@@ -1,0 +1,178 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using MTGFabric.App;
+using MTGFabric.Game;
+using MTGFabric.Protocol;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace MTGFabric.Tests
+{
+    /// <summary>
+    /// End-to-end test of the first vertical slice, with the REAL Forge server (no fake data):
+    ///   Unity starts Forge → Forge starts a game → Unity renders the real state →
+    ///   the test clicks real UI objects (OK button, a land in the hand, then a spell) exactly like a mouse would →
+    ///   Forge processes the actions → the updated board is rendered.
+    /// Needs the bridge jar and vendor/forge (see docs/HANDOFF.md). Takes about 1–2 minutes.
+    /// Screenshots go to the folder in the MTGFABRIC_SCREENSHOTS environment variable (if set).
+    /// </summary>
+    public class VerticalSliceTest
+    {
+        const float StartupTimeout = 120f;
+
+        GameSession Session => FabricApp.Instance?.Session;
+        PlayerState Me => Session?.Me;
+
+        [UnityTest, Timeout(360000)]
+        public IEnumerator PlaysALandAndCastsASpellThroughTheUi()
+        {
+            // 1) The app boots by itself ([RuntimeInitializeOnLoadMethod]) and starts the Java server.
+            float t0 = Time.realtimeSinceStartup;
+            yield return WaitUntil(() => FabricApp.Instance != null, 10, "FabricApp did not start");
+            yield return WaitUntil(() => Session?.State != null && Session.MyPlayerIds.Count > 0, StartupTimeout,
+                () => "No game state from Forge. Server: " + FabricApp.Instance.Server?.Status + "\n" + FabricApp.Instance.Server?.Tail);
+            Debug.Log($"[slice] first state after {Time.realtimeSinceStartup - t0:F1}s");
+            Assert.IsNotNull(GameObject.Find("Table"), "table UI exists");
+            yield return Screenshot("01-first-state");
+
+            // 2) Get through the coin toss / mulligan / any pre-game questions by pressing the real buttons,
+            //    until it's our main phase with a playable land in hand. Then click the land.
+            int landId = -1;
+            float deadline = Time.realtimeSinceStartup + 150;
+            while (landId < 0 && Time.realtimeSinceStartup < deadline)
+            {
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                if (AnswerOpenDialog()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
+
+                var land = Me?.hand.FirstOrDefault(c => c.IsLand && Session.HighlightFor(c.id) == CardHighlight.Playable);
+                if (land != null && Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN"))
+                {
+                    landId = land.id;
+                    Debug.Log($"[slice] clicking land {land.name} ({land.id}) in hand");
+                    yield return Screenshot("02-before-land");
+                    ClickCardWidget(landId);
+                    break;
+                }
+                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK");
+                yield return new WaitForSecondsRealtime(0.4f);
+            }
+            Assert.GreaterOrEqual(landId, 0, "never got a playable land in our main phase");
+
+            // 3) Forge must move the land to the battlefield, and the UI must render it there.
+            yield return WaitUntil(() => Me.battlefield.Any(c => c.id == landId), 15, "Forge did not put the land onto the battlefield");
+            yield return null;
+            yield return WaitUntil(() => FindCardWidget("My Board", landId) != null, 5, "land not rendered on my battlefield");
+            Debug.Log("[slice] land is on the battlefield (state + UI)");
+
+            // 4) Cast a spell if one is playable this turn or a later one: click it, then pay with "Auto" (OK).
+            int spellId = -1;
+            deadline = Time.realtimeSinceStartup + 120;
+            while (Time.realtimeSinceStartup < deadline && Session.GameOver == null)
+            {
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                if (AnswerOpenDialog()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
+                bool myMain = Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN") && Session.State.stack.Count == 0;
+                if (spellId < 0 && myMain)
+                {
+                    var spell = Me.hand.FirstOrDefault(c => !c.IsLand && Session.HighlightFor(c.id) == CardHighlight.Playable);
+                    var land2 = Me.hand.FirstOrDefault(c => c.IsLand && Session.HighlightFor(c.id) == CardHighlight.Playable);
+                    if (land2 != null) { ClickCardWidget(land2.id); yield return new WaitForSecondsRealtime(0.6f); continue; }
+                    if (spell != null)
+                    {
+                        spellId = spell.id;
+                        Debug.Log($"[slice] casting {spell.name} ({spell.id})");
+                        ClickCardWidget(spellId);
+                        yield return new WaitForSecondsRealtime(0.8f);
+                        yield return Screenshot("03-paying");
+                        continue;
+                    }
+                }
+                if (spellId >= 0 && Me.battlefield.Any(c => c.id == spellId)) break;
+                if (spellId >= 0 && Me.graveyard.Any(c => c.id == spellId)) break; // an instant/sorcery resolved
+                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK"); // Auto-pay, or pass
+                yield return new WaitForSecondsRealtime(0.4f);
+            }
+            Assert.GreaterOrEqual(spellId, 0, "never had a castable spell");
+            Assert.IsTrue(Me.battlefield.Any(c => c.id == spellId) || Me.graveyard.Any(c => c.id == spellId),
+                "the spell did not resolve");
+            yield return null;
+            Debug.Log("[slice] spell resolved");
+            yield return Screenshot("04-after-spell");
+        }
+
+        // ------------------------------------------------------------------
+
+        /// <summary>If a Forge question is showing, answer it through the dialog's own buttons.</summary>
+        static bool AnswerOpenDialog()
+        {
+            var dialog = GameObject.Find("Request Dialog");
+            if (dialog == null || !dialog.activeInHierarchy) return false;
+            foreach (string name in new[] { "Button Done", "Button OK", "Button Assign automatically", "Button Use Forge's default" })
+            {
+                var b = dialog.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name == name && x.interactable);
+                if (b != null) { Debug.Log("[slice] dialog: " + name); b.onClick.Invoke(); return true; }
+            }
+            var options = dialog.transform.GetComponentsInChildren<Transform>().FirstOrDefault(x => x.name == "Options");
+            var first = options?.GetComponentsInChildren<Button>().FirstOrDefault(x => x.interactable);
+            if (first != null) { Debug.Log("[slice] dialog: first option"); first.onClick.Invoke(); return true; }
+            // A pick-N list: select the first row(s), then Done appears enabled next frame.
+            var row = dialog.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name.StartsWith("Option"));
+            if (row != null) { row.onClick.Invoke(); return true; }
+            return false;
+        }
+
+        static void ClickButton(string name)
+        {
+            var b = GameObject.Find(name)?.GetComponent<Button>();
+            Assert.IsNotNull(b, "button " + name);
+            if (b.interactable) b.onClick.Invoke();
+        }
+
+        static GameObject FindCardWidget(string area, int cardId)
+        {
+            var root = GameObject.Find(area);
+            if (root == null) return null;
+            return root.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Card " + cardId && t.gameObject.activeInHierarchy)?.gameObject;
+        }
+
+        static void ClickCardWidget(int cardId)
+        {
+            var go = FindCardWidget("Table", cardId);
+            Assert.IsNotNull(go, "card widget " + cardId + " not rendered");
+            var data = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+            ExecuteEvents.Execute(go, data, ExecuteEvents.pointerEnterHandler);
+            ExecuteEvents.Execute(go, data, ExecuteEvents.pointerClickHandler);
+        }
+
+        static IEnumerator WaitUntil(Func<bool> condition, float seconds, string failMessage) =>
+            WaitUntil(condition, seconds, () => failMessage);
+
+        static IEnumerator WaitUntil(Func<bool> condition, float seconds, Func<string> failMessage)
+        {
+            float end = Time.realtimeSinceStartup + seconds;
+            while (!condition())
+            {
+                if (Time.realtimeSinceStartup > end) Assert.Fail(failMessage());
+                yield return null;
+            }
+        }
+
+        static IEnumerator Screenshot(string name)
+        {
+            string dir = Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS");
+            if (string.IsNullOrEmpty(dir)) yield break;
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return new WaitForEndOfFrame();
+            Directory.CreateDirectory(dir);
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+            UnityEngine.Object.Destroy(tex);
+            Debug.Log("[slice] screenshot " + name);
+        }
+    }
+}

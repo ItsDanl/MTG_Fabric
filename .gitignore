@@ -15,3 +15,6 @@ unity/[Uu]ser[Ss]ettings/
 unity/*.csproj
 unity/*.sln
 unity/.vs/
+
+# Maven output of our bridge
+bridge/target/

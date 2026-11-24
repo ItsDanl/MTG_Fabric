@@ -74,6 +74,8 @@ Watch for Windows path issues (`HeadlessGuiBase` appends `/`; Forge user-data go
 - ✅ Moxfield text parser (`DeckText.java`). Test decks in `bridge/test-decks/` (+ Forge Adventure `.dck` files).
 - ✅ Interactive UI mockups: `docs/ui-mockups/` (open the `.dc.html` files only through the canvas link; they need its runtime).
 - ❌ Nothing in Unity yet. ❌ No Maven build yet. ❌ Never run on Windows yet.
+- **Update 2026-11-24 (local PC): Part B is done** — Maven build, Windows verification, Unity project and the first
+  vertical slice. Current state lives in `DEVELOPMENT_STATUS.md`.
 
 ## Known gaps / follow-ups (also in docs/design/project-vision-and-plan.md)
 - `README.md` mentions `build/human-classpath.txt`, which `dev-build.sh` doesn't write; it also lists only forge-core/game/ai (forge-gui is used too). Fix when writing the Maven build.

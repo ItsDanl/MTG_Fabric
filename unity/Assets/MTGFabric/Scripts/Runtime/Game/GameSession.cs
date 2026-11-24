@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using MTGFabric.Engine;
+using MTGFabric.Protocol;
+
+namespace MTGFabric.Game
+{
+    /// <summary>
+    /// The client-side picture of one game, built ONLY from what Forge sends.
+    ///
+    /// Forge is the authority: nothing here changes because the player clicked something. A click sends an action;
+    /// the board changes when Forge answers with new state/prompt/selection messages. The UI reads this object
+    /// and listens to <see cref="Changed"/>; it never edits it.
+    ///
+    /// Call <see cref="Pump"/> once per frame on the main thread.
+    /// </summary>
+    public sealed class GameSession
+    {
+        readonly ForgeConnection connection;
+
+        public HelloMessage Hello { get; private set; }
+        public StateMessage State { get; private set; }
+        public PromptMessage Prompt { get; private set; }
+        public ButtonsMessage Buttons { get; private set; } = new ButtonsMessage();
+        public SelectionMessage Selection { get; private set; } = new SelectionMessage();
+        /// <summary>The question Forge is waiting on (null = none). Forge blocks until we reply.</summary>
+        public RequestMessage PendingRequest { get; private set; }
+        public GameOverMessage GameOver { get; private set; }
+        public HashSet<int> MyPlayerIds { get; } = new HashSet<int>();
+        /// <summary>Set when something makes the game unplayable (wrong protocol version, lost connection).</summary>
+        public string FatalError { get; private set; }
+
+        /// <summary>Recent prompts, popups and errors, newest last (shown as the history rail).</summary>
+        public List<string> History { get; } = new List<string>();
+        const int MaxHistory = 200;
+
+        /// <summary>Raised on the main thread after one or more messages were applied in a frame.</summary>
+        public event Action Changed;
+        /// <summary>Popups that should be shown to the player (message / error), main thread.</summary>
+        public event Action<NoticeMessage> Notice;
+        /// <summary>Forge rejected a click (flashIncorrectAction).</summary>
+        public event Action IncorrectAction;
+        /// <summary>Forge wants the player's attention (it's their priority).</summary>
+        public event Action AlertUser;
+        /// <summary>Every message, for the debug log.</summary>
+        public event Action<string> Log;
+
+        public GameSession(ForgeConnection connection)
+        {
+            this.connection = connection;
+        }
+
+        public bool IsConnected => connection.Status == ConnectionStatus.Connected && FatalError == null;
+
+        public PlayerState Me => State?.players.FirstOrDefault(p => MyPlayerIds.Contains(p.id));
+        public IEnumerable<PlayerState> Opponents => State == null ? Enumerable.Empty<PlayerState>() : State.players.Where(p => !MyPlayerIds.Contains(p.id));
+
+        /// <summary>Drains everything the network thread received. Main thread only.</summary>
+        public void Pump()
+        {
+            bool changed = false;
+            while (connection.Diagnostics.TryDequeue(out string diag))
+            {
+                AddHistory("[connection] " + diag);
+                Log?.Invoke(diag);
+                changed = true;
+            }
+            while (connection.Incoming.TryDequeue(out ServerMessage msg))
+            {
+                Apply(msg);
+                changed = true;
+            }
+            if (connection.Status == ConnectionStatus.Closed && FatalError == null && GameOver == null)
+            {
+                FatalError = connection.CloseReason ?? "Disconnected from the Forge server.";
+                PendingRequest = null;
+                changed = true;
+            }
+            if (changed) Changed?.Invoke();
+        }
+
+        void Apply(ServerMessage msg)
+        {
+            switch (msg)
+            {
+                case HelloMessage h:
+                    Hello = h;
+                    if (h.protocolVersion != ProtocolParser.SupportedProtocolVersion)
+                        FatalError = "The Forge server speaks protocol version " + h.protocolVersion +
+                                     ", but this client understands version " + ProtocolParser.SupportedProtocolVersion + ".";
+                    break;
+                case OpenViewMessage ov:
+                    MyPlayerIds.Clear();
+                    foreach (int id in ov.myPlayerIds) MyPlayerIds.Add(id);
+                    break;
+                case StateMessage s:
+                    State = s;
+                    break;
+                case PromptMessage p:
+                    Prompt = p;
+                    AddHistory(FirstLine(p.message));
+                    break;
+                case ButtonsMessage b:
+                    Buttons = b;
+                    break;
+                case SelectionMessage sel:
+                    Selection = sel;
+                    break;
+                case RequestMessage r:
+                    PendingRequest = r;
+                    AddHistory("? " + (r.title ?? r.message ?? r.kind));
+                    break;
+                case GameOverMessage go:
+                    GameOver = go;
+                    AddHistory(go.draw ? "Game over: draw" : "Game over: " + go.winner + " won (turn " + go.turns + ")");
+                    break;
+                case NoticeMessage n:
+                    switch (n.type)
+                    {
+                        case "flashIncorrectAction": IncorrectAction?.Invoke(); break;
+                        case "alertUser": AlertUser?.Invoke(); break;
+                        case "message":
+                        case "error":
+                            AddHistory((n.type == "error" ? "Error: " : "") + n.message);
+                            Notice?.Invoke(n);
+                            break;
+                    }
+                    break;
+                case UnknownMessage u:
+                    Log?.Invoke("Unknown message type '" + u.type + "' (ignored): " + u.Raw);
+                    break;
+            }
+        }
+
+        void AddHistory(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return;
+            if (History.Count > 0 && History[History.Count - 1] == line) return; // Forge repeats prompts often
+            History.Add(line);
+            if (History.Count > MaxHistory) History.RemoveAt(0);
+        }
+
+        static string FirstLine(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            int i = s.IndexOf('\n');
+            return i < 0 ? s : s.Substring(0, i);
+        }
+
+        // ------------------------------------------------------------------
+        //  Lookups used by the UI
+        // ------------------------------------------------------------------
+
+        public CardState FindCard(int id)
+        {
+            if (State == null) return null;
+            foreach (var p in State.players)
+            {
+                foreach (var zone in new[] { p.hand, p.battlefield, p.graveyard, p.exile, p.command })
+                    foreach (var c in zone)
+                        if (c.id == id) return c;
+            }
+            return null;
+        }
+
+        public PlayerState FindPlayer(int id) => State?.players.FirstOrDefault(p => p.id == id);
+
+        /// <summary>How Forge currently lets the player interact with a card (drives the highlight colour).</summary>
+        public CardHighlight HighlightFor(int cardId)
+        {
+            if (Selection.chosenIds.Contains(cardId)) return CardHighlight.Chosen;
+            if (Selection.selectableCardIds.Contains(cardId)) return CardHighlight.Selectable;
+            int actionable = Selection.actionableCardIds.Count(id => id == cardId);
+            if (actionable >= 2) return CardHighlight.AutoTap;
+            if (actionable == 1) return CardHighlight.Playable;
+            return CardHighlight.None;
+        }
+
+        // ------------------------------------------------------------------
+        //  Player actions: these only SEND. Forge's answer updates the state.
+        // ------------------------------------------------------------------
+
+        public bool PressOk() => Send(ProtocolParser.Ok());
+        public bool PressCancel() => Send(ProtocolParser.Cancel());
+        public bool ClickCard(int cardId) => Send(ProtocolParser.SelectCard(cardId));
+        public bool ClickPlayer(int playerId) => Send(ProtocolParser.SelectPlayer(playerId));
+        public bool ClickStackItem(int stackId) => Send(ProtocolParser.SelectStackItem(stackId));
+        public bool UseMana(string color) => Send(ProtocolParser.UseMana(color));
+        public bool AlphaStrike() => Send(ProtocolParser.AlphaStrike());
+        public bool Undo() => Send(ProtocolParser.Undo());
+        public bool Concede() => Send(ProtocolParser.Concede());
+
+        /// <summary>Answers the pending request. The dialog closes right away; Forge continues with the answer.</summary>
+        public bool Reply(string replyJson)
+        {
+            if (PendingRequest == null) return false;
+            PendingRequest = null;
+            bool ok = Send(replyJson);
+            Changed?.Invoke();
+            return ok;
+        }
+
+        bool Send(string line)
+        {
+            Log?.Invoke("send " + line);
+            if (FatalError != null) return false;
+            return connection.Send(line);
+        }
+    }
+
+    public enum CardHighlight { None, Playable, AutoTap, Selectable, Chosen }
+}
