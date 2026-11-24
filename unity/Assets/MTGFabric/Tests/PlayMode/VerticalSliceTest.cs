@@ -225,6 +225,37 @@ namespace MTGFabric.Tests
             if (!blocked) Assert.Inconclusive("the AI never attacked, so blocking was not exercised");
         }
 
+        /// <summary>Drag a hand card to the right end: Forge reorders the hand. Full control: Forge stops in upkeep.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator ReordersTheHandAndUsesFullControl()
+        {
+            yield return StartFreshGame("green-omnath", "eldrazi-kozilek");
+            yield return WaitUntil(() => { Proceed(); return Me.hand.Count >= 3; }, 60, "no hand dealt");
+            yield return null;
+
+            int moved = Me.hand[0].id;
+            var go = FindCardWidget("Table", moved);
+            var last = FindCardWidget("Table", Me.hand[Me.hand.Count - 1].id);
+            Vector2 start = RectTransformUtility.WorldToScreenPoint(null, go.transform.position);
+            Vector2 end = RectTransformUtility.WorldToScreenPoint(null, last.transform.position) + new Vector2(40, 0);
+            var data = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left, position = start };
+            ExecuteEvents.Execute(go, data, ExecuteEvents.beginDragHandler);
+            data.position = end;
+            ExecuteEvents.Execute(go, data, ExecuteEvents.dragHandler);
+            ExecuteEvents.Execute(go, data, ExecuteEvents.endDragHandler);
+            yield return WaitUntil(() => Me.hand[Me.hand.Count - 1].id == moved, 10, "Forge did not move the card to the end of the hand");
+
+            Session.SetFullControl(true);
+            yield return WaitUntil(() =>
+            {
+                if (Session.State.phase == "UPKEEP" && Session.Prompt?.message?.StartsWith("Priority") == true) return true;
+                Proceed();
+                return false;
+            }, 120, "full control never stopped in an upkeep");
+            yield return Screenshot("10-full-control");
+            Session.SetFullControl(false);
+        }
+
         /// <summary>The start menu lists decks and starts a real game with the selected ones.</summary>
         [UnityTest, Timeout(300000)]
         public IEnumerator StartsAGameFromTheMenu()

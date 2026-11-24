@@ -17,7 +17,9 @@ import forge.game.spellability.SpellAbilityView;
 import forge.game.spellability.StackItemView;
 import forge.gamemodes.match.AbstractGuiGame;
 import forge.gamemodes.match.Selection;
+import forge.gamemodes.match.YieldController;
 import forge.gamemodes.match.YieldUpdate;
+import forge.localinstance.properties.ForgePreferences;
 import forge.interfaces.IGameController;
 import forge.interfaces.IMacroSystem;
 import forge.item.PaperCard;
@@ -411,6 +413,21 @@ public class JsonGuiGame extends AbstractGuiGame {
             case "undo" -> controller.undoLastAction();
             case "alphaStrike" -> controller.alphaStrike();
             case "concede" -> controller.concede();
+            case "reorderHand" -> {
+                CardView card = findCard(a.get("cardId").getAsInt());
+                if (card != null) controller.reorderHand(card, a.get("index").getAsInt());
+            }
+            case "setAutoPass" -> {
+                // Per-player override (setYieldPref alone only refreshes; Forge's dialog stores the global pref).
+                String value = String.valueOf(a.get("enabled").getAsBoolean());
+                controller.getYieldController().setPref(ForgePreferences.FPref.YIELD_AUTO_PASS_NO_ACTIONS, value);
+                controller.setYieldPref(ForgePreferences.FPref.YIELD_AUTO_PASS_NO_ACTIONS, value);
+            }
+            case "passUntilEndOfTurn" -> {
+                // Same as Forge's "End Turn" button without its undo step: yield until end of turn, then pass.
+                YieldController.endTurn(controller, findPlayer(myPlayerIds.iterator().next()));
+                controller.selectButtonOk();
+            }
             case "setPhaseStops" -> {
                 stopsOnMyTurn = phases(a.getAsJsonArray("myTurn"));
                 stopsOnOthersTurns = phases(a.getAsJsonArray("othersTurns"));

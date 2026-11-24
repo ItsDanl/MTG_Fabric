@@ -245,6 +245,9 @@ An invalid or missing answer falls back to the default / minimum.
 | `undo` | | Undo the last undoable action (e.g. tapping a land) |
 | `concede` | | Concede |
 | `setPhaseStops` | `myTurn:[...]`, `othersTurns:[...]` | Which phases stop for you (PhaseType names). Default: `MAIN1`, `MAIN2` on your turn; `END_OF_TURN` on others'. Other phases are auto-passed. Attacks, blocks, targets and questions always stop. |
+| `reorderHand` | `cardId`, `index` | Move a card in your hand (Forge keeps the order) |
+| `setAutoPass` | `enabled` | Pass priority automatically whenever you have nothing you could do (default on, like Arena) |
+| `passUntilEndOfTurn` | | Pass now and keep passing until the end of the turn (Forge's End Turn without its undo step) |
 
 ## Threading note (server side)
 Actions are executed on their own thread. Forge may ask a question (request) *during* an action, and the reader thread

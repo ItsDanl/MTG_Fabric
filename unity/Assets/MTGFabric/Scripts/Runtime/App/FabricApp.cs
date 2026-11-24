@@ -157,7 +157,12 @@ namespace MTGFabric.App
             if (table == null || table.RequestOpen) return;
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null &&
                 EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>() != null) return;
-            if (Input.GetKeyDown(KeyCode.Space) && session.Buttons.ok.enabled) session.PressOk();
+            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            bool enter = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+            if (enter && shift) session.PassUntilEndOfTurn();
+            else if ((enter || Input.GetKeyDown(KeyCode.Space)) && session.Buttons.ok.enabled) session.PressOk();
+            if (Input.GetKeyDown(KeyCode.LeftControl) || Input.GetKeyDown(KeyCode.RightControl))
+                session.SetFullControl(!session.FullControl);
             if (Input.GetKeyDown(KeyCode.Z)) session.Undo();
         }
 

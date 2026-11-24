@@ -80,6 +80,8 @@ public class HumanGameServer {
             //  - during payment, which lands "Auto" would tap (listed twice = stronger highlight)
             prefs.setPref(ForgePreferences.FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS, true);
             prefs.setPref(ForgePreferences.FPref.UI_SHOW_AUTOTAP_PREVIEW, true);
+            //  - Arena-style: pass priority automatically when the player has nothing they could do
+            prefs.setPref(ForgePreferences.FPref.YIELD_AUTO_PASS_NO_ACTIONS, true);
             return null;
         });
         CustomContent.loadCustomCards("content/custom_cards");

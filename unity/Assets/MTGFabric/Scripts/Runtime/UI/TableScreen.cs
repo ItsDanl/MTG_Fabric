@@ -34,6 +34,7 @@ namespace MTGFabric.UI
 
         TextMeshProUGUI turnText;
         readonly List<Image> phaseChips = new List<Image>();
+        readonly Dictionary<(bool myTurn, string phase), Image> stopMarkers = new Dictionary<(bool myTurn, string phase), Image>();
         RectTransform historyContent;
         ScrollRect historyScroll;
         RectTransform opponentsArea;
@@ -89,6 +90,12 @@ namespace MTGFabric.UI
                 var t = Ui.Text(chip.transform, PhaseLabels[i], 14, Theme.TextDim, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);
                 phaseChips.Add(chip);
+                if (System.Array.IndexOf(GameSession.StopPhases, Phases[i]) >= 0)
+                {
+                    string phase = Phases[i];
+                    stopMarkers[(false, phase)] = StopMarker(chip.rectTransform, true, () => session.ToggleStop(false, phase));
+                    stopMarkers[(true, phase)] = StopMarker(chip.rectTransform, false, () => session.ToggleStop(true, phase));
+                }
             }
             var menuButton = Ui.Button(top, "Menu", () => onMenu(), 16, "Menu");
             Ui.Size(menuButton, 100);
@@ -186,6 +193,22 @@ namespace MTGFabric.UI
             requestDialog = new RequestDialog(root, session, Inspect);
             noticeLayer = Ui.Rect(root, "Notices");
             Ui.Stretch(noticeLayer);
+        }
+
+        /// <summary>A thin bar on the top or bottom edge of a phase chip; clicking that half toggles the stop.</summary>
+        static Image StopMarker(RectTransform chip, bool top, System.Action toggle)
+        {
+            var half = Ui.Rect(chip, top ? "Stop opponents" : "Stop mine");
+            Ui.Anchor(half, 0, top ? 0.5f : 0, 1, top ? 1 : 0.5f);
+            var hit = half.gameObject.AddComponent<Image>();
+            hit.color = Color.clear;
+            Ui.Clickable(half.gameObject, toggle);
+            var bar = Ui.Panel(half, "Marker", Color.clear, false);
+            bar.rectTransform.anchorMin = new Vector2(0.2f, top ? 1 : 0);
+            bar.rectTransform.anchorMax = new Vector2(0.8f, top ? 1 : 0);
+            bar.rectTransform.sizeDelta = new Vector2(0, 4);
+            bar.rectTransform.anchoredPosition = new Vector2(0, top ? -3 : 3);
+            return bar;
         }
 
         static RectTransform Grid(RectTransform parent, string name, float y0, float y1, float topPad)
@@ -315,6 +338,11 @@ namespace MTGFabric.UI
                 phaseChips[i].color = current ? (mine ? Theme.Accent : Theme.PanelActive) : Theme.PanelLight;
                 phaseChips[i].GetComponentInChildren<TextMeshProUGUI>().color = current ? Color.white : Theme.TextDim;
             }
+            foreach (var kv in stopMarkers)
+            {
+                bool on = session.FullControl || (kv.Key.myTurn ? session.MyTurnStops : session.OpponentTurnStops).Contains(kv.Key.phase);
+                kv.Value.color = on ? (session.FullControl ? Theme.AutoTap : Theme.Text) : new Color(1, 1, 1, 0.12f);
+            }
         }
 
         void RefreshHistory()
@@ -335,6 +363,7 @@ namespace MTGFabric.UI
         {
             var p = session.Prompt;
             string text = p?.message ?? "";
+            if (text.StartsWith("Priority:")) text = "";
             if (session.GameOver != null)
                 text = session.GameOver.draw ? "Game over: draw." : $"Game over: {session.GameOver.winner} won after {session.GameOver.turns} turns.";
             else if (session.Selection.min > 0 || session.Selection.max > 0)
@@ -402,8 +431,18 @@ namespace MTGFabric.UI
                 CardWidget.Create(myBattlefieldLands, land, session.HighlightFor(land.id), 0.75f, Inspect, ClickCard);
 
             Ui.Clear(myHand);
-            foreach (var c in me.hand)
-                CardWidget.Create(myHand, c, session.HighlightFor(c.id), 1.0f, Inspect, ClickCard);
+            float cell = CardWidget.BaseHeight, width = myHand.rect.width;
+            int total = me.hand.Count + me.command.Count(c => me.commanderIds.Contains(c.id));
+            myHand.GetComponent<HorizontalLayoutGroup>().spacing =
+                total <= 1 ? 4 : Mathf.Min(4, (width - total * cell) / (total - 1));
+            for (int i = 0; i < me.hand.Count; i++)
+            {
+                var c = me.hand[i];
+                var widget = CardWidget.Create(myHand, c, session.HighlightFor(c.id), 1.0f, Inspect, ClickCard);
+                int handSize = me.hand.Count;
+                HandCard.Attach(widget, (RectTransform)myHand.parent, i, total, () => ClickCard(c),
+                    index => session.ReorderHand(c.id, Mathf.Min(index, handSize - 1)));
+            }
             // Commanders waiting in the command zone can be cast from there: show them with the hand.
             foreach (var c in me.command.Where(c => me.commanderIds.Contains(c.id)))
                 CardWidget.Create(myHand, c, session.HighlightFor(c.id), 1.0f, Inspect, ClickCard);

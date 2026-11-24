@@ -223,6 +223,53 @@ namespace MTGFabric.Game
         public bool AlphaStrike() => Send(ProtocolParser.AlphaStrike());
         public bool Undo() => Send(ProtocolParser.Undo());
         public bool Concede() => Send(ProtocolParser.Concede());
+        public bool ReorderHand(int cardId, int index) =>
+            Send(ProtocolParser.Action("reorderHand", o => { o["cardId"] = cardId; o["index"] = index; }));
+        public bool PassUntilEndOfTurn() => Send(ProtocolParser.Action("passUntilEndOfTurn"));
+
+        // ------------------------------------------------------------------
+        //  Stops (Arena-style). Forge auto-passes phases without a stop, and with auto-pass on it also passes
+        //  whenever the player has nothing they could do. Full control stops everywhere and never auto-passes.
+        // ------------------------------------------------------------------
+
+        public static readonly string[] StopPhases =
+        {
+            "UPKEEP", "DRAW", "MAIN1", "COMBAT_BEGIN", "COMBAT_DECLARE_ATTACKERS", "COMBAT_DECLARE_BLOCKERS",
+            "COMBAT_DAMAGE", "COMBAT_END", "MAIN2", "END_OF_TURN",
+        };
+        public HashSet<string> MyTurnStops { get; } = new HashSet<string> { "MAIN1", "MAIN2" };
+        public HashSet<string> OpponentTurnStops { get; } = new HashSet<string> { "END_OF_TURN" };
+        public bool AutoPass { get; private set; } = true;
+        public bool FullControl { get; private set; }
+
+        public void ToggleStop(bool myTurn, string phase)
+        {
+            var set = myTurn ? MyTurnStops : OpponentTurnStops;
+            if (!set.Remove(phase)) set.Add(phase);
+            SendStops();
+        }
+
+        public void SetAutoPass(bool enabled)
+        {
+            AutoPass = enabled;
+            SendStops();
+        }
+
+        public void SetFullControl(bool enabled)
+        {
+            if (FullControl == enabled) return;
+            FullControl = enabled;
+            SendStops();
+        }
+
+        void SendStops()
+        {
+            Send(FullControl
+                ? ProtocolParser.SetPhaseStops(StopPhases, StopPhases)
+                : ProtocolParser.SetPhaseStops(MyTurnStops, OpponentTurnStops));
+            Send(ProtocolParser.Action("setAutoPass", o => o["enabled"] = AutoPass && !FullControl));
+            Changed?.Invoke();
+        }
 
         /// <summary>Answers the pending request. The dialog closes right away; Forge continues with the answer.</summary>
         public bool Reply(string replyJson)
