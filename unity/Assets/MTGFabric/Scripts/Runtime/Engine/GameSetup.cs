@@ -1,0 +1,73 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json;
+
+namespace MTGFabric.Engine
+{
+    /// <summary>
+    /// The game to start, written to a JSON file for the server (<c>--config</c>; same shape as GameSetup.java).
+    /// Factory methods build the supported modes.
+    /// </summary>
+    public sealed class GameSetup
+    {
+        public string mode = "Commander";
+        public string turns = "normal";     // normal | shared (Two-Headed Giant) | coop (shared turns, individual life)
+        public List<Seat> seats = new List<Seat>();
+
+        public sealed class Seat
+        {
+            public string deck;
+            public bool human;
+            public int team;
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? life;
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string name;
+            public List<string> emblems = new List<string>();
+        }
+
+        /// <summary>Overlord difficulty → boss emblems (content/custom_cards). Proposal; the final sets are a design choice.</summary>
+        public static readonly Dictionary<string, string[]> OverlordDifficulties = new Dictionary<string, string[]>
+        {
+            ["Normal"] = new string[0],
+            ["Hard"] = new[] { "Boss Emblem - War Drums", "Boss Emblem - Spirit Ward" },
+            ["Brutal"] = new[] { "Boss Emblem - War Drums", "Boss Emblem - Spirit Ward", "Boss Emblem - Blood Harvest", "Boss Emblem - Unbreakable" },
+        };
+
+        /// <summary>Free-for-all Commander: your deck first, then the AI opponents.</summary>
+        public static GameSetup Commander(string myDeck, IEnumerable<string> aiDecks)
+        {
+            var s = new GameSetup();
+            s.seats.Add(new Seat { deck = myDeck, human = true });
+            s.seats.AddRange(aiDecks.Select(d => new Seat { deck = d }));
+            return s;
+        }
+
+        /// <summary>
+        /// Eldrazi Overlord: you and AI allies (one team, shared turns, individual life) against one AI boss
+        /// with about 30 life per hero and difficulty emblems.
+        /// </summary>
+        public static GameSetup Overlord(string myDeck, IEnumerable<string> allyDecks, string bossDeck, string difficulty)
+        {
+            var s = new GameSetup { mode = "Overlord", turns = "coop" };
+            s.seats.Add(new Seat { deck = myDeck, human = true, team = 1 });
+            s.seats.AddRange(allyDecks.Select((d, i) => new Seat { deck = d, team = 1, name = "Ally " + (i + 1) }));
+            int heroes = s.seats.Count;
+            s.seats.Add(new Seat
+            {
+                deck = bossDeck, team = 2, life = 30 * heroes, name = "Eldrazi Overlord",
+                emblems = OverlordDifficulties.TryGetValue(difficulty, out var e) ? e.ToList() : new List<string>(),
+            });
+            return s;
+        }
+
+        public IEnumerable<string> DeckFiles => seats.Select(x => x.deck);
+
+        public string Save(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "game.json");
+            File.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
+            return path;
+        }
+    }
+}

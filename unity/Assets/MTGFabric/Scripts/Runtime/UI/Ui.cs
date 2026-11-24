@@ -13,6 +13,7 @@ namespace MTGFabric.UI
         public static readonly Color Panel = Hex("#181D27");
         public static readonly Color PanelLight = Hex("#222938");
         public static readonly Color PanelActive = Hex("#24324A");
+        public static readonly Color AllyPanel = Hex("#16292A");
         public static readonly Color Text = Hex("#E6E9EF");
         public static readonly Color TextDim = Hex("#8A93A6");
         public static readonly Color Accent = Hex("#5B8DEF");

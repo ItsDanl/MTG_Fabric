@@ -24,6 +24,8 @@ namespace MTGFabric.Engine
         public string ForgeGuiDirectory;
         public int HumanSeats = 1;
         public List<string> DeckFiles = new List<string>();
+        /// <summary>When set, the server reads the game (mode, seats, teams, emblems) from this JSON file instead.</summary>
+        public string ConfigFile;
         public string MainClass = "mtgbridge.human.HumanGameServer";
         public int StartupTimeoutSeconds = 120;
         public string MaxHeap = "3g";

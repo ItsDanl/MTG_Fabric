@@ -71,9 +71,11 @@ namespace MTGFabric.Engine
             args.Append(settings.MainClass).Append(' ');
             args.Append(Quote(settings.ForgeGuiDirectory)).Append(' ');
             args.Append("--port ").Append(port).Append(' ');
-            args.Append("--humans ").Append(settings.HumanSeats).Append(' ');
+            if (settings.ConfigFile == null) args.Append("--humans ").Append(settings.HumanSeats).Append(' ');
+            else args.Append("--config ").Append(Quote(settings.ConfigFile)).Append(' ');
             args.Append("--parent-pid ").Append(Process.GetCurrentProcess().Id);
-            foreach (string deck in settings.DeckFiles) args.Append(' ').Append(Quote(deck));
+            if (settings.ConfigFile == null)
+                foreach (string deck in settings.DeckFiles) args.Append(' ').Append(Quote(deck));
 
             var psi = new ProcessStartInfo(settings.JavaExecutable, args.ToString())
             {

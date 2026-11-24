@@ -55,21 +55,25 @@ public class HumanGameServer {
     }
 
     public static void main(String[] args) throws Exception {
-        String assets = null;
+        String assets = null, config = null;
         int port = 7777, humans = 1;
         List<String> deckFiles = new ArrayList<>();
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--port" -> port = Integer.parseInt(args[++i]);
                 case "--humans" -> humans = Integer.parseInt(args[++i]);
+                case "--config" -> config = args[++i];
                 case "--parent-pid" -> exitWhenParentDies(Long.parseLong(args[++i]));
                 default -> { if (assets == null) assets = args[i]; else deckFiles.add(args[i]); }
             }
         }
-        if (assets == null || deckFiles.size() < 2 || humans > deckFiles.size()) {
-            System.out.println("Usage: HumanGameServer <forge-gui-folder> [--port 7777] [--humans 1] [--parent-pid <pid>] <deck1.txt> <deck2.txt> ...");
+        if (assets == null || (config == null && (deckFiles.size() < 2 || humans > deckFiles.size()))) {
+            System.out.println("Usage: HumanGameServer <forge-gui-folder> [--port 7777] [--parent-pid <pid>]");
+            System.out.println("         (--config game.json | [--humans 1] <deck1.txt> <deck2.txt> ...)");
             return;
         }
+        GameSetup setup = config != null ? GameSetup.fromJson(new File(config)) : GameSetup.fromArgs(deckFiles, humans);
+        humans = setup.humanCount();
 
         // 1) Start Forge's full model: card database, preferences, AI, etc. (the same startup Forge desktop uses)
         GuiBase.setInterface(new HeadlessGuiBase(assets));
@@ -89,7 +93,8 @@ public class HumanGameServer {
 
         List<Deck> decks = new ArrayList<>();
         com.google.gson.JsonArray deckReports = new com.google.gson.JsonArray();
-        for (String f : deckFiles) {
+        for (GameSetup.Seat seat : setup.seats) {
+            String f = seat.deck;
             List<String> problems = new ArrayList<>();
             Deck d = DeckText.read(new File(f), problems);
             for (String p : problems) System.out.println("Deck '" + f + "': " + p);
@@ -113,7 +118,7 @@ public class HumanGameServer {
                 JsonObject hello = new JsonObject();
                 hello.addProperty("type", "hello");
                 hello.addProperty("protocolVersion", PROTOCOL_VERSION);
-                hello.addProperty("gameType", "Commander");
+                hello.addProperty("gameType", setup.mode);
                 hello.addProperty("seat", i + 1);
                 c.send(hello);
                 JsonObject report = new JsonObject();
@@ -125,24 +130,26 @@ public class HumanGameServer {
             }
         }
 
-        // 3) Seats: humans first (each with their own JSON screen), then AI
+        // 3) Seats in setup order; human seats get the screens in the order they connected
         List<RegisteredPlayer> players = new ArrayList<>();
         Map<RegisteredPlayer, IGuiGame> guis = new LinkedHashMap<>();
+        int nextScreen = 0;
         for (int i = 0; i < decks.size(); i++) {
-            RegisteredPlayer rp = RegisteredPlayer.forCommander(decks.get(i));
-            if (i < humans) {
-                rp.setPlayer(new LobbyPlayerHuman("Player " + (i + 1) + " (" + decks.get(i).getName() + ")"));
-                guis.put(rp, new JsonGuiGame(clients.get(i)));
+            GameSetup.Seat seat = setup.seats.get(i);
+            RegisteredPlayer rp = setup.register(seat, decks.get(i));
+            String label = " (" + decks.get(i).getName() + ")";
+            if (seat.human) {
+                rp.setPlayer(new LobbyPlayerHuman(seat.name != null ? seat.name : "Player " + (i + 1) + label));
+                guis.put(rp, new JsonGuiGame(clients.get(nextScreen++)));
             } else {
-                rp.setPlayer(new LobbyPlayerAi("AI " + (i + 1) + " (" + decks.get(i).getName() + ")", null));
+                rp.setPlayer(new LobbyPlayerAi(seat.name != null ? seat.name : "AI " + (i + 1) + label, null));
             }
             players.add(rp);
         }
 
         // 4) Start the match through Forge's HostedMatch (wires PlayerControllerHuman to our screens)
-        GameRules rules = new GameRules(GameType.Commander);
         HostedMatch match = GuiBase.getInterface().hostMatch();
-        match.startMatch(rules, EnumSet.of(GameType.Commander), players, guis, null);
+        match.startMatch(setup.rules(), setup.variants(), players, guis, null);
 
         // 5) Wait for the game to end (or every human screen to disconnect)
         long start = System.currentTimeMillis();

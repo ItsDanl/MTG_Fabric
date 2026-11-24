@@ -72,9 +72,10 @@ public class StateJson {
                 s.addProperty("controllerId", item.getActivatingPlayer() == null ? -1 : item.getActivatingPlayer().getId());
                 // Targets, as Forge desktop draws its targeting arrows (TargetingOverlay).
                 JsonArray tc = new JsonArray(), tp = new JsonArray(), ts = new JsonArray();
-                for (CardView c : item.getTargetCards()) tc.add(c.getId());
-                for (PlayerView p : item.getTargetPlayers()) tp.add(p.getId());
-                for (StackItemView t : item.getTargetStackItems()) ts.add(t.getId());
+                // Forge leaves these null when an item has no targets of that kind.
+                if (item.getTargetCards() != null) for (CardView c : item.getTargetCards()) tc.add(c.getId());
+                if (item.getTargetPlayers() != null) for (PlayerView p : item.getTargetPlayers()) tp.add(p.getId());
+                if (item.getTargetStackItems() != null) for (StackItemView t : item.getTargetStackItems()) ts.add(t.getId());
                 s.add("targetCardIds", tc);
                 s.add("targetPlayerIds", tp);
                 s.add("targetStackIds", ts);
@@ -135,6 +136,9 @@ public class StateJson {
         }
         o.add("commanderIds", commanderIds);
         o.add("commanderCasts", commanderCasts);
+        JsonArray opponents = new JsonArray(); // team-aware (Forge's own rule); everyone else is an ally
+        if (p.getOpponents() != null) for (PlayerView op : p.getOpponents()) opponents.add(op.getId());
+        o.add("opponentIds", opponents);
         o.add("counters", counters(p.getCounters()));
 
         o.addProperty("handCount", sizeOf(p.getHand()));

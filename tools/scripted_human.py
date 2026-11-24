@@ -223,7 +223,10 @@ for line in reader:
         elif t == "state":
             # Hidden information: another player's hand may only be visible while Forge reveals it.
             # A reveal is announced by a "Looking at cards in ..." prompt and lasts until the cards are hidden again.
-            visible = bool(my_ids) and any(p["id"] not in my_ids and p["hand"] for p in msg["players"])
+            # Teammates may see each other's hands (CR 810.5), so only opponents count.
+            mine = [p for p in msg["players"] if p["id"] in my_ids]
+            opponents = set(mine[0].get("opponentIds", [])) if mine else set()
+            visible = any(p["id"] in opponents and p["hand"] for p in msg["players"])
             if not visible:
                 in_reveal = False
             opponent_hand_visible = visible and not in_reveal

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -37,7 +38,7 @@ namespace MTGFabric.App
         string logDirectory;
         bool connectStarted;
         MenuScreen menu;
-        List<string> lastDecks;
+        GameSetup lastSetup;
 
         /// <summary>The running app (null before startup). Used by PlayMode tests and debug tools.</summary>
         public static FabricApp Instance { get; private set; }
@@ -81,17 +82,21 @@ namespace MTGFabric.App
         /// Stops any running game and Forge server, then starts a new one.
         /// Deck files: yours first, then the AI opponents. null = the default test decks (or MTGFABRIC_DECKS).
         /// </summary>
-        public void StartGame(List<string> deckFiles = null)
+        public void StartGame(GameSetup setup = null)
         {
             CleanUp();
             menu.Hide();
-            lastDecks = deckFiles;
+            lastSetup = setup;
             connectStarted = false;
             ShowStatus("Starting the Forge rules engine...\n<size=16><color=#8A93A6>Loading about 34,000 cards takes 5–15 seconds.</color></size>");
             try
             {
                 settings = ForgeServerSettings.CreateDefault(Application.dataPath);
-                if (deckFiles != null) settings.DeckFiles = deckFiles;
+                if (setup != null)
+                {
+                    settings.DeckFiles = setup.DeckFiles.ToList();
+                    settings.ConfigFile = setup.Save(Path.Combine(Application.persistentDataPath, "Games"));
+                }
             }
             catch (InvalidOperationException e)
             {
@@ -186,7 +191,7 @@ namespace MTGFabric.App
             statusText.text = "<b>" + title + "</b>\n\n<size=15><color=#C9CED8>" + Escape(details) + "</color></size>";
             var buttons = statusScreen.Find("Buttons");
             Ui.Clear(buttons);
-            Ui.Size(Ui.Button(buttons, "Try again", () => StartGame(lastDecks), 18), 200);
+            Ui.Size(Ui.Button(buttons, "Try again", () => StartGame(lastSetup), 18), 200);
             Ui.Size(Ui.Button(buttons, "Menu", ShowMenu, 18), 200);
             if (server?.LogFilePath != null || Directory.Exists(logDirectory))
                 Ui.Size(Ui.Button(buttons, "Open log folder", () => Application.OpenURL("file:///" + logDirectory.Replace('\\', '/')), 18), 200);

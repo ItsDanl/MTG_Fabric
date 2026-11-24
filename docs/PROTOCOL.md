@@ -138,6 +138,10 @@ java -cp "<classpath incl. build/gui-classes>" mtgbridge.human.HumanGameServer v
 python tools/scripted_human.py 7777            # one per human seat
 ```
 The first `--humans N` decks are human seats, assigned in the order screens connect; the rest are AI.
+`--config game.json`: instead of decks + `--humans`, the game is described by a setup file: `mode` (shown in `hello.gameType`),
+`turns` (`normal` | `shared` = Two-Headed Giant | `coop` = shared turns, individual life) and `seats`
+(`deck`, `human`, `team`, `life`, `name`, `emblems`). See `bridge/src/mtgbridge/human/GameSetup.java`.
+Each player in `state` has `opponentIds` (Forge's team-aware opponents); everyone else is an ally.
 `--parent-pid <pid>`: the server exits when that process ends (Unity passes its own pid, so a crashed client never
 leaves Java running). The server prints `READY - waiting for ...` on stdout once Forge has loaded; connect after that line.
 

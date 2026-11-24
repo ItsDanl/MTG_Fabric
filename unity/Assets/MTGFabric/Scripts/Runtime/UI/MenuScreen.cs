@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using MTGFabric.Cards;
+using MTGFabric.Engine;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,15 +17,17 @@ namespace MTGFabric.UI
     {
         readonly RectTransform root;
         readonly string repoRoot;
-        readonly Action<List<string>> onStart;
+        readonly Action<GameSetup> onStart;
         List<string> decks = new List<string>();
         string myDeck;
         readonly List<string> aiDecks = new List<string>();
-        RectTransform deckList, opponents;
+        RectTransform deckList, opponents, modeRow, countRow, difficultyRow;
+        bool overlord;
+        string difficulty = "Normal";
         TMP_InputField importName, importText;
         TextMeshProUGUI importStatus;
 
-        public MenuScreen(Transform canvas, string repoRoot, Action<List<string>> onStart)
+        public MenuScreen(Transform canvas, string repoRoot, Action<GameSetup> onStart)
         {
             this.repoRoot = repoRoot;
             this.onStart = onStart;
@@ -51,23 +54,17 @@ namespace MTGFabric.UI
             deckList = Ui.ScrollList(yourDeck, "Decks", out _);
             Ui.Stretch((RectTransform)deckList.parent, 8, 8, 8, 44);
 
-            var opp = Column("AI opponents", 0.38f, 0.62f);
-            var counts = Ui.Rect(opp, "Count");
-            Ui.Anchor(counts, 0, 1, 1, 1);
-            counts.offsetMin = new Vector2(8, -96);
-            counts.offsetMax = new Vector2(-8, -48);
-            Ui.HRow(counts, 8, 0, TextAnchor.MiddleLeft, true);
-            for (int n = 1; n <= 3; n++)
-            {
-                int count = n;
-                Ui.Button(counts, n + (n == 1 ? " opponent" : " opponents"), () => SetOpponents(count), 16);
-            }
+            var opp = Column("Game", 0.38f, 0.62f);
+            modeRow = Row(opp, 48);
+            countRow = Row(opp, 104);
             opponents = Ui.Rect(opp, "Opponent decks");
-            Ui.Stretch(opponents, 8, 8, 8, 104);
+            Ui.Stretch(opponents, 8, 64, 8, 160);
             Ui.VCol(opponents, 8, 0);
-            var hint = Ui.Text(opp, "Click an opponent's deck to change it.", 14, Theme.TextDim, TextAlignmentOptions.BottomLeft);
-            Ui.Stretch(hint.rectTransform, 10, 8, 10, 0);
-            hint.rectTransform.anchorMax = new Vector2(1, 0.1f);
+            difficultyRow = Ui.Rect(opp, "Difficulty");
+            Ui.Anchor(difficultyRow, 0, 0, 1, 0);
+            difficultyRow.offsetMin = new Vector2(8, 8);
+            difficultyRow.offsetMax = new Vector2(-8, 56);
+            Ui.HRow(difficultyRow, 8, 0, TextAnchor.MiddleLeft, true);
 
             var import = Column("Import from Moxfield", 0.64f, 0.96f);
             var col = Ui.Rect(import, "Fields");
@@ -86,6 +83,22 @@ namespace MTGFabric.UI
             var start = Ui.Button(root, "Start game", Start, 24, "Start game");
             start.GetComponent<Image>().color = Theme.Accent;
             Ui.Anchor((RectTransform)start.transform, 0.4f, 0.03f, 0.6f, 0.1f);
+        }
+
+        static RectTransform Row(RectTransform column, float top)
+        {
+            var row = Ui.Rect(column, "Row");
+            Ui.Anchor(row, 0, 1, 1, 1);
+            row.offsetMin = new Vector2(8, -top - 48);
+            row.offsetMax = new Vector2(-8, -top);
+            Ui.HRow(row, 8, 0, TextAnchor.MiddleLeft, true);
+            return row;
+        }
+
+        static void Choice(RectTransform row, string label, bool selected, Action onClick)
+        {
+            var b = Ui.Button(row, label, () => onClick(), 16, "Button " + label);
+            b.GetComponent<Image>().color = selected ? Theme.PanelActive : Theme.PanelLight;
         }
 
         RectTransform Column(string title, float x0, float x1)
@@ -127,6 +140,7 @@ namespace MTGFabric.UI
 
         string Pick(int offset) => decks.Count == 0 ? null : decks[(decks.IndexOf(myDeck) + offset + decks.Count) % decks.Count];
 
+        /// <summary>Number of AI decks: opponents (Commander), or the boss plus allies (Overlord).</summary>
         void SetOpponents(int n)
         {
             while (aiDecks.Count > n) aiDecks.RemoveAt(aiDecks.Count - 1);
@@ -147,11 +161,29 @@ namespace MTGFabric.UI
                 Ui.Stretch(t.rectTransform, 10, 0, 10, 0);
                 Ui.Clickable(row.gameObject, () => { myDeck = deck; Redraw(); });
             }
+            Ui.Clear(modeRow);
+            Choice(modeRow, "Commander", !overlord, () => { overlord = false; SetOpponents(Math.Max(1, aiDecks.Count)); });
+            Choice(modeRow, "Eldrazi Overlord", overlord, () => { overlord = true; Redraw(); });
+            Ui.Clear(countRow);
+            for (int n = 1; n <= 3; n++)
+            {
+                int count = n;
+                string label = overlord ? (n - 1) + (n == 2 ? " ally" : " allies") : n + (n == 1 ? " opponent" : " opponents");
+                Choice(countRow, label, aiDecks.Count == n, () => SetOpponents(count));
+            }
+            Ui.Clear(difficultyRow);
+            difficultyRow.gameObject.SetActive(overlord);
+            foreach (string d in GameSetup.OverlordDifficulties.Keys)
+            {
+                string level = d;
+                Choice(difficultyRow, level, difficulty == level, () => { difficulty = level; Redraw(); });
+            }
             Ui.Clear(opponents);
             for (int i = 0; i < aiDecks.Count; i++)
             {
                 int index = i;
-                var b = Ui.Button(opponents, "AI " + (i + 1) + ":  " + DeckLibrary.DisplayName(aiDecks[i] ?? "-"), () =>
+                string role = overlord ? (i == 0 ? "Overlord" : "Ally " + i) : "AI " + (i + 1);
+                var b = Ui.Button(opponents, role + ":  " + DeckLibrary.DisplayName(aiDecks[i] ?? "-"), () =>
                 {
                     aiDecks[index] = decks[(decks.IndexOf(aiDecks[index]) + 1) % decks.Count];
                     Redraw();
@@ -173,7 +205,9 @@ namespace MTGFabric.UI
         void Start()
         {
             if (myDeck == null || aiDecks.Any(d => d == null)) return;
-            onStart(new List<string> { myDeck }.Concat(aiDecks).ToList());
+            onStart(overlord
+                ? GameSetup.Overlord(myDeck, aiDecks.Skip(1), aiDecks[0], difficulty)
+                : GameSetup.Commander(myDeck, aiDecks));
         }
     }
 }

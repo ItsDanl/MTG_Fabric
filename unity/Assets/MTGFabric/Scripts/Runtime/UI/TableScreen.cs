@@ -402,11 +402,11 @@ namespace MTGFabric.UI
         void RefreshOpponents(StateMessage s)
         {
             Ui.Clear(opponentsArea);
-            foreach (var p in session.Opponents)
+            foreach (var p in session.Opponents.Concat(session.Allies))
             {
                 bool active = p.id == s.activePlayerId;
                 bool targetable = session.Selection.selectablePlayerIds.Contains(p.id);
-                var panel = Ui.Panel(opponentsArea, "Opponent " + p.id, active ? Theme.PanelActive : Theme.Panel);
+                var panel = Ui.Panel(opponentsArea, "Opponent " + p.id, active ? Theme.PanelActive : session.IsOpponent(p) ? Theme.Panel : Theme.AllyPanel);
                 Ui.Size(panel, -1, -1, 1, 1);
                 var outline = panel.gameObject.AddComponent<Outline>();
                 outline.effectColor = targetable ? Theme.Selectable : Color.clear;
@@ -478,6 +478,7 @@ namespace MTGFabric.UI
             var sb = new StringBuilder();
             if (session.Selection.chosenPlayerIds.Contains(p.id)) sb.Append(Icons.Game(Icons.Target, "#FFFFFF")).Append(' ');
             else if (targetable) sb.Append(Icons.Game(Icons.Target, "#F43F5E")).Append(' ');
+            if (p.id != session.Me?.id && !session.IsOpponent(p)) sb.Append(Icons.Game(Icons.Shield, "#5EEAD4")).Append(' '); // ally
             sb.Append("<b>").Append(p.name).Append("</b>    ");
             sb.Append(Icons.Game(Icons.Heart, "#F87171")).Append(" <b>").Append(p.life).Append("</b>    ");
             sb.Append(Icons.Game(Icons.Cards, "#8A93A6")).Append(' ').Append(p.handCount).Append("    ");

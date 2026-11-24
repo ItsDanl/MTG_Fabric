@@ -55,7 +55,12 @@ namespace MTGFabric.Game
         public bool IsConnected => connection.Status == ConnectionStatus.Connected && FatalError == null;
 
         public PlayerState Me => State?.players.FirstOrDefault(p => MyPlayerIds.Contains(p.id));
-        public IEnumerable<PlayerState> Opponents => State == null ? Enumerable.Empty<PlayerState>() : State.players.Where(p => !MyPlayerIds.Contains(p.id));
+        /// <summary>Every other player, opponents and allies.</summary>
+        public IEnumerable<PlayerState> Others => State == null ? Enumerable.Empty<PlayerState>() : State.players.Where(p => !MyPlayerIds.Contains(p.id));
+        public IEnumerable<PlayerState> Opponents => Others.Where(IsOpponent);
+        public IEnumerable<PlayerState> Allies => Others.Where(p => !IsOpponent(p));
+        /// <summary>Without team data (older server), everyone else counts as an opponent.</summary>
+        public bool IsOpponent(PlayerState p) => Me == null || Me.opponentIds.Count == 0 || Me.opponentIds.Contains(p.id);
 
         /// <summary>Drains everything the network thread received. Main thread only.</summary>
         public void Pump()

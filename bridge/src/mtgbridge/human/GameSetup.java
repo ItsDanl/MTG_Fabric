@@ -1,0 +1,98 @@
+package mtgbridge.human;
+
+import com.google.gson.Gson;
+import forge.StaticData;
+import forge.deck.Deck;
+import forge.game.GameRules;
+import forge.game.GameType;
+import forge.game.player.RegisteredPlayer;
+import forge.item.IPaperCard;
+
+import java.io.File;
+import java.io.FileReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+
+/**
+ * What game to play. Read from a JSON file ({@code --config game.json}) or built from the plain command line
+ * (decks + number of human seats). Example (Eldrazi Overlord: two humans vs. one AI boss):
+ * <pre>
+ * {"mode": "Overlord", "turns": "coop",
+ *  "seats": [
+ *    {"deck": "bridge/test-decks/green-omnath.txt", "human": true, "team": 1},
+ *    {"deck": "bridge/test-decks/green-omnath.txt", "human": true, "team": 1},
+ *    {"deck": "bridge/test-decks/eldrazi-kozilek.txt", "team": 2, "life": 60, "name": "Overlord",
+ *     "emblems": ["Boss Emblem - War Drums"]}]}
+ * </pre>
+ * turns: "normal" (everyone takes their own turn), "shared" (Two-Headed Giant: a team shares turns and life),
+ * "coop" (a team shares turns, each player keeps their own life: MTG_Fabric patch 0001).
+ */
+public final class GameSetup {
+
+    public static final class Seat {
+        public String deck;
+        public boolean human;
+        public int team;          // 0 = no team (free-for-all)
+        public Integer life;      // null = the format's default (Commander: 40)
+        public String name;       // null = "Player N" / "AI N"
+        public List<String> emblems = new ArrayList<>(); // card names put into the command zone (boss emblems)
+    }
+
+    public String mode = "Commander";
+    public String turns = "normal";
+    public List<Seat> seats = new ArrayList<>();
+
+    public static GameSetup fromJson(File file) throws Exception {
+        try (Reader r = new FileReader(file, StandardCharsets.UTF_8)) {
+            GameSetup s = new Gson().fromJson(r, GameSetup.class);
+            if (s.seats == null || s.seats.size() < 2) throw new IllegalArgumentException("A game needs at least two seats.");
+            for (Seat seat : s.seats) if (seat.emblems == null) seat.emblems = new ArrayList<>();
+            return s;
+        }
+    }
+
+    /** The original command-line form: the first {@code humans} decks are human seats, the rest AI. */
+    public static GameSetup fromArgs(List<String> decks, int humans) {
+        GameSetup s = new GameSetup();
+        for (int i = 0; i < decks.size(); i++) {
+            Seat seat = new Seat();
+            seat.deck = decks.get(i);
+            seat.human = i < humans;
+            s.seats.add(seat);
+        }
+        return s;
+    }
+
+    public int humanCount() {
+        return (int) seats.stream().filter(x -> x.human).count();
+    }
+
+    public EnumSet<GameType> variants() {
+        return turns.equals("shared") ? EnumSet.of(GameType.Commander, GameType.TwoHeadedGiant) : EnumSet.of(GameType.Commander);
+    }
+
+    public GameRules rules() {
+        GameRules rules = new GameRules(GameType.Commander);
+        rules.setAppliedVariants(variants());
+        if (turns.equals("coop")) rules.setSharedTurnsIndividualLife(true); // MTG_Fabric patch 0001
+        return rules;
+    }
+
+    /** A Commander seat with this seat's life, team and emblems. Same calls as Forge's Adventure mode. */
+    public RegisteredPlayer register(Seat seat, Deck deck) {
+        RegisteredPlayer rp = RegisteredPlayer.forCommander(deck);
+        if (seat.life != null) rp.setStartingLife(seat.life);
+        if (seat.team > 0) rp.setTeamNumber(seat.team);
+        List<IPaperCard> emblems = new ArrayList<>();
+        for (String name : seat.emblems) {
+            IPaperCard card = StaticData.instance().getCommonCards().getCard(name);
+            if (card == null) throw new IllegalArgumentException("Unknown emblem card: " + name);
+            emblems.add(card);
+        }
+        if (!emblems.isEmpty()) rp.addExtraCardsInCommandZone(emblems);
+        return rp;
+    }
+}

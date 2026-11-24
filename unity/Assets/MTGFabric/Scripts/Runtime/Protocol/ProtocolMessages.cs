@@ -57,6 +57,8 @@ namespace MTGFabric.Protocol
         public Dictionary<string, int> commanderCasts = new Dictionary<string, int>();
         /// <summary>Player counters, e.g. {"POISON": 3, "ENERGY": 2}.</summary>
         public Dictionary<string, int> counters = new Dictionary<string, int>();
+        /// <summary>This player's opponents (Forge's team-aware rule); everyone else is an ally.</summary>
+        public List<int> opponentIds = new List<int>();
         public List<CommanderDamage> commanderDamageTaken = new List<CommanderDamage>();
         public Dictionary<string, int> manaPool = new Dictionary<string, int>();
         public List<CardState> hand = new List<CardState>();
