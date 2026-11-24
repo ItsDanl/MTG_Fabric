@@ -5,6 +5,7 @@ using System.Linq;
 using MTGFabric.App;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
+using MTGFabric.UI;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -312,7 +313,7 @@ namespace MTGFabric.Tests
             Assert.IsTrue(Me.battlefield.Any(c => c.id == commander), "the commander never resolved");
             Assert.AreEqual(1, Me.commanderCasts[commander.ToString()], "Forge counts one cast from the command zone");
             yield return null;
-            StringAssert.Contains("Cmdr tax {2}", GameObject.Find("Player " + Me.id).GetComponent<TMPro.TextMeshProUGUI>().text);
+            StringAssert.Contains(Icons.Crown + "</color> +2", GameObject.Find("Player " + Me.id).GetComponent<TMPro.TextMeshProUGUI>().text);
         }
 
         /// <summary>Starts a new game (decks from bridge/test-decks, yours first) so each test is independent.</summary>

@@ -74,7 +74,7 @@ namespace MTGFabric.UI
 
                 if (!string.IsNullOrEmpty(card.manaCost) && card.manaCost != "no cost")
                 {
-                    var cost = Ui.Text(inner.transform, CompactCost(card.manaCost), fs * 0.85f, Theme.TextDim, TextAlignmentOptions.TopRight, "Cost");
+                    var cost = Ui.Text(inner.transform, Icons.ManaCost(card.manaCost), fs * 0.85f, Theme.TextDim, TextAlignmentOptions.TopRight, "Cost");
                     Ui.Stretch(cost.rectTransform, 4, 0, 4, 0);
                     cost.rectTransform.anchorMin = new Vector2(0, 0.58f);
                     cost.rectTransform.anchorMax = new Vector2(1, 0.74f);
@@ -85,8 +85,7 @@ namespace MTGFabric.UI
             var sb = new StringBuilder();
             if (card.counters != null)
                 foreach (var kv in card.counters) sb.Append(kv.Value).Append(' ').Append(CounterName(kv.Key)).Append("  ");
-            if (card.summoningSick && card.IsCreature) sb.Append("sick ");
-            if (card.token) sb.Append("token ");
+            if (card.summoningSick && card.IsCreature) sb.Append(Icons.Game(Icons.Hourglass, "#C9CED8")).Append(' ');
             if (sb.Length > 0 || card.IsCreature)
             {
                 var bar = Ui.Panel(frame.transform, "Info", new Color(0, 0, 0, 0.72f), false);
@@ -135,7 +134,7 @@ namespace MTGFabric.UI
                 strip.rectTransform.anchorMin = new Vector2(0, 0.4f);
                 strip.rectTransform.anchorMax = new Vector2(1, 0.6f);
                 strip.rectTransform.offsetMin = strip.rectTransform.offsetMax = Vector2.zero;
-                var t = Ui.Text(strip.transform, combatNote, fs * 0.8f, Color.white, TextAlignmentOptions.Center);
+                var t = Ui.Text(strip.transform, CombatIcon(combatNote), fs * 1.1f, Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform, 2, 0, 2, 0);
                 t.fontStyle = FontStyles.Bold;
             }
@@ -172,6 +171,17 @@ namespace MTGFabric.UI
             if (e.button == PointerEventData.InputButton.Left) onClick?.Invoke(card);
         }
 
+        static string CombatIcon(string note)
+        {
+            switch (note)
+            {
+                case "ATTACKING": return Icons.Game(Icons.Sword);
+                case "BLOCKING": return Icons.Game(Icons.Shield);
+                case "BLOCKED": return Icons.Game(Icons.Sword) + " " + Icons.Game(Icons.Shield);
+                default: return note;
+            }
+        }
+
         public static Color HighlightColor(CardHighlight h)
         {
             switch (h)
@@ -188,9 +198,9 @@ namespace MTGFabric.UI
         {
             switch (h)
             {
-                case CardHighlight.AutoTap: return "AUTO";
-                case CardHighlight.Selectable: return "PICK";
-                case CardHighlight.Chosen: return "CHOSEN";
+                case CardHighlight.AutoTap: return Icons.Mana(Icons.Tap);
+                case CardHighlight.Selectable: return Icons.Game(Icons.Target);
+                case CardHighlight.Chosen: return Icons.Game(Icons.Target);
                 default: return null; // "playable" is the common case: border only, plus the inspector says so
             }
         }
@@ -212,9 +222,6 @@ namespace MTGFabric.UI
                 default: return Theme.CardGreen;
             }
         }
-
-        /// <summary>"{2}{G}{G}" → "2GG" (compact form for the small frame; the inspector shows the full cost).</summary>
-        public static string CompactCost(string cost) => cost.Replace("{", "").Replace("}", "").Replace(" ", "");
 
         static string ShortType(string typeLine)
         {

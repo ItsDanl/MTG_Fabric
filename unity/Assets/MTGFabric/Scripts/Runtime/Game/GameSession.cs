@@ -33,6 +33,7 @@ namespace MTGFabric.Game
 
         /// <summary>Recent prompts, popups and errors, newest last (shown as the history rail).</summary>
         public List<string> History { get; } = new List<string>();
+        readonly HashSet<int> seenStackIds = new HashSet<int>();
         const int MaxHistory = 200;
 
         /// <summary>Raised on the main thread after one or more messages were applied in a frame.</summary>
@@ -96,10 +97,12 @@ namespace MTGFabric.Game
                     break;
                 case StateMessage s:
                     State = s;
+                    // History = what was played: every spell or ability the first time it appears on the stack.
+                    foreach (var item in s.stack)
+                        if (seenStackIds.Add(item.id)) AddHistory((FindPlayer(item.controllerId)?.name ?? "?") + ": " + FirstLine(item.text));
                     break;
                 case PromptMessage p:
                     Prompt = p;
-                    AddHistory(FirstLine(p.message));
                     break;
                 case ButtonsMessage b:
                     Buttons = b;
@@ -109,7 +112,6 @@ namespace MTGFabric.Game
                     break;
                 case RequestMessage r:
                     PendingRequest = r;
-                    AddHistory("? " + (r.title ?? r.message ?? r.kind));
                     break;
                 case GameOverMessage go:
                     GameOver = go;
@@ -183,7 +185,7 @@ namespace MTGFabric.Game
             var a = CombatOf(cardId);
             if (a == null) return null;
             if (a.attackerId != cardId) return "BLOCKING";
-            return a.blockerIds.Count > 0 ? "BLOCKED" : "ATTACKING";
+            return a.blockerIds.Count > 0 ? "BLOCKED" : "ATTACKING"; // shown as icons by CardWidget
         }
 
         /// <summary>Full sentence for the inspector, e.g. "Attacking AI 2. Blocked by Llanowar Elves."</summary>

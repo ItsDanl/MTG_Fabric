@@ -1,10 +1,9 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-11-24 (first session on the Windows PC; library-search fix)._
+_Last updated: 2026-11-24._
 
 ## Current phase
-**Phase 0 (audit) — done. Phase 1 (Unity foundation) — first vertical slice working end to end.**
-Next: finish Phase 1 hardening, then Phase 2 (playable Commander table).
+**Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Arena-style UI pass in progress.**
 
 ## Environment (verified on the dev PC)
 | Tool | Version | Notes |
@@ -30,9 +29,8 @@ git fetch --depth 1 origin 24b9d9660371331996bd8e8b897072e05f9962cc; git checkou
 # Then open unity/ in Unity Hub and press Play — or build the .exe:
 & "D:\Unity\6000.3.2f1\Editor\Unity.exe" -batchmode -quit -projectPath unity -executeMethod MTGFabric.EditorTools.BuildWindows.Run
 ```
-Pressing Play starts the Java server automatically (1 human = green-omnath vs AI = eldrazi-kozilek for now).
-Other decks until there is a deck menu: set `MTGFABRIC_DECKS` (deck files separated by `;`, relative to the repo, yours first)
-before starting Unity, e.g. `$env:MTGFABRIC_DECKS="bridge/test-decks/test-library-search.txt;bridge/test-decks/eldrazi-kozilek.txt"`.
+Press Play: the start menu lists your decks (imported from Moxfield, saved in `%USERPROFILE%\AppData\LocalLow\MTG Fabric\MTG Fabric\Decks`)
+and the repo's test decks; pick 1–3 AI opponents and Start. Unity starts the Forge server itself.
 Logs: `%USERPROFILE%\AppData\LocalLow\MTG Fabric\MTG Fabric\Logs\` (`forge-server-*.log`, `protocol-*.log`).
 
 ## Test results (2026-11-24, Windows)
@@ -43,7 +41,8 @@ Logs: `%USERPROFILE%\AppData\LocalLow\MTG Fabric\MTG Fabric\Logs\` (`forge-serve
 | `HumanGameServer` + `scripted_human.py` (auto-pay) | ✅ full game, 0 protocol errors |
 | same with `--manual-mana` | ✅ full game, 13 manual payments, 0 errors |
 | `TeamBattleTest` coop + Unbreakable emblem, 2 games | ✅ heroes won both; boss lost **max 5 life per turn** (patch 0002); individual hero life (patch 0001) |
-| Unity EditMode tests (protocol, session, settings) | ✅ 11 / 11 |
+| Unity EditMode tests (protocol, session, settings, combat) | ✅ 12 / 12 |
+| Unity PlayMode suite (real Forge, clicks the real UI) | ✅ 6 / 6: land + spell with target, library search + graveyard popup, attack + block, commander cast + tax, hand reorder by drag + full control, 4-player game from the menu |
 | Unity PlayMode `VerticalSliceTest` (real Forge) | ✅ start Forge → state → render → click OK / answer dialog → click land → land on battlefield (state + UI) → cast a spell (with a target if needed) with Auto-pay → resolves |
 | Unity PlayMode combat | ✅ attack by clicking a creature, block by clicking a creature; both appear in `state.combat` and on the cards |
 | Unity PlayMode library search (Sakura-Tribe Elder) | ✅ library cards reach the client, card picker popup, pick → land enters tapped, library hidden again (2 runs in a row) |
@@ -54,51 +53,47 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 (PlayMode opens a window; set `MTGFABRIC_SCREENSHOTS=<folder>` to save screenshots).
 
 ## Architecture (current)
-- **Java (`bridge/`)** — unchanged design: Forge authoritative, `HumanGameServer` + `JsonGuiGame` (Option B), protocol v2.
-  New: `bridge/pom.xml` (Maven), `--parent-pid` option.
+- **Java (`bridge/`)**: Forge authoritative, `HumanGameServer` + `JsonGuiGame` (Option B), protocol v2 (`docs/PROTOCOL.md`).
+  Maven build (`bridge/pom.xml`), `--parent-pid`, visibility via Forge's `canBeShownToAny`, combat, player counters,
+  `deckReport`, turn-flow actions mapped onto Forge's `YieldController`.
 - **Unity (`unity/Assets/MTGFabric/`)**
-  - `Scripts/Runtime/Protocol` — typed messages + parser/builders (pure C#, unit-tested).
-  - `Scripts/Runtime/Engine` — `ForgeServerSettings` (find repo/Java/jar), `ForgeServerProcess` (start/kill Java, log, READY/timeout/crash detection), `ForgeConnection` (TCP, reader + writer threads, queue to main thread).
-  - `Scripts/Runtime/Game/GameSession` — client picture of the game, built only from Forge messages; actions only send.
-  - `Scripts/Runtime/UI` — uGUI built from code: `TableScreen` (focus-style table), `CardWidget`, `RequestDialog` (all request kinds), `Ui`/`Theme`.
-  - `Scripts/Runtime/App/FabricApp` — boots itself on Play, owns process/connection/session, status & error screens.
-  - `Scripts/Editor` — `ProjectSetup`, `BuildWindows`. `Tests/EditMode`, `Tests/PlayMode`.
+  - `Scripts/Runtime/Protocol`: typed messages + parser/builders (pure C#, unit-tested).
+  - `Scripts/Runtime/Engine`: `ForgeServerSettings`, `ForgeServerProcess` (start/kill Java, logs, READY/timeout/crash), `ForgeConnection` (TCP, reader/writer threads).
+  - `Scripts/Runtime/Game/GameSession`: the client picture of the game, built only from Forge messages; actions only send. Stops / full control / auto-pass settings.
+  - `Scripts/Runtime/Cards`: `CardImages` (Scryfall, disk cache, rate limit), `DeckLibrary` (deck files, Moxfield import).
+  - `Scripts/Runtime/UI`: uGUI built from code: `MenuScreen`, `TableScreen`, `CardWidget`, `HandCard`, `RequestDialog`, `Icons`, `Ui`/`Theme`.
+  - `Scripts/Runtime/App/FabricApp`: lifecycle, menu → game → menu, status/error screens, keyboard.
+  - `Resources/Fonts`: icon fonts (Mana, RPG Awesome; licences in `LICENSES.md`).
 
 ## Completed
-- Phase 0 audit: repo, docs, Forge pin, patches, protocol, human input, emblem regression — all verified on Windows.
-- Maven build for the bridge (`bridge/pom.xml`, `tools/build-bridge.ps1`); README's missing `human-classpath.txt` issue is obsolete.
-- Unity project, packages (uGUI/TMP, Newtonsoft JSON, Test Framework), assemblies, scene, build settings.
-- Vertical slice: Forge process management, TCP client, protocol parsing, real board rendering, highlights
-  (playable / auto-tap / selectable / chosen, with text badges), prompt + Forge's buttons, request dialog,
-  inspector on hover, stack, history, phase ladder, token piles, floating-mana buttons, Space / Z shortcuts.
+- Phase 0 audit: everything verified on Windows (Forge build, patches, protocol, human input, emblem regression).
+- Phase 1: Unity project, Forge process management, TCP client, protocol parsing, error handling.
+- Phase 2 (playable table): real board, highlights, prompts and Forge's buttons, all request kinds, targeting,
+  casting with Auto-pay and manual tapping, stack, combat (attack/block by clicking; labels on cards), library
+  searches and any off-table picks (popup), graveyard/exile popups, inspector, poison / commander tax / commander damage.
+- Phase 3 (part): Scryfall card images, start menu with Moxfield import and Forge deck validation, 2–4 player games.
+- Arena pass (part): stops on the phase bar, Ctrl full control, auto-pass when nothing to do, Space/Enter/Shift+Enter/Z,
+  fanned hand with hover lift, drag to play, drag to reorder, icons instead of words, history = what was played.
 
 ## Incomplete / known gaps
-- **Damage assignment UI**: `assignCombatDamage` shows the situation and lets the player accept Forge's standard split; custom splits not yet.
-- **No card images yet** (Scryfall + cache = Phase 3). Cards are text frames.
-- **Deck choice is hard-coded** (test decks); no menu, no Moxfield import UI yet.
-- **No reconnect**: a lost connection shows an error screen with "Try again" (restarts the game). Forge can't resume a game in progress yet.
-- Graveyard / exile counts shown but not browsable. Combat is shown as labels (ATTACKING / BLOCKED / BLOCKING); arrows come with the UI pass.
-- Poison counters, commander tax, phase-stop settings UI: not in the protocol/UI yet.
-- `HumanGameServer` doesn't expose coop rules / emblems (only `TeamBattleTest`) — needed for Phase 4/5.
-- Protocol additions planned: `arrange` (Scry browser), destination hints (Cultivate), combat info, poison, `event` messages for animations in v2.
-- Bundled Java runtime + self-contained build (Phase 7). Currently the build finds Forge in this repo.
-- Emblems other than Unbreakable not re-run on Windows yet (Phase 4 will test all 7 in real games).
+- Arena pass, still to do: arrows for targets/attacks, drag a blocker onto an attacker, one big context button with short
+  labels, library/graveyard/exile as piles, play animations, token images (Scryfall token lookup), multiplayer layout polish.
+- Damage assignment: only Forge's standard split can be accepted; custom splits not yet.
+- `arrange` request for Scry/Surveil (two-zone browser) and Cultivate-style destination hints.
+- No reconnect: a lost connection shows an error screen with "Try again" / "Menu".
+- `HumanGameServer` doesn't expose coop rules / emblems yet (Phase 4/5). Emblems other than Unbreakable not re-run on Windows.
+- Bundled Java runtime + self-contained build (Phase 7).
 - JDK 25 prints a harmless "restricted method / native access" warning at server start.
 
-## Known bugs
-- Fixed 2026-11-24: choosing cards outside the battlefield/hand (library searches such as Sakura-Tribe Elder,
-  graveyard/exile picks) showed nothing. Root cause: the bridge used its own "only your hand" visibility rule instead of
-  Forge's, so cards Forge temporarily shows the player never reached the client, and the client had no place to show them.
-  The bridge now uses Forge's `canBeShownToAny`; the client shows a card picker popup for selectable cards not on the table.
-- Fixed 2026-11-24: `selection.chosenIds` mixed card and player ids (e.g. the defending player during attack
-  declaration showed up as card id 1). Now split into `chosenIds` (cards), `chosenPlayerIds`, `chosenStackIds`.
-- None open from this session. (Fixed: `HumanGameServer` worked; `TeamBattleTest` failed on a fresh clone because `build/` didn't exist — `build-bridge.ps1` now creates it.)
+## Bugs fixed this session (root causes)
+- Off-table picks (library search) showed nothing: the bridge used its own visibility rule instead of Forge's.
+- `selection.chosenIds` mixed card and player ids: split by kind like `targets`.
+- Auto-pass "off" was ignored: `PlayerControllerHuman.setYieldPref` only refreshes; the per-player value belongs in
+  `YieldController.setPref`.
+- Inspector text kept stale state; image overlapped text (AspectRatioFitter overrides anchors).
 
 ## Roadmap (next concrete tasks)
-1. **Phase 1 finish:** start screen (deck selection from files, seats), protocol `event` messages in v2 for history/animations,
-   protocol version handshake test against wrong server, connection-loss test.
-2. **Phase 2:** combat in the protocol (attackers, blockers, attack targets) + attack/block UI; graveyard/exile/command browsers;
-   full damage-assignment UI; poison/commander tax/counters on players; phase-stop settings; hand fan + hover lift;
-   targeting arrows; zone-change animations; multiplayer (3–4 player) layout.
-3. **Phase 3:** Scryfall image cache, Moxfield import UI with validation (DeckText already parses), Table & Windows views, settings persistence.
+1. Arena pass: arrows, drag-to-block, context button, zone piles, animations, token images.
+2. Damage assignment UI; `arrange` (Scry/Surveil) browser.
+3. Table and Windows views (Phase 3), settings persistence.
 4. Phases 4–7 as in `docs/DIRECTIVE.md`.

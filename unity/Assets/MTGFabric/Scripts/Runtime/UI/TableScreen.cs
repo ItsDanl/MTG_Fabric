@@ -97,8 +97,8 @@ namespace MTGFabric.UI
                     stopMarkers[(true, phase)] = StopMarker(chip.rectTransform, false, () => session.ToggleStop(true, phase));
                 }
             }
-            var menuButton = Ui.Button(top, "Menu", () => onMenu(), 16, "Menu");
-            Ui.Size(menuButton, 100);
+            var menuButton = Ui.Button(top, Icons.Game(Icons.Cog), () => onMenu(), 22, "Menu");
+            Ui.Size(menuButton, 56);
 
             // Left: history
             var left = Ui.Panel(root, "History", Theme.Panel).rectTransform;
@@ -418,7 +418,7 @@ namespace MTGFabric.UI
             foreach (var kv in me.manaPool)
             {
                 string color = kv.Key;
-                var b = Ui.Button(myInfoBar, $"{kv.Value} {color}", () => session.UseMana(color), 15);
+                var b = Ui.Button(myInfoBar, kv.Value + " " + Icons.ManaCost("{" + color + "}"), () => session.UseMana(color), 16);
                 Ui.Size(b, 64);
             }
 
@@ -451,18 +451,21 @@ namespace MTGFabric.UI
         void PlayerInfo(RectTransform row, PlayerState p, bool targetable)
         {
             var sb = new StringBuilder();
-            sb.Append("<b>").Append(p.name).Append("</b>   ");
-            sb.Append("Life <color=#F87171><b>").Append(p.life).Append("</b></color>   ");
-            sb.Append("Hand ").Append(p.handCount).Append("   Library ").Append(p.libraryCount);
+            if (session.Selection.chosenPlayerIds.Contains(p.id)) sb.Append(Icons.Game(Icons.Target, "#FFFFFF")).Append(' ');
+            else if (targetable) sb.Append(Icons.Game(Icons.Target, "#F43F5E")).Append(' ');
+            sb.Append("<b>").Append(p.name).Append("</b>    ");
+            sb.Append(Icons.Game(Icons.Heart, "#F87171")).Append(" <b>").Append(p.life).Append("</b>    ");
+            sb.Append(Icons.Game(Icons.Cards, "#8A93A6")).Append(' ').Append(p.handCount).Append("    ");
+            sb.Append(Icons.Game(Icons.Book, "#8A93A6")).Append(' ').Append(p.libraryCount);
             foreach (var kv in p.counters)
-                sb.Append(kv.Key == "POISON" ? "   <color=#A3E635><b>Poison " : "   " + kv.Key.ToLowerInvariant() + " ")
-                  .Append(kv.Value).Append(kv.Key == "POISON" ? "</b></color>" : "");
+            {
+                if (kv.Key == "POISON") sb.Append("    ").Append(Icons.Game(Icons.Poison, "#A3E635")).Append(" <b>").Append(kv.Value).Append("</b>");
+                else sb.Append("    ").Append(kv.Key.ToLowerInvariant()).Append(' ').Append(kv.Value);
+            }
             foreach (var kv in p.commanderCasts)
-                if (kv.Value > 0) sb.Append("   Cmdr tax {").Append(2 * kv.Value).Append('}');
+                if (kv.Value > 0) sb.Append("    ").Append(Icons.Game(Icons.Crown, "#E2C275")).Append(" +").Append(2 * kv.Value);
             foreach (var cd in p.commanderDamageTaken)
-                sb.Append("   Cmdr dmg ").Append(cd.damage);
-            if (session.Selection.chosenPlayerIds.Contains(p.id)) sb.Append("   <b>[chosen]</b>");
-            else if (targetable) sb.Append("   <color=#F43F5E><b>[click to pick]</b></color>");
+                sb.Append("    ").Append(Icons.Game(Icons.CrossedSwords, "#F87171")).Append(' ').Append(cd.damage);
             var t = Ui.Text(row, sb.ToString(), 15, Theme.Text, TextAlignmentOptions.MidlineLeft, "Player " + p.id);
             t.textWrappingMode = TextWrappingModes.NoWrap;
             Ui.Size(t, -1, -1, 1);
@@ -471,10 +474,10 @@ namespace MTGFabric.UI
             int id = p.id;
             Ui.Clickable(t.gameObject, () => session.ClickPlayer(id));
 
-            foreach (var (zone, label, count) in new[] { ("graveyard", "Graveyard", p.graveyard.Count), ("exile", "Exile", p.exile.Count) })
+            foreach (var (zone, label, icon, count) in new[] { ("graveyard", "Graveyard", Icons.Tombstone, p.graveyard.Count), ("exile", "Exile", Icons.Exile, p.exile.Count) })
             {
-                var b = Ui.Button(row, label + " " + count, () => { viewPlayerId = id; viewZone = zone; Refresh(); }, 14, label + " " + id);
-                Ui.Size(b, 110);
+                var b = Ui.Button(row, Icons.Game(icon) + " " + count, () => { viewPlayerId = id; viewZone = zone; Refresh(); }, 16, label + " " + id);
+                Ui.Size(b, 70);
             }
         }
 
@@ -510,10 +513,19 @@ namespace MTGFabric.UI
         IEnumerable<List<CardState>> Piles(IEnumerable<CardState> cards)
         {
             return cards
-                .GroupBy(c => c.token && session.CombatOf(c.id) == null
-                    ? $"{c.name}|{c.tapped}|{c.power}/{c.toughness}|{c.damage}|{c.summoningSick}|{CounterKey(c)}"
+                .GroupBy(c => c.token
+                    ? $"{c.name}|{c.tapped}|{c.power}/{c.toughness}|{c.damage}|{c.summoningSick}|{CounterKey(c)}|{CombatKey(c.id)}"
                     : "id:" + c.id)
                 .Select(g => g.ToList());
+        }
+
+        /// <summary>Tokens pile only with tokens in the same combat role against the same defender.</summary>
+        string CombatKey(int id)
+        {
+            var a = session.CombatOf(id);
+            if (a == null) return "";
+            if (a.attackerId != id) return "blocks:" + a.attackerId;
+            return "attacks:" + a.defenderId + (a.blockerIds.Count > 0 ? ":blocked" : "");
         }
 
         static string CounterKey(CardState c) =>
@@ -550,7 +562,7 @@ namespace MTGFabric.UI
 
             var printed = new StringBuilder();
             printed.Append("<size=22><b>").Append(c.faceDown ? "Face-down card" : c.name).Append("</b></size>");
-            if (!string.IsNullOrEmpty(c.manaCost) && c.manaCost != "no cost") printed.Append("   ").Append(c.manaCost);
+            if (!string.IsNullOrEmpty(c.manaCost) && c.manaCost != "no cost") printed.Append("   ").Append(Icons.ManaCost(c.manaCost));
             printed.Append('\n');
             if (!string.IsNullOrEmpty(c.typeLine)) printed.Append("<color=#8A93A6>").Append(c.typeLine).Append("</color>\n");
             if (!string.IsNullOrEmpty(c.text)) printed.Append('\n').Append(c.text.Replace("\r\n", "\n")).Append('\n');

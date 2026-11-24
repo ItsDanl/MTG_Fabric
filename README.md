@@ -20,6 +20,13 @@ Unity is the screen, and Forge's open-source rules engine handles the rules, car
 | `build/` | Compiled output; can be deleted and rebuilt anytime | No (generated) |
 | `unity/` | The Unity 6 client; our code is in `unity/Assets/MTGFabric/` | Yes |
 
+## Credits
+- Rules engine, cards and AI: [Forge](https://github.com/Card-Forge/forge) (GPL-3.0).
+- Card images: [Scryfall](https://scryfall.com), downloaded on demand and cached locally (never bundled).
+- Icons: [Mana](https://github.com/andrewgioia/mana) font by Andrew Gioia (SIL OFL 1.1; symbols © Wizards of the Coast)
+  and [RPG Awesome](https://github.com/nagoshiashumari/Rpg-Awesome) (SIL OFL 1.1; icons from game-icons.net, CC BY 3.0).
+  See `unity/Assets/MTGFabric/Resources/Fonts/LICENSES.md`.
+
 ## Forge patches
 Two small, labeled changes to Forge live in [patches/](patches/README.md): shared turns with individual life (Campaign mode),
 and a per-turn life-loss cap for boss emblems. Apply them with `bash tools/apply-forge-patches.sh` after downloading Forge.
