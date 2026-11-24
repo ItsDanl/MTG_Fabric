@@ -73,6 +73,8 @@ namespace MTGFabric.Engine
             args.Append("--port ").Append(port).Append(' ');
             if (settings.ConfigFile == null) args.Append("--humans ").Append(settings.HumanSeats).Append(' ');
             else args.Append("--config ").Append(Quote(settings.ConfigFile)).Append(' ');
+            if (settings.Bind != null) args.Append("--bind ").Append(settings.Bind).Append(' ');
+            if (settings.JoinCode != null) args.Append("--code ").Append(settings.JoinCode).Append(' ');
             args.Append("--parent-pid ").Append(Process.GetCurrentProcess().Id);
             if (settings.ConfigFile == null)
                 foreach (string deck in settings.DeckFiles) args.Append(' ').Append(Quote(deck));

@@ -33,6 +33,8 @@ public class ClientConnection {
     private final Map<Integer, CompletableFuture<JsonObject>> pending = new ConcurrentHashMap<>();
     private final AtomicInteger nextRequestId = new AtomicInteger(1);
     private volatile Consumer<JsonObject> actionHandler = a -> {};
+    /** The screen's "join" message (name, deck text, join code); completed with null if it disconnects first. */
+    public final CompletableFuture<JsonObject> joined = new CompletableFuture<>();
     private volatile boolean open = true;
     private final String label;
     // Player actions run here, one at a time, in the order they arrived.
@@ -100,7 +102,9 @@ public class ClientConnection {
                     continue;
                 }
                 String type = msg.has("type") ? msg.get("type").getAsString() : "";
-                if (type.equals("reply")) {
+                if (type.equals("join")) {
+                    joined.complete(msg);
+                } else if (type.equals("reply")) {
                     CompletableFuture<JsonObject> f = pending.get(msg.get("requestId").getAsInt());
                     if (f != null) f.complete(msg);
                 } else if (type.equals("action")) {
@@ -123,6 +127,7 @@ public class ClientConnection {
             open = false;
             // Unblock anything waiting for an answer, so the game doesn't hang forever.
             pending.values().forEach(f -> f.complete(null));
+            joined.complete(null);
             System.out.println("[" + label + "] disconnected");
         }
     }

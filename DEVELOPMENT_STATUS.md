@@ -72,6 +72,9 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   casting with Auto-pay and manual tapping, stack, combat (attack/block by clicking; labels on cards), library
   searches and any off-table picks (popup), graveyard/exile popups, inspector, poison / commander tax / commander damage.
 - Phase 3 (part): Scryfall card images, start menu with Moxfield import and Forge deck validation, 2–4 player games.
+- Phase 4 (part): Eldrazi Overlord (you + AI allies / friends vs one AI boss, coop turns, 30 life per hero, emblem difficulty).
+- Phase 6 (part): online play: host (network bind, join code, friends' decks sent with `join`) and join from the menu.
+  Tested with two scripted clients + AI over the network path: wrong code refused, full game, hands private.
 - Arena pass (part): stops on the phase bar, Ctrl full control, auto-pass when nothing to do, Space/Enter/Shift+Enter/Z,
   fanned hand with hover lift, drag to play, drag to reorder, icons instead of words, history = what was played.
 
@@ -80,7 +83,11 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   labels, library/graveyard/exile as piles, play animations, token images (Scryfall token lookup), multiplayer layout polish.
 - Damage assignment: only Forge's standard split can be accepted; custom splits not yet.
 - `arrange` request for Scry/Surveil (two-zone browser) and Cultivate-style destination hints.
-- No reconnect: a lost connection shows an error screen with "Try again" / "Menu".
+- No reconnect: a lost connection shows an error screen with "Try again" / "Menu". Online: if a friend drops,
+  the game continues with their seat idle (Forge waits on their decisions). Reconnect needs server support (planned).
+- Horde mode: needs the hordemagic decklist and rules decisions (see questions for the user).
+- Overlord: the boss uses a normal Eldrazi Commander deck; the "3 Eldrazi commanders" design and final emblem sets per
+  difficulty are open decisions.
 - `HumanGameServer` doesn't expose coop rules / emblems yet (Phase 4/5). Emblems other than Unbreakable not re-run on Windows.
 - Bundled Java runtime + self-contained build (Phase 7).
 - JDK 25 prints a harmless "restricted method / native access" warning at server start.

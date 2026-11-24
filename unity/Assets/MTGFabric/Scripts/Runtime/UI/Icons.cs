@@ -15,7 +15,7 @@ namespace MTGFabric.UI
         // RPG Awesome
         public const string Sword = "\ue946", Shield = "\uea96", Skull = "\ueaa1", Book = "\ue93a", Tombstone = "\ueacf",
             Hourglass = "\uea09", Cog = "\ue970", Heart = "\ue9fa", Cards = "\ueaa9", Exile = "\uea6d", Crown = "\ue97f",
-            Target = "\ueac5", Poison = "\uea71", CrossedSwords = "\ue97d";
+            Target = "\ueac5", Poison = "\uea71", CrossedSwords = "\ue97d", Player = "\uea6f";
 
         // Mana
         public const string Tap = "\ue61a";

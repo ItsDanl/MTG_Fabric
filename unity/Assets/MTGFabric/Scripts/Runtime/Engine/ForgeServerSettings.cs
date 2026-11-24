@@ -26,6 +26,13 @@ namespace MTGFabric.Engine
         public List<string> DeckFiles = new List<string>();
         /// <summary>When set, the server reads the game (mode, seats, teams, emblems) from this JSON file instead.</summary>
         public string ConfigFile;
+        /// <summary>Network address to listen on: null = this computer only; "0.0.0.0" = accept friends (hosting).</summary>
+        public string Bind;
+        /// <summary>Join code remote players must send (hosting).</summary>
+        public string JoinCode;
+
+        /// <summary>The port friends connect to when you host (fixed, so it can be shared and forwarded).</summary>
+        public const int HostPort = 7777;
         public string MainClass = "mtgbridge.human.HumanGameServer";
         public int StartupTimeoutSeconds = 120;
         public string MaxHeap = "3g";
@@ -108,7 +115,7 @@ namespace MTGFabric.Engine
                 problems.Add("Forge data not found: " + ForgeGuiDirectory + "\\res\nSee docs/HANDOFF.md (B1) to download Forge.");
             if (DeckFiles.Count < 2) problems.Add("At least two decks are needed.");
             foreach (string d in DeckFiles)
-                if (!File.Exists(d)) problems.Add("Deck file not found: " + d);
+                if (d != null && !File.Exists(d)) problems.Add("Deck file not found: " + d);
             if (HumanSeats < 1 || HumanSeats > DeckFiles.Count) problems.Add("Human seats must be between 1 and the number of decks.");
             return problems;
         }

@@ -39,13 +39,17 @@ public class DeckText {
 
     /** Reads the deck; problems for the player (unknown cards, unreadable lines) are added to {@code problems}. */
     public static Deck read(File file, List<String> problems) throws Exception {
-        String name = file.getName().replaceFirst("\\.txt$", "");
+        return read(file.getName().replaceFirst("\\.txt$", ""), Files.readAllLines(file.toPath()), problems);
+    }
+
+    /** Reads a deck from its text lines (e.g. sent by a remote player). Returns null if it can't be played. */
+    public static Deck read(String name, List<String> lines, List<String> problems) {
         Deck deck = new Deck(name);
         DeckSection section = DeckSection.Main;
         List<String> unknown = new ArrayList<>();
         int total = 0;
 
-        for (String raw : Files.readAllLines(file.toPath())) {
+        for (String raw : lines) {
             String line = raw.trim();
             if (line.isEmpty() || line.startsWith("//")) continue;
 

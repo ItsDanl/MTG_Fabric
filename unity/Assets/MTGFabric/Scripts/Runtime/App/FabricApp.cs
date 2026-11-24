@@ -8,6 +8,7 @@ using System.Text;
 using MTGFabric.Engine;
 using MTGFabric.Game;
 using MTGFabric.UI;
+using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -39,6 +40,8 @@ namespace MTGFabric.App
         bool connectStarted;
         MenuScreen menu;
         GameSetup lastSetup;
+        JObject joinMessage;
+        string waitingText;
 
         /// <summary>The running app (null before startup). Used by PlayMode tests and debug tools.</summary>
         public static FabricApp Instance { get; private set; }
@@ -66,7 +69,7 @@ namespace MTGFabric.App
             logDirectory = Path.Combine(Application.persistentDataPath, "Logs");
             EnsureCameraAndEventSystem();
             BuildCanvas();
-            menu = new MenuScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath), StartGame);
+            menu = new MenuScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath), StartGame, JoinGame);
             ShowMenu();
         }
 
@@ -104,7 +107,20 @@ namespace MTGFabric.App
                 return;
             }
 
+            joinMessage = null;
+            waitingText = null;
             int port = FreePort();
+            if (setup != null && setup.Friends > 0)
+            {
+                // Hosting: listen on the network with a join code, on a port friends can be told about.
+                port = ForgeServerSettings.HostPort;
+                settings.Bind = "0.0.0.0";
+                settings.JoinCode = NewJoinCode();
+                joinMessage = new JObject { ["type"] = "join", ["name"] = "Host", ["code"] = settings.JoinCode };
+                waitingText = $"<b>Waiting for {setup.Friends} friend(s)</b>\n\nAddress: {LocalAddresses()}\nPort: {port}\nJoin code: <b>{settings.JoinCode}</b>" +
+                              "\n\n<size=16><color=#8A93A6>Same network: use the address above. Over the internet: forward TCP port " + port +
+                              " on your router, or use a VPN such as Tailscale and share its address.</color></size>";
+            }
             server = new ForgeServerProcess();
             server.Start(settings, port, logDirectory);
             Debug.Log($"[MTG Fabric] Forge server starting on port {port}. Log: {server.LogFilePath}");
@@ -112,24 +128,26 @@ namespace MTGFabric.App
 
         void Update()
         {
-            if (server == null) return;
-
-            switch (server.Status)
+            // A joined (online) game has no local server: only the connection.
+            if (server != null)
             {
-                case ServerStatus.FailedToStart:
-                    if (statusScreen.gameObject.activeSelf && !statusText.text.StartsWith("<b>"))
-                        ShowError("The Forge rules engine could not start", server.FailureReason + "\n\n" + server.Tail);
-                    return;
-                case ServerStatus.Starting:
-                    server.CheckStartupTimeout(settings.StartupTimeoutSeconds);
-                    return;
-                case ServerStatus.Ready when !connectStarted:
-                    Connect();
-                    break;
-                case ServerStatus.Exited when session == null || (session.GameOver == null && session.FatalError == null):
-                    ShowError("The Forge rules engine stopped", "Exit code " + server.ExitCode + ".\n\n" + server.Tail);
-                    server = null;
-                    return;
+                switch (server.Status)
+                {
+                    case ServerStatus.FailedToStart:
+                        if (statusScreen.gameObject.activeSelf && !statusText.text.StartsWith("<b>"))
+                            ShowError("The Forge rules engine could not start", server.FailureReason + "\n\n" + server.Tail);
+                        return;
+                    case ServerStatus.Starting:
+                        server.CheckStartupTimeout(settings.StartupTimeoutSeconds);
+                        return;
+                    case ServerStatus.Ready when !connectStarted:
+                        Connect("127.0.0.1", server.Port);
+                        break;
+                    case ServerStatus.Exited when session == null || (session.GameOver == null && session.FatalError == null):
+                        ShowError("The Forge rules engine stopped", "Exit code " + server.ExitCode + ".\n\n" + server.Tail);
+                        server = null;
+                        return;
+                }
             }
 
             if (session != null)
@@ -144,18 +162,45 @@ namespace MTGFabric.App
             }
         }
 
-        void Connect()
+        void Connect(string host, int port)
         {
             connectStarted = true;
-            ShowStatus("Connecting to Forge...");
+            ShowStatus(waitingText ?? "Connecting to Forge...");
             OpenProtocolLog();
             connection = new ForgeConnection { RawLog = WriteProtocolLog };
-            session = new GameSession(connection);
+            session = new GameSession(connection) { JoinMessage = joinMessage };
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
             table = new TableScreen(canvas.transform, session, ShowMenu);
             statusScreen.SetAsLastSibling();
-            connection.ConnectAsync("127.0.0.1", server.Port);
+            connection.ConnectAsync(host, port, host == "127.0.0.1" ? 15 : 30);
         }
+
+        /// <summary>Joins a friend's hosted game: no local server; my deck travels with the join message.</summary>
+        public void JoinGame(string host, int port, string code, string deckFile, string playerName)
+        {
+            CleanUp();
+            menu.Hide();
+            joinMessage = new JObject
+            {
+                ["type"] = "join", ["name"] = playerName, ["code"] = code,
+                ["deckText"] = File.ReadAllText(deckFile),
+            };
+            waitingText = "Connected to " + host + ". Waiting for the host to start the game...";
+            Connect(host, port);
+        }
+
+        static string NewJoinCode()
+        {
+            const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no look-alikes (0/O, 1/I)
+            var rng = new System.Random();
+            return new string(Enumerable.Range(0, 6).Select(_ => letters[rng.Next(letters.Length)]).ToArray());
+        }
+
+        static string LocalAddresses() => string.Join(", ", System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
+            .Select(a => a.Address.ToString()));
 
         void HandleKeyboard()
         {

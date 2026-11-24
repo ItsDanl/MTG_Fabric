@@ -18,6 +18,9 @@ namespace MTGFabric.UI
         readonly RectTransform root;
         readonly string repoRoot;
         readonly Action<GameSetup> onStart;
+        readonly Action<string, int, string, string, string> onJoin; // host, port, code, deck file, player name
+        int friends;
+        RectTransform friendsRow, joinPopup;
         List<string> decks = new List<string>();
         string myDeck;
         readonly List<string> aiDecks = new List<string>();
@@ -27,10 +30,11 @@ namespace MTGFabric.UI
         TMP_InputField importName, importText;
         TextMeshProUGUI importStatus;
 
-        public MenuScreen(Transform canvas, string repoRoot, Action<GameSetup> onStart)
+        public MenuScreen(Transform canvas, string repoRoot, Action<GameSetup> onStart, Action<string, int, string, string, string> onJoin)
         {
             this.repoRoot = repoRoot;
             this.onStart = onStart;
+            this.onJoin = onJoin;
             root = Ui.Stretch(Ui.Panel(canvas, "Menu", Theme.Background).rectTransform);
             Build();
         }
@@ -57,8 +61,9 @@ namespace MTGFabric.UI
             var opp = Column("Game", 0.38f, 0.62f);
             modeRow = Row(opp, 48);
             countRow = Row(opp, 104);
+            friendsRow = Row(opp, 160);
             opponents = Ui.Rect(opp, "Opponent decks");
-            Ui.Stretch(opponents, 8, 64, 8, 160);
+            Ui.Stretch(opponents, 8, 64, 8, 216);
             Ui.VCol(opponents, 8, 0);
             difficultyRow = Ui.Rect(opp, "Difficulty");
             Ui.Anchor(difficultyRow, 0, 0, 1, 0);
@@ -79,6 +84,10 @@ namespace MTGFabric.UI
             Ui.Size(save, -1, 44, -1, 0);
             importStatus = Ui.Text(col, "", 14, Theme.TextDim);
             Ui.Size(importStatus, -1, 40, -1, 0);
+
+            var join = Ui.Button(root, "Join game", ShowJoin, 20, "Join game");
+            Ui.Anchor((RectTransform)join.transform, 0.62f, 0.03f, 0.74f, 0.1f);
+            BuildJoinPopup();
 
             var start = Ui.Button(root, "Start game", Start, 24, "Start game");
             start.GetComponent<Image>().color = Theme.Accent;
@@ -171,6 +180,14 @@ namespace MTGFabric.UI
                 string label = overlord ? (n - 1) + (n == 2 ? " ally" : " allies") : n + (n == 1 ? " opponent" : " opponents");
                 Choice(countRow, label, aiDecks.Count == n, () => SetOpponents(count));
             }
+            Ui.Clear(friendsRow);
+            var friendsLabel = Ui.Text(friendsRow, Icons.Game(Icons.Player) + " Online", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
+            Ui.Size(friendsLabel, 110, -1, 0);
+            for (int n = 0; n <= 3; n++)
+            {
+                int count = n;
+                Choice(friendsRow, n.ToString(), friends == n, () => { friends = count; Redraw(); });
+            }
             Ui.Clear(difficultyRow);
             difficultyRow.gameObject.SetActive(overlord);
             foreach (string d in GameSetup.OverlordDifficulties.Keys)
@@ -202,12 +219,60 @@ namespace MTGFabric.UI
             Reload();
         }
 
+        void BuildJoinPopup()
+        {
+            joinPopup = Ui.Stretch(Ui.Panel(root, "Join popup", new Color(0, 0, 0, 0.6f)).rectTransform);
+            var box = Ui.Panel(joinPopup, "Box", Theme.Panel).rectTransform;
+            Ui.Anchor(box, 0.35f, 0.3f, 0.65f, 0.72f);
+            Ui.VCol(box, 8, 16);
+            Ui.Size(Ui.Text(box, "Join a friend's game", 22, Theme.Text), -1, 34, -1, 0);
+            var address = Input(box, "Address (e.g. 192.168.1.20 or 192.168.1.20:7777)", false);
+            var code = Input(box, "Join code", false);
+            var name = Input(box, "Your name", false);
+            foreach (var f in new[] { address, code, name }) Ui.Size(f.GetComponent<RectTransform>(), -1, 42, -1, 0);
+            var deckHint = Ui.Text(box, "", 15, Theme.TextDim);
+            Ui.Size(deckHint, -1, 24, -1, 0);
+            var row = Ui.Rect(box, "Buttons");
+            Ui.Size(row, -1, 48, -1, 0);
+            Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
+            Ui.Size(Ui.Button(row, "Cancel", () => joinPopup.gameObject.SetActive(false), 18), 140);
+            var go = Ui.Button(row, "Join", () =>
+            {
+                string host = address.text.Trim();
+                int port = ForgeServerSettings.HostPort;
+                int colon = host.LastIndexOf(':');
+                if (colon > 0 && int.TryParse(host.Substring(colon + 1), out int p)) { port = p; host = host.Substring(0, colon); }
+                if (host.Length == 0 || myDeck == null) return;
+                joinPopup.gameObject.SetActive(false);
+                onJoin(host, port, code.text.Trim().ToUpperInvariant(), myDeck, name.text.Trim().Length > 0 ? name.text.Trim() : "Friend");
+            }, 18);
+            go.GetComponent<Image>().color = Theme.Accent;
+            Ui.Size(go, 140);
+            joinPopup.gameObject.AddComponent<JoinPopupDeck>().Init(() => "Your deck: " + (myDeck == null ? "-" : DeckLibrary.DisplayName(myDeck)), deckHint);
+            joinPopup.gameObject.SetActive(false);
+        }
+
+        void ShowJoin()
+        {
+            joinPopup.gameObject.SetActive(true);
+            joinPopup.SetAsLastSibling();
+        }
+
+        /// <summary>Keeps the "Your deck" line in the join popup current while it is open.</summary>
+        sealed class JoinPopupDeck : MonoBehaviour
+        {
+            Func<string> text;
+            TextMeshProUGUI label;
+            public void Init(Func<string> text, TextMeshProUGUI label) { this.text = text; this.label = label; }
+            void OnEnable() { if (label != null) label.text = text(); }
+        }
+
         void Start()
         {
             if (myDeck == null || aiDecks.Any(d => d == null)) return;
             onStart(overlord
-                ? GameSetup.Overlord(myDeck, aiDecks.Skip(1), aiDecks[0], difficulty)
-                : GameSetup.Commander(myDeck, aiDecks));
+                ? GameSetup.Overlord(myDeck, aiDecks.Skip(1), aiDecks[0], difficulty, friends)
+                : GameSetup.Commander(myDeck, aiDecks, friends));
         }
     }
 }

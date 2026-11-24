@@ -55,7 +55,7 @@ public class HumanGameServer {
     }
 
     public static void main(String[] args) throws Exception {
-        String assets = null, config = null;
+        String assets = null, config = null, bind = null, code = null;
         int port = 7777, humans = 1;
         List<String> deckFiles = new ArrayList<>();
         for (int i = 0; i < args.length; i++) {
@@ -63,6 +63,8 @@ public class HumanGameServer {
                 case "--port" -> port = Integer.parseInt(args[++i]);
                 case "--humans" -> humans = Integer.parseInt(args[++i]);
                 case "--config" -> config = args[++i];
+                case "--bind" -> bind = args[++i];   // e.g. 0.0.0.0 to accept players from other computers
+                case "--code" -> code = args[++i];   // join code remote players must send
                 case "--parent-pid" -> exitWhenParentDies(Long.parseLong(args[++i]));
                 default -> { if (assets == null) assets = args[i]; else deckFiles.add(args[i]); }
             }
@@ -91,27 +93,13 @@ public class HumanGameServer {
         CustomContent.loadCustomCards("content/custom_cards");
         System.out.printf("Forge model ready in %.1f s%n", (System.currentTimeMillis() - t0) / 1000.0);
 
-        List<Deck> decks = new ArrayList<>();
-        com.google.gson.JsonArray deckReports = new com.google.gson.JsonArray();
-        for (GameSetup.Seat seat : setup.seats) {
-            String f = seat.deck;
-            List<String> problems = new ArrayList<>();
-            Deck d = DeckText.read(new File(f), problems);
-            for (String p : problems) System.out.println("Deck '" + f + "': " + p);
-            if (d == null) return;
-            decks.add(d);
-            JsonObject r = new JsonObject();
-            r.addProperty("name", d.getName());
-            com.google.gson.JsonArray pr = new com.google.gson.JsonArray();
-            problems.forEach(pr::add);
-            r.add("problems", pr);
-            deckReports.add(r);
-        }
-
         // 2) Wait for the human players' screens to connect (localhost only for now)
         List<ClientConnection> clients = new ArrayList<>();
-        try (ServerSocket server = new ServerSocket(port, humans, InetAddress.getLoopbackAddress())) {
-            System.out.println("READY - waiting for " + humans + " player screen(s) on localhost:" + port + " ...");
+        List<GameSetup.Seat> humanSeats = setup.seats.stream().filter(x -> x.human).toList();
+        Map<GameSetup.Seat, JsonObject> joins = new LinkedHashMap<>();
+        InetAddress address = bind == null ? InetAddress.getLoopbackAddress() : InetAddress.getByName(bind);
+        try (ServerSocket server = new ServerSocket(port, humans, address)) {
+            System.out.println("READY - waiting for " + humans + " player screen(s) on " + address.getHostAddress() + ":" + port + " ...");
             for (int i = 0; i < humans; i++) {
                 Socket s = server.accept();
                 ClientConnection c = new ClientConnection(s, "seat" + (i + 1));
@@ -121,16 +109,63 @@ public class HumanGameServer {
                 hello.addProperty("gameType", setup.mode);
                 hello.addProperty("seat", i + 1);
                 c.send(hello);
-                JsonObject report = new JsonObject();
-                report.addProperty("type", "deckReport");
-                report.add("decks", deckReports);
-                c.send(report);
+                GameSetup.Seat seat = humanSeats.get(i);
+                if (code != null || seat.deck == null) {
+                    // Remote seats send {"type":"join","name":..,"deckText":..,"code":..}; a wrong code is turned away.
+                    JsonObject join = c.joined.get(120, java.util.concurrent.TimeUnit.SECONDS);
+                    String sent = join == null || !join.has("code") ? null : join.get("code").getAsString();
+                    if (join == null || (code != null && !code.equalsIgnoreCase(sent)) || (seat.deck == null && !join.has("deckText"))) {
+                        JsonObject err = new JsonObject();
+                        err.addProperty("type", "error");
+                        err.addProperty("title", "Could not join");
+                        err.addProperty("message", join == null ? "No join message." : "Wrong join code or no deck.");
+                        c.send(err);
+                        s.close();
+                        i--; // the seat is still free
+                        continue;
+                    }
+                    joins.put(seat, join);
+                }
                 clients.add(c);
                 System.out.println("Player screen " + (i + 1) + " connected");
             }
         }
 
-        // 3) Seats in setup order; human seats get the screens in the order they connected
+        // 3) Decks: from files, or from the remote player's join message. Forge reports unknown cards.
+        List<Deck> decks = new ArrayList<>();
+        com.google.gson.JsonArray deckReports = new com.google.gson.JsonArray();
+        for (GameSetup.Seat seat : setup.seats) {
+            JsonObject join = joins.get(seat);
+            List<String> problems = new ArrayList<>();
+            Deck d = seat.deck != null
+                    ? DeckText.read(new File(seat.deck), problems)
+                    : DeckText.read(join.has("name") ? join.get("name").getAsString() : "Remote deck",
+                                    List.of(join.get("deckText").getAsString().split("\\r?\\n")), problems);
+            for (String p : problems) System.out.println("Deck '" + (seat.deck != null ? seat.deck : "remote") + "': " + p);
+            if (d == null) {
+                JsonObject err = new JsonObject();
+                err.addProperty("type", "error");
+                err.addProperty("title", "Deck problem");
+                err.addProperty("message", String.join(" ", problems));
+                for (ClientConnection c : clients) c.send(err);
+                Thread.sleep(500);
+                System.exit(1);
+            }
+            if (join != null && join.has("name") && seat.name == null) seat.name = join.get("name").getAsString();
+            decks.add(d);
+            JsonObject r = new JsonObject();
+            r.addProperty("name", d.getName());
+            com.google.gson.JsonArray pr = new com.google.gson.JsonArray();
+            problems.forEach(pr::add);
+            r.add("problems", pr);
+            deckReports.add(r);
+        }
+        JsonObject report = new JsonObject();
+        report.addProperty("type", "deckReport");
+        report.add("decks", deckReports);
+        for (ClientConnection c : clients) c.send(report);
+
+        // 4) Seats in setup order; human seats get the screens in the order they connected
         List<RegisteredPlayer> players = new ArrayList<>();
         Map<RegisteredPlayer, IGuiGame> guis = new LinkedHashMap<>();
         int nextScreen = 0;
@@ -147,7 +182,7 @@ public class HumanGameServer {
             players.add(rp);
         }
 
-        // 4) Start the match through Forge's HostedMatch (wires PlayerControllerHuman to our screens)
+        // 5) Start the match through Forge's HostedMatch (wires PlayerControllerHuman to our screens)
         HostedMatch match = GuiBase.getInterface().hostMatch();
         match.startMatch(setup.rules(), setup.variants(), players, guis, null);
 

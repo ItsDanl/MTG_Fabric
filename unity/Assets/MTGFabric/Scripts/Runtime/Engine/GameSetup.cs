@@ -34,22 +34,26 @@ namespace MTGFabric.Engine
         };
 
         /// <summary>Free-for-all Commander: your deck first, then the AI opponents.</summary>
-        public static GameSetup Commander(string myDeck, IEnumerable<string> aiDecks)
+        public static GameSetup Commander(string myDeck, IEnumerable<string> aiDecks, int friends = 0)
         {
             var s = new GameSetup();
             s.seats.Add(new Seat { deck = myDeck, human = true });
+            for (int i = 0; i < friends; i++) s.seats.Add(new Seat { human = true }); // deck comes with their join
             s.seats.AddRange(aiDecks.Select(d => new Seat { deck = d }));
             return s;
         }
+
+        public int Friends => seats.Count(x => x.human && x.deck == null);
 
         /// <summary>
         /// Eldrazi Overlord: you and AI allies (one team, shared turns, individual life) against one AI boss
         /// with about 30 life per hero and difficulty emblems.
         /// </summary>
-        public static GameSetup Overlord(string myDeck, IEnumerable<string> allyDecks, string bossDeck, string difficulty)
+        public static GameSetup Overlord(string myDeck, IEnumerable<string> allyDecks, string bossDeck, string difficulty, int friends = 0)
         {
             var s = new GameSetup { mode = "Overlord", turns = "coop" };
             s.seats.Add(new Seat { deck = myDeck, human = true, team = 1 });
+            for (int i = 0; i < friends; i++) s.seats.Add(new Seat { human = true, team = 1 });
             s.seats.AddRange(allyDecks.Select((d, i) => new Seat { deck = d, team = 1, name = "Ally " + (i + 1) }));
             int heroes = s.seats.Count;
             s.seats.Add(new Seat
@@ -60,7 +64,7 @@ namespace MTGFabric.Engine
             return s;
         }
 
-        public IEnumerable<string> DeckFiles => seats.Select(x => x.deck);
+        public IEnumerable<string> DeckFiles => seats.Where(x => x.deck != null).Select(x => x.deck);
 
         public string Save(string folder)
         {

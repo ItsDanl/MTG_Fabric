@@ -141,6 +141,11 @@ The first `--humans N` decks are human seats, assigned in the order screens conn
 `--config game.json`: instead of decks + `--humans`, the game is described by a setup file: `mode` (shown in `hello.gameType`),
 `turns` (`normal` | `shared` = Two-Headed Giant | `coop` = shared turns, individual life) and `seats`
 (`deck`, `human`, `team`, `life`, `name`, `emblems`). See `bridge/src/mtgbridge/human/GameSetup.java`.
+**Online (hosting):** `--bind 0.0.0.0` listens on the network; `--code XXXXXX` requires a join code. A seat waits for a
+`join` message when a code is set or its `deck` is null (the remote player's deck): after `hello`, the screen sends
+`{"type":"join","name":"Ana","code":"ABC123","deckText":"Commander
+1 Omnath..."}` (`deckText` only when the seat has no deck).
+A wrong code gets an `error` and the connection is closed; the seat stays free. Decks are read (and reported) once all seats joined.
 Each player in `state` has `opponentIds` (Forge's team-aware opponents); everyone else is an ally.
 `--parent-pid <pid>`: the server exits when that process ends (Unity passes its own pid, so a crashed client never
 leaves Java running). The server prints `READY - waiting for ...` on stdout once Forge has loaded; connect after that line.

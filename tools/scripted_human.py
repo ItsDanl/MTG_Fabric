@@ -20,12 +20,15 @@ from collections import Counter
 
 port = 7777
 transcript_path = None
-manual_mana = False              # --manual-mana: pay by clicking lands instead of pressing "Auto"
+manual_mana = False
+join = {}                        # --code / --deck / --name: send a "join" after hello (online games)              # --manual-mana: pay by clicking lands instead of pressing "Auto"
 args = sys.argv[1:]
 i = 0
 while i < len(args):
     if args[i] == "--log":
         transcript_path = args[i + 1]; i += 2
+    elif args[i] in ("--code", "--deck", "--name"):
+        join[args[i][2:]] = args[i + 1]; i += 2
     elif args[i] == "--manual-mana":
         manual_mana = True; i += 1
     else:
@@ -218,6 +221,11 @@ for line in reader:
     with lock:
         if t == "hello":
             print(f"Connected: protocol v{msg['protocolVersion']}, seat {msg['seat']}")
+            if join:
+                j = {"type": "join", "name": join.get("name", "Scripted"), "code": join.get("code")}
+                if "deck" in join:
+                    j["deckText"] = open(join["deck"], encoding="utf-8").read()
+                send(j)
         elif t == "openView":
             my_ids = set(msg["myPlayerIds"])
         elif t == "state":

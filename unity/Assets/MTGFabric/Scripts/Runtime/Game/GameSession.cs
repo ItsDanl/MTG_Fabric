@@ -20,6 +20,8 @@ namespace MTGFabric.Game
         readonly ForgeConnection connection;
 
         public HelloMessage Hello { get; private set; }
+        /// <summary>Sent right after hello when set: {"type":"join","name","code","deckText"} (online games).</summary>
+        public Newtonsoft.Json.Linq.JObject JoinMessage;
         public StateMessage State { get; private set; }
         public PromptMessage Prompt { get; private set; }
         public ButtonsMessage Buttons { get; private set; } = new ButtonsMessage();
@@ -92,6 +94,7 @@ namespace MTGFabric.Game
             {
                 case HelloMessage h:
                     Hello = h;
+                    if (JoinMessage != null) Send(JoinMessage.ToString(Newtonsoft.Json.Formatting.None));
                     if (h.protocolVersion != ProtocolParser.SupportedProtocolVersion)
                         FatalError = "The Forge server speaks protocol version " + h.protocolVersion +
                                      ", but this client understands version " + ProtocolParser.SupportedProtocolVersion + ".";
