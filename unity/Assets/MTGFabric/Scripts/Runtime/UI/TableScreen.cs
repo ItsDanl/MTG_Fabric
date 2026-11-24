@@ -44,6 +44,9 @@ namespace MTGFabric.UI
         Image myInfoImage;
         RequestDialog requestDialog;
         RectTransform noticeLayer, picker;
+        int inspectedId = -1;
+        int viewPlayerId = -1;   // zone popup opened by the player (-1 = none)
+        string viewZone;
         Image flash;
         float flashUntil;
         int lastHistoryCount = -1;
@@ -211,25 +214,57 @@ namespace MTGFabric.UI
                 RefreshStack(s);
             }
             RefreshPicker();
+            var inspected = session.FindCard(inspectedId);
+            if (inspected != null) Inspect(inspected); // keep the inspector in sync with Forge's latest state
+            else if (inspectedId >= 0) { inspectedId = -1; inspectorText.text = "Hover a card to see its details."; }
             requestDialog.Refresh();
         }
 
         /// <summary>
-        /// Forge lets players pick cards from any zone (library search, graveyard, exile...).
-        /// Cards the table doesn't draw are shown here, with Forge's prompt and buttons.
+        /// Card popup. Forge's picks come first: Forge lets players pick cards from any zone (library search,
+        /// graveyard, exile...), and cards the table doesn't draw are shown here with Forge's prompt and buttons.
+        /// Otherwise it shows the zone the player opened (graveyard / exile), if any.
         /// </summary>
         void RefreshPicker()
         {
-            var cards = session.Selection.selectableCardIds.Concat(session.Selection.chosenIds)
-                .Distinct().Where(id => !IsOnTable(id)).Select(session.FindCard).Where(c => c != null).ToList();
             Ui.Clear(picker);
-            picker.gameObject.SetActive(cards.Count > 0 && session.GameOver == null);
-            if (cards.Count == 0) return;
+            var forgeCards = session.Selection.selectableCardIds.Concat(session.Selection.chosenIds)
+                .Distinct().Where(id => !IsOnTable(id)).Select(session.FindCard).Where(c => c != null).ToList();
+            var viewed = session.FindPlayer(viewPlayerId);
+            picker.gameObject.SetActive(session.GameOver == null && (forgeCards.Count > 0 || viewed != null));
+            if (!picker.gameObject.activeSelf) return;
 
+            if (forgeCards.Count > 0)
+            {
+                var b = session.Buttons;
+                ShowPopup(session.Prompt?.message ?? "", forgeCards, row =>
+                {
+                    var ok = Ui.Button(row, string.IsNullOrEmpty(b.ok.label) ? "OK" : b.ok.label, () => session.PressOk(), 18);
+                    Ui.Size(ok, 200);
+                    ok.interactable = b.ok.enabled;
+                    ok.GetComponent<Image>().color = Theme.Accent;
+                    var cancel = Ui.Button(row, string.IsNullOrEmpty(b.cancel.label) ? "Cancel" : b.cancel.label, () => session.PressCancel(), 18);
+                    Ui.Size(cancel, 200);
+                    cancel.interactable = b.cancel.enabled;
+                });
+                return;
+            }
+
+            var cards = viewZone == "exile" ? viewed.exile : viewed.graveyard;
+            string title = viewed.name + " — " + (viewZone == "exile" ? "Exile" : "Graveyard") + " (" + cards.Count + ")";
+            ShowPopup(cards.Count == 0 ? title + "\n<color=#8A93A6>Empty.</color>" : title, cards, row =>
+            {
+                var close = Ui.Button(row, "Close", () => { viewPlayerId = -1; Refresh(); }, 18, "Close");
+                Ui.Size(close, 200);
+            });
+        }
+
+        void ShowPopup(string title, List<CardState> cards, System.Action<RectTransform> buttons)
+        {
             var box = Ui.Panel(picker, "Box", Theme.Panel).rectTransform;
             Ui.Anchor(box, 0.15f, 0.15f, 0.85f, 0.85f);
             Ui.VCol(box, 8, 16);
-            Ui.Text(box, session.Prompt?.message ?? "", 20, Theme.Text);
+            Ui.Text(box, title, 20, Theme.Text);
             var list = Ui.ScrollList(box, "Cards", out _);
             Ui.Size(list.parent.GetComponent<Image>(), -1, -1, -1, 1);
             Object.DestroyImmediate(list.GetComponent<VerticalLayoutGroup>()); // one layout group per object
@@ -242,14 +277,7 @@ namespace MTGFabric.UI
             var row = Ui.Rect(box, "Buttons");
             Ui.Size(row, -1, 52, -1, 0); // fixed height: no share of leftover space
             Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
-            var b = session.Buttons;
-            var ok = Ui.Button(row, string.IsNullOrEmpty(b.ok.label) ? "OK" : b.ok.label, () => session.PressOk(), 18);
-            Ui.Size(ok, 200);
-            ok.interactable = b.ok.enabled;
-            ok.GetComponent<Image>().color = Theme.Accent;
-            var cancel = Ui.Button(row, string.IsNullOrEmpty(b.cancel.label) ? "Cancel" : b.cancel.label, () => session.PressCancel(), 18);
-            Ui.Size(cancel, 200);
-            cancel.interactable = b.cancel.enabled;
+            buttons(row);
         }
 
         /// <summary>True if the table already draws this card (battlefields, your hand, your commanders).</summary>
@@ -373,7 +401,11 @@ namespace MTGFabric.UI
             sb.Append("<b>").Append(p.name).Append("</b>   ");
             sb.Append("Life <color=#F87171><b>").Append(p.life).Append("</b></color>   ");
             sb.Append("Hand ").Append(p.handCount).Append("   Library ").Append(p.libraryCount);
-            sb.Append("   Grave ").Append(p.graveyard.Count).Append("   Exile ").Append(p.exile.Count);
+            foreach (var kv in p.counters)
+                sb.Append(kv.Key == "POISON" ? "   <color=#A3E635><b>Poison " : "   " + kv.Key.ToLowerInvariant() + " ")
+                  .Append(kv.Value).Append(kv.Key == "POISON" ? "</b></color>" : "");
+            foreach (var kv in p.commanderCasts)
+                if (kv.Value > 0) sb.Append("   Cmdr tax {").Append(2 * kv.Value).Append('}');
             foreach (var cd in p.commanderDamageTaken)
                 sb.Append("   Cmdr dmg ").Append(cd.damage);
             if (session.Selection.chosenPlayerIds.Contains(p.id)) sb.Append("   <b>[chosen]</b>");
@@ -385,6 +417,12 @@ namespace MTGFabric.UI
             t.raycastTarget = true; // the text itself receives the click (a GameObject can hold only one Graphic)
             int id = p.id;
             Ui.Clickable(t.gameObject, () => session.ClickPlayer(id));
+
+            foreach (var (zone, label, count) in new[] { ("graveyard", "Graveyard", p.graveyard.Count), ("exile", "Exile", p.exile.Count) })
+            {
+                var b = Ui.Button(row, label + " " + count, () => { viewPlayerId = id; viewZone = zone; Refresh(); }, 14, label + " " + id);
+                Ui.Size(b, 110);
+            }
         }
 
         void RefreshStack(StateMessage s)
@@ -436,6 +474,7 @@ namespace MTGFabric.UI
 
         void Inspect(CardState c)
         {
+            inspectedId = c.id;
             var sb = new StringBuilder();
             sb.Append("<size=22><b>").Append(c.faceDown ? "Face-down card" : c.name).Append("</b></size>");
             if (!string.IsNullOrEmpty(c.manaCost) && c.manaCost != "no cost") sb.Append("   ").Append(c.manaCost);

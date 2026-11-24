@@ -53,6 +53,10 @@ namespace MTGFabric.Protocol
         public int libraryCount;
         public int handCount;
         public List<int> commanderIds = new List<int>();
+        /// <summary>Commander id (as string) → times cast from the command zone. Tax = 2 per cast.</summary>
+        public Dictionary<string, int> commanderCasts = new Dictionary<string, int>();
+        /// <summary>Player counters, e.g. {"POISON": 3, "ENERGY": 2}.</summary>
+        public Dictionary<string, int> counters = new Dictionary<string, int>();
         public List<CommanderDamage> commanderDamageTaken = new List<CommanderDamage>();
         public Dictionary<string, int> manaPool = new Dictionary<string, int>();
         public List<CardState> hand = new List<CardState>();

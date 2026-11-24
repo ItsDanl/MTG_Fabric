@@ -149,6 +149,17 @@ namespace MTGFabric.Tests
             yield return null;
             Assert.IsFalse(GameObject.Find("Card Picker")?.activeInHierarchy ?? false, "picker closes when Forge stops asking");
             Assert.IsEmpty(Me.library, "library cards are hidden again after the search");
+
+            // The sacrificed Elder is in the graveyard: open it from the player bar, then close it.
+            var elder = Me.graveyard.FirstOrDefault(c => c.name == "Sakura-Tribe Elder");
+            Assert.IsNotNull(elder, "Sakura-Tribe Elder should be in the graveyard");
+            GameObject.Find("Graveyard " + Me.id).GetComponent<Button>().onClick.Invoke();
+            yield return null;
+            Assert.IsNotNull(FindCardWidget("Card Picker", elder.id), "graveyard popup shows the Elder");
+            yield return Screenshot("08-graveyard");
+            GameObject.Find("Close").GetComponent<Button>().onClick.Invoke();
+            yield return null;
+            Assert.IsFalse(GameObject.Find("Card Picker")?.activeInHierarchy ?? false, "graveyard popup closes");
         }
 
         /// <summary>
@@ -213,6 +224,40 @@ namespace MTGFabric.Tests
             }
             Assert.IsTrue(attacked, "never got to declare an attack");
             if (!blocked) Assert.Inconclusive("the AI never attacked, so blocking was not exercised");
+        }
+
+        /// <summary>Cast the commander from the command zone; Forge counts the cast and the player bar shows the tax.</summary>
+        [UnityTest, Timeout(420000)]
+        public IEnumerator CastsTheCommanderAndShowsTax()
+        {
+            yield return StartFreshGame("test-library-search", "eldrazi-kozilek");
+            // The first snapshot can come before Forge has set up the commanders.
+            yield return WaitUntil(() => Me.commanderIds.Count > 0, 30, "no commander");
+            int commander = Me.commanderIds[0];
+            bool cast = false;
+            float deadline = Time.realtimeSinceStartup + 240;
+            while (!Me.battlefield.Any(c => c.id == commander) && Time.realtimeSinceStartup < deadline)
+            {
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                Assert.IsNull(Session.GameOver, "game ended before the commander resolved");
+                if (AnswerOpenDialog()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
+                bool myMain = Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN") && Session.State.stack.Count == 0;
+                if (myMain && !cast && Session.HighlightFor(commander) == CardHighlight.Playable)
+                {
+                    ClickCardWidget(commander);
+                    cast = true;
+                    yield return new WaitForSecondsRealtime(0.6f);
+                    continue;
+                }
+                var land = Me.hand.FirstOrDefault(c => c.IsLand && Session.HighlightFor(c.id) == CardHighlight.Playable);
+                if (myMain && land != null) { ClickCardWidget(land.id); yield return new WaitForSecondsRealtime(0.6f); continue; }
+                if (Session.Buttons.ok.enabled && Session.PendingRequest == null) ClickButton("OK"); // Auto-pay, or pass
+                yield return new WaitForSecondsRealtime(0.4f);
+            }
+            Assert.IsTrue(Me.battlefield.Any(c => c.id == commander), "the commander never resolved");
+            Assert.AreEqual(1, Me.commanderCasts[commander.ToString()], "Forge counts one cast from the command zone");
+            yield return null;
+            StringAssert.Contains("Cmdr tax {2}", GameObject.Find("Player " + Me.id).GetComponent<TMPro.TextMeshProUGUI>().text);
         }
 
         /// <summary>Starts a new game (decks from bridge/test-decks, yours first) so each test is independent.</summary>

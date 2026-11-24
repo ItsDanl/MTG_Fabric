@@ -1,11 +1,13 @@
 package mtgbridge;
 
+import com.google.common.collect.Multiset;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import forge.game.GameEntityView;
 import forge.game.GameView;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
+import forge.game.card.CounterType;
 import forge.game.combat.CombatView;
 import forge.game.player.PlayerView;
 import forge.game.spellability.StackItemView;
@@ -118,8 +120,14 @@ public class StateJson {
         o.add("commanderDamageTaken", cmdDamage);
 
         JsonArray commanderIds = new JsonArray();
-        if (p.getCommanders() != null) for (CardView c : p.getCommanders()) commanderIds.add(c.getId());
+        JsonObject commanderCasts = new JsonObject(); // times cast from the command zone (tax = 2 per cast)
+        if (p.getCommanders() != null) for (CardView c : p.getCommanders()) {
+            commanderIds.add(c.getId());
+            commanderCasts.addProperty(String.valueOf(c.getId()), p.getCommanderCast(c));
+        }
         o.add("commanderIds", commanderIds);
+        o.add("commanderCasts", commanderCasts);
+        o.add("counters", counters(p.getCounters()));
 
         o.addProperty("handCount", sizeOf(p.getHand()));
         o.add("hand", cards(p.getHand(), viewers));
@@ -181,14 +189,14 @@ public class StateJson {
         o.addProperty("controllerId", c.getController() == null ? -1 : c.getController().getId());
         o.addProperty("ownerId", c.getOwner() == null ? -1 : c.getOwner().getId());
         if (c.getAttachedTo() != null) o.addProperty("attachedToId", c.getAttachedTo().getId());
-        if (c.getCounters() != null && !c.getCounters().isEmpty()) {
-            JsonObject counters = new JsonObject();
-            // getCounters() is a "Multiset": each counter type plus how many of it
-            for (var entry : c.getCounters().entrySet()) {
-                counters.addProperty(entry.getElement().getName(), entry.getCount());
-            }
-            o.add("counters", counters);
-        }
+        if (c.getCounters() != null && !c.getCounters().isEmpty()) o.add("counters", counters(c.getCounters()));
+        return o;
+    }
+
+    /** Counter name → amount, e.g. {"P1P1": 2} on a card or {"POISON": 3} on a player. */
+    private static JsonObject counters(Multiset<CounterType> counters) {
+        JsonObject o = new JsonObject();
+        if (counters != null) for (var entry : counters.entrySet()) o.addProperty(entry.getElement().getName(), entry.getCount());
         return o;
     }
 
