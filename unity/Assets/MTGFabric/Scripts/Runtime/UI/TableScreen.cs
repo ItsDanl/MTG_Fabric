@@ -49,6 +49,10 @@ namespace MTGFabric.UI
         RectTransform noticeLayer, picker;
         Arrows arrows;
         CardPool pool;
+        BoardView view = BoardView.Focus;
+        RectTransform centreArea, myBoard, tableViewport, tableContent, windowsLayer, viewTools;
+        PanZoom panZoom;
+        readonly Dictionary<BoardView, Image> viewButtons = new Dictionary<BoardView, Image>();
         RectTransform spotlight;
         int spotlightItemId = -1;
         RectTransform commandZone;
@@ -99,11 +103,11 @@ namespace MTGFabric.UI
             top.offsetMax = Vector2.zero;
             Ui.HRow(top, 4, 6);
             turnText = Ui.Text(top, "", 18, Theme.Text, TextAlignmentOptions.MidlineLeft);
-            Ui.Size(turnText, 380);
+            Ui.Size(turnText, 330);
             for (int i = 0; i < Phases.Length; i++)
             {
                 var chip = Ui.Panel(top, Phases[i], Theme.PanelLight, false);
-                Ui.Size(chip, 92);
+                Ui.Size(chip, 80);
                 var t = Ui.Text(chip.transform, PhaseLabels[i], 14, Theme.TextDim, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);
                 phaseChips.Add(chip);
@@ -113,6 +117,13 @@ namespace MTGFabric.UI
                     stopMarkers[(false, phase)] = StopMarker(chip.rectTransform, true, () => session.ToggleStop(false, phase));
                     stopMarkers[(true, phase)] = StopMarker(chip.rectTransform, false, () => session.ToggleStop(true, phase));
                 }
+            }
+            foreach (BoardView v in System.Enum.GetValues(typeof(BoardView)))
+            {
+                var mode = v;
+                var b = Ui.Button(top, v.ToString(), () => SetView(mode), 14, "View " + v);
+                Ui.Size(b, 74);
+                viewButtons[v] = b.GetComponent<Image>();
             }
             var menuButton = Ui.Button(top, Icons.Game(Icons.Cog), () => onMenu(), 22, "Menu");
             Ui.Size(menuButton, 56);
@@ -179,6 +190,7 @@ namespace MTGFabric.UI
             // Centre
             var centre = Ui.Rect(root, "Centre");
             Ui.Stretch(centre, 264, 0, 364, 52);
+            centreArea = centre;
 
             opponentsArea = Ui.Rect(centre, "Opponents");
             Ui.Anchor(opponentsArea, 0, 0.56f, 1, 1, 2);
@@ -186,6 +198,7 @@ namespace MTGFabric.UI
 
             var me = Ui.Panel(centre, "My Board", Theme.Panel).rectTransform;
             Ui.Anchor(me, 0, 0.215f, 1, 0.56f, 2);
+            myBoard = me;
             myInfoImage = me.GetComponent<Image>();
             myInfoBar = Ui.Rect(me, "Info");
             Ui.Anchor(myInfoBar, 0, 1, 1, 1);
@@ -194,6 +207,28 @@ namespace MTGFabric.UI
             Ui.HRow(myInfoBar, 10, 0);
             myBattlefieldMain = Grid(me, "Battlefield", 0.42f, 1, 36);
             myBattlefieldLands = Grid(me, "Lands", 0, 0.42f, 0);
+
+            // Table view: every board on one pannable, zoomable table. Windows view: opponents as windows.
+            var viewport = Ui.Panel(centre, "Table View", new Color(0, 0, 0, 0.001f));
+            tableViewport = viewport.rectTransform;
+            Ui.Anchor(tableViewport, 0, 0.215f, 1, 1, 2);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            tableContent = Ui.Rect(tableViewport, "Table");
+            Ui.Stretch(tableContent);
+            var tableGrid = tableContent.gameObject.AddComponent<GridLayoutGroup>();
+            tableGrid.spacing = new Vector2(8, 8);
+            tableGrid.childAlignment = TextAnchor.MiddleCenter;
+            panZoom = viewport.gameObject.AddComponent<PanZoom>();
+            panZoom.Content = tableContent;
+            tableViewport.gameObject.SetActive(false);
+            windowsLayer = Ui.Rect(centre, "Windows");
+            Ui.Anchor(windowsLayer, 0, 0.215f, 1, 1, 2);
+            windowsLayer.gameObject.SetActive(false);
+            viewTools = Ui.Rect(centre, "View Tools");
+            viewTools.anchorMin = viewTools.anchorMax = viewTools.pivot = new Vector2(1, 1);
+            viewTools.sizeDelta = new Vector2(150, 34);
+            viewTools.anchoredPosition = new Vector2(-8, -6);
+            Ui.HRow(viewTools, 6, 0, TextAnchor.MiddleRight);
 
             var hand = Ui.Panel(centre, "Hand", new Color(0, 0, 0, 0.25f)).rectTransform;
             Ui.Anchor(hand, 0, 0, 1, 0.215f, 2);
@@ -231,6 +266,7 @@ namespace MTGFabric.UI
             requestDialog = new RequestDialog(root, session, Inspect);
             noticeLayer = Ui.Rect(root, "Notices");
             Ui.Stretch(noticeLayer);
+            ApplyView();
         }
 
         /// <summary>A thin bar on the top or bottom edge of a phase chip; clicking that half toggles the stop.</summary>
@@ -445,10 +481,11 @@ namespace MTGFabric.UI
                 Object.Destroy(panels[id].Root.gameObject);
                 panels.Remove(id);
             }
+            bool viewDirty = false;
             foreach (var p in others)
             {
-                if (!panels.TryGetValue(p.id, out var panel)) panels[p.id] = panel = CreatePanel(p.id);
-                panel.Root.transform.SetAsLastSibling();
+                if (!panels.TryGetValue(p.id, out var panel)) { panels[p.id] = panel = CreatePanel(p.id); viewDirty = true; }
+                if (view != BoardView.Windows) panel.Root.transform.SetAsLastSibling();
                 bool targetable = session.Selection.selectablePlayerIds.Contains(p.id);
                 panel.Root.color = p.id == s.activePlayerId ? Theme.PanelActive : session.IsOpponent(p) ? Theme.Panel : Theme.AllyPanel;
                 panel.Outline.effectColor = targetable ? Theme.Selectable : Color.clear;
@@ -464,6 +501,73 @@ namespace MTGFabric.UI
                     Anchor(group, w);
                 }
             }
+            if (viewDirty && view != BoardView.Focus) ApplyView();
+        }
+
+        // ------------------------------------------------------------------
+        //  Views: the same boards arranged three ways
+        // ------------------------------------------------------------------
+
+        void SetView(BoardView v)
+        {
+            view = v;
+            ApplyView();
+            Refresh();
+        }
+
+        void ApplyView()
+        {
+            foreach (var kv in viewButtons) kv.Value.color = kv.Key == view ? Theme.PanelActive : Theme.PanelLight;
+            foreach (var p in panels.Values) FloatingWindow.Unmake(p.Root.rectTransform);
+            opponentsArea.gameObject.SetActive(view == BoardView.Focus);
+            tableViewport.gameObject.SetActive(view == BoardView.Table);
+            windowsLayer.gameObject.SetActive(view == BoardView.Windows);
+            Ui.Clear(viewTools);
+            var ordered = panels.OrderBy(kv => kv.Key).Select(kv => kv.Value.Root.rectTransform).ToList();
+
+            switch (view)
+            {
+                case BoardView.Focus:
+                    foreach (var rt in ordered) rt.SetParent(opponentsArea, false);
+                    myBoard.SetParent(centreArea, false);
+                    Ui.Anchor(myBoard, 0, 0.215f, 1, 0.56f, 2);
+                    break;
+
+                case BoardView.Table:
+                    // Opponents first, you last (bottom right), every board the same size.
+                    foreach (var rt in ordered) rt.SetParent(tableContent, false);
+                    myBoard.SetParent(tableContent, false);
+                    myBoard.SetAsLastSibling();
+                    int n = ordered.Count + 1, cols = n <= 2 ? n : 2, rows = (n + cols - 1) / cols;
+                    var size = tableViewport.rect.size;
+                    tableContent.GetComponent<GridLayoutGroup>().cellSize = new Vector2((size.x - 8 * (cols - 1)) / cols, (size.y - 8 * (rows - 1)) / rows);
+                    panZoom.Fit();
+                    Ui.Size(Ui.Button(viewTools, "Fit", panZoom.Fit, 14), 70);
+                    break;
+
+                case BoardView.Windows:
+                    myBoard.SetParent(centreArea, false);
+                    Ui.Anchor(myBoard, 0, 0.215f, 1, 1, 2);
+                    myBoard.SetSiblingIndex(windowsLayer.GetSiblingIndex());
+                    foreach (var p in panels.Values)
+                    {
+                        p.Root.rectTransform.SetParent(windowsLayer, false);
+                        FloatingWindow.Make(p.Root.rectTransform, p.Grid);
+                    }
+                    ArrangeSideBySide();
+                    Ui.Size(Ui.Button(viewTools, "Side by side", ArrangeSideBySide, 14), 120);
+                    break;
+            }
+            viewTools.SetAsLastSibling();
+        }
+
+        void ArrangeSideBySide()
+        {
+            var list = panels.OrderBy(kv => kv.Key).Select(kv => kv.Value.Root.rectTransform).ToList();
+            if (list.Count == 0) return;
+            float w = windowsLayer.rect.width / list.Count, h = windowsLayer.rect.height * 0.42f;
+            for (int i = 0; i < list.Count; i++)
+                list[i].GetComponent<FloatingWindow>()?.Place(new Rect(i * w + 4, -4, w - 8, h));
         }
 
         OpponentPanel CreatePanel(int playerId)
