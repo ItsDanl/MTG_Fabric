@@ -49,6 +49,8 @@ namespace MTGFabric.UI
         RectTransform noticeLayer, picker;
         Arrows arrows;
         CardPool pool;
+        RectTransform spotlight;
+        int spotlightItemId = -1;
         RectTransform commandZone;
         readonly Dictionary<int, OpponentPanel> panels = new Dictionary<int, OpponentPanel>();
         readonly Dictionary<(int player, string zone), RectTransform> zoneAnchors = new Dictionary<(int player, string zone), RectTransform>();
@@ -218,6 +220,12 @@ namespace MTGFabric.UI
             flash.enabled = false;
             arrows = new Arrows(Ui.Stretch(Ui.Rect(root, "Arrows")));
             pool = new CardPool(Ui.Stretch(Ui.Rect(root, "Card FX")), Inspect, ClickCard);
+            spotlight = Ui.Rect(root, "Stack Spotlight");
+            Ui.Anchor(spotlight, 1, 0.5f, 1, 0.5f);
+            spotlight.pivot = new Vector2(1, 0.5f);
+            spotlight.sizeDelta = new Vector2(CardWidget.BaseWidth * 2.4f + 24, CardWidget.BaseHeight * 2.4f + 70);
+            spotlight.anchoredPosition = new Vector2(-380, 40); // just left of the right-hand column
+            spotlight.gameObject.SetActive(false);
             picker = Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, 0.55f)).rectTransform);
             picker.gameObject.SetActive(false);
             requestDialog = new RequestDialog(root, session, Inspect);
@@ -287,6 +295,7 @@ namespace MTGFabric.UI
                 pool.End(ExitTarget, EntrySource);
             }
             RefreshPicker();
+            RefreshSpotlight(s);
             RefreshArrows(s);
             var inspected = session.FindCard(inspectedId);
             if (inspected != null) Inspect(inspected); // keep the inspector in sync with Forge's latest state
@@ -663,6 +672,58 @@ namespace MTGFabric.UI
                     ? $"{c.name}|{c.tapped}|{c.power}/{c.toughness}|{c.damage}|{c.summoningSick}|{CounterKey(c)}|{CombatKey(c.id)}"
                     : "id:" + c.id)
                 .Select(g => g.ToList());
+        }
+
+        /// <summary>
+        /// Arena-style: the spell or ability on top of the stack is shown large, with who played it, while it waits to
+        /// resolve (the server holds the game briefly so it can be read). Targeting arrows start from it.
+        /// </summary>
+        void RefreshSpotlight(StateMessage s)
+        {
+            var top = s?.stack.FirstOrDefault();
+            if (top == null || session.GameOver != null)
+            {
+                spotlight.gameObject.SetActive(false);
+                spotlightItemId = -1;
+                return;
+            }
+            if (top.id != spotlightItemId)
+            {
+                spotlightItemId = top.id;
+                Ui.Clear(spotlight);
+                var bg = Ui.Panel(spotlight, "Background", new Color(0.04f, 0.05f, 0.07f, 0.92f), false);
+                Ui.Stretch(bg.rectTransform);
+                var who = session.FindPlayer(top.controllerId);
+                bool mine = who != null && session.MyPlayerIds.Contains(who.id);
+                var caption = Ui.Text(spotlight, (mine ? "You" : who?.name ?? "") + "\n<size=13><color=#8A93A6>" + FirstLine(top.text) + "</color></size>",
+                    16, mine ? Theme.Accent : Color.white, TextAlignmentOptions.Top, "Caption");
+                caption.rectTransform.anchorMin = new Vector2(0, 1);
+                caption.rectTransform.anchorMax = new Vector2(1, 1);
+                caption.rectTransform.offsetMin = new Vector2(10, -60);
+                caption.rectTransform.offsetMax = new Vector2(-10, -6);
+                var holder = Ui.Rect(spotlight, "Card");
+                Ui.Anchor(holder, 0, 0, 1, 1);
+                holder.offsetMin = new Vector2(12, 10);
+                holder.offsetMax = new Vector2(-12, -64);
+                var card = top.source ?? new CardState { id = -top.id, name = FirstLine(top.text) };
+                var w = CardWidget.Create(holder, card, CardHighlight.None, 2.4f, Inspect, _ => session.ClickStackItem(top.id));
+                var rt = (RectTransform)w.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
+                spotlight.localScale = Vector3.one * 0.85f; // grows in
+            }
+            spotlight.gameObject.SetActive(true);
+            spotlight.SetAsLastSibling();
+            picker.SetAsLastSibling();
+            spotlight.localScale = Vector3.Lerp(spotlight.localScale, Vector3.one, 0.5f);
+            stackAnchors[top.id] = (RectTransform)spotlight.Find("Card");
+        }
+
+        static string FirstLine(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            int i = text.IndexOf('\n');
+            return i < 0 ? text : text.Substring(0, i);
         }
 
         void Anchor(List<CardState> pile, CardWidget widget)

@@ -452,7 +452,54 @@ public class JsonGuiGame extends AbstractGuiGame {
     @Override public void setPlayerAvatar(LobbyPlayer player, IHasIcon ihi) {}
     @Override public void applyYieldUpdate(YieldUpdate update) {}
     @Override public void applyMacroState(IMacroSystem.State state) {}
-    @Override public void awaitNextInput() {}
+    // =====================================================================
+    //  Pacing (Arena-style): time to read what others play before it resolves
+    // =====================================================================
+
+    private final Set<Integer> pacedStackIds = new HashSet<>();
+    private final Set<Integer> pacedAttackers = new HashSet<>();
+    private String lastPaceKey = "";
+    private long lastPaceAt;
+    private int burst;
+    private volatile int readTimeMs = 1600;
+
+    /**
+     * Forge calls this on the game thread when this player passes priority automatically (nothing to do, or a
+     * skipped phase), right before the game goes on. Pausing here holds the game while a new spell or ability from
+     * another player sits on the stack, or new attackers are shown, so the player can read it. A quick succession
+     * (triggers, combos) gets shorter pauses.
+     */
+    @Override
+    public void awaitNextInput() {
+        GameView gv = getGameView();
+        if (gv == null || readTimeMs <= 0) return;
+        boolean pause = false;
+        if (gv.getStack() != null)
+            for (StackItemView item : gv.getStack()) {
+                PlayerView by = item.getActivatingPlayer();
+                if (pacedStackIds.add(item.getId()) && (by == null || !myPlayerIds.contains(by.getId()))) pause = true;
+            }
+        if (gv.getCombat() != null)
+            for (CardView attacker : gv.getCombat().getAttackers())
+                if (pacedAttackers.add(attacker.getId()) && attacker.getController() != null
+                        && !myPlayerIds.contains(attacker.getController().getId())) pause = true;
+        if (gv.getCombat() == null) pacedAttackers.clear(); // a creature can attack again next turn
+        if (!pause) return;
+        // Consecutive plays in the same turn and phase (a combo, a chain of triggers) speed up.
+        long now = System.currentTimeMillis();
+        String key = gv.getTurn() + ":" + gv.getPhase();
+        burst = key.equals(lastPaceKey) && now - lastPaceAt < 4000 ? burst + 1 : 0;
+        lastPaceKey = key;
+        lastPaceAt = now;
+        sendStateNow();
+        long ms = Math.max(350, readTimeMs - 350L * burst);
+        System.out.println("[pace] " + ms + " ms, turn " + gv.getTurn() + " " + gv.getPhase() + ", stack " + (gv.getStack() == null ? 0 : gv.getStack().size()));
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
     @Override public void updateAutoPassPrompt() {}
 
     // =====================================================================
@@ -501,6 +548,7 @@ public class JsonGuiGame extends AbstractGuiGame {
                 YieldController.endTurn(controller, findPlayer(myPlayerIds.iterator().next()));
                 controller.selectButtonOk();
             }
+            case "setPacing" -> readTimeMs = Math.max(0, a.get("readTimeMs").getAsInt()); // 0 = no pauses
             case "setPhaseStops" -> {
                 stopsOnMyTurn = phases(a.getAsJsonArray("myTurn"));
                 stopsOnOthersTurns = phases(a.getAsJsonArray("othersTurns"));

@@ -70,6 +70,9 @@ public class StateJson {
                 s.addProperty("text", item.getText());
                 s.addProperty("sourceCardId", item.getSourceCard() == null ? -1 : item.getSourceCard().getId());
                 s.addProperty("controllerId", item.getActivatingPlayer() == null ? -1 : item.getActivatingPlayer().getId());
+                CardView source = item.getSourceCard();
+                if (source != null && source.getCurrentState() != null && (viewers == null || source.canBeShownToAny(viewers)))
+                    s.add("source", card(source)); // the card on the stack, or the permanent whose ability this is
                 // Targets, as Forge desktop draws its targeting arrows (TargetingOverlay).
                 JsonArray tc = new JsonArray(), tp = new JsonArray(), ts = new JsonArray();
                 // Forge leaves these null when an item has no targets of that kind.

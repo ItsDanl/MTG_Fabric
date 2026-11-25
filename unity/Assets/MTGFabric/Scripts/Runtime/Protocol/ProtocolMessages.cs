@@ -110,6 +110,8 @@ namespace MTGFabric.Protocol
         public List<int> targetCardIds = new List<int>();
         public List<int> targetPlayerIds = new List<int>();
         public List<int> targetStackIds = new List<int>();
+        /// <summary>The spell's card, or the permanent whose ability this is (null if hidden).</summary>
+        public CardState source;
     }
 
     public sealed class PromptMessage : ServerMessage
