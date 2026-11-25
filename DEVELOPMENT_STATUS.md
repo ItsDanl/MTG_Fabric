@@ -1,6 +1,6 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-11-24._
+_Last updated: 2026-11-25._
 
 ## Current phase
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Arena-style UI pass in progress.**
@@ -41,8 +41,8 @@ Logs: `%USERPROFILE%\AppData\LocalLow\MTG Fabric\MTG Fabric\Logs\` (`forge-serve
 | `HumanGameServer` + `scripted_human.py` (auto-pay) | ✅ full game, 0 protocol errors |
 | same with `--manual-mana` | ✅ full game, 13 manual payments, 0 errors |
 | `TeamBattleTest` coop + Unbreakable emblem, 2 games | ✅ heroes won both; boss lost **max 5 life per turn** (patch 0002); individual hero life (patch 0001) |
-| Unity EditMode tests (protocol, session, settings, combat) | ✅ 12 / 12 |
-| Unity PlayMode suite (real Forge, clicks the real UI) | ✅ 6 / 6: land + spell with target, library search + graveyard popup, attack + block, commander cast + tax, hand reorder by drag + full control, 4-player game from the menu |
+| Unity EditMode tests (protocol, session, settings, combat, deck model) | ✅ 14 / 14 (2026-11-25) |
+| Unity PlayMode suite (real Forge, clicks the real UI) | ✅ 6 / 6 (2026-11-25, twice; hand reorder failed once before that — possibly flaky): land + spell with target, library search + graveyard popup, attack + block, commander cast + tax, hand reorder by drag + full control, 4-player game from the menu |
 | Unity PlayMode `VerticalSliceTest` (real Forge) | ✅ start Forge → state → render → click OK / answer dialog → click land → land on battlefield (state + UI) → cast a spell (with a target if needed) with Auto-pay → resolves |
 | Unity PlayMode combat | ✅ attack by clicking a creature, block by clicking a creature; both appear in `state.combat` and on the cards |
 | Unity PlayMode library search (Sakura-Tribe Elder) | ✅ library cards reach the client, card picker popup, pick → land enters tapped, library hidden again (2 runs in a row) |
@@ -87,6 +87,9 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   prompt banner over the board, Forge-paced opponent actions (read time, faster in bursts).
 - Keywords: icon column + visual effects per keyword, plain-language explanations on hover (Forge's reminder text).
 - Main menu: Play / Decks (editor, Moxfield import) / Join.
+- Redesign round 2 (2026-11-25): menu with commander-art backdrop, deck tiles, AI seats as portraits, one big PLAY;
+  table with your hero badge + commander pedestal beside the hand, history behind a toggle, turn as five pips on the
+  seam, boards scale to fit, opponent plates with portrait rings; spinners while Forge works.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
@@ -102,6 +105,19 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - Auto-pass "off" was ignored: `PlayerControllerHuman.setYieldPref` only refreshes; the per-player value belongs in
   `YieldController.setPref`.
 - Inspector text kept stale state; image overlapped text (AspectRatioFitter overrides anchors).
+- (2026-11-25) Slow starts: every game and every deck check parsed all ~34,000 card scripts (game start 11.7 s,
+  deck check 26 s). Now Forge's own lazy loading (`LOAD_CARD_SCRIPTS_LAZILY`, a Forge desktop option): 3.6 s / 3.8 s;
+  a full AI game still plays. Cards without a Forge script (e.g. Starbase Yorktown) are now reported as missing
+  instead of becoming silent, unplayable placeholders.
+- (2026-11-25) Moxfield's plain-text export failed to import: `*F*` foil marks (dropped the commander), `SIDEBOARD:`,
+  "A / B" two-faced names, no "Commander" header (the first card is now the commander). Both parsers (`DeckText.java`,
+  `DeckModel.cs`) accept it; the import saves our own format. Editor: loading overlay while Scryfall is asked,
+  Forge's check runs automatically with a spinner. Game-start screen has a spinner.
+- (2026-11-25) Frame hitches: cached card images were decoded on the main thread; now decoded in the background
+  (`DownloadHandlerTexture`, GPU-only with mipmaps).
+- (2026-11-25) "Keep this hand?" stayed on screen during the opponents' turns: our `JsonGuiGame.awaitNextInput`
+  (opponent pacing) never called Forge's own, which greys the buttons and shows "Waiting for…" 250 ms after an input
+  ends. It now calls `super` first; the next input cancels it (Forge's `InputBase.showMessageInitial`).
 
 ## Roadmap (next concrete tasks)
 1. Keep polishing play feel (animations, sound, readability) — the current priority.

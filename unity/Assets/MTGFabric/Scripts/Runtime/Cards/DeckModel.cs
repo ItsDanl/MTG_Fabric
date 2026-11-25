@@ -10,6 +10,8 @@ namespace MTGFabric.Cards
     /// <summary>
     /// A deck in Moxfield "Export for MTG Arena" text form (the format DeckText.java reads):
     /// "Commander" / "Deck" / "Sideboard" headers, lines like "1 Sol Ring (C21) 263", "//" comments.
+    /// Also reads Moxfield's other exports: finish marks ("*F*"), headers with a colon ("SIDEBOARD:"), and two-faced
+    /// names with one slash ("Fire / Ice", stored as "Fire // Ice" like Scryfall).
     /// </summary>
     public sealed class DeckModel
     {
@@ -27,6 +29,8 @@ namespace MTGFabric.Cards
         public readonly List<Entry> Sideboard = new List<Entry>();
 
         static readonly Regex Line = new Regex(@"^(\d+)x?\s+(.+?)(?:\s+\(([A-Za-z0-9]+)\)(?:\s+(\S+))?)?\s*$");
+        static readonly Regex Finish = new Regex(@"(\s+\*[A-Za-z]+\*)+$");
+        static readonly Regex Slash = new Regex(@"\s+/{1,2}\s+");
 
         public int MainCount => Main.Sum(e => e.Count);
         public int Total => MainCount + Commanders.Sum(e => e.Count);
@@ -37,16 +41,17 @@ namespace MTGFabric.Cards
             var section = deck.Main;
             foreach (string raw in (text ?? "").Split('\n'))
             {
-                string line = raw.Trim();
+                string line = Finish.Replace(raw.Trim(), "");
                 if (line.Length == 0 || line.StartsWith("//")) continue;
-                if (line.Equals("Commander", StringComparison.OrdinalIgnoreCase)) { section = deck.Commanders; continue; }
-                if (line.Equals("Deck", StringComparison.OrdinalIgnoreCase)) { section = deck.Main; continue; }
-                if (line.Equals("Sideboard", StringComparison.OrdinalIgnoreCase)) { section = deck.Sideboard; continue; }
+                string header = line.TrimEnd(':').Trim();
+                if (header.Equals("Commander", StringComparison.OrdinalIgnoreCase)) { section = deck.Commanders; continue; }
+                if (header.Equals("Deck", StringComparison.OrdinalIgnoreCase)) { section = deck.Main; continue; }
+                if (header.Equals("Sideboard", StringComparison.OrdinalIgnoreCase)) { section = deck.Sideboard; continue; }
                 var m = Line.Match(line);
                 if (!m.Success) continue;
                 section.Add(new Entry
                 {
-                    Count = int.Parse(m.Groups[1].Value), Name = m.Groups[2].Value.Trim(),
+                    Count = int.Parse(m.Groups[1].Value), Name = Slash.Replace(m.Groups[2].Value.Trim(), " // "),
                     Set = m.Groups[3].Success ? m.Groups[3].Value : null, Number = m.Groups[4].Success ? m.Groups[4].Value : null,
                 });
             }

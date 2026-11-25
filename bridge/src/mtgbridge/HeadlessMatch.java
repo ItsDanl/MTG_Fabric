@@ -115,8 +115,8 @@ public class HeadlessMatch {
         Lang.createInstance("en-US");
         Localizer.getInstance().initialize("en-US", res + "languages/");
 
-        // Each card is a small text file; these readers load them all.
-        CardStorageReader cards = new CardStorageReader(res + "cardsfolder", CardStorageReader.ProgressObserver.emptyObserver, false);
+        // Each card is a small text file. Forge reads one when it is first needed (lazy): seconds instead of ~25.
+        CardStorageReader cards = new CardStorageReader(res + "cardsfolder", CardStorageReader.ProgressObserver.emptyObserver, true);
         CardStorageReader tokens = new CardStorageReader(res + "tokenscripts", CardStorageReader.ProgressObserver.emptyObserver, false);
 
         // Creating StaticData builds the card database and makes it available everywhere.

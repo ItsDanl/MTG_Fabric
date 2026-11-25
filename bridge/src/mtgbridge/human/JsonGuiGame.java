@@ -472,6 +472,9 @@ public class JsonGuiGame extends AbstractGuiGame {
      */
     @Override
     public void awaitNextInput() {
+        // Forge's own first: shortly after an input ends it greys the buttons and shows "Waiting for...",
+        // so a finished decision (e.g. "Keep") doesn't stay on screen. The next input cancels it.
+        super.awaitNextInput();
         GameView gv = getGameView();
         if (gv == null || readTimeMs <= 0) return;
         boolean pause = false;

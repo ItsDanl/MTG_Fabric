@@ -29,6 +29,8 @@ namespace MTGFabric.UI
             ["Ward"] = "\ue935", ["Annihilator"] = "\ue9b3",
         };
 
+        public const string Sun = "\ueabd", MoonSun = "\uea45", Scroll = "\uea8f";
+
         // Mana
         public const string Tap = "\ue61a";
 

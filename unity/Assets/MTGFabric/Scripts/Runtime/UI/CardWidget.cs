@@ -229,7 +229,7 @@ namespace MTGFabric.UI
                 var badge = Ui.Round(Ui.Panel(frame.transform, "Count", new Color(0.05f, 0.06f, 0.08f, 0.9f), false));
                 badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(1, 1);
                 badge.rectTransform.sizeDelta = new Vector2(30 * scale + 8, 18 * scale + 4);
-                badge.rectTransform.anchoredPosition = new Vector2(-4, -4);
+                badge.rectTransform.anchoredPosition = new Vector2(-6, -6);
                 var t = Ui.Text(badge.transform, "×" + stackCount, fs, Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);
             }
@@ -272,12 +272,14 @@ namespace MTGFabric.UI
             string badgeText = HighlightBadge(highlight);
             if (badgeText != null)
             {
-                // Outside the frame's rounded mask: a tab on the card's top edge.
-                var hb = Ui.Round(Ui.Panel(cell, "Badge", HighlightColor(highlight), false));
-                hb.rectTransform.pivot = new Vector2(0.5f, 0);
-                hb.rectTransform.sizeDelta = new Vector2(w * 0.5f, 14 * scale + 6);
-                hb.rectTransform.anchoredPosition = new Vector2(0, h / 2 - 4);
-                var t = Ui.Text(hb.transform, badgeText, fs * 0.8f, highlight == CardHighlight.Chosen ? Color.black : Color.white, TextAlignmentOptions.Center);
+                // Outside the frame's rounded mask: a medallion centred on the card's bottom edge.
+                float d = Mathf.Max(22, 26 * scale);
+                var hb = Ui.Panel(cell, "Badge", HighlightColor(highlight), false);
+                hb.sprite = Theme.Circle;
+                hb.rectTransform.sizeDelta = new Vector2(d, d);
+                hb.rectTransform.anchoredPosition = new Vector2(0, -h / 2 + 2);
+                var t = Ui.Text(hb.transform, badgeText, d * 0.55f, highlight == CardHighlight.Chosen ? Theme.Hex("#2A1606") : Color.black, TextAlignmentOptions.Center);
+                t.overflowMode = TextOverflowModes.Overflow;
                 Ui.Stretch(t.rectTransform);
                 t.fontStyle = FontStyles.Bold;
             }
@@ -394,7 +396,6 @@ namespace MTGFabric.UI
             switch (h)
             {
                 case CardHighlight.AutoTap: return Icons.Mana(Icons.Tap);
-                case CardHighlight.Selectable: return Icons.Game(Icons.Target);
                 case CardHighlight.Chosen: return Icons.Game(Icons.Target);
                 default: return null; // "playable" is the common case: border only, plus the inspector says so
             }

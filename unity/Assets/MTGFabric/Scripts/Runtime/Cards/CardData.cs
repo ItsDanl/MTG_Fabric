@@ -69,14 +69,19 @@ namespace MTGFabric.Cards
             catch (JsonException) { return null; } // a damaged cache file is fetched again
         }
 
-        /// <summary>Makes sure all these cards are known (cache or Scryfall), then calls <paramref name="done"/>.</summary>
-        public void Ensure(IEnumerable<string> names, Action done) => StartCoroutine(EnsureRoutine(names.Distinct().ToList(), done));
+        /// <summary>
+        /// Makes sure all these cards are known (cache or Scryfall), then calls <paramref name="done"/>.
+        /// <paramref name="progress"/> (looked up, to look up) is called only when some must be fetched.
+        /// </summary>
+        public void Ensure(IEnumerable<string> names, Action done, Action<int, int> progress = null) =>
+            StartCoroutine(EnsureRoutine(names.Distinct().ToList(), done, progress));
 
-        IEnumerator EnsureRoutine(List<string> names, Action done)
+        IEnumerator EnsureRoutine(List<string> names, Action done, Action<int, int> progress)
         {
             var missing = names.Where(n => Cached(n) == null).ToList();
             for (int i = 0; i < missing.Count; i += 75)
             {
+                progress?.Invoke(i, missing.Count);
                 var ids = new JArray(missing.Skip(i).Take(75).Select(n => new JObject { ["name"] = n }));
                 var body = new JObject { ["identifiers"] = ids }.ToString(Formatting.None);
                 using (var req = new UnityWebRequest("https://api.scryfall.com/cards/collection", "POST"))

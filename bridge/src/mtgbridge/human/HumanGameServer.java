@@ -120,6 +120,8 @@ public class HumanGameServer {
             prefs.setPref(ForgePreferences.FPref.UI_SHOW_AUTOTAP_PREVIEW, true);
             //  - Arena-style: pass priority automatically when the player has nothing they could do
             prefs.setPref(ForgePreferences.FPref.YIELD_AUTO_PASS_NO_ACTIONS, true);
+            //  - load each card script when it is first needed (Forge desktop option): ~12 s faster start
+            prefs.setPref(ForgePreferences.FPref.LOAD_CARD_SCRIPTS_LAZILY, true);
             return null;
         });
         CustomContent.loadCustomCards("content/custom_cards");

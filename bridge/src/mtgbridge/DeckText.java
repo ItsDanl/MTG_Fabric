@@ -22,12 +22,15 @@ import java.util.regex.Pattern;
  *   30 Wastes
  *
  * "(SET) number" picks that printing when Forge has it; otherwise any printing is used.
- * Lines starting with "//" are comments.
+ * Lines starting with "//" are comments. Also accepted (Moxfield's other exports): finish marks like "*F*",
+ * headers with a colon ("SIDEBOARD:"), and two-faced names written with one slash ("Fire / Ice").
  */
 public class DeckText {
 
     // "1 Sol Ring (C21) 263"  ->  count 1, name "Sol Ring", set "C21", number "263"
     private static final Pattern LINE = Pattern.compile("^(\\d+)x?\\s+(.+?)(?:\\s+\\(([A-Za-z0-9]+)\\)(?:\\s+(\\S+))?)?\\s*$");
+    // Finish marks after the collector number: "*F*" (foil), "*E*" (etched)...
+    private static final Pattern FINISH = Pattern.compile("(\\s+\\*[A-Za-z]+\\*)+$");
 
     /** Reads the deck and prints any problems. Returns null if the deck can't be played. */
     public static Deck read(File file) throws Exception {
@@ -50,12 +53,13 @@ public class DeckText {
         int total = 0;
 
         for (String raw : lines) {
-            String line = raw.trim();
+            String line = FINISH.matcher(raw.trim()).replaceFirst("");
             if (line.isEmpty() || line.startsWith("//")) continue;
 
-            if (line.equalsIgnoreCase("Commander")) { section = DeckSection.Commander; continue; }
-            if (line.equalsIgnoreCase("Deck"))      { section = DeckSection.Main; continue; }
-            if (line.equalsIgnoreCase("Sideboard")) { section = DeckSection.Sideboard; continue; }
+            String header = line.endsWith(":") ? line.substring(0, line.length() - 1).trim() : line;
+            if (header.equalsIgnoreCase("Commander")) { section = DeckSection.Commander; continue; }
+            if (header.equalsIgnoreCase("Deck"))      { section = DeckSection.Main; continue; }
+            if (header.equalsIgnoreCase("Sideboard")) { section = DeckSection.Sideboard; continue; }
 
             Matcher m = LINE.matcher(line);
             if (!m.matches()) {
@@ -63,11 +67,11 @@ public class DeckText {
                 continue;
             }
             int count = Integer.parseInt(m.group(1));
-            String cardName = m.group(2).trim();
+            String cardName = forgeName(m.group(2).trim());
             String set = m.group(3), number = m.group(4);
 
-            if (HeadlessMatch.findCard(cardName) == null) {
-                unknown.add(cardName);
+            if (cardName == null) {
+                unknown.add(m.group(2).trim());
                 continue;
             }
             // Forge's card request format "Name|SET|number" selects a printing; fall back to any printing.
@@ -85,5 +89,17 @@ public class DeckText {
         }
         System.out.println("Deck '" + name + "' loaded: " + total + " cards, commander: " + deck.getCommanders().get(0).getName());
         return deck;
+    }
+
+    /**
+     * Forge's name for a card as written in a list, or null if Forge doesn't have it. Two-faced cards may be written
+     * "A / B" or "A // B"; Forge names split cards "A // B" and the others by their front face.
+     */
+    static String forgeName(String written) {
+        String name = written.replaceAll("\\s+/{1,2}\\s+", " // ");
+        if (HeadlessMatch.findCard(name) != null) return name;
+        int slash = name.indexOf(" // ");
+        if (slash > 0 && HeadlessMatch.findCard(name.substring(0, slash)) != null) return name.substring(0, slash);
+        return null;
     }
 }

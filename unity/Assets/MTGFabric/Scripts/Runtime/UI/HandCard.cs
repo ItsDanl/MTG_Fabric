@@ -20,13 +20,13 @@ namespace MTGFabric.UI
         CardWidget widget;         // its Motion layer holds the visuals (the cell stays where the layout puts it)
         RectTransform handArea;
         Canvas sortCanvas;
-        float fanAngle, fanDrop, shiftX;
+        float fanAngle, fanDrop, shiftX, raise;
         bool hovered;
         Vector2? dragPos;
         Action onPlay;
         Action<int> onReorder;
 
-        public static void Attach(CardWidget widget, RectTransform handArea, int index, int count, Action onPlay, Action<int> onReorder)
+        public static void Attach(CardWidget widget, RectTransform handArea, int index, int count, Action onPlay, Action<int> onReorder, bool playable = false)
         {
             var h = widget.GetComponent<HandCard>();
             bool fresh = h == null;
@@ -35,11 +35,12 @@ namespace MTGFabric.UI
             h.onPlay = onPlay;
             h.onReorder = onReorder;
             h.widget = widget;
+            h.raise = playable ? 16 : 0; // what you can play stands up a little out of the hand
             // A true arc: equal angle steps from the middle, each step lower by the square of its distance.
             float k = index - (count - 1) / 2f;
             float step = Mathf.Min(4f, 28f / Mathf.Max(1, count));
             h.fanAngle = -k * step;
-            h.fanDrop = k * k * step * 1.4f;
+            h.fanDrop = k * k * step * 0.8f;
             if (!fresh) return;
             // Own canvas so a lifted card draws above its neighbours without changing the layout order.
             h.sortCanvas = widget.gameObject.AddComponent<Canvas>();
@@ -64,7 +65,7 @@ namespace MTGFabric.UI
         /// <summary>Moves the visuals a fraction of the way to where they should be (1 = snap).</summary>
         void Apply(float t)
         {
-            Vector2 pos = dragPos ?? new Vector2(shiftX, Lifted ? HoverLift : -fanDrop);
+            Vector2 pos = dragPos ?? new Vector2(shiftX, Lifted ? HoverLift : raise - fanDrop);
             var rot = Quaternion.Euler(0, 0, Lifted ? 0 : fanAngle);
             var scale = Vector3.one * (Lifted ? HoverScale : 1f);
             foreach (RectTransform v in widget.Motion)

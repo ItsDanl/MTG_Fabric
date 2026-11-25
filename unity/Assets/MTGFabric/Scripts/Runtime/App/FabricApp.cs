@@ -34,6 +34,7 @@ namespace MTGFabric.App
         Canvas canvas;
         RectTransform statusScreen;
         TextMeshProUGUI statusText;
+        RectTransform statusSpinner;
         StreamWriter protocolLog;
         readonly object protocolLogLock = new object();
         string logDirectory;
@@ -91,7 +92,7 @@ namespace MTGFabric.App
             menu.Hide();
             lastSetup = setup;
             connectStarted = false;
-            ShowStatus("Starting the Forge rules engine...\n<size=16><color=#8A93A6>Loading about 34,000 cards takes 5–15 seconds.</color></size>");
+            ShowStatus("Starting the Forge rules engine...\n<size=16><color=#8A93A6>This takes a few seconds.</color></size>");
             try
             {
                 settings = ForgeServerSettings.CreateDefault(Application.dataPath);
@@ -276,6 +277,7 @@ namespace MTGFabric.App
             statusScreen.gameObject.SetActive(true);
             statusScreen.SetAsLastSibling();
             statusText.text = text;
+            statusSpinner.gameObject.SetActive(true);
             Ui.Clear(statusScreen.Find("Buttons"));
         }
 
@@ -285,6 +287,7 @@ namespace MTGFabric.App
             statusScreen.gameObject.SetActive(true);
             statusScreen.SetAsLastSibling();
             statusText.text = "<b>" + title + "</b>\n\n<size=15><color=#C9CED8>" + Escape(details) + "</color></size>";
+            statusSpinner.gameObject.SetActive(false);
             var buttons = statusScreen.Find("Buttons");
             Ui.Clear(buttons);
             Ui.Size(Ui.Button(buttons, "Try again", () => StartGame(lastSetup), 18), 200);
@@ -326,6 +329,8 @@ namespace MTGFabric.App
             statusText = Ui.Text(statusScreen, "", 26, Theme.Text, TextAlignmentOptions.Center);
             Ui.Anchor(statusText.rectTransform, 0.15f, 0.2f, 0.85f, 0.85f);
             statusText.overflowMode = TextOverflowModes.Truncate;
+            statusSpinner = Ui.Spinner(statusScreen, 56);
+            statusSpinner.anchorMin = statusSpinner.anchorMax = new Vector2(0.5f, 0.68f);
             var buttons = Ui.Rect(statusScreen, "Buttons");
             Ui.Anchor(buttons, 0.2f, 0.08f, 0.8f, 0.16f);
             Ui.HRow(buttons, 16, 0, TextAnchor.MiddleCenter);

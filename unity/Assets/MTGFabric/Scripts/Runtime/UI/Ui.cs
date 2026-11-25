@@ -71,6 +71,18 @@ namespace MTGFabric.UI
         public static readonly Color Steel = Hex("#3A4452");
         public static readonly Color Glass = new Color(0.05f, 0.07f, 0.1f, 0.78f);
 
+        /// <summary>A quiet secondary button: dark glass with a hairline edge.</summary>
+        public static void Ghost(Button b)
+        {
+            var img = b.GetComponent<Image>();
+            img.color = new Color(0.06f, 0.08f, 0.11f, 0.85f);
+            var o = Ui.GetOrAdd<Outline>(b.gameObject);
+            o.effectColor = new Color(1, 1, 1, 0.16f);
+            o.effectDistance = new Vector2(1, -1);
+            var t = b.GetComponentInChildren<TextMeshProUGUI>();
+            if (t != null) { t.color = Theme.Text; t.characterSpacing = 2; }
+        }
+
         static Sprite tableSurface, rounded, soft, circle, goldButton, seam;
 
         /// <summary>The table: slate-teal centre falling off to near black, fine grain, generated once (no image files).</summary>
@@ -219,6 +231,22 @@ namespace MTGFabric.UI
             return b;
         }
 
+        /// <summary>A turning gold cog: "working on it". Size it like any other element.</summary>
+        public static RectTransform Spinner(Transform parent, float size = 40)
+        {
+            var t = Text(parent, Icons.Game(Icons.Cog), size, Theme.Gold, TextAlignmentOptions.Center, "Spinner");
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Overflow;
+            Size(t, size, size, 0, 0);
+            t.gameObject.AddComponent<Spin>();
+            return t.rectTransform;
+        }
+
+        sealed class Spin : MonoBehaviour
+        {
+            void Update() => transform.Rotate(0, 0, -200 * Time.unscaledDeltaTime);
+        }
+
         /// <summary>Rounded corners for a panel or button.</summary>
         public static Image Round(Image img)
         {
@@ -240,9 +268,15 @@ namespace MTGFabric.UI
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null)
             {
-                t.color = Theme.Hex("#2A1606");
+                // Warm white on gold, lifted by a soft dark underlay.
+                t.color = Theme.Hex("#FFF4E0");
                 t.fontStyle = FontStyles.Bold;
                 if (Theme.Display != null) t.font = Theme.Display;
+                var m = t.fontMaterial;
+                m.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+                m.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.2f, 0.08f, 0, 0.85f));
+                m.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.6f);
+                m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.4f);
             }
             return b;
         }
@@ -261,6 +295,7 @@ namespace MTGFabric.UI
             rt.sizeDelta = target.sizeDelta + new Vector2(spread * 2, spread * 2);
             rt.localRotation = target.localRotation;
             rt.SetSiblingIndex(target.GetSiblingIndex());
+            g.gameObject.AddComponent<LayoutElement>().ignoreLayout = true; // never a slot in a layout group
             return g;
         }
 

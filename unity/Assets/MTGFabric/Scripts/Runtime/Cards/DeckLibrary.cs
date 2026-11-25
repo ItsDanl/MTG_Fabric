@@ -26,18 +26,12 @@ namespace MTGFabric.Cards
         public static string DisplayName(string file) => Path.GetFileNameWithoutExtension(file);
 
         /// <summary>Saves pasted deck text. Returns the file path, or null with an explanation in <paramref name="error"/>.</summary>
-        public static string Save(string name, string text, out string error, bool requireCommander = true)
+        public static string Save(string name, string text, out string error)
         {
             error = null;
             name = (name ?? "").Trim();
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             if (name.Length == 0) { error = "Give the deck a name."; return null; }
-            if (requireCommander && string.IsNullOrWhiteSpace(text)) { error = "Paste the deck list first."; return null; }
-            if (requireCommander && !text.Split('\n').Any(l => l.Trim().Equals("Commander", System.StringComparison.OrdinalIgnoreCase)))
-            {
-                error = "No \"Commander\" section found. In Moxfield use Export → \"Export for MTG Arena\".";
-                return null;
-            }
             Directory.CreateDirectory(UserFolder);
             string path = Path.Combine(UserFolder, name + ".txt");
             File.WriteAllText(path, text.Replace("\r\n", "\n"));

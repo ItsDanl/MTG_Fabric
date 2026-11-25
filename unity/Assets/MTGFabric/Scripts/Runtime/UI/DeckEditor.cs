@@ -28,8 +28,10 @@ namespace MTGFabric.UI
         string path;
         RectTransform list, results;
         TMP_InputField nameInput, searchInput;
-        TextMeshProUGUI countText, statusText;
+        TextMeshProUGUI countText, statusText, busyText;
+        RectTransform busy, checkSpinner;
         RawImage preview;
+        string note; // kept in front of the status (e.g. which card became the commander)
 
         public DeckEditor(Transform parent, Func<ForgeServerSettings> settings, Action onClose)
         {
@@ -40,19 +42,35 @@ namespace MTGFabric.UI
             root.gameObject.SetActive(false);
         }
 
-        public void Open(string file)
+        /// <summary>Shows a deck. <paramref name="check"/>: also run Forge's check once the cards are looked up.</summary>
+        public void Open(string file, bool check = false, string note = null)
         {
             path = file;
+            this.note = note;
             deck = file != null && File.Exists(file) ? DeckModel.Load(file) : new DeckModel { Name = "New deck" };
             nameInput.text = deck.Name;
-            statusText.text = "";
+            Status("");
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
             Redraw();
             var names = deck.Commanders.Concat(deck.Main).Select(e => e.Name).ToList();
-            CardData.Instance.Ensure(names, Redraw); // group by type once Scryfall's card facts are known
+            // Group by type once Scryfall's card facts are known; the overlay shows only while something is fetched.
+            CardData.Instance.Ensure(names, () =>
+            {
+                busy.gameObject.SetActive(false);
+                Redraw();
+                Search(); // the commander's colours are known now
+                if (check) Check();
+            }, (done, total) =>
+            {
+                busy.gameObject.SetActive(true);
+                busyText.text = $"Looking up {total} cards on Scryfall…\n<size=16><color=#8A93A6>{done} / {total}</color></size>";
+            });
             Search();
         }
+
+        void Status(string text) =>
+            statusText.text = string.IsNullOrEmpty(note) ? text : note + (text.Length > 0 ? "  ·  " + text : "");
 
         void Build()
         {
@@ -66,6 +84,8 @@ namespace MTGFabric.UI
             Ui.Size(nameInput.GetComponent<RectTransform>(), 320);
             countText = Ui.Text(top, "", 18, Theme.Text, TextAlignmentOptions.MidlineLeft);
             Ui.Size(countText, 260);
+            checkSpinner = Ui.Spinner(top, 26);
+            checkSpinner.gameObject.SetActive(false);
             statusText = Ui.Text(top, "", 15, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
             Ui.Size(statusText, -1, -1, 1);
             Ui.Size(Ui.Button(top, "Copy text", () => GUIUtility.systemCopyBuffer = deck.ToText(), 16), 120);
@@ -107,6 +127,16 @@ namespace MTGFabric.UI
             var grid = results.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(CardWidget.BaseWidth * 1.25f + 6, CardWidget.BaseHeight * 1.25f + 6);
             grid.spacing = new Vector2(6, 6);
+
+            // "Working on it" over everything below the top bar (Back stays usable).
+            busy = Ui.Panel(root, "Busy", new Color(0.03f, 0.04f, 0.06f, 0.82f)).rectTransform;
+            Ui.Stretch(busy, 0, 0, 0, 60);
+            var spinner = Ui.Spinner(busy, 64);
+            spinner.anchorMin = spinner.anchorMax = new Vector2(0.5f, 0.56f);
+            spinner.sizeDelta = new Vector2(64, 64);
+            busyText = Ui.Text(busy, "", 22, Theme.Text, TextAlignmentOptions.Top);
+            Ui.Anchor(busyText.rectTransform, 0.2f, 0.25f, 0.8f, 0.5f);
+            busy.gameObject.SetActive(false);
         }
 
         void Redraw()
@@ -176,7 +206,7 @@ namespace MTGFabric.UI
                     {
                         deck.Add(c.name);
                         Redraw();
-                        statusText.text = "Added " + c.name;
+                        Status("Added " + c.name);
                     });
                     Hover(w.gameObject, info.name, info.set);
                 }
@@ -187,12 +217,12 @@ namespace MTGFabric.UI
         string Save()
         {
             deck.Name = nameInput.text.Trim().Length > 0 ? nameInput.text.Trim() : "New deck";
-            string target = DeckLibrary.Save(deck.Name, deck.ToText(), out string error, requireCommander: false);
-            if (target == null) { statusText.text = "<color=#F87171>" + error + "</color>"; return null; }
+            string target = DeckLibrary.Save(deck.Name, deck.ToText(), out string error);
+            if (target == null) { Status("<color=#F87171>" + error + "</color>"); return null; }
             if (path != null && path != target && Path.GetDirectoryName(path) == Path.GetDirectoryName(target) && File.Exists(path))
                 File.Delete(path); // renamed: the old file of this same deck goes
             path = target;
-            statusText.text = "Saved.";
+            Status("Saved.");
             return target;
         }
 
@@ -200,21 +230,23 @@ namespace MTGFabric.UI
         {
             string file = Save();
             if (file == null) return;
-            statusText.text = "Forge is checking the deck...";
+            Status("Forge is checking the deck…");
+            checkSpinner.gameObject.SetActive(true);
             var s = settings();
             ForgeTool.Run(s, "mtgbridge.DeckCheck", new[] { s.ForgeGuiDirectory + Path.DirectorySeparatorChar + "res", file }, line => MainThread.Post(() =>
             {
+                checkSpinner.gameObject.SetActive(false);
                 try
                 {
                     var r = JObject.Parse(line ?? "{}");
                     var problems = r["problems"]?.Select(p => (string)p).ToList() ?? new List<string>();
-                    statusText.text = (bool?)r["ok"] == true
+                    Status((bool?)r["ok"] == true
                         ? "<color=#5CC27A>Forge: legal Commander deck</color>"
-                        : "<color=#F87171>" + string.Join(" · ", problems) + "</color>";
+                        : "<color=#F87171>" + string.Join(" · ", problems) + "</color>");
                 }
                 catch (Newtonsoft.Json.JsonException)
                 {
-                    statusText.text = "<color=#F87171>Forge check failed: " + line + "</color>";
+                    Status("<color=#F87171>Forge check failed: " + line + "</color>");
                 }
             }));
         }

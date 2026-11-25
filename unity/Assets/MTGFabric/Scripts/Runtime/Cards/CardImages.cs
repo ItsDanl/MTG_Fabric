@@ -44,7 +44,7 @@ namespace MTGFabric.Cards
             StartCoroutine(DownloadLoop());
         }
 
-        /// <summary>Calls <paramref name="onReady"/> with the image (now if cached, later after download). Never called on failure.</summary>
+        /// <summary>Calls <paramref name="onReady"/> with the image (now if in memory, later after loading). Never called on failure.</summary>
         public void Get(string name, string setCode, Action<Texture2D> onReady)
         {
             if (string.IsNullOrEmpty(name)) return;
@@ -52,18 +52,26 @@ namespace MTGFabric.Cards
             if (memory.TryGetValue(key, out var tex)) { onReady(tex); return; }
             if (failed.Contains(key)) return;
 
-            string path = FilePath(key);
-            if (File.Exists(path))
-            {
-                tex = Load(File.ReadAllBytes(path));
-                if (tex != null) { memory[key] = tex; onReady(tex); return; }
-            }
             if (!waiting.TryGetValue(key, out var list))
             {
                 waiting[key] = list = new List<Action<Texture2D>>();
-                queue.Enqueue((key, name, setCode));
+                string path = FilePath(key);
+                if (File.Exists(path)) StartCoroutine(LoadFromDisk(key, name, setCode, path));
+                else queue.Enqueue((key, name, setCode));
             }
             list.Add(onReady);
+        }
+
+        // Cached images are decoded on a background thread (decoding on the main thread froze frames).
+        IEnumerator LoadFromDisk(string key, string name, string set, string path)
+        {
+            using (var req = new UnityWebRequest(new Uri(path).AbsoluteUri, "GET", Decoder(), null))
+            {
+                yield return req.SendWebRequest();
+                var tex = req.result == UnityWebRequest.Result.Success ? DownloadHandlerTexture.GetContent(req) : null;
+                if (tex != null) Ready(key, tex);
+                else queue.Enqueue((key, name, set)); // damaged cache file: download it again
+            }
         }
 
         IEnumerator DownloadLoop()
@@ -73,7 +81,7 @@ namespace MTGFabric.Cards
             {
                 if (queue.Count == 0) { yield return null; continue; }
                 var (key, name, set) = queue.Dequeue();
-                byte[] bytes = null;
+                Texture2D tex = null;
                 // Forge's set code can differ from Scryfall's (e.g. very new sets); fall back to any printing.
                 // Forge calls tokens "Plant Token" with the parent set code; Scryfall files them as "Plant" in set "t" + code.
                 string lookup = name, lookupSet = set;
@@ -85,13 +93,18 @@ namespace MTGFabric.Cards
                 foreach (string url in new[] { string.IsNullOrEmpty(lookupSet) ? null : Url(lookup, lookupSet), Url(lookup, null) })
                 {
                     if (url == null) continue;
-                    using (var req = UnityWebRequest.Get(url))
+                    using (var req = new UnityWebRequest(url, "GET", Decoder(), null))
                     {
                         req.SetRequestHeader("User-Agent", UserAgent);
                         req.SetRequestHeader("Accept", "image/*");
                         yield return req.SendWebRequest();
                         yield return wait;
-                        if (req.result == UnityWebRequest.Result.Success) { bytes = req.downloadHandler.data; break; }
+                        if (req.result == UnityWebRequest.Result.Success)
+                        {
+                            tex = DownloadHandlerTexture.GetContent(req);
+                            if (tex != null) File.WriteAllBytes(FilePath(key), req.downloadHandler.data);
+                            break;
+                        }
                         if (req.responseCode != 404)
                         {
                             Debug.LogWarning($"[MTG Fabric] Card image {name}: {req.responseCode} {req.error}");
@@ -99,16 +112,26 @@ namespace MTGFabric.Cards
                         }
                     }
                 }
-                Texture2D tex = bytes == null ? null : Load(bytes);
                 if (tex == null) { failed.Add(key); waiting.Remove(key); continue; }
-                File.WriteAllBytes(FilePath(key), bytes);
-                memory[key] = tex;
-                if (waiting.TryGetValue(key, out var callbacks))
-                {
-                    waiting.Remove(key);
-                    foreach (var cb in callbacks) cb(tex);
-                }
+                Ready(key, tex);
             }
+        }
+
+        void Ready(string key, Texture2D tex)
+        {
+            memory[key] = tex;
+            if (!waiting.TryGetValue(key, out var callbacks)) return;
+            waiting.Remove(key);
+            foreach (var cb in callbacks) cb(tex);
+        }
+
+        // GPU-only texture with mipmaps (cards are drawn at many sizes); nothing reads card pixels on the CPU.
+        static DownloadHandlerTexture Decoder()
+        {
+            var p = DownloadedTextureParams.Default;
+            p.readable = false;
+            p.mipmapChain = true;
+            return new DownloadHandlerTexture(p);
         }
 
         static string Url(string name, string set)
@@ -116,14 +139,6 @@ namespace MTGFabric.Cards
             string url = "https://api.scryfall.com/cards/named?format=image&version=normal&exact=" + UnityWebRequest.EscapeURL(name);
             if (!string.IsNullOrEmpty(set)) url += "&set=" + UnityWebRequest.EscapeURL(set.ToLowerInvariant());
             return url;
-        }
-
-        static Texture2D Load(byte[] bytes)
-        {
-            var tex = new Texture2D(2, 2, TextureFormat.RGB24, true);
-            if (tex.LoadImage(bytes)) return tex;
-            Destroy(tex);
-            return null;
         }
 
         static string Key(string name, string set) => (set ?? "any").ToLowerInvariant() + "_" + name;

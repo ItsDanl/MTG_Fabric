@@ -1,0 +1,50 @@
+using MTGFabric.Cards;
+using NUnit.Framework;
+
+namespace MTGFabric.Tests
+{
+    /// <summary>Deck text as Moxfield exports it (lines from a real plain-text export, 2026-11-25).</summary>
+    public class DeckModelTests
+    {
+        const string PlainExport =
+            "1 Nissa, Resurgent Animist (PWCS) 2025-2 *F*\n" +
+            "1 Amulet of Vigor (PLST) WWK-121 *F*\n" +
+            "1 City of Traitors (WC99) kb143a\n" +
+            "1 Invasion of Ikoria / Zilortha, Apex of Ikoria (MOM) 190\n" +
+            "2 Forest (TDM) 291 *F*\n" +
+            "\n" +
+            "SIDEBOARD:\n" +
+            "1 Monster Manual / Zoological Study (CLB) 242\n";
+
+        [Test]
+        public void ReadsPlainExport()
+        {
+            var deck = DeckModel.Parse("Nissa", PlainExport);
+            Assert.AreEqual(0, deck.Commanders.Count, "no header: the import picks the commander");
+            Assert.AreEqual(5, deck.Main.Count);
+            Assert.AreEqual(1, deck.Sideboard.Count);
+
+            var nissa = deck.Main[0];
+            Assert.AreEqual("Nissa, Resurgent Animist", nissa.Name);
+            Assert.AreEqual("PWCS", nissa.Set);
+            Assert.AreEqual("2025-2", nissa.Number);
+            Assert.AreEqual("Amulet of Vigor", deck.Main[1].Name);
+            Assert.AreEqual("WWK-121", deck.Main[1].Number);
+            Assert.AreEqual("Invasion of Ikoria // Zilortha, Apex of Ikoria", deck.Main[3].Name);
+            Assert.AreEqual(2, deck.Main[4].Count);
+            Assert.AreEqual("Monster Manual // Zoological Study", deck.Sideboard[0].Name);
+        }
+
+        [Test]
+        public void SavedFormRoundTrips()
+        {
+            var deck = DeckModel.Parse("Nissa", PlainExport);
+            deck.MakeCommander(deck.Main[0]);
+            var again = DeckModel.Parse("Nissa", deck.ToText());
+            Assert.AreEqual("Nissa, Resurgent Animist", again.Commanders[0].Name);
+            Assert.AreEqual(4, again.Main.Count);
+            Assert.AreEqual(1, again.Sideboard.Count);
+            Assert.AreEqual(deck.ToText(), again.ToText());
+        }
+    }
+}
