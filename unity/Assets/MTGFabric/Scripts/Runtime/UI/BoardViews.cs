@@ -45,7 +45,7 @@ namespace MTGFabric.UI
 
         public static FloatingWindow Make(RectTransform window, RectTransform body)
         {
-            var w = window.GetComponent<FloatingWindow>() ?? window.gameObject.AddComponent<FloatingWindow>();
+            var w = Ui.GetOrAdd<FloatingWindow>(window.gameObject);
             w.rt = window;
             w.body = body;
             if (window.Find("Window Controls") == null) w.BuildChrome();

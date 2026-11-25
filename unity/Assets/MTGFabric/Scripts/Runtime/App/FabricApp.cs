@@ -387,6 +387,7 @@ namespace MTGFabric.App
             session = null;
             if (table != null)
             {
+                table.Dispose();
                 var t = canvas.transform.Find("Table");
                 if (t != null) Destroy(t.gameObject);
                 table = null;

@@ -15,7 +15,7 @@ namespace MTGFabric.UI
     ///   top bar      turn, active player, phase ladder
     ///   left         history (recent prompts and events)
     ///   centre       opponents' boards on top, your board below, your hand at the bottom
-    ///   right        card inspector, stack, Forge's prompt and the OK / Cancel buttons
+    ///   right        the stack, Forge's prompt and the main buttons (cards preview beside the pointer)
     /// Everything is redrawn from <see cref="GameSession"/> whenever Forge sends something new.
     /// Clicks only send actions; nothing on screen changes until Forge answers.
     /// </summary>
@@ -39,8 +39,7 @@ namespace MTGFabric.UI
         ScrollRect historyScroll;
         RectTransform opponentsArea;
         RectTransform myInfoBar, myBattlefieldMain, myBattlefieldLands, myHand;
-        TextMeshProUGUI inspectorText;
-        RawImage inspectorArt;
+
         RectTransform stackContent;
         TextMeshProUGUI promptText;
         Button okButton, cancelButton;
@@ -54,6 +53,7 @@ namespace MTGFabric.UI
         PanZoom panZoom;
         readonly Dictionary<BoardView, Image> viewButtons = new Dictionary<BoardView, Image>();
         RectTransform spotlight, zoom, fxLayer;
+        HoverPreview preview;
         int lastClickedId = -1;
         readonly Dictionary<int, int> lastLife = new Dictionary<int, int>();
         readonly HashSet<int> handIdsBefore = new HashSet<int>();
@@ -71,7 +71,7 @@ namespace MTGFabric.UI
         readonly Dictionary<int, RectTransform> cardAnchors = new Dictionary<int, RectTransform>();
         readonly Dictionary<int, RectTransform> playerAnchors = new Dictionary<int, RectTransform>();
         readonly Dictionary<int, RectTransform> stackAnchors = new Dictionary<int, RectTransform>();
-        int inspectedId = -1, inspectorArtId = -1;
+
         int viewPlayerId = -1;   // zone popup opened by the player (-1 = none)
         string viewZone;
         Image flash;
@@ -84,7 +84,9 @@ namespace MTGFabric.UI
         {
             this.session = session;
             this.onMenu = onMenu;
-            root = Ui.Stretch(Ui.Panel(canvas, "Table", Theme.Background).rectTransform);
+            var table = Ui.Panel(canvas, "Table", Color.white);
+            table.sprite = Theme.TableSurface();
+            root = Ui.Stretch(table.rectTransform);
             Build();
             session.Changed += Refresh;
             session.Notice += ShowNotice;
@@ -96,7 +98,7 @@ namespace MTGFabric.UI
                 else flashUntil = Time.time + 0.25f;
             };
             CardWidget.ZoomStarted += ShowZoom;
-            CardWidget.ZoomEnded += () => zoom.gameObject.SetActive(false);
+            CardWidget.ZoomEnded += HideZoom;
         }
 
         public bool RequestOpen => requestDialog.IsOpen;
@@ -143,7 +145,7 @@ namespace MTGFabric.UI
             var left = Ui.Panel(root, "History", Theme.Panel).rectTransform;
             Ui.Anchor(left, 0, 0, 0, 1);
             left.offsetMin = new Vector2(0, 0);
-            left.offsetMax = new Vector2(260, -52);
+            left.offsetMax = new Vector2(220, -52);
             var histTitle = Ui.Text(left, "History", 16, Theme.TextDim);
             histTitle.rectTransform.anchorMin = new Vector2(0, 1);
             histTitle.rectTransform.anchorMax = new Vector2(1, 1);
@@ -152,27 +154,14 @@ namespace MTGFabric.UI
             historyContent = Ui.ScrollList(left, "History List", out historyScroll);
             Ui.Stretch((RectTransform)historyContent.parent, 0, 0, 0, 30);
 
-            // Right: inspector, stack, prompt + buttons
+            // Right: the stack, then Forge's prompt and the main buttons (cards are previewed where you hover them)
             var right = Ui.Panel(root, "Right", Theme.Panel).rectTransform;
             Ui.Anchor(right, 1, 0, 1, 1);
-            right.offsetMin = new Vector2(-360, 0);
+            right.offsetMin = new Vector2(-260, 0);
             right.offsetMax = new Vector2(0, -52);
 
-            var inspector = Ui.Panel(right, "Inspector", Theme.PanelLight).rectTransform;
-            Ui.Anchor(inspector, 0, 0.46f, 1, 1, 6);
-            var artArea = Ui.Rect(inspector, "Art Area"); // the fitter below resizes within its parent
-            Ui.Anchor(artArea, 0, 0.45f, 1, 1, 8);
-            inspectorArt = Ui.Rect(artArea, "Art").gameObject.AddComponent<RawImage>();
-            var fitter = inspectorArt.gameObject.AddComponent<AspectRatioFitter>();
-            fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            fitter.aspectRatio = CardWidget.BaseWidth / CardWidget.BaseHeight;
-            inspectorArt.enabled = false;
-            inspectorText = Ui.Text(inspector, "Hover a card to see its details.", 15, Theme.Text);
-            Ui.Stretch(inspectorText.rectTransform, 12, 10, 12, 10);
-            inspectorText.overflowMode = TextOverflowModes.Truncate;
-
             var stackBox = Ui.Panel(right, "Stack", Theme.PanelLight).rectTransform;
-            Ui.Anchor(stackBox, 0, 0.32f, 1, 0.46f, 6);
+            Ui.Anchor(stackBox, 0, 0.36f, 1, 1, 6);
             var stackTitle = Ui.Text(stackBox, "Stack", 15, Theme.TextDim);
             stackTitle.rectTransform.anchorMin = new Vector2(0, 1);
             stackTitle.rectTransform.anchorMax = new Vector2(1, 1);
@@ -182,7 +171,7 @@ namespace MTGFabric.UI
             Ui.Stretch((RectTransform)stackContent.parent, 0, 0, 0, 26);
 
             var promptBox = Ui.Panel(right, "Prompt", Theme.PanelLight).rectTransform;
-            Ui.Anchor(promptBox, 0, 0, 1, 0.32f, 6);
+            Ui.Anchor(promptBox, 0, 0, 1, 0.36f, 6);
             promptText = Ui.Text(promptBox, "", 17, Theme.Text);
             Ui.Stretch(promptText.rectTransform, 12, 128, 12, 10);
             var buttons = Ui.Rect(promptBox, "Buttons");
@@ -190,8 +179,8 @@ namespace MTGFabric.UI
             buttons.offsetMin = new Vector2(8, 8);
             buttons.offsetMax = new Vector2(-8, 120);
             Ui.VCol(buttons, 6, 0);
-            okButton = Ui.Button(buttons, "OK", () => session.PressOk(), 20, "OK");
-            Ui.Size(okButton, -1, 52);
+            okButton = Ui.Button(buttons, "OK", () => session.PressOk(), 24, "OK");
+            Ui.Size(okButton, -1, 60);
             okButton.GetComponent<Image>().color = Theme.Accent;
             // Forge relabels this button by context: Cancel / End Turn / Mulligan / Undo / No blocks...
             // (Z also sends Forge's undo; see FabricApp.HandleKeyboard.)
@@ -200,7 +189,7 @@ namespace MTGFabric.UI
 
             // Centre
             var centre = Ui.Rect(root, "Centre");
-            Ui.Stretch(centre, 264, 0, 364, 52);
+            Ui.Stretch(centre, 224, 0, 264, 52);
             centreArea = centre;
 
             opponentsArea = Ui.Rect(centre, "Opponents");
@@ -266,7 +255,7 @@ namespace MTGFabric.UI
             flash.enabled = false;
             arrows = new Arrows(Ui.Stretch(Ui.Rect(root, "Arrows")));
             fxLayer = Ui.Stretch(Ui.Rect(root, "Card FX"));
-            pool = new CardPool(fxLayer, Inspect, ClickCard);
+            pool = new CardPool(fxLayer, _ => { }, ClickCard); // widgets preview through HoverStarted
             spotlight = Ui.Rect(root, "Stack Spotlight");
             Ui.Anchor(spotlight, 1, 0.5f, 1, 0.5f);
             spotlight.pivot = new Vector2(1, 0.5f);
@@ -279,6 +268,9 @@ namespace MTGFabric.UI
             noticeLayer = Ui.Rect(root, "Notices");
             Ui.Stretch(noticeLayer);
             ApplyView();
+            preview = HoverPreview.Create(root);
+            CardWidget.HoverStarted += ShowPreview;
+            CardWidget.HoverEnded += HidePreview;
         }
 
         /// <summary>A thin bar on the top or bottom edge of a phase chip; clicking that half toggles the stop.</summary>
@@ -304,9 +296,9 @@ namespace MTGFabric.UI
             rt.offsetMin = new Vector2(6, 2);
             rt.offsetMax = new Vector2(-6, -topPad);
             var g = rt.gameObject.AddComponent<GridLayoutGroup>();
-            g.cellSize = new Vector2(CardWidget.BaseHeight * 0.75f, CardWidget.BaseHeight * 0.75f);
-            g.spacing = new Vector2(2, 2);
-            g.childAlignment = TextAnchor.UpperLeft;
+            g.cellSize = new Vector2(CardWidget.BaseHeight * 0.9f, CardWidget.BaseHeight * 0.9f);
+            g.spacing = new Vector2(4, 4);
+            g.childAlignment = TextAnchor.UpperCenter;
             rt.gameObject.AddComponent<RectMask2D>();
             return rt;
         }
@@ -347,9 +339,6 @@ namespace MTGFabric.UI
             RefreshPicker();
             RefreshSpotlight(s);
             RefreshArrows(s);
-            var inspected = session.FindCard(inspectedId);
-            if (inspected != null) Inspect(inspected); // keep the inspector in sync with Forge's latest state
-            else if (inspectedId >= 0) { inspectedId = inspectorArtId = -1; inspectorArt.enabled = false; inspectorText.text = "Hover a card to see its details."; inspectorText.rectTransform.anchorMax = Vector2.one; }
             requestDialog.Refresh();
         }
 
@@ -443,16 +432,35 @@ namespace MTGFabric.UI
 
         void RefreshHistory()
         {
-            if (session.History.Count == lastHistoryCount) return;
-            lastHistoryCount = session.History.Count;
+            if (session.HistoryVersion == lastHistoryCount) return;
+            lastHistoryCount = session.HistoryVersion;
             Ui.Clear(historyContent);
-            foreach (string h in session.History.Skip(System.Math.Max(0, session.History.Count - 60)))
+            foreach (var h in session.History.Skip(System.Math.Max(0, session.History.Count - 60)))
             {
-                var t = Ui.Text(historyContent, h, 13, Theme.TextDim);
+                // A play: "Player › Card" (yours in blue), the card previews on hover. A notice: plain text.
+                string text = h.Player == null ? h.Text
+                    : "<color=" + (h.Mine ? "#5B8DEF" : "#8A93A6") + ">" + Short(h.Player) + "</color>  <b>" + h.Text + "</b>";
+                var t = Ui.Text(historyContent, text, 14, Theme.Text);
                 t.overflowMode = TextOverflowModes.Overflow;
+                if (h.Card != null)
+                {
+                    t.raycastTarget = true;
+                    var card = h.Card;
+                    var trigger = t.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+                    var enter = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
+                    enter.callback.AddListener(_ => Inspect(card));
+                    trigger.triggers.Add(enter);
+                }
             }
             Canvas.ForceUpdateCanvases();
             historyScroll.verticalNormalizedPosition = 0;
+        }
+
+        /// <summary>"AI 2 (eldrazi-kozilek)" → "AI 2": the deck name is noise in tight places.</summary>
+        static string Short(string playerName)
+        {
+            int i = playerName.IndexOf(" (", System.StringComparison.Ordinal);
+            return i > 0 ? playerName.Substring(0, i) : playerName;
         }
 
         void RefreshPrompt()
@@ -510,7 +518,7 @@ namespace MTGFabric.UI
                     var w = pool.Get(group[0].id, panel.Grid);
                     HandCard.Detach(w);
                     BattlefieldDrag.Detach(w);
-                    w.Bind(group[0], session.HighlightFor(group[0].id), 0.6f, group.Count, session.CombatNote(group[0].id));
+                    w.Bind(group[0], session.HighlightFor(group[0].id), 0.68f, group.Count, session.CombatNote(group[0].id));
                     Anchor(group, w);
                 }
             }
@@ -595,7 +603,7 @@ namespace MTGFabric.UI
             panel.Info.offsetMax = new Vector2(-6, -2);
             Ui.HRow(panel.Info, 10, 0);
             panel.Grid = Grid((RectTransform)panel.Root.transform, "Battlefield", 0, 1, 36);
-            panel.Grid.GetComponent<GridLayoutGroup>().cellSize = new Vector2(CardWidget.BaseHeight * 0.62f, CardWidget.BaseHeight * 0.62f);
+            panel.Grid.GetComponent<GridLayoutGroup>().cellSize = new Vector2(CardWidget.BaseHeight * 0.7f, CardWidget.BaseHeight * 0.7f);
             return panel;
         }
 
@@ -642,6 +650,19 @@ namespace MTGFabric.UI
                 }
                 lastLife[p.id] = p.life;
             }
+        }
+
+        void ShowPreview(CardWidget w) => preview.Show(w.Card, (RectTransform)w.transform, LiveInfo(w.Card));
+        void HidePreview(CardWidget w) => preview.Hide();
+        void HideZoom() { if (zoom != null) zoom.gameObject.SetActive(false); }
+
+        /// <summary>The game's screen is going away: stop listening to the card-wide events.</summary>
+        public void Dispose()
+        {
+            CardWidget.ZoomStarted -= ShowZoom;
+            CardWidget.ZoomEnded -= HideZoom;
+            CardWidget.HoverStarted -= ShowPreview;
+            CardWidget.HoverEnded -= HidePreview;
         }
 
         /// <summary>Right-click (hold) on any card: show it large in the middle of the screen.</summary>
@@ -692,7 +713,7 @@ namespace MTGFabric.UI
             {
                 var mine = pool.Get(group[0].id, myBattlefieldMain);
                 HandCard.Detach(mine);
-                mine.Bind(group[0], session.HighlightFor(group[0].id), 0.75f, group.Count, session.CombatNote(group[0].id));
+                mine.Bind(group[0], session.HighlightFor(group[0].id), 0.9f, group.Count, session.CombatNote(group[0].id));
                 Anchor(group, mine);
                 int id = group[0].id;
                 if (group[0].IsCreature) BattlefieldDrag.Attach(mine, arrows, target => DropOn(id, target));
@@ -704,7 +725,7 @@ namespace MTGFabric.UI
                 var w = pool.Get(land.id, myBattlefieldLands);
                 HandCard.Detach(w);
                 BattlefieldDrag.Detach(w);
-                w.Bind(land, session.HighlightFor(land.id), 0.75f);
+                w.Bind(land, session.HighlightFor(land.id), 0.9f);
                 cardAnchors[land.id] = (RectTransform)w.transform;
             }
 
@@ -733,7 +754,7 @@ namespace MTGFabric.UI
                 BattlefieldDrag.Detach(widget);
                 widget.Bind(c, session.HighlightFor(c.id), 1.0f);
                 // While something in hand is playable, the rest is dimmed so the options stand out.
-                var group = widget.Motion.GetComponent<CanvasGroup>() ?? widget.Motion.gameObject.AddComponent<CanvasGroup>();
+                var group = Ui.GetOrAdd<CanvasGroup>(widget.Motion.gameObject);
                 group.alpha = anyPlayable && session.HighlightFor(c.id) == CardHighlight.None ? 0.55f : 1f;
                 int handSize = me.hand.Count;
                 HandCard.Attach(widget, (RectTransform)myHand.parent, i, total, () => ClickCard(c),
@@ -761,7 +782,7 @@ namespace MTGFabric.UI
             else if (targetable) sb.Append(Icons.Game(Icons.Target, "#F43F5E")).Append(' ');
             if (p.id != session.Me?.id && !session.IsOpponent(p)) sb.Append(Icons.Game(Icons.Shield, "#5EEAD4")).Append(' '); // ally
             sb.Append("<b>").Append(p.name).Append("</b>    ");
-            sb.Append(Icons.Game(Icons.Heart, "#F87171")).Append(" <b>").Append(p.life).Append("</b>    ");
+
             sb.Append(Icons.Game(Icons.Cards, "#8A93A6")).Append(' ').Append(p.handCount).Append("    ");
             sb.Append(Icons.Game(Icons.Book, "#8A93A6")).Append(' ').Append(p.libraryCount);
             foreach (var kv in p.counters)
@@ -773,6 +794,7 @@ namespace MTGFabric.UI
                 if (kv.Value > 0) sb.Append("    ").Append(Icons.Game(Icons.Crown, "#E2C275")).Append(" +").Append(2 * kv.Value);
             foreach (var cd in p.commanderDamageTaken)
                 sb.Append("    ").Append(Icons.Game(Icons.CrossedSwords, "#F87171")).Append(' ').Append(cd.damage);
+            LifeBadge(row, p);
             var t = Ui.Text(row, sb.ToString(), 15, Theme.Text, TextAlignmentOptions.MidlineLeft, "Player " + p.id);
             playerAnchors[p.id] = t.rectTransform;
             t.textWrappingMode = TextWrappingModes.NoWrap;
@@ -786,8 +808,8 @@ namespace MTGFabric.UI
                 foreach (var c in p.command)
                 {
                     bool isCommander = p.commanderIds.Contains(c.id);
-                    var chip = Ui.Button(row, (isCommander ? Icons.Game(Icons.Crown, "#E2C275") + " " : "") + c.name.Replace("Boss Emblem - ", ""), null, 13, "Command " + c.id);
-                    Ui.Size(chip, isCommander ? 150 : 120);
+                    var chip = Ui.Button(row, isCommander ? Icons.Game(Icons.Crown, "#E2C275") : Icons.Game(Icons.Skull, "#F87171"), null, 18, "Command " + c.id);
+                    Ui.Size(chip, 34);
                     chip.GetComponent<Image>().color = isCommander ? new Color(0.88f, 0.76f, 0.46f, 0.18f) : new Color(0.6f, 0.2f, 0.25f, 0.35f);
                     var card = c;
                     var hover = chip.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
@@ -802,6 +824,18 @@ namespace MTGFabric.UI
                 Ui.Size(b, 70);
                 zoneAnchors[(id, zone)] = (RectTransform)b.transform;
             }
+        }
+
+        /// <summary>Life as the most visible number in the player's corner (Arena's hero corner).</summary>
+        void LifeBadge(RectTransform row, PlayerState p)
+        {
+            bool low = p.life <= 10;
+            var badge = Ui.Panel(row, "Life " + p.id, low ? new Color(0.45f, 0.08f, 0.1f, 0.95f) : new Color(0.08f, 0.1f, 0.14f, 0.95f), false);
+            Ui.Size(badge, 74, -1, 0).minWidth = 74;
+            var t = Ui.Text(badge.transform, Icons.Game(Icons.Heart, "#F87171") + " " + p.life, 22, Color.white, TextAlignmentOptions.Center);
+            Ui.Stretch(t.rectTransform);
+            t.fontStyle = FontStyles.Bold;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
         }
 
         void RefreshStack(StateMessage s)
@@ -998,36 +1032,12 @@ namespace MTGFabric.UI
             session.ClickCard(c.id);
         }
 
-        /// <summary>
-        /// Shows a card: its image (or printed text until the image is available) and, below it,
-        /// what is true right now in the game (playable, combat, tapped, damage, counters).
-        /// </summary>
-        void Inspect(CardState c)
+        /// <summary>Preview for things that are not card widgets (stack rows, dialog options, chips): at the pointer.</summary>
+        void Inspect(CardState c) => preview.ShowAtPointer(c, LiveInfo(c));
+
+        /// <summary>What is true about the card right now in the game (playable, combat, status, counters).</summary>
+        string LiveInfo(CardState c)
         {
-            inspectedId = c.id;
-            if (inspectorArtId != c.id)
-            {
-                inspectorArtId = c.id;
-                inspectorArt.enabled = false;
-                int id = c.id;
-                if (!c.faceDown)
-                    CardImages.Instance.Get(c.name, c.setCode, tex =>
-                    {
-                        if (inspectorArtId != id) return; // another card is inspected now
-                        inspectorArt.texture = tex;
-                        inspectorArt.enabled = true;
-                        var current = session.FindCard(id);
-                        if (current != null) Inspect(current);
-                    });
-            }
-
-            var printed = new StringBuilder();
-            printed.Append("<size=22><b>").Append(c.faceDown ? "Face-down card" : c.name).Append("</b></size>");
-            if (!string.IsNullOrEmpty(c.manaCost) && c.manaCost != "no cost") printed.Append("   ").Append(Icons.ManaCost(c.manaCost));
-            printed.Append('\n');
-            if (!string.IsNullOrEmpty(c.typeLine)) printed.Append("<color=#8A93A6>").Append(c.typeLine).Append("</color>\n");
-            if (!string.IsNullOrEmpty(c.text)) printed.Append('\n').Append(c.text.Replace("\r\n", "\n")).Append('\n');
-
             var live = new StringBuilder();
             switch (session.HighlightFor(c.id))
             {
@@ -1043,10 +1053,7 @@ namespace MTGFabric.UI
             if (c.summoningSick && c.IsCreature) live.Append("Summoning sick. ");
             if (c.damage > 0) live.Append("Damage: ").Append(c.damage).Append(". ");
             if (c.counters != null) foreach (var kv in c.counters) live.Append(kv.Value).Append(' ').Append(kv.Key).Append(" counter(s). ");
-
-            bool image = inspectorArt.enabled;
-            inspectorText.text = image ? live.ToString() : printed + "\n" + live;
-            inspectorText.rectTransform.anchorMax = new Vector2(1, image ? 0.45f : 1);
+            return live.ToString().Trim();
         }
 
         void ShowNotice(NoticeMessage n)

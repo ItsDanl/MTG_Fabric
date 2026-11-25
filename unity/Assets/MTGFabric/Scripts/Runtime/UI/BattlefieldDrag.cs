@@ -15,7 +15,7 @@ namespace MTGFabric.UI
 
         public static void Attach(CardWidget widget, Arrows arrows, Action<GameObject> onDrop)
         {
-            var d = widget.GetComponent<BattlefieldDrag>() ?? widget.gameObject.AddComponent<BattlefieldDrag>();
+            var d = Ui.GetOrAdd<BattlefieldDrag>(widget.gameObject);
             d.arrows = arrows;
             d.onDrop = onDrop;
         }

@@ -239,7 +239,15 @@ namespace MTGFabric.UI
 
         }
 
-        public void OnPointerEnter(PointerEventData e) => onHover?.Invoke(card);
+        /// <summary>Any card under the pointer (for the floating preview), and when it leaves.</summary>
+        public static event Action<CardWidget> HoverStarted;
+        public static event Action<CardWidget> HoverEnded;
+
+        public void OnPointerEnter(PointerEventData e)
+        {
+            onHover?.Invoke(card);
+            HoverStarted?.Invoke(this);
+        }
 
         public void OnPointerDown(PointerEventData e)
         {
@@ -250,7 +258,7 @@ namespace MTGFabric.UI
         {
             if (e.button == PointerEventData.InputButton.Right) ZoomEnded?.Invoke();
         }
-        public void OnPointerExit(PointerEventData e) { }
+        public void OnPointerExit(PointerEventData e) => HoverEnded?.Invoke(this);
         public void OnPointerClick(PointerEventData e)
         {
             // Unity still sends the click at the end of a drag; the drag handler decides that gesture.

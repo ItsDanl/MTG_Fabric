@@ -35,6 +35,26 @@ namespace MTGFabric.UI
         public static readonly Color CardColorless = Hex("#8C8F96");
         public static readonly Color CardLand = Hex("#7A6650");
 
+        static Sprite tableSurface;
+
+        /// <summary>The table: deep blue-green felt tone with a soft vignette, generated once (no image files).</summary>
+        public static Sprite TableSurface()
+        {
+            if (tableSurface != null) return tableSurface;
+            const int w = 256, h = 144;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false) { wrapMode = TextureWrapMode.Clamp };
+            Color centre = Hex("#1A2630"), edge = Hex("#0A0E13");
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x - w / 2f) / (w / 2f), dy = (y - h / 2f) / (h / 2f);
+                    float t = Mathf.Clamp01(Mathf.Sqrt(dx * dx * 0.7f + dy * dy) * 0.85f);
+                    tex.SetPixel(x, y, Color.Lerp(centre, edge, t * t));
+                }
+            tex.Apply();
+            return tableSurface = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+        }
+
         public static Color Hex(string hex)
         {
             ColorUtility.TryParseHtmlString(hex, out Color c);
@@ -148,7 +168,7 @@ namespace MTGFabric.UI
 
         public static LayoutElement Size(Component c, float preferredWidth = -1, float preferredHeight = -1, float flexibleWidth = -1, float flexibleHeight = -1)
         {
-            var le = c.gameObject.GetComponent<LayoutElement>() ?? c.gameObject.AddComponent<LayoutElement>();
+            var le = GetOrAdd<LayoutElement>(c.gameObject);
             le.preferredWidth = preferredWidth;
             le.preferredHeight = preferredHeight;
             le.flexibleWidth = flexibleWidth;
@@ -188,10 +208,17 @@ namespace MTGFabric.UI
             }
         }
 
+        /// <summary>
+        /// The component, added if missing. Never use GetComponent() ?? AddComponent(): in the Editor a missing
+        /// component comes back as a "fake null" object that ?? does not treat as null.
+        /// </summary>
+        public static T GetOrAdd<T>(GameObject go) where T : Component =>
+            go.TryGetComponent<T>(out var c) ? c : go.AddComponent<T>();
+
         /// <summary>Adds a click handler to any UI object (uses an invisible Button).</summary>
         public static Button Clickable(GameObject go, Action onClick)
         {
-            var b = go.GetComponent<Button>() ?? go.AddComponent<Button>();
+            var b = GetOrAdd<Button>(go);
             b.transition = Selectable.Transition.None;
             b.onClick.RemoveAllListeners();
             b.onClick.AddListener(() => onClick());

@@ -34,7 +34,9 @@ namespace MTGFabric.Game
         public string FatalError { get; private set; }
 
         /// <summary>Recent prompts, popups and errors, newest last (shown as the history rail).</summary>
-        public List<string> History { get; } = new List<string>();
+        public List<HistoryEntry> History { get; } = new List<HistoryEntry>();
+        /// <summary>Changes on every new entry (the count stops changing once the history is full).</summary>
+        public int HistoryVersion { get; private set; }
         readonly HashSet<int> seenStackIds = new HashSet<int>();
         const int MaxHistory = 200;
 
@@ -126,7 +128,14 @@ namespace MTGFabric.Game
                     State = s;
                     // History = what was played: every spell or ability the first time it appears on the stack.
                     foreach (var item in s.stack)
-                        if (seenStackIds.Add(item.id)) AddHistory((FindPlayer(item.controllerId)?.name ?? "?") + ": " + FirstLine(item.text));
+                        if (seenStackIds.Add(item.id))
+                            AddEntry(new HistoryEntry
+                            {
+                                Player = FindPlayer(item.controllerId)?.name ?? "?",
+                                Mine = MyPlayerIds.Contains(item.controllerId),
+                                Card = item.source,
+                                Text = item.source?.name ?? FirstLine(item.text),
+                            });
                     break;
                 case PromptMessage p:
                     Prompt = p;
@@ -173,8 +182,14 @@ namespace MTGFabric.Game
         void AddHistory(string line)
         {
             if (string.IsNullOrWhiteSpace(line)) return;
-            if (History.Count > 0 && History[History.Count - 1] == line) return; // Forge repeats prompts often
-            History.Add(line);
+            if (History.Count > 0 && History[History.Count - 1].Text == line) return; // Forge repeats messages
+            AddEntry(new HistoryEntry { Text = line });
+        }
+
+        void AddEntry(HistoryEntry e)
+        {
+            HistoryVersion++;
+            History.Add(e);
             if (History.Count > MaxHistory) History.RemoveAt(0);
         }
 
@@ -316,6 +331,15 @@ namespace MTGFabric.Game
             if (FatalError != null) return false;
             return connection.Send(line);
         }
+    }
+
+    /// <summary>One line of the history: a play (player + card) or a notice.</summary>
+    public sealed class HistoryEntry
+    {
+        public string Player;   // null for notices
+        public bool Mine;
+        public CardState Card;  // the card that was played, for the preview
+        public string Text;
     }
 
     public enum CardHighlight { None, Playable, AutoTap, Selectable, Chosen }

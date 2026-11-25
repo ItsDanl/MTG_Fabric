@@ -111,7 +111,7 @@ namespace MTGFabric.UI
 
         void Start()
         {
-            group = gameObject.AddComponent<CanvasGroup>();
+            group = Ui.GetOrAdd<CanvasGroup>(gameObject); // a dimmed hand card already has one
             group.blocksRaycasts = false;
         }
 
