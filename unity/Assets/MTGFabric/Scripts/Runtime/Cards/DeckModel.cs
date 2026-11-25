@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace MTGFabric.Cards
+{
+    /// <summary>
+    /// A deck in Moxfield "Export for MTG Arena" text form (the format DeckText.java reads):
+    /// "Commander" / "Deck" / "Sideboard" headers, lines like "1 Sol Ring (C21) 263", "//" comments.
+    /// </summary>
+    public sealed class DeckModel
+    {
+        public sealed class Entry
+        {
+            public int Count;
+            public string Name;
+            public string Set;      // optional printing
+            public string Number;
+        }
+
+        public string Name = "";
+        public readonly List<Entry> Commanders = new List<Entry>();
+        public readonly List<Entry> Main = new List<Entry>();
+        public readonly List<Entry> Sideboard = new List<Entry>();
+
+        static readonly Regex Line = new Regex(@"^(\d+)x?\s+(.+?)(?:\s+\(([A-Za-z0-9]+)\)(?:\s+(\S+))?)?\s*$");
+
+        public int MainCount => Main.Sum(e => e.Count);
+        public int Total => MainCount + Commanders.Sum(e => e.Count);
+
+        public static DeckModel Parse(string name, string text)
+        {
+            var deck = new DeckModel { Name = name };
+            var section = deck.Main;
+            foreach (string raw in (text ?? "").Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("//")) continue;
+                if (line.Equals("Commander", StringComparison.OrdinalIgnoreCase)) { section = deck.Commanders; continue; }
+                if (line.Equals("Deck", StringComparison.OrdinalIgnoreCase)) { section = deck.Main; continue; }
+                if (line.Equals("Sideboard", StringComparison.OrdinalIgnoreCase)) { section = deck.Sideboard; continue; }
+                var m = Line.Match(line);
+                if (!m.Success) continue;
+                section.Add(new Entry
+                {
+                    Count = int.Parse(m.Groups[1].Value), Name = m.Groups[2].Value.Trim(),
+                    Set = m.Groups[3].Success ? m.Groups[3].Value : null, Number = m.Groups[4].Success ? m.Groups[4].Value : null,
+                });
+            }
+            return deck;
+        }
+
+        public static DeckModel Load(string file) => Parse(Path.GetFileNameWithoutExtension(file), File.ReadAllText(file));
+
+        public string ToText()
+        {
+            var sb = new StringBuilder();
+            void Section(string header, List<Entry> entries)
+            {
+                if (entries.Count == 0) return;
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append(header).Append('\n');
+                foreach (var e in entries)
+                {
+                    sb.Append(e.Count).Append(' ').Append(e.Name);
+                    if (e.Set != null) sb.Append(" (").Append(e.Set).Append(')');
+                    if (e.Set != null && e.Number != null) sb.Append(' ').Append(e.Number);
+                    sb.Append('\n');
+                }
+            }
+            Section("Commander", Commanders);
+            Section("Deck", Main);
+            Section("Sideboard", Sideboard);
+            return sb.ToString();
+        }
+
+        /// <summary>Adds one copy to the main deck (or a new entry).</summary>
+        public void Add(string name, string set = null, string number = null)
+        {
+            var e = Main.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (e != null) e.Count++;
+            else Main.Add(new Entry { Count = 1, Name = name, Set = set, Number = number });
+        }
+
+        public void Remove(Entry e, List<Entry> from)
+        {
+            if (--e.Count <= 0) from.Remove(e);
+        }
+
+        public void MakeCommander(Entry e)
+        {
+            Main.Remove(e);
+            Commanders.Add(new Entry { Count = 1, Name = e.Name, Set = e.Set, Number = e.Number });
+            if (e.Count > 1) Main.Add(new Entry { Count = e.Count - 1, Name = e.Name, Set = e.Set, Number = e.Number });
+        }
+    }
+}

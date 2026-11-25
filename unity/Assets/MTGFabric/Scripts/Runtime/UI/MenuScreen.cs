@@ -24,7 +24,8 @@ namespace MTGFabric.UI
         List<string> decks = new List<string>();
         string myDeck;
         readonly List<string> aiDecks = new List<string>();
-        RectTransform deckList, opponents, modeRow, countRow, difficultyRow;
+        RectTransform deckList, opponents, modeRow, countRow, difficultyRow, playPage, decksPage, tiles, importPopup;
+        DeckEditor editor;
         bool overlord;
         string difficulty = "Normal";
         TMP_InputField importName, importText;
@@ -50,15 +51,28 @@ namespace MTGFabric.UI
 
         void Build()
         {
-            var title = Ui.Text(root, "MTG Fabric", 48, Theme.Text, TextAlignmentOptions.Center);
-            Ui.Anchor(title.rectTransform, 0, 0.88f, 1, 0.98f);
+            // Navigation rail
+            var rail = Ui.Panel(root, "Nav", Theme.Panel).rectTransform;
+            Ui.Anchor(rail, 0, 0, 0, 1);
+            rail.offsetMax = new Vector2(260, 0);
+            var title = Ui.Text(rail, "MTG Fabric", 34, Theme.Text, TextAlignmentOptions.Center);
+            Ui.Anchor(title.rectTransform, 0, 0.88f, 1, 0.97f);
             title.fontStyle = FontStyles.Bold;
+            var nav = Ui.Rect(rail, "Buttons");
+            Ui.Anchor(nav, 0, 0.45f, 1, 0.84f, 16);
+            Ui.VCol(nav, 10, 0);
+            NavButton(nav, Icons.Game(Icons.CrossedSwords) + "  Play", () => ShowPage(playPage));
+            NavButton(nav, Icons.Game(Icons.Cards) + "  Decks", () => ShowPage(decksPage));
+            NavButton(nav, Icons.Game(Icons.Player) + "  Join game", ShowJoin);
 
-            var yourDeck = Column("Your deck", 0.04f, 0.36f);
+            // Play page: your deck + game setup
+            playPage = Ui.Rect(root, "Play page");
+            Ui.Stretch(playPage, 270, 0, 0, 0);
+            var yourDeck = Column(playPage, "Your deck", 0.02f, 0.48f);
             deckList = Ui.ScrollList(yourDeck, "Decks", out _);
             Ui.Stretch((RectTransform)deckList.parent, 8, 8, 8, 44);
 
-            var opp = Column("Game", 0.38f, 0.62f);
+            var opp = Column(playPage, "Game", 0.5f, 0.98f);
             modeRow = Row(opp, 48);
             countRow = Row(opp, 104);
             friendsRow = Row(opp, 160);
@@ -71,27 +85,119 @@ namespace MTGFabric.UI
             difficultyRow.offsetMax = new Vector2(-8, 56);
             Ui.HRow(difficultyRow, 8, 0, TextAnchor.MiddleLeft, true);
 
-            var import = Column("Import from Moxfield", 0.64f, 0.96f);
-            var col = Ui.Rect(import, "Fields");
-            Ui.Stretch(col, 8, 8, 8, 44);
-            Ui.VCol(col, 6, 0);
-            Ui.Size(Ui.Text(col, "In Moxfield: Export → \"Export for MTG Arena\", copy, paste below.", 14, Theme.TextDim), -1, 40);
-            importName = Input(col, "Deck name", false);
-            Ui.Size(importName.GetComponent<RectTransform>(), -1, 40);
-            importText = Input(col, "Paste the deck list here", true);
-            Ui.Size(importText.GetComponent<RectTransform>(), -1, -1, -1, 1);
-            var save = Ui.Button(col, "Save deck", SaveImport, 18);
-            Ui.Size(save, -1, 44, -1, 0);
-            importStatus = Ui.Text(col, "", 14, Theme.TextDim);
-            Ui.Size(importStatus, -1, 40, -1, 0);
-
-            var join = Ui.Button(root, "Join game", ShowJoin, 20, "Join game");
-            Ui.Anchor((RectTransform)join.transform, 0.62f, 0.03f, 0.74f, 0.1f);
-            BuildJoinPopup();
-
-            var start = Ui.Button(root, "Start game", Start, 24, "Start game");
+            var start = Ui.Button(playPage, "Start game", Start, 24, "Start game");
             start.GetComponent<Image>().color = Theme.Accent;
-            Ui.Anchor((RectTransform)start.transform, 0.4f, 0.03f, 0.6f, 0.1f);
+            Ui.Anchor((RectTransform)start.transform, 0.38f, 0.03f, 0.62f, 0.1f);
+
+            // Decks page: tiles + import + new, and the editor
+            decksPage = Ui.Rect(root, "Decks page");
+            Ui.Stretch(decksPage, 270, 0, 0, 0);
+            var head = Ui.Rect(decksPage, "Header");
+            Ui.Anchor(head, 0, 1, 1, 1);
+            head.offsetMin = new Vector2(16, -70);
+            head.offsetMax = new Vector2(-16, -14);
+            Ui.HRow(head, 12, 0, TextAnchor.MiddleLeft);
+            var decksTitle = Ui.Text(head, "Decks", 30, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            decksTitle.fontStyle = FontStyles.Bold;
+            Ui.Size(decksTitle, -1, -1, 1);
+            Ui.Size(Ui.Button(head, "Import from Moxfield", () => { importPopup.gameObject.SetActive(true); importPopup.SetAsLastSibling(); }, 18), 230);
+            var newDeck = Ui.Button(head, "New deck", () => editor.Open(null), 18);
+            newDeck.GetComponent<Image>().color = Theme.Accent;
+            Ui.Size(newDeck, 160);
+            tiles = Ui.ScrollList(decksPage, "Tiles", out _);
+            Ui.Stretch((RectTransform)tiles.parent, 16, 16, 16, 84);
+            UnityEngine.Object.DestroyImmediate(tiles.GetComponent<VerticalLayoutGroup>()); // one layout group per object
+            var grid = tiles.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(250, 220);
+            grid.spacing = new Vector2(16, 16);
+            BuildImportPopup();
+            editor = new DeckEditor(root, () => ForgeServerSettings.CreateDefault(Application.dataPath), () => { ShowPage(decksPage); Reload(); });
+
+            BuildJoinPopup();
+            ShowPage(playPage);
+        }
+
+        static void NavButton(RectTransform nav, string label, Action onClick)
+        {
+            var b = Ui.Button(nav, label, () => onClick(), 22);
+            Ui.Size(b, -1, 58, -1, 0);
+            b.GetComponentInChildren<TextMeshProUGUI>().alignment = TextAlignmentOptions.MidlineLeft;
+        }
+
+        void ShowPage(RectTransform page)
+        {
+            playPage.gameObject.SetActive(page == playPage);
+            decksPage.gameObject.SetActive(page == decksPage);
+            if (page == decksPage) RedrawTiles();
+        }
+
+        /// <summary>One tile per deck: commander art, name, card count. Click to edit.</summary>
+        void RedrawTiles()
+        {
+            Ui.Clear(tiles);
+            foreach (string file in decks)
+            {
+                string f = file;
+                var model = DeckModel.Load(file);
+                var tile = Ui.Panel(tiles, "Tile " + model.Name, Theme.PanelLight);
+                var art = Ui.Rect(tile.transform, "Art").gameObject.AddComponent<RawImage>();
+                Ui.Anchor(art.rectTransform, 0, 0.22f, 1, 1, 6);
+                art.color = new Color(1, 1, 1, 0);
+                var commander = model.Commanders.FirstOrDefault();
+                if (commander != null)
+                    CardImages.Instance.Get(commander.Name, commander.Set, tex =>
+                    {
+                        if (art == null) return;
+                        art.texture = tex;
+                        art.uvRect = new Rect(0.08f, 0.45f, 0.84f, 0.45f); // the art box of a card image
+                        art.color = Color.white;
+                    });
+                var label = Ui.Text(tile.transform, "<b>" + model.Name + "</b>\n<size=13><color=#8A93A6>" +
+                    (commander?.Name ?? "no commander") + " · " + model.Total + " cards</color></size>", 16, Theme.Text, TextAlignmentOptions.TopLeft);
+                Ui.Anchor(label.rectTransform, 0, 0, 1, 0.22f, 6);
+                Ui.Clickable(tile.gameObject, () => editor.Open(f));
+                if (f.StartsWith(DeckLibrary.UserFolder))
+                {
+                    var del = Ui.Button(tile.transform, "x", null, 14, "Delete");
+                    var rt = (RectTransform)del.transform;
+                    rt.anchorMin = rt.anchorMax = new Vector2(1, 1);
+                    rt.sizeDelta = new Vector2(30, 30);
+                    rt.anchoredPosition = new Vector2(-20, -20);
+                    del.onClick.AddListener(() =>
+                    {
+                        // Two clicks: the first arms the button, the second deletes the file.
+                        var t = del.GetComponentInChildren<TextMeshProUGUI>();
+                        if (t.text != "Delete?") { t.text = "Delete?"; rt.sizeDelta = new Vector2(80, 30); return; }
+                        System.IO.File.Delete(f);
+                        Reload();
+                        RedrawTiles();
+                    });
+                }
+            }
+        }
+
+        void BuildImportPopup()
+        {
+            importPopup = Ui.Stretch(Ui.Panel(root, "Import popup", new Color(0, 0, 0, 0.6f)).rectTransform);
+            var box = Ui.Panel(importPopup, "Box", Theme.Panel).rectTransform;
+            Ui.Anchor(box, 0.3f, 0.12f, 0.7f, 0.88f);
+            Ui.VCol(box, 8, 16);
+            Ui.Size(Ui.Text(box, "Import from Moxfield", 22, Theme.Text), -1, 34, -1, 0);
+            Ui.Size(Ui.Text(box, "In Moxfield: Export, then \"Export for MTG Arena\". Copy and paste it below.", 14, Theme.TextDim), -1, 24, -1, 0);
+            importName = Input(box, "Deck name", false);
+            Ui.Size(importName.GetComponent<RectTransform>(), -1, 40, -1, 0);
+            importText = Input(box, "Paste the deck list here", true);
+            Ui.Size(importText.GetComponent<RectTransform>(), -1, -1, -1, 1);
+            importStatus = Ui.Text(box, "", 14, Theme.TextDim);
+            Ui.Size(importStatus, -1, 24, -1, 0);
+            var row = Ui.Rect(box, "Buttons");
+            Ui.Size(row, -1, 48, -1, 0);
+            Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
+            Ui.Size(Ui.Button(row, "Cancel", () => importPopup.gameObject.SetActive(false), 18), 140);
+            var save = Ui.Button(row, "Import", SaveImport, 18);
+            save.GetComponent<Image>().color = Theme.Accent;
+            Ui.Size(save, 140);
+            importPopup.gameObject.SetActive(false);
         }
 
         static RectTransform Row(RectTransform column, float top)
@@ -110,10 +216,10 @@ namespace MTGFabric.UI
             b.GetComponent<Image>().color = selected ? Theme.PanelActive : Theme.PanelLight;
         }
 
-        RectTransform Column(string title, float x0, float x1)
+        static RectTransform Column(RectTransform page, string title, float x0, float x1)
         {
-            var panel = Ui.Panel(root, title, Theme.Panel).rectTransform;
-            Ui.Anchor(panel, x0, 0.13f, x1, 0.86f);
+            var panel = Ui.Panel(page, title, Theme.Panel).rectTransform;
+            Ui.Anchor(panel, x0, 0.13f, x1, 0.96f);
             var t = Ui.Text(panel, title, 20, Theme.Text);
             t.rectTransform.anchorMin = new Vector2(0, 1);
             t.rectTransform.anchorMax = new Vector2(1, 1);
@@ -123,7 +229,7 @@ namespace MTGFabric.UI
             return panel;
         }
 
-        static TMP_InputField Input(Transform parent, string placeholder, bool multiline)
+        public static TMP_InputField Input(Transform parent, string placeholder, bool multiline)
         {
             var go = TMP_DefaultControls.CreateInputField(new TMP_DefaultControls.Resources());
             go.transform.SetParent(parent, false);
@@ -213,10 +319,13 @@ namespace MTGFabric.UI
         {
             string path = DeckLibrary.Save(importName.text, importText.text, out string error);
             if (path == null) { importStatus.text = "<color=#F87171>" + error + "</color>"; return; }
-            importStatus.text = "Saved. Forge checks every card when the game starts.";
+            importStatus.text = "";
             myDeck = path;
             importText.text = "";
+            importPopup.gameObject.SetActive(false);
             Reload();
+            RedrawTiles();
+            editor.Open(path); // show what was imported (and let Forge check it)
         }
 
         void BuildJoinPopup()

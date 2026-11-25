@@ -1,0 +1,145 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace MTGFabric.Cards
+{
+    /// <summary>The few card facts the deck editor shows (from Scryfall).</summary>
+    public sealed class CardInfo
+    {
+        public string name, type_line, mana_cost, set, collector_number;
+        public float cmc;
+        public List<string> color_identity = new List<string>();
+
+        public string MainType()
+        {
+            string t = type_line ?? "";
+            foreach (string k in new[] { "Creature", "Planeswalker", "Battle", "Instant", "Sorcery", "Artifact", "Enchantment", "Land" })
+                if (t.Contains(k)) return k;
+            return "Other";
+        }
+    }
+
+    /// <summary>
+    /// Card facts and search from Scryfall's public API, cached on disk. Whole decks are fetched in batches of 75
+    /// (/cards/collection). Requests are spaced to respect Scryfall's rate limit.
+    /// </summary>
+    public sealed class CardData : MonoBehaviour
+    {
+        const string UserAgent = "MTGFabric/0.1 (free fan project)";
+        const float Spacing = 0.1f;
+        static CardData instance;
+        readonly Dictionary<string, CardInfo> memory = new Dictionary<string, CardInfo>(StringComparer.OrdinalIgnoreCase);
+        string folder;
+        float nextRequestAt;
+
+        public static CardData Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    var go = new GameObject("Card Data");
+                    DontDestroyOnLoad(go);
+                    instance = go.AddComponent<CardData>();
+                }
+                return instance;
+            }
+        }
+
+        void Awake()
+        {
+            folder = Path.Combine(Application.persistentDataPath, "CardData");
+            Directory.CreateDirectory(folder);
+        }
+
+        public CardInfo Cached(string name)
+        {
+            if (memory.TryGetValue(name, out var info)) return info;
+            string path = FilePath(name);
+            if (!File.Exists(path)) return null;
+            try { return memory[name] = JsonConvert.DeserializeObject<CardInfo>(File.ReadAllText(path)); }
+            catch (JsonException) { return null; } // a damaged cache file is fetched again
+        }
+
+        /// <summary>Makes sure all these cards are known (cache or Scryfall), then calls <paramref name="done"/>.</summary>
+        public void Ensure(IEnumerable<string> names, Action done) => StartCoroutine(EnsureRoutine(names.Distinct().ToList(), done));
+
+        IEnumerator EnsureRoutine(List<string> names, Action done)
+        {
+            var missing = names.Where(n => Cached(n) == null).ToList();
+            for (int i = 0; i < missing.Count; i += 75)
+            {
+                var ids = new JArray(missing.Skip(i).Take(75).Select(n => new JObject { ["name"] = n }));
+                var body = new JObject { ["identifiers"] = ids }.ToString(Formatting.None);
+                using (var req = new UnityWebRequest("https://api.scryfall.com/cards/collection", "POST"))
+                {
+                    req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
+                    req.downloadHandler = new DownloadHandlerBuffer();
+                    req.SetRequestHeader("Content-Type", "application/json");
+                    yield return Send(req);
+                    if (req.result == UnityWebRequest.Result.Success)
+                        foreach (var card in JObject.Parse(req.downloadHandler.text)["data"] ?? new JArray()) Store(card);
+                    else Debug.LogWarning("[MTG Fabric] Scryfall collection: " + req.error);
+                }
+            }
+            done?.Invoke();
+        }
+
+        /// <summary>Scryfall search (their query syntax), first page; most-played Commander cards first.</summary>
+        public void Search(string query, Action<List<CardInfo>> done) => StartCoroutine(SearchRoutine(query, done));
+
+        IEnumerator SearchRoutine(string query, Action<List<CardInfo>> done)
+        {
+            var results = new List<CardInfo>();
+            string url = "https://api.scryfall.com/cards/search?order=edhrec&unique=cards&q=" + UnityWebRequest.EscapeURL(query);
+            using (var req = UnityWebRequest.Get(url))
+            {
+                yield return Send(req);
+                if (req.result == UnityWebRequest.Result.Success)
+                    foreach (var card in JObject.Parse(req.downloadHandler.text)["data"] ?? new JArray()) results.Add(Store(card));
+                else if (req.responseCode != 404) Debug.LogWarning("[MTG Fabric] Scryfall search: " + req.error); // 404 = no results
+            }
+            done(results);
+        }
+
+        IEnumerator Send(UnityWebRequest req)
+        {
+            while (Time.realtimeSinceStartup < nextRequestAt) yield return null;
+            nextRequestAt = Time.realtimeSinceStartup + Spacing;
+            req.SetRequestHeader("User-Agent", UserAgent);
+            req.SetRequestHeader("Accept", "application/json");
+            yield return req.SendWebRequest();
+        }
+
+        CardInfo Store(JToken card)
+        {
+            var info = new CardInfo
+            {
+                name = (string)card["name"],
+                type_line = (string)card["type_line"],
+                mana_cost = (string)card["mana_cost"] ?? (string)card["card_faces"]?[0]?["mana_cost"],
+                set = (string)card["set"],
+                collector_number = (string)card["collector_number"],
+                cmc = (float?)card["cmc"] ?? 0,
+                color_identity = card["color_identity"]?.ToObject<List<string>>() ?? new List<string>(),
+            };
+            memory[info.name] = info;
+            File.WriteAllText(FilePath(info.name), JsonConvert.SerializeObject(info));
+            return info;
+        }
+
+        string FilePath(string name)
+        {
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            return Path.Combine(folder, name + ".json");
+        }
+    }
+}
