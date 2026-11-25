@@ -20,18 +20,10 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class TableScreen
     {
-        static readonly string[] Phases =
-        {
-            "UNTAP", "UPKEEP", "DRAW", "MAIN1", "COMBAT_BEGIN", "COMBAT_DECLARE_ATTACKERS", "COMBAT_DECLARE_BLOCKERS",
-            "COMBAT_FIRST_STRIKE_DAMAGE", "COMBAT_DAMAGE", "COMBAT_END", "MAIN2", "END_OF_TURN", "CLEANUP",
-        };
-        static readonly string[] PhaseLabels =
-            { "Untap", "Upkeep", "Draw", "Main 1", "Combat", "Attack", "Block", "1st Strike", "Damage", "End Combat", "Main 2", "End", "Cleanup" };
-
         readonly GameSession session;
         readonly RectTransform root;
 
-        TextMeshProUGUI turnText;
+        TextMeshProUGUI turnText, fullControlTag;
         readonly Dictionary<(bool myTurn, string phase), Image> stopMarkers = new Dictionary<(bool myTurn, string phase), Image>();
         RectTransform historyContent;
         ScrollRect historyScroll;
@@ -50,7 +42,7 @@ namespace MTGFabric.UI
         RectTransform centreArea, myBoard, tableViewport, tableContent, windowsLayer, viewTools;
         PanZoom panZoom;
         readonly Dictionary<BoardView, Image> viewButtons = new Dictionary<BoardView, Image>();
-        RectTransform spotlight, zoom, fxLayer, promptBanner, decision, banner, gameOverPanel;
+        RectTransform spotlight, fxLayer, promptBanner, decision, banner, gameOverPanel;
         int bannerTurn = -1;
         HoverPreview preview;
         int lastClickedId = -1;
@@ -99,8 +91,6 @@ namespace MTGFabric.UI
                 if (w != null) w.Shake();
                 else flashUntil = Time.time + 0.25f;
             };
-            CardWidget.ZoomStarted += ShowZoom;
-            CardWidget.ZoomEnded += HideZoom;
         }
 
         public bool RequestOpen => requestDialog.IsOpen;
@@ -224,13 +214,17 @@ namespace MTGFabric.UI
             Ui.Size(okButton, -1, 68);
             Ui.Glow((RectTransform)okButton.transform, new Color(0, 0, 0, 0.6f), 12, new Vector2(0, -4));
 
-            // Forge's instructions: a slim pill right above the action button, where the eye goes to act.
-            promptBanner = Ui.Round(Ui.Panel(root, "Prompt Banner", Theme.Glass, false)).rectTransform;
-            promptBanner.anchorMin = promptBanner.anchorMax = promptBanner.pivot = new Vector2(1, 0);
-            promptBanner.sizeDelta = new Vector2(230, 40);
-            promptBanner.anchoredPosition = new Vector2(-24, 152);
-            promptText = Ui.Text(promptBanner, "", 16, Theme.Text, TextAlignmentOptions.Center);
-            Ui.Stretch(promptText.rectTransform, 14, 8, 14, 8);
+            // Forge's instructions, every one in the same place: a wide banner in the middle of the table, just under
+            // the phase ladder (where Arena puts them), clear of the hand and the lands.
+            promptBanner = Ui.Round(Ui.Panel(root, "Prompt Banner", new Color(0.03f, 0.04f, 0.06f, 0.88f), false)).rectTransform;
+            promptBanner.anchorMin = promptBanner.anchorMax = new Vector2(0.5f, SeamY);
+            promptBanner.pivot = new Vector2(0.5f, 1);
+            promptBanner.anchoredPosition = new Vector2(0, -34);
+            var bannerEdge = promptBanner.gameObject.AddComponent<Outline>();
+            bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
+            bannerEdge.effectDistance = new Vector2(1, -1);
+            promptText = Ui.Text(promptBanner, "", 23, Theme.Text, TextAlignmentOptions.Center);
+            Ui.Stretch(promptText.rectTransform, 24, 10, 24, 10);
             promptText.overflowMode = TextOverflowModes.Overflow;
             promptBanner.gameObject.SetActive(false);
 
@@ -316,34 +310,48 @@ namespace MTGFabric.UI
             gearMenu.SetAsLastSibling();
         }
 
+        // Every step Forge can stop at gets its own pip (Arena's phase ladder); untap, first-strike damage and cleanup
+        // ride with their neighbours because no one gets priority there.
         static readonly (string label, string icon, string[] steps)[] PhaseGroups =
         {
-            ("Begin", Icons.Sun, new[] { "UNTAP", "UPKEEP", "DRAW" }),
+            ("Upkeep", Icons.Sun, new[] { "UNTAP", "UPKEEP" }),
+            ("Draw", Icons.Book, new[] { "DRAW" }),
             ("Main", Icons.Cards, new[] { "MAIN1" }),
-            ("Combat", Icons.CrossedSwords, new[] { "COMBAT_BEGIN", "COMBAT_DECLARE_ATTACKERS", "COMBAT_DECLARE_BLOCKERS", "COMBAT_FIRST_STRIKE_DAMAGE", "COMBAT_DAMAGE", "COMBAT_END" }),
+            ("Combat", Icons.CrossedSwords, new[] { "COMBAT_BEGIN" }),
+            ("Attack", Icons.Sword, new[] { "COMBAT_DECLARE_ATTACKERS" }),
+            ("Block", Icons.Shield, new[] { "COMBAT_DECLARE_BLOCKERS" }),
+            ("Damage", Icons.Skull, new[] { "COMBAT_FIRST_STRIKE_DAMAGE", "COMBAT_DAMAGE" }),
+            ("End combat", Icons.Hourglass, new[] { "COMBAT_END" }),
             ("Main 2", Icons.Cards, new[] { "MAIN2" }),
             ("End", Icons.MoonSun, new[] { "END_OF_TURN", "CLEANUP" }),
         };
+        const float PipWidth = 82;
         readonly List<(Image pip, TextMeshProUGUI icon, TextMeshProUGUI label)> pips = new List<(Image, TextMeshProUGUI, TextMeshProUGUI)>();
 
         /// <summary>
-        /// The turn as five pips on the seam (Begin, Main, Combat, Main 2, End), the current one gold and labelled with
-        /// its exact step. The upper half of a pip toggles stopping there on opponents' turns, the lower half on yours.
+        /// The turn as a ladder of pips on the seam, one per step, the current one gold. The upper half of a pip toggles stopping there on opponents' turns, the lower half on yours.
         /// </summary>
         void BuildPhaseStrip(RectTransform centre)
         {
             var strip = Ui.Rect(centre, "Phases");
             strip.anchorMin = strip.anchorMax = new Vector2(0.5f, SeamY);
-            strip.sizeDelta = new Vector2(PhaseGroups.Length * 104 + 110, 44);
+            strip.sizeDelta = new Vector2(PhaseGroups.Length * PipWidth + 110, 44);
             Ui.HRow(strip, 0, 0, TextAnchor.MiddleCenter);
             turnText = Ui.Text(strip, "", 15, Theme.TextDim, TextAlignmentOptions.MidlineRight);
             if (Theme.Display != null) turnText.font = Theme.Display;
             turnText.characterSpacing = 4;
             Ui.Size(turnText, 110);
+            fullControlTag = Ui.Text(centre, "", 13, Theme.AutoTap, TextAlignmentOptions.Bottom, "Full Control");
+            fullControlTag.rectTransform.anchorMin = fullControlTag.rectTransform.anchorMax = new Vector2(0.5f, SeamY);
+            fullControlTag.rectTransform.pivot = new Vector2(0.5f, 0);
+            fullControlTag.rectTransform.sizeDelta = new Vector2(400, 20);
+            fullControlTag.rectTransform.anchoredPosition = new Vector2(0, 24);
+            fullControlTag.characterSpacing = 6;
+            fullControlTag.fontStyle = FontStyles.Bold;
             foreach (var group in PhaseGroups)
             {
                 var cell = Ui.Rect(strip, "Phase " + group.label);
-                Ui.Size(cell, 104, 44);
+                Ui.Size(cell, PipWidth, 44);
                 var pip = Ui.Panel(cell, "Pip", Theme.Steel);
                 pip.sprite = Theme.Circle;
                 pip.rectTransform.anchorMin = pip.rectTransform.anchorMax = new Vector2(0.5f, 1);
@@ -352,8 +360,8 @@ namespace MTGFabric.UI
                 var icon = Ui.Text(pip.transform, Icons.Game(group.icon), 15, Theme.TextDim, TextAlignmentOptions.Center);
                 Ui.Stretch(icon.rectTransform);
                 icon.overflowMode = TextOverflowModes.Overflow;
-                var label = Ui.Text(cell, group.label.ToUpperInvariant(), 12, Theme.TextDim, TextAlignmentOptions.Bottom);
-                label.characterSpacing = 4;
+                var label = Ui.Text(cell, group.label.ToUpperInvariant(), 11, Theme.TextDim, TextAlignmentOptions.Bottom);
+                label.characterSpacing = 2;
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.overflowMode = TextOverflowModes.Overflow;
                 Ui.Stretch(label.rectTransform, 0, -6, 0, 0);
@@ -439,6 +447,7 @@ namespace MTGFabric.UI
         void Refresh()
         {
             var s = session.State;
+            CardWidget.CounterStyles = session.CounterStyles;
             RefreshTopBar(s);
             RefreshHistory();
             RefreshPrompt();
@@ -458,6 +467,7 @@ namespace MTGFabric.UI
             }
             RefreshPicker();
             RefreshSpotlight(s);
+            RefreshCasting(s);
             RefreshMoments(s);
             RefreshArrows(s);
             requestDialog.Refresh();
@@ -560,6 +570,7 @@ namespace MTGFabric.UI
             var active = session.FindPlayer(s.activePlayerId);
             bool mine = active != null && session.MyPlayerIds.Contains(active.id);
             turnText.text = "TURN " + s.turn + "   ";
+            fullControlTag.text = session.FullControl ? (session.FullControlLocked ? "FULL CONTROL  ·  LOCKED" : "FULL CONTROL") : "";
             for (int i = 0; i < PhaseGroups.Length; i++)
             {
                 var g = PhaseGroups[i];
@@ -570,7 +581,7 @@ namespace MTGFabric.UI
                 icon.color = current ? Theme.Hex("#2A1606") : Theme.TextDim;
                 label.color = current ? (mine ? Theme.Gold : Color.white) : new Color(0.6f, 0.65f, 0.72f, 0.75f);
                 label.fontStyle = current ? FontStyles.Bold : FontStyles.Normal;
-                label.text = (current ? PhaseLabels[System.Array.IndexOf(Phases, s.phase)] : g.label).ToUpperInvariant();
+                label.text = g.label.ToUpperInvariant();
             }
             foreach (var kv in stopMarkers)
             {
@@ -618,8 +629,11 @@ namespace MTGFabric.UI
         {
             var p = session.Prompt;
             string text = p?.message ?? "";
-            if (text.StartsWith("Priority:")) text = "";
-            text = System.Text.RegularExpressions.Regex.Replace(text, @" \(\d+\)", "").Replace("\n", "  ·  ").Trim(' ', '·');
+            if (text.StartsWith("Priority:") || text.StartsWith("Waiting for")) text = ""; // status, not an instruction
+            text = text.Replace("card(s)", "cards");
+            text = string.Join("  ·  ", System.Text.RegularExpressions.Regex.Replace(text, @" \(\d+\)", "")
+                .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
+            text = Icons.Symbols(text);
             if (session.GameOver != null)
                 text = session.GameOver.draw ? "Game over: draw." : $"Game over: {session.GameOver.winner} won after {session.GameOver.turns} turns.";
             else if (session.Selection.min > 0 || session.Selection.max > 0)
@@ -627,9 +641,9 @@ namespace MTGFabric.UI
             promptText.text = text;
             promptBanner.gameObject.SetActive(text.Length > 0 && session.GameOver == null && !Decision());
             promptBanner.SetSiblingIndex(spotlight.GetSiblingIndex()); // above the board, below popups
-            // At most 420 wide, wrapped, never cut: the box grows upward to fit.
-            float width = Mathf.Clamp(promptText.GetPreferredValues(text, 9999, 0).x + 30, 230, 420);
-            promptBanner.sizeDelta = new Vector2(width, promptText.GetPreferredValues(text, width - 28, 0).y + 18);
+            // At most 960 wide, wrapped, never cut: the box grows upward to fit.
+            float width = Mathf.Clamp(promptText.GetPreferredValues(text, 9999, 0).x + 52, 320, 960);
+            promptBanner.sizeDelta = new Vector2(width, promptText.GetPreferredValues(text, width - 48, 0).y + 22);
 
             var b = session.Buttons;
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen;
@@ -816,36 +830,15 @@ namespace MTGFabric.UI
             }
         }
 
-        void ShowPreview(CardWidget w) => preview.Show(w.Card, (RectTransform)w.transform, LiveInfo(w.Card));
+        void ShowPreview(CardWidget w) =>
+            preview.Show(w.Card, (RectTransform)w.transform, LiveInfo(w.Card), w.GetComponent<HandCard>() != null);
         void HidePreview(CardWidget w) => preview.Hide();
-        void HideZoom() { if (zoom != null) zoom.gameObject.SetActive(false); }
 
         /// <summary>The game's screen is going away: stop listening to the card-wide events.</summary>
         public void Dispose()
         {
-            CardWidget.ZoomStarted -= ShowZoom;
-            CardWidget.ZoomEnded -= HideZoom;
             CardWidget.HoverStarted -= ShowPreview;
             CardWidget.HoverEnded -= HidePreview;
-        }
-
-        /// <summary>Right-click (hold) on any card: show it large in the middle of the screen.</summary>
-        void ShowZoom(CardState c)
-        {
-            if (zoom == null)
-            {
-                zoom = Ui.Rect(root, "Zoom");
-                zoom.anchorMin = zoom.anchorMax = new Vector2(0.5f, 0.5f);
-                zoom.sizeDelta = new Vector2(CardWidget.BaseWidth * 4.4f, CardWidget.BaseHeight * 4.4f);
-                var img = Ui.Rect(zoom, "Image").gameObject.AddComponent<RawImage>();
-                Ui.Stretch(img.rectTransform);
-                img.raycastTarget = false;
-            }
-            var image = zoom.GetComponentInChildren<RawImage>();
-            image.enabled = false;
-            if (!c.faceDown) CardImages.Instance.Get(c.name, c.setCode, tex => { image.texture = tex; image.enabled = true; });
-            zoom.gameObject.SetActive(true);
-            zoom.SetAsLastSibling();
         }
 
         /// <summary>Esc: close a zone popup, else press Forge's Cancel (e.g. stop casting and untap what was tapped).</summary>
@@ -1283,8 +1276,13 @@ namespace MTGFabric.UI
         bool Decision()
         {
             string ok = session.Buttons.ok.label ?? "";
-            return session.Buttons.ok.enabled && (ok == "Keep" || ok == "Play") && session.PendingRequest == null;
+            return session.PendingRequest == null && (session.Buttons.ok.enabled && (ok == "Keep" || ok == "Play") || Tucking());
         }
+
+        /// <summary>Putting cards on the bottom after a mulligan (Forge's mulligan flag while we have a live prompt).</summary>
+        bool Tucking() =>
+            session.State != null && session.State.mulligan && session.Me != null && session.Buttons.ok.label != "Keep" &&
+            (session.Buttons.ok.enabled || session.Buttons.cancel.enabled);
 
         void RefreshMoments(StateMessage s)
         {
@@ -1336,7 +1334,7 @@ namespace MTGFabric.UI
             bool show = Decision();
             if (decision == null)
             {
-                decision = Ui.Stretch(Ui.Panel(root, "Decision", new Color(0, 0, 0, 0.6f)).rectTransform);
+                decision = Ui.Stretch(Ui.Panel(root, "Decision", new Color(0, 0, 0, 0.78f)).rectTransform);
                 decision.gameObject.SetActive(false);
             }
             decision.gameObject.SetActive(show);
@@ -1344,8 +1342,11 @@ namespace MTGFabric.UI
             decision.SetAsLastSibling();
             Ui.Clear(decision);
             var b = session.Buttons;
-            bool mulligan = b.ok.label == "Keep";
-            var title = Ui.Text(decision, mulligan ? "Keep this hand?" : (session.Prompt?.message ?? "").Split('\n')[0], 34, Color.white, TextAlignmentOptions.Center);
+            bool tucking = Tucking();
+            bool mulligan = b.ok.label == "Keep" || tucking;
+            string heading = b.ok.label == "Keep" ? "Keep this hand?"
+                : System.Text.RegularExpressions.Regex.Replace((session.Prompt?.message ?? "").Split('\n')[0], @"card\(s\)", "cards");
+            var title = Ui.Text(decision, heading, 34, Color.white, TextAlignmentOptions.Center);
             Ui.Anchor(title.rectTransform, 0.1f, 0.78f, 0.9f, 0.9f);
             title.fontStyle = FontStyles.Bold;
             if (Theme.Display != null) title.font = Theme.Display;
@@ -1353,15 +1354,28 @@ namespace MTGFabric.UI
             {
                 var cards = Ui.Rect(decision, "Hand");
                 Ui.Anchor(cards, 0.05f, 0.32f, 0.95f, 0.76f);
-                Ui.HRow(cards, 10, 0, TextAnchor.MiddleCenter);
+                // Big and overlapping like a held hand; hovering lifts a card and shows it large.
+                float scale = root.rect.height * 0.4f / CardWidget.BaseHeight;
+                Ui.HRow(cards, -CardWidget.BaseHeight * scale * 0.45f, 0, TextAnchor.MiddleCenter);
                 foreach (var c in session.Me.hand)
-                    CardWidget.Create(cards, c, CardHighlight.None, 1.6f, _ => { }, _ => { });
+                {
+                    var w = CardWidget.Create(cards, c, tucking ? session.HighlightFor(c.id) : CardHighlight.None, scale, _ => { },
+                        tucking ? card => session.ClickCard(card.id) : (System.Action<CardState>)(_ => { }));
+                    w.gameObject.AddComponent<HoverLift>().Lowered = tucking && session.Selection.chosenIds.Contains(c.id);
+                }
             }
             var row = Ui.Rect(decision, "Choices");
             Ui.Anchor(row, 0.3f, 0.14f, 0.7f, 0.24f);
-            Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter, true);
-            Ui.Primary(Ui.Button(row, b.ok.label, () => session.PressOk(), 26, "Decision OK"));
-            if (b.cancel.enabled) Ui.Button(row, b.cancel.label, () => session.PressCancel(), 26, "Decision Cancel");
+            Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter);
+            var okB = Ui.Primary(Ui.Button(row, b.ok.label, () => session.PressOk(), 26, "Decision OK"));
+            okB.interactable = b.ok.enabled;
+            Ui.Size(okB, 340);
+            if (b.cancel.enabled)
+            {
+                var cancelB = Ui.Button(row, b.cancel.label, () => session.PressCancel(), 26, "Decision Cancel");
+                Theme.Ghost(cancelB);
+                Ui.Size(cancelB, 340);
+            }
         }
 
         void RefreshGameOver()
@@ -1402,7 +1416,55 @@ namespace MTGFabric.UI
         {
             lastClickedId = c.id;
             if (requestDialog.IsOpen) return;
+            if (session.Me != null && session.Me.hand.Any(h => h.id == c.id))
+            {
+                casting = c;
+                castingFrom = cardAnchors.TryGetValue(c.id, out var at) && at != null ? at.position : (Vector3?)null;
+            }
             session.ClickCard(c.id);
+        }
+
+        CardState casting;     // the hand card we last played, until Forge puts it somewhere
+        Vector3? castingFrom;
+        RectTransform castingHolder;
+        int castingShownId = -1;
+
+        /// <summary>
+        /// While a spell is being cast (costs, targets) Forge has taken it out of the hand but not yet put it on the
+        /// stack. Arena keeps it in view: it hovers above the hand until it lands on the stack, or goes back.
+        /// </summary>
+        void RefreshCasting(StateMessage s)
+        {
+            if (castingHolder == null)
+            {
+                castingHolder = Ui.Rect(root, "Casting");
+                castingHolder.anchorMin = castingHolder.anchorMax = new Vector2(0.76f, (HandTop + SeamY) / 2);
+                castingHolder.pivot = new Vector2(0.5f, 0.5f);
+                castingHolder.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            }
+            bool limbo = casting != null && s != null && session.Me != null
+                && session.Me.hand.All(c => c.id != casting.id)
+                && session.FindCard(casting.id) == null
+                && s.stack.All(i => i.sourceCardId != casting.id);
+            if (casting != null && !limbo && session.Me != null && session.Me.hand.All(c => c.id != casting.id))
+                casting = null; // it arrived somewhere
+            castingHolder.gameObject.SetActive(limbo);
+            if (!limbo) { castingShownId = -1; return; }
+            castingHolder.SetSiblingIndex(spotlight.GetSiblingIndex());
+            if (castingShownId == casting.id) return;
+            castingShownId = casting.id;
+            Ui.Clear(castingHolder);
+            float scale = 1.9f;
+            castingHolder.sizeDelta = new Vector2(CardWidget.BaseHeight * scale, CardWidget.BaseHeight * scale);
+            var glow = Ui.Panel(castingHolder, "Glow", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false);
+            glow.sprite = Theme.Soft;
+            glow.type = Image.Type.Sliced;
+            glow.rectTransform.sizeDelta = new Vector2(CardWidget.BaseWidth * scale + 40, CardWidget.BaseHeight * scale + 40);
+            glow.gameObject.AddComponent<Pulse>();
+            var w = CardWidget.Create(castingHolder, casting, CardHighlight.None, scale, _ => { }, _ => { });
+            var rt = (RectTransform)w.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            if (castingFrom.HasValue) w.SlideFrom(castingFrom.Value);
         }
 
         /// <summary>Preview for things that are not card widgets (stack rows, dialog options, chips): at the pointer.</summary>
@@ -1425,13 +1487,7 @@ namespace MTGFabric.UI
             if (c.tapped) live.Append("Tapped. ");
             if (c.summoningSick && c.IsCreature) live.Append("Summoning sick. ");
             if (c.damage > 0) live.Append("Damage: ").Append(c.damage).Append(". ");
-            if (c.counters != null) foreach (var kv in c.counters) live.Append(kv.Value).Append(' ').Append(kv.Key).Append(" counter(s). ");
-            // Keywords in plain words (Forge's own reminder text).
-            if (c.keywords != null)
-                foreach (string k in c.keywords)
-                    if (session.Glossary.TryGetValue(k, out var text))
-                        live.Append("\n").Append(Icons.KeywordIcons.TryGetValue(k, out var g) ? Icons.Game(g) + " " : "")
-                            .Append("<b>").Append(k).Append("</b>  <color=#8A93A6>").Append(text.Replace("%s", "X")).Append("</color>");
+            if (c.counters != null) foreach (var kv in c.counters) live.Append(kv.Value).Append(' ').Append(kv.Key).Append(kv.Value == 1 ? " counter. " : " counters. ");
             return live.ToString().Trim();
         }
 

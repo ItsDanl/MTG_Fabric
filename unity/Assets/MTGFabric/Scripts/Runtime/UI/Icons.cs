@@ -76,6 +76,17 @@ namespace MTGFabric.UI
             return sb.Length > 0 ? sb.ToString() : cost;
         }
 
+        /// <summary>Rules text with its symbols drawn: "{T}: Add {G}." keeps the words, the symbols become glyphs.</summary>
+        public static string Symbols(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+            return Symbol.Replace(text, m =>
+            {
+                string glyph = ManaGlyph(m.Groups[1].Value);
+                return glyph == null ? m.Value : Mana(glyph, ManaColor(m.Groups[1].Value));
+            });
+        }
+
         static string ManaGlyph(string symbol)
         {
             switch (symbol)

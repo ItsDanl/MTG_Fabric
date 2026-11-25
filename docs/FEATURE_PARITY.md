@@ -1,15 +1,15 @@
 # Feature parity: Forge and MTG Arena vs. MTG Fabric
 
-_Reviewed 2026-11-25._ ✅ have it · 🟡 partly · ❌ missing. "Bridge" = needs a protocol/`JsonGuiGame` change;
+_Reviewed 2026-11-25; updated the same day after the first fixes._ ✅ have it · 🟡 partly · ❌ missing. "Bridge" = needs a protocol/`JsonGuiGame` change;
 "Client" = Unity only. Forge is the authority, so most rows only need Forge's existing mechanism exposed.
 
 ## 1. Priority, stops and passing (the user's main concern)
 | Feature | Forge | Arena | Us | Work |
 |---|---|---|---|---|
-| Stop per **step**, separately for your turn / opponents' turns | ✅ all steps incl. Upkeep, Draw, each combat step, End | ✅ phase ladder, click a step to toggle | 🟡 5 grouped pips (Begin/Main/Combat/Main 2/End): can't stop at just Upkeep, Declare Blockers or End step | Client: show every step in `GameSession.StopPhases` (10) as its own stop; bridge already takes per-step stops (`setPhaseStops`) |
+| Stop per **step**, separately for your turn / opponents' turns | ✅ all steps incl. Upkeep, Draw, each combat step, End | ✅ phase ladder, click a step to toggle | ✅ (2026-11-25) 10-step ladder: Upkeep, Draw, Main, Combat, Attack, Block, Damage, End combat, Main 2, End | – |
 | Cleanup / untap | – (no priority) | – | – | none |
-| Full control **while Ctrl is held** | – | ✅ hold Ctrl | ❌ Ctrl *toggles* | Client: hold = temporary |
-| Full control **locked on** | ✅ (no auto-pass) | ✅ Ctrl+Shift | 🟡 Ctrl toggle | Client: Ctrl+Shift = lock, with an on-screen indicator |
+| Full control **while Ctrl is held** | – | ✅ hold Ctrl | ✅ (2026-11-25) | – |
+| Full control **locked on** | ✅ (no auto-pass) | ✅ Ctrl+Shift | ✅ (2026-11-25) Ctrl+Shift, "FULL CONTROL · LOCKED" over the ladder | – |
 | Pass to next stop (Space) | ✅ OK | ✅ | ✅ Space/Enter | – |
 | Pass turn, but stop if opponent acts (Enter) | ✅ end-turn yield + interrupts | ✅ | 🟡 Shift+Enter = Forge end-turn yield; interrupt settings not exposed | Bridge: set Forge's `YIELD_INTERRUPT_ON_*` prefs |
 | Pass unconditionally (Shift+Enter) | ✅ yield, interrupts off | ✅ | 🟡 same as above | see interrupts |

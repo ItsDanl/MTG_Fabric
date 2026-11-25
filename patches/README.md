@@ -7,6 +7,7 @@ Every changed line in Forge has a `MTG_Fabric patch 000X` comment, so you can se
 |---|---|---|
 | `forge-0001-shared-turns-individual-life.patch` | New rule `GameRules.setSharedTurnsIndividualLife(true)`: a team takes turns, attacks, blocks and holds priority **together** (like Two-Headed Giant), but each player keeps **their own life total**, poison, commander damage, and **loses on their own**. Adds `Player.getLifeTeam()` and uses it where Forge previously shared life/losses. | Campaign mode: 4 heroes vs 1 boss, everyone acts at once, heroes can die individually and revive later. |
 | `forge-0002-max-life-loss-per-turn.patch` | A card with `SVar:MaxLifeLossPerTurn:N` (in the command zone or on the battlefield) means its controller can't lose more than N life per turn. Checked inside `Player.loseLife()`, so simultaneous combat damage adds up correctly. | The "Unbreakable" boss emblem. Not possible in card script alone (tested). |
+| `forge-0003-free-mulligan-commander.patch` | Commander games always get a free first mulligan, also with two players (Forge only does it with 3+ players or in Brawl). | House rule of the user's playgroup. Forge has no setting for it. |
 
 Real Two-Headed Giant games are unaffected: `getLifeTeam()` returns the whole team there, exactly like before.
 

@@ -1,0 +1,15 @@
+diff --git a/forge-game/src/main/java/forge/game/mulligan/MulliganService.java b/forge-game/src/main/java/forge/game/mulligan/MulliganService.java
+index 3e795bac..f4eca6b6 100644
+--- a/forge-game/src/main/java/forge/game/mulligan/MulliganService.java
++++ b/forge-game/src/main/java/forge/game/mulligan/MulliganService.java
+@@ -34,7 +34,9 @@ public class MulliganService {
+             whoCanMulligan.add(whoCanMulligan.remove(0));
+         }
+ 
+-        boolean firstMullFree = game.getPlayers().size() > 2 || game.getRules().hasAppliedVariant(GameType.Brawl);
++        // MTG_Fabric patch 0003: house rule, Commander always has a free first mulligan, also with two players.
++        boolean firstMullFree = game.getPlayers().size() > 2 || game.getRules().hasAppliedVariant(GameType.Brawl)
++                || game.getRules().hasAppliedVariant(GameType.Commander);
+ 
+         for (Player player : whoCanMulligan) {
+             MulliganDefs.MulliganRule rule = StaticData.instance().getMulliganRule();

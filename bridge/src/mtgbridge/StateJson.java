@@ -48,6 +48,7 @@ public class StateJson {
         PlayerView active = game.getPlayerTurn();
         root.addProperty("activePlayerId", active == null ? -1 : active.getId());
         root.addProperty("gameOver", game.isGameOver());
+        root.addProperty("mulligan", game.isMulligan()); // Forge: a player is putting cards on the bottom after a mulligan
 
         // Collect every commander in the game, so we can report commander damage per player.
         List<CardView> allCommanders = new ArrayList<>();
@@ -211,6 +212,17 @@ public class StateJson {
             if (state.hasWard()) kw.add("Ward");
             if (state.hasAnnihilator()) kw.add("Annihilator");
             if (!kw.isEmpty()) o.add("keywords", kw);
+            // Every keyword with Forge's reminder text, parameters filled in (e.g. "Ward {2}"), for the hover panel.
+            JsonArray rem = new JsonArray();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (forge.game.keyword.KeywordView k : state.getKeywords()) {
+                if (k.title() == null || k.reminderText() == null || k.reminderText().isBlank() || !seen.add(k.title())) continue;
+                JsonObject r = new JsonObject();
+                r.addProperty("title", k.title());
+                r.addProperty("text", k.reminderText());
+                rem.add(r);
+            }
+            if (!rem.isEmpty()) o.add("reminders", rem);
         }
         return o;
     }
@@ -232,6 +244,15 @@ public class StateJson {
         for (forge.game.keyword.Keyword k : forge.game.keyword.Keyword.values())
             if (k.getReminderText() != null && !k.getReminderText().isBlank()) kw.addProperty(k.toString(), k.getReminderText());
         g.add("keywords", kw);
+        // Forge's own short label and colour per counter type (keyed like the "counters" maps: getName()).
+        JsonObject counters = new JsonObject();
+        for (forge.game.card.CounterEnumType t : forge.game.card.CounterEnumType.values()) {
+            JsonObject c = new JsonObject();
+            c.addProperty("label", t.getCounterOnCardDisplayName());
+            c.addProperty("color", String.format("#%02X%02X%02X", t.getRed(), t.getGreen(), t.getBlue()));
+            counters.add(t.getName(), c);
+        }
+        g.add("counters", counters);
         return g;
     }
 

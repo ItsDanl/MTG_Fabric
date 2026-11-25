@@ -7,73 +7,119 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// Arena-style card preview: after a short hover, a large image of the card appears beside it (on the side with
-    /// more room), with what is true right now underneath (playable, combat, counters...). Hidden when the pointer
-    /// leaves the card. Purely visual: it never blocks clicks.
+    /// Arena-style card preview on hover: a large image of the card (half the screen high) and, beside it, the card's
+    /// Oracle text and every keyword with its reminder text (both Forge's), then what is true right now. A hand card
+    /// rises in place over the hand at once; a card on the table shows beside it after a short delay. Drawn above
+    /// everything, and never blocks clicks.
     /// </summary>
     public sealed class HoverPreview : MonoBehaviour
     {
-        const float Delay = 0.25f, Scale = 2.9f;
-        RectTransform panel;
+        const float Delay = 0.2f, HeightOfScreen = 0.5f, SideWidth = 330, Gap = 14;
+        RectTransform panel, side;
         RawImage image;
+        TextMeshProUGUI oracle;
+        RectTransform reminders;
         TextMeshProUGUI info;
         RectTransform anchor;
         float showAt = -1;
         int cardId = int.MinValue;
+        bool inHand, atPointer;
+        Vector2 pointerAtShow;
 
         public static HoverPreview Create(RectTransform layer)
         {
             var root = Ui.Rect(layer, "Hover Preview");
             var hp = root.gameObject.AddComponent<HoverPreview>();
             hp.panel = root;
-            root.sizeDelta = new Vector2(CardWidget.BaseWidth * Scale, CardWidget.BaseHeight * Scale + 90);
-            root.pivot = new Vector2(0, 0.5f);
+            var canvas = root.gameObject.AddComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = 100; // above lifted hand cards (30) and popups' cards
             var group = root.gameObject.AddComponent<CanvasGroup>();
+            hp.group = group;
             group.blocksRaycasts = false;
             group.interactable = false;
+
+            var shadow = Ui.Panel(root, "Shadow", new Color(0, 0, 0, 0.7f), false);
+            shadow.sprite = Theme.Soft;
+            shadow.type = Image.Type.Sliced;
+            hp.shadow = shadow.rectTransform;
             hp.image = Ui.Rect(root, "Image").gameObject.AddComponent<RawImage>();
-            hp.image.rectTransform.anchorMin = new Vector2(0, 1);
-            hp.image.rectTransform.anchorMax = new Vector2(1, 1);
-            hp.image.rectTransform.pivot = new Vector2(0.5f, 1);
-            hp.image.rectTransform.sizeDelta = new Vector2(0, CardWidget.BaseHeight * Scale);
-            var infoBg = Ui.Panel(root, "Info", new Color(0.04f, 0.05f, 0.07f, 0.92f), false);
-            infoBg.rectTransform.anchorMin = Vector2.zero;
-            infoBg.rectTransform.anchorMax = new Vector2(1, 0);
-            infoBg.rectTransform.pivot = new Vector2(0.5f, 0);
-            infoBg.rectTransform.sizeDelta = new Vector2(0, 84);
-            hp.info = Ui.Text(infoBg.transform, "", 15, Theme.Text);
-            Ui.Stretch(hp.info.rectTransform, 10, 6, 10, 6);
+            hp.image.raycastTarget = false;
+
+            hp.side = Ui.Rect(root, "Text");
+            hp.side.pivot = new Vector2(0, 1);
+            var col = Ui.VCol(hp.side, 8, 0);
+            col.childControlHeight = true;
+            col.childForceExpandHeight = false;
+            hp.side.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            hp.oracle = Box(hp.side, "Oracle", 17, Theme.Text);
+            hp.reminders = Ui.Rect(hp.side, "Keywords");
+            var rcol = Ui.VCol(hp.reminders, 8, 0);
+            rcol.childControlHeight = true;
+            rcol.childForceExpandHeight = false;
+            hp.info = Box(hp.side, "Now", 15, Theme.TextDim);
             root.gameObject.SetActive(false);
             return hp;
         }
 
-        Vector2 pointerAtShow;
-        bool atPointer;
+        RectTransform shadow;
+        CanvasGroup group; // the panel is active while pending (so Update runs) but invisible until its delay passes
+
+        /// <summary>A dark rounded box holding one paragraph.</summary>
+        static TextMeshProUGUI Box(RectTransform parent, string name, float size, Color color)
+        {
+            var bg = Ui.Round(Ui.Panel(parent, name, new Color(0.03f, 0.04f, 0.06f, 0.94f), false));
+            var pad = bg.gameObject.AddComponent<VerticalLayoutGroup>();
+            pad.padding = new RectOffset(14, 14, 10, 10);
+            pad.childControlHeight = pad.childControlWidth = true;
+            pad.childForceExpandHeight = false;
+            var t = Ui.Text(bg.transform, "", size, color, TextAlignmentOptions.TopLeft);
+            t.raycastTarget = false;
+            return t;
+        }
 
         /// <summary>Preview for something that is not a card widget (a stack row, a dialog option): beside the pointer.</summary>
         public void ShowAtPointer(CardState card, string liveInfo)
         {
-            atPointer = true;
-            pointerAtShow = Input.mousePosition;
             Show(card, (RectTransform)panel.parent, liveInfo);
             atPointer = true;
+            pointerAtShow = Input.mousePosition;
         }
 
-        /// <summary>Shows the card next to <paramref name="near"/> after a short delay.</summary>
-        public void Show(CardState card, RectTransform near, string liveInfo)
+        /// <summary>Shows the card next to <paramref name="near"/>; a hand card rises in place over the hand.</summary>
+        public void Show(CardState card, RectTransform near, string liveInfo, bool hand = false)
         {
             if (card == null || near == null || card.faceDown) { Hide(); return; }
             atPointer = false;
+            inHand = hand;
             anchor = near;
-            info.text = liveInfo;
-            info.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(liveInfo));
+            Fill(card, liveInfo);
             if (cardId != card.id)
             {
                 cardId = card.id;
                 image.enabled = false;
                 CardImages.Instance.Get(card.name, card.setCode, tex => { if (cardId == card.id) { image.texture = tex; image.enabled = true; } });
-                showAt = Time.unscaledTime + Delay;
+                showAt = Time.unscaledTime + (hand ? 0 : Delay);
+                group.alpha = 0;
+                panel.gameObject.SetActive(true);
             }
+        }
+
+        void Fill(CardState card, string liveInfo)
+        {
+            oracle.text = string.IsNullOrEmpty(card.text) ? "" : Icons.Symbols(card.text);
+            oracle.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(card.text));
+            Ui.Clear(reminders);
+            if (card.reminders != null)
+                foreach (var r in card.reminders)
+                {
+                    var t = Box(reminders, r.title, 15, Theme.TextDim);
+                    string icon = Icons.KeywordIcons.TryGetValue(r.title, out var g) ? Icons.Game(g) + " " : "";
+                    t.text = "<color=#F2E6C9><b>" + icon + r.title + "</b></color>\n" + Icons.Symbols(r.text);
+                }
+            reminders.gameObject.SetActive(card.reminders != null && card.reminders.Count > 0);
+            info.text = liveInfo ?? "";
+            info.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(liveInfo));
         }
 
         public void Hide()
@@ -85,29 +131,59 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            if (showAt < 0 || Time.unscaledTime < showAt || anchor == null || !anchor.gameObject.activeInHierarchy) return;
-            if (!panel.gameObject.activeSelf) { panel.gameObject.SetActive(true); panel.SetAsLastSibling(); }
-            // Beside the card, on the side with more room, kept inside the screen.
+            if (anchor == null || !anchor.gameObject.activeInHierarchy) { Hide(); return; }
+            if (showAt < 0 || Time.unscaledTime < showAt) return;
+            if (group.alpha < 1) { group.alpha = 1; panel.SetAsLastSibling(); }
             var layer = (RectTransform)panel.parent;
-            Vector2 card;
+            float h = layer.rect.height * HeightOfScreen, w = h * CardWidget.BaseWidth / CardWidget.BaseHeight;
+            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f); // layer is centre-pivoted: local = anchored
+            panel.pivot = new Vector2(0.5f, 0.5f);
+            panel.sizeDelta = new Vector2(w, h);
+            image.rectTransform.anchorMin = Vector2.zero;
+            image.rectTransform.anchorMax = Vector2.one;
+            image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
+            shadow.anchorMin = Vector2.zero;
+            shadow.anchorMax = Vector2.one;
+            shadow.offsetMin = new Vector2(-18, -24);
+            shadow.offsetMax = new Vector2(18, 12);
+
+            Vector2 at;
             float half;
             if (atPointer)
             {
-                // Hide once the pointer has clearly moved away from what it was over.
                 if (((Vector2)Input.mousePosition - pointerAtShow).sqrMagnitude > 140 * 140) { Hide(); return; }
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, Input.mousePosition, null, out card);
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, Input.mousePosition, null, out at);
                 half = 30;
             }
             else
             {
-                card = layer.InverseTransformPoint(anchor.TransformPoint(anchor.rect.center));
-                half = anchor.rect.width * anchor.lossyScale.x / layer.lossyScale.x / 2 + 12;
+                at = layer.InverseTransformPoint(anchor.TransformPoint(anchor.rect.center));
+                half = anchor.rect.width * anchor.lossyScale.x / layer.lossyScale.x / 2 + Gap;
             }
-            bool right = card.x < layer.rect.center.x;
-            panel.pivot = new Vector2(right ? 0 : 1, 0.5f);
-            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f); // layer is centre-pivoted: local = anchored
-            float y = Mathf.Clamp(card.y, layer.rect.yMin + panel.rect.height / 2, layer.rect.yMax - panel.rect.height / 2);
-            panel.anchoredPosition = new Vector2(card.x + (right ? half : -half), y);
+
+            Vector2 centre;
+            bool textRight;
+            if (inHand)
+            {
+                // Rises from the bottom edge, centred on the hand card, over the hand.
+                centre = new Vector2(at.x, layer.rect.yMin + h / 2 + 12);
+                textRight = at.x < layer.rect.xMax - w / 2 - SideWidth - 2 * Gap;
+            }
+            else
+            {
+                bool right = at.x < layer.rect.center.x;
+                centre = new Vector2(at.x + (right ? half + w / 2 : -half - w / 2), at.y);
+                textRight = right;
+            }
+            centre.x = Mathf.Clamp(centre.x, layer.rect.xMin + w / 2 + 8, layer.rect.xMax - w / 2 - 8);
+            centre.y = Mathf.Clamp(centre.y, layer.rect.yMin + h / 2 + 8, layer.rect.yMax - h / 2 - 8);
+            panel.anchoredPosition = centre;
+
+            // The text column beside the image, on the open side, top-aligned with the card.
+            side.anchorMin = side.anchorMax = new Vector2(textRight ? 1 : 0, 1);
+            side.pivot = new Vector2(textRight ? 0 : 1, 1);
+            side.sizeDelta = new Vector2(SideWidth, side.sizeDelta.y);
+            side.anchoredPosition = new Vector2(textRight ? Gap : -Gap, 0);
         }
     }
 }

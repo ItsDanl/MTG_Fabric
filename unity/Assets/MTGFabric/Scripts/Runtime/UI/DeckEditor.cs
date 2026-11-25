@@ -239,6 +239,7 @@ namespace MTGFabric.UI
                 try
                 {
                     var r = JObject.Parse(line ?? "{}");
+                    DeckLegality.Record(r); // the play menu offers only decks Forge accepted
                     var problems = r["problems"]?.Select(p => (string)p).ToList() ?? new List<string>();
                     Status((bool?)r["ok"] == true
                         ? "<color=#5CC27A>Forge: legal Commander deck</color>"

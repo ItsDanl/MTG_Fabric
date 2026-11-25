@@ -10,17 +10,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Checks a deck file with Forge: unknown cards (DeckText) and Forge's own Commander rules
+ * Checks deck files with Forge: unknown cards (DeckText) and Forge's own Commander rules
  * (DeckFormat.Commander: deck size, singleton, colour identity, banned cards, legal commander).
- * Prints one JSON line: {"ok":true|false,"cards":100,"problems":["..."]}.
+ * One deck prints one JSON line: {"file":"...","ok":true|false,"cards":100,"problems":["..."]}.
+ * Several decks (one Forge start for all) print one line: {"decks":[ ...one object per deck... ]}.
  *
- * Usage: java -cp mtg-bridge.jar mtgbridge.DeckCheck <forge-res-folder> <deck.txt>
+ * Usage: java -cp mtg-bridge.jar mtgbridge.DeckCheck <forge-res-folder> <deck.txt> [<deck.txt> ...]
  */
 public class DeckCheck {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2) {
-            System.out.println("Usage: DeckCheck <forge-res-folder> <deck.txt>");
+            System.out.println("Usage: DeckCheck <forge-res-folder> <deck.txt> [<deck.txt> ...]");
             return;
         }
         String res = args[0].endsWith("/") ? args[0] : args[0] + "/";
@@ -29,8 +30,28 @@ public class DeckCheck {
         HeadlessMatch.startEngine(res);
         CustomContent.loadCustomCards("content/custom_cards");
 
+        JsonArray all = new JsonArray();
+        for (int i = 1; i < args.length; i++) all.add(check(args[i]));
+        System.setOut(out);
+        if (all.size() == 1) {
+            System.out.println(all.get(0));
+        } else {
+            JsonObject result = new JsonObject();
+            result.add("decks", all);
+            System.out.println(result);
+        }
+        System.exit(0);
+    }
+
+    private static JsonObject check(String file) {
         List<String> problems = new ArrayList<>();
-        Deck deck = DeckText.read(new File(args[1]), problems);
+        Deck deck;
+        try {
+            deck = DeckText.read(new File(file), problems);
+        } catch (Exception e) {
+            deck = null;
+            problems.add("Could not read the deck: " + e.getMessage());
+        }
         int cards = 0;
         if (deck != null) {
             cards = deck.getMain().countAll() + deck.getCommanders().size();
@@ -38,13 +59,12 @@ public class DeckCheck {
             if (rules != null) problems.add(rules);
         }
         JsonObject result = new JsonObject();
+        result.addProperty("file", file);
         result.addProperty("ok", deck != null && problems.isEmpty());
         result.addProperty("cards", cards);
         JsonArray list = new JsonArray();
         problems.forEach(list::add);
         result.add("problems", list);
-        System.setOut(out);
-        System.out.println(result);
-        System.exit(0);
+        return result;
     }
 }

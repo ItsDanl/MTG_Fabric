@@ -90,6 +90,24 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - Redesign round 2 (2026-11-25): menu with commander-art backdrop, deck tiles, AI seats as portraits, one big PLAY;
   table with your hero badge + commander pedestal beside the hand, history behind a toggle, turn as five pips on the
   seam, boards scale to fit, opponent plates with portrait rings; spinners while Forge works.
+- Round 3 (2026-11-25, the user's play-test list):
+  - House rule: Commander always gets a free first mulligan, also 1-vs-1 (Forge patch 0003).
+  - Cards: no more black bars over the art. Counters as circles off the top-right corner in Forge's colours (×N when
+    more than one, name on hover), keyword icons and summoning sickness off the left edge (Forge's reminder text on
+    hover), P/T on a plate over the printed box (damage shown in red).
+  - Hover preview (no right-click zoom): half the screen high, over everything; a hand card rises in place over the
+    hand. Beside it Forge's Oracle text and every keyword with its reminder text (parameters filled in, per card).
+  - One place for Forge's instructions: a large banner under the phase ladder. Every popup decision is centre stage
+    in the same style (big title, gold primary, dark secondary); card choices show as cards (overlapping row with
+    hover lift, grid for big searches); the card a question is about is shown on the left.
+  - Mulligan: hand big and overlapping with hover lift; putting cards on the bottom is the same centre-stage view
+    (click cards; Forge's `GameView.isMulligan` flag).
+  - A spell being cast stays visible (hovers right of centre, gold glow) until Forge puts it on the stack or back.
+  - Phase ladder: one pip per step (10), so you can stop at Upkeep, Declare Blockers, End step… on either turn.
+    Ctrl held = full control while held, Ctrl+Shift = locked, shown over the ladder.
+  - Decks: only decks Forge accepts as legal Commander decks can be played (checked automatically in the background,
+    one Forge run for all, remembered per deck text in `legality.json`); `bridge/test-decks` are development decks,
+    always playable and labelled. The Decks page shows every deck with "Not legal" + Forge's reasons on hover.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
@@ -115,12 +133,16 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   Forge's check runs automatically with a spinner. Game-start screen has a spinner.
 - (2026-11-25) Frame hitches: cached card images were decoded on the main thread; now decoded in the background
   (`DownloadHandlerTexture`, GPU-only with mipmaps).
+- (2026-11-25) The hover preview never appeared: its `Update` lived on the object that starts hidden, so it never
+  ran (only the right-click zoom worked). It is now active-but-invisible while waiting for its delay.
 - (2026-11-25) "Keep this hand?" stayed on screen during the opponents' turns: our `JsonGuiGame.awaitNextInput`
   (opponent pacing) never called Forge's own, which greys the buttons and shows "Waiting for…" 250 ms after an input
   ends. It now calls `super` first; the next input cancels it (Forge's `InputBase.showMessageInitial`).
 
 ## Roadmap (next concrete tasks)
-1. Keep polishing play feel (animations, sound, readability) — the current priority.
+1. Keep polishing play feel — the current priority. Next from the user's list: card play animations, a visual
+   overhaul (free Unity/asset-store assets that fit the look), the rest of `docs/FEATURE_PARITY.md` (yield options,
+   auto-yield / always-accept triggers, attack-all, concede, shortcut help).
 2. Horde mode.
 3. Packaging for friends (Phase 7).
 4. Campaign later.

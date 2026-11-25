@@ -22,6 +22,8 @@ namespace MTGFabric.Game
         public HelloMessage Hello { get; private set; }
         /// <summary>Keyword → Forge's reminder text, for explaining keywords on hover.</summary>
         public Dictionary<string, string> Glossary { get; private set; } = new Dictionary<string, string>();
+        /// <summary>Forge's label and colour per counter name.</summary>
+        public Dictionary<string, CounterInfo> CounterStyles { get; private set; } = new Dictionary<string, CounterInfo>();
         /// <summary>Sent right after hello when set: {"type":"join","name","code","deckText"} (online games).</summary>
         public Newtonsoft.Json.Linq.JObject JoinMessage;
         public StateMessage State { get; private set; }
@@ -169,6 +171,7 @@ namespace MTGFabric.Game
                     break;
                 case GlossaryMessage g:
                     Glossary = g.keywords;
+                    CounterStyles = g.counters;
                     break;
                 case DeckReportMessage dr:
                     foreach (var d in dr.decks.Where(d => d.problems.Count > 0))
@@ -304,11 +307,15 @@ namespace MTGFabric.Game
             SendStops();
         }
 
+        /// <summary>Full control locked on (Ctrl+Shift) rather than held (Ctrl).</summary>
+        public bool FullControlLocked { get; set; }
+
         public void SetFullControl(bool enabled)
         {
             if (FullControl == enabled) return;
             FullControl = enabled;
             SendStops();
+            Changed?.Invoke();
         }
 
         void SendStops()

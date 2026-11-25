@@ -19,8 +19,7 @@ namespace MTGFabric.UI
     /// The Forge highlight (blue playable / amber auto-tap / rose selectable / white chosen) comes with an icon badge,
     /// so colour is never the only signal. Hover shows the card in the inspector; click sends selectCard.
     /// </summary>
-    public sealed class CardWidget : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler,
-        IPointerDownHandler, IPointerUpHandler
+    public sealed class CardWidget : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
     {
         public const float BaseWidth = 100, BaseHeight = 140;
         /// <summary>Every card this widget stands for (a pile of identical cards), set by the table.</summary>
@@ -36,11 +35,12 @@ namespace MTGFabric.UI
         string boundKey;
         float tapAngle, shownTapAngle;
         Vector2 motionOffset;
+        RectTransform badges; // upright layer around the card: counters, keywords, P/T (never turned when tapped)
+        Vector2 cardSize;
         float shakeAge = -1;
 
-        /// <summary>Right mouse button held on a card: show it large (Arena-style zoom); released: hide.</summary>
-        public static event Action<CardState> ZoomStarted;
-        public static event Action ZoomEnded;
+        /// <summary>Extra offset of the visuals (e.g. a hovered card rising out of a row).</summary>
+        public Vector2 Lift;
 
         /// <summary>A short sideways shake (e.g. Forge refused the click).</summary>
         public void Shake() => shakeAge = 0;
@@ -113,13 +113,15 @@ namespace MTGFabric.UI
                 shake = shakeAge > 0.3f ? 0 : Mathf.Sin(shakeAge * 60) * 10 * (1 - shakeAge / 0.3f);
                 if (shakeAge > 0.3f) shakeAge = -1;
             }
-            motion.anchoredPosition = motionOffset + new Vector2(shake, 0);
+            motion.anchoredPosition = motionOffset + new Vector2(shake, 0) + Lift;
             if (!Mathf.Approximately(shownTapAngle, tapAngle))
             {
                 shownTapAngle = Mathf.Lerp(shownTapAngle, tapAngle, t);
                 if (Mathf.Abs(shownTapAngle - tapAngle) < 0.5f) shownTapAngle = tapAngle;
                 if (GetComponent<HandCard>() == null)
-                    foreach (Transform v in motion) v.localRotation = Quaternion.Euler(0, 0, shownTapAngle);
+                    foreach (Transform v in motion)
+                        if (v != badges) v.localRotation = Quaternion.Euler(0, 0, shownTapAngle);
+                FitBadges();
             }
         }
 
@@ -186,32 +188,6 @@ namespace MTGFabric.UI
                 }
             }
 
-            // Live game info (stays visible over the image): counters, status, current P/T with damage.
-            var sb = new StringBuilder();
-            if (card.counters != null)
-                foreach (var kv in card.counters) sb.Append(kv.Value).Append(' ').Append(CounterName(kv.Key)).Append("  ");
-            if (card.summoningSick && card.IsCreature) sb.Append(Icons.Game(Icons.Hourglass, "#C9CED8")).Append(' ');
-            if (sb.Length > 0 || card.IsCreature)
-            {
-                var bar = Ui.Panel(frame.transform, "Info", new Color(0, 0, 0, 0.72f), false);
-                bar.rectTransform.anchorMin = Vector2.zero;
-                bar.rectTransform.anchorMax = new Vector2(1, 0.18f);
-                bar.rectTransform.offsetMin = new Vector2(2, 2);
-                bar.rectTransform.offsetMax = new Vector2(-2, 0);
-                var status = Ui.Text(bar.transform, sb.ToString().Trim(), fs * 0.75f, Theme.Text, TextAlignmentOptions.MidlineLeft, "Status");
-                Ui.Stretch(status.rectTransform, 3, 0, 28 * scale, 0);
-                status.textWrappingMode = TextWrappingModes.NoWrap;
-                if (card.IsCreature)
-                {
-                    string pt = card.power + "/" + card.toughness;
-                    if (card.damage > 0) pt += " <color=#F87171>(-" + card.damage + ")</color>";
-                    var ptText = Ui.Text(bar.transform, pt, fs * 1.05f, Color.white, TextAlignmentOptions.MidlineRight, "PT");
-                    Ui.Stretch(ptText.rectTransform, 2, 0, 3, 0);
-                    ptText.fontStyle = FontStyles.Bold;
-                    ptText.textWrappingMode = TextWrappingModes.NoWrap;
-                }
-            }
-
             if (!card.faceDown)
             {
                 CardImages.Instance.Get(card.name, card.setCode, tex =>
@@ -234,23 +210,7 @@ namespace MTGFabric.UI
                 Ui.Stretch(t.rectTransform);
             }
 
-            if (card.keywords != null && !card.faceDown)
-            {
-                var icons = new StringBuilder();
-                foreach (string k in card.keywords)
-                    if (Icons.KeywordIcons.TryGetValue(k, out var glyph)) icons.Append(Icons.Game(glyph)).Append('\n');
-                if (icons.Length > 0)
-                {
-                    var column = Ui.Panel(frame.transform, "Keywords", new Color(0, 0, 0, 0.6f), false);
-                    column.rectTransform.anchorMin = new Vector2(0, 0.2f);
-                    column.rectTransform.anchorMax = new Vector2(0, 0.85f);
-                    column.rectTransform.pivot = new Vector2(0, 0.5f);
-                    column.rectTransform.sizeDelta = new Vector2(16 * scale + 6, 0);
-                    var t = Ui.Text(column.transform, icons.ToString().TrimEnd(), fs * 0.95f, Color.white, TextAlignmentOptions.Top, "Icons");
-                    Ui.Stretch(t.rectTransform, 1, 2, 1, 2);
-                    t.overflowMode = TextOverflowModes.Truncate;
-                }
-            }
+            Badges(cell, card, w, h, scale);
 
             if (combatNote != null)
             {
@@ -296,15 +256,6 @@ namespace MTGFabric.UI
             HoverStarted?.Invoke(this);
         }
 
-        public void OnPointerDown(PointerEventData e)
-        {
-            if (e.button == PointerEventData.InputButton.Right) ZoomStarted?.Invoke(card);
-        }
-
-        public void OnPointerUp(PointerEventData e)
-        {
-            if (e.button == PointerEventData.InputButton.Right) ZoomEnded?.Invoke();
-        }
         public void OnPointerExit(PointerEventData e) => HoverEnded?.Invoke(this);
         public void OnPointerClick(PointerEventData e)
         {
@@ -426,14 +377,111 @@ namespace MTGFabric.UI
             return dash > 0 ? typeLine.Substring(0, dash) : typeLine;
         }
 
-        static string CounterName(string forgeName)
+        /// <summary>Forge's label and colour per counter name (from the glossary message).</summary>
+        public static Dictionary<string, CounterInfo> CounterStyles = new Dictionary<string, CounterInfo>();
+
+        /// <summary>
+        /// The upright layer: counters as circles off the top-right corner (×N when more than one), keyword icons off
+        /// the left edge, summoning sickness under them, P/T on a plate over the printed box. Each explains itself on hover.
+        /// </summary>
+        void Badges(Transform cell, CardState card, float w, float h, float scale)
         {
-            switch (forgeName)
+            badges = Ui.Rect(cell, "Badges");
+            cardSize = new Vector2(w, h);
+            FitBadges();
+            float d = Mathf.Max(20, 26 * scale);
+
+            int i = 0;
+            if (card.counters != null)
+                foreach (var kv in card.counters)
+                {
+                    CounterStyles.TryGetValue(kv.Key, out var style);
+                    var color = style != null ? Theme.Hex(style.color) : Color.white;
+                    var fill = new Color(color.r * 0.45f, color.g * 0.45f, color.b * 0.45f, 0.96f);
+                    var circle = Circle(badges, new Vector2(1, 1), new Vector2(d * 0.35f, -d * 0.15f - i * (d + 3)), d, fill, color);
+                    string label = style?.label ?? kv.Key;
+                    var t = Ui.Text(circle, label, d * (label.Length <= 2 ? 0.45f : label.Length <= 5 ? 0.3f : 0.24f), Color.white, TextAlignmentOptions.Center);
+                    Ui.Stretch(t.rectTransform, 1, 0, 1, 0);
+                    t.fontStyle = FontStyles.Bold;
+                    t.textWrappingMode = TextWrappingModes.NoWrap;
+                    t.raycastTarget = false;
+                    if (kv.Value > 1)
+                    {
+                        var n = Ui.Round(Ui.Panel(circle, "Amount", new Color(0.03f, 0.04f, 0.06f, 0.95f), false));
+                        n.rectTransform.anchorMin = n.rectTransform.anchorMax = new Vector2(1, 0);
+                        n.rectTransform.sizeDelta = new Vector2(d * 0.85f, d * 0.5f);
+                        n.rectTransform.anchoredPosition = new Vector2(0, d * 0.05f);
+                        var nt = Ui.Text(n.transform, "×" + kv.Value, d * 0.34f, Color.white, TextAlignmentOptions.Center);
+                        Ui.Stretch(nt.rectTransform);
+                        nt.fontStyle = FontStyles.Bold;
+                        nt.raycastTarget = false;
+                    }
+                    Tooltip.Attach(circle.GetComponent<Image>(), kv.Value + " " + kv.Key + (kv.Value == 1 ? " counter" : " counters"));
+                    i++;
+                }
+
+            int j = 0;
+            float k = d * 0.85f;
+            if (card.keywords != null && !card.faceDown)
+                foreach (string kw in card.keywords)
+                {
+                    if (!Icons.KeywordIcons.TryGetValue(kw, out var glyph)) continue;
+                    var circle = Circle(badges, new Vector2(0, 1), new Vector2(-k * 0.3f, -k * 0.6f - j * (k + 3)), k, new Color(0.05f, 0.06f, 0.08f, 0.92f), new Color(1, 1, 1, 0.35f));
+                    var t = Ui.Text(circle, Icons.Game(glyph), k * 0.55f, Color.white, TextAlignmentOptions.Center);
+                    Ui.Stretch(t.rectTransform);
+                    t.raycastTarget = false;
+                    var rem = card.reminders?.Find(r => r.title.StartsWith(kw, StringComparison.OrdinalIgnoreCase));
+                    Tooltip.Attach(circle.GetComponent<Image>(), "<b>" + (rem?.title ?? kw) + "</b>" + (rem != null ? "\n<color=#C9CED8>" + rem.text + "</color>" : ""));
+                    j++;
+                }
+            if (card.summoningSick && card.IsCreature && !card.faceDown)
             {
-                case "P1P1": return "+1/+1";
-                case "M1M1": return "-1/-1";
-                default: return forgeName.ToLowerInvariant();
+                var circle = Circle(badges, new Vector2(0, 1), new Vector2(-k * 0.3f, -k * 0.6f - j * (k + 3)), k, new Color(0.05f, 0.06f, 0.08f, 0.92f), new Color(1, 1, 1, 0.35f));
+                var t = Ui.Text(circle, Icons.Game(Icons.Hourglass, "#C9CED8"), k * 0.5f, Color.white, TextAlignmentOptions.Center);
+                Ui.Stretch(t.rectTransform);
+                t.raycastTarget = false;
+                Tooltip.Attach(circle.GetComponent<Image>(), "<b>Summoning sick</b>\n<color=#C9CED8>It can't attack or use abilities with {T} in the cost until its controller's next turn.</color>");
             }
+
+            if (card.IsCreature && !card.faceDown)
+            {
+                // Over the printed P/T box; damage lowers the toughness shown, in red.
+                var plate = Ui.Round(Ui.Panel(badges, "PT", new Color(0.04f, 0.04f, 0.05f, 0.94f), false));
+                plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = plate.rectTransform.pivot = new Vector2(1, 0);
+                plate.rectTransform.sizeDelta = new Vector2(w * 0.36f, h * 0.11f);
+                plate.rectTransform.anchoredPosition = new Vector2(-w * 0.03f, h * 0.025f);
+                var o = plate.gameObject.AddComponent<Outline>();
+                o.effectColor = new Color(1, 1, 1, 0.25f);
+                string tough = card.damage > 0 ? "<color=#F87171>" + (card.toughness - card.damage) + "</color>" : card.toughness.ToString();
+                var pt = Ui.Text(plate.transform, card.power + "/" + tough, Mathf.Max(11, h * 0.08f), Color.white, TextAlignmentOptions.Center);
+                Ui.Stretch(pt.rectTransform);
+                pt.fontStyle = FontStyles.Bold;
+                pt.textWrappingMode = TextWrappingModes.NoWrap;
+                pt.overflowMode = TextOverflowModes.Overflow;
+                pt.raycastTarget = false;
+            }
+        }
+
+        static RectTransform Circle(RectTransform parent, Vector2 corner, Vector2 offset, float d, Color fill, Color ring)
+        {
+            var c = Ui.Panel(parent, "Badge", fill, false);
+            c.sprite = Theme.Circle;
+            var rt = c.rectTransform;
+            rt.anchorMin = rt.anchorMax = corner;
+            rt.sizeDelta = new Vector2(d, d);
+            rt.anchoredPosition = offset;
+            var o = c.gameObject.AddComponent<Outline>();
+            o.effectColor = ring;
+            o.effectDistance = new Vector2(1.2f, -1.2f);
+            return rt;
+        }
+
+        /// <summary>The badge layer covers the card as it is shown now: upright, or turned sideways when tapped.</summary>
+        void FitBadges()
+        {
+            if (badges == null) return;
+            float a = Mathf.Abs(shownTapAngle) / 90f;
+            badges.sizeDelta = Vector2.Lerp(cardSize, new Vector2(cardSize.y, cardSize.x), a);
         }
     }
 }

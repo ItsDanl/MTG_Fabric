@@ -33,6 +33,8 @@ namespace MTGFabric.Protocol
         public string phase = "";
         public int activePlayerId = -1;
         public bool gameOver;
+        /// <summary>A player is putting cards on the bottom after a mulligan (Forge's GameView.isMulligan).</summary>
+        public bool mulligan;
         public List<PlayerState> players = new List<PlayerState>();
         public List<StackItemState> stack = new List<StackItemState>();
         public List<CombatEntry> combat = new List<CombatEntry>();
@@ -100,6 +102,8 @@ namespace MTGFabric.Protocol
         public Dictionary<string, int> counters;
         /// <summary>Current evergreen keywords (including granted ones), e.g. "Flying", "Deathtouch".</summary>
         public List<string> keywords;
+        /// <summary>Every keyword on the card with its reminder text (Forge's), for the hover panel.</summary>
+        public List<KeywordReminder> reminders;
 
         public bool HasKeyword(string k) => keywords != null && keywords.Contains(k);
 
@@ -217,6 +221,21 @@ namespace MTGFabric.Protocol
     public sealed class GlossaryMessage : ServerMessage
     {
         public Dictionary<string, string> keywords = new Dictionary<string, string>();
+        /// <summary>Forge's short label and colour per counter name, e.g. "Lore" → LORE, #D1C6A1.</summary>
+        public Dictionary<string, CounterInfo> counters = new Dictionary<string, CounterInfo>();
+    }
+
+    public sealed class CounterInfo
+    {
+        public string label;
+        public string color;
+    }
+
+    /// <summary>A keyword on a card with Forge's reminder text, parameters filled in.</summary>
+    public sealed class KeywordReminder
+    {
+        public string title;
+        public string text;
     }
 
     /// <summary>Sent after hello: how Forge read each deck (unknown cards, unreadable lines).</summary>

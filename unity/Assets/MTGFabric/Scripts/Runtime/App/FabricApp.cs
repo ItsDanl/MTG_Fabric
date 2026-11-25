@@ -262,8 +262,18 @@ namespace MTGFabric.App
             bool enter = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
             if (enter && shift) session.PassUntilEndOfTurn();
             else if ((enter || Input.GetKeyDown(KeyCode.Space)) && session.Buttons.ok.enabled) session.PressOk();
-            if (Input.GetKeyDown(KeyCode.LeftControl) || Input.GetKeyDown(KeyCode.RightControl))
-                session.SetFullControl(!session.FullControl);
+            // Arena: hold Ctrl = full control while held; Ctrl+Shift = full control locked on / off.
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            bool ctrlDown = Input.GetKeyDown(KeyCode.LeftControl) || Input.GetKeyDown(KeyCode.RightControl);
+            bool shiftDown = Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
+            if ((ctrlDown && shift) || (shiftDown && ctrl))
+            {
+                session.FullControlLocked = !session.FullControlLocked;
+                session.SetFullControl(session.FullControlLocked);
+            }
+            else if (ctrlDown && !session.FullControlLocked) session.SetFullControl(true);
+            if ((Input.GetKeyUp(KeyCode.LeftControl) || Input.GetKeyUp(KeyCode.RightControl)) && !session.FullControlLocked)
+                session.SetFullControl(false);
             if (Input.GetKeyDown(KeyCode.Z)) session.Undo();
             if (Input.GetKeyDown(KeyCode.Escape)) table.Cancel();
         }

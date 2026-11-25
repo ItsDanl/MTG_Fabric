@@ -21,7 +21,8 @@ namespace MTGFabric.UI
         readonly Action<string, int, string, string, string> onJoin; // host, port, code, deck file, player name
         int friends;
         RectTransform friendsRow, joinPopup;
-        List<string> decks = new List<string>();
+        List<string> decks = new List<string>();    // playable: legal (Forge-checked) or development test decks
+        List<string> allDecks = new List<string>(); // every deck file, for the deck editor
         string myDeck;
         readonly List<string> aiDecks = new List<string>();
         RectTransform deckList, opponents, modeRow, countRow, difficultyRow, playPage, decksPage, tiles, importPopup;
@@ -234,12 +235,21 @@ namespace MTGFabric.UI
                     initial.gameObject.SetActive(false);
                 });
             if (!selected) art.color = new Color(0.72f, 0.72f, 0.75f);
-            var label = Ui.Text(cell, "<b>" + model.Name + "</b>" + NLS + "<size=13><color=#8A93A6>" + (commander?.Name ?? "no commander") + "</color></size>",
+            // Forge's verdict: development decks and unchecked or illegal decks say so; legal decks need no tag.
+            bool dev = DeckLegality.IsDevDeck(file, repoRoot);
+            bool? legal = DeckLegality.IsLegal(file);
+            string tag = dev ? "<color=#B8A06A>DEV TEST DECK</color>"
+                : legal == false ? "<color=#F87171>Not legal</color>"
+                : legal == null ? "<color=#8A93A6>Checking with Forge…</color>" : "";
+            var label = Ui.Text(cell, "<b>" + model.Name + "</b>" + NLS + "<size=13><color=#8A93A6>" + (commander?.Name ?? "no commander") + "</color>"
+                + (tag.Length > 0 ? NLS + tag : "") + "</size>",
                 17, selected ? Theme.Gold : Theme.Text, TextAlignmentOptions.Top, "Label");
+            if (legal == false && !dev)
+                Tooltip.Attach(label, "<b>Forge: not a legal Commander deck</b>\n" + string.Join("\n", DeckLegality.Problems(file)));
             label.rectTransform.anchorMin = new Vector2(0, 0.5f);
             label.rectTransform.anchorMax = new Vector2(1, 0.5f);
             label.rectTransform.pivot = new Vector2(0.5f, 1);
-            label.rectTransform.sizeDelta = new Vector2(0, 56);
+            label.rectTransform.sizeDelta = new Vector2(0, 74);
             label.rectTransform.anchoredPosition = new Vector2(0, TileY(false) - h / 2 - 8);
             var hit = cell.gameObject.AddComponent<Image>();
             hit.color = Color.clear;
@@ -318,7 +328,7 @@ namespace MTGFabric.UI
         void RedrawTiles()
         {
             Ui.Clear(tiles);
-            foreach (string file in decks)
+            foreach (string file in allDecks)
             {
                 string f = file;
                 var tile = DeckTile(tiles, f, false, () => editor.Open(f), "Tile " + DeckLibrary.DisplayName(f));
@@ -414,8 +424,17 @@ namespace MTGFabric.UI
 
         void Reload()
         {
-            decks = DeckLibrary.List(repoRoot);
+            allDecks = DeckLibrary.List(repoRoot);
+            decks = allDecks.Where(d => DeckLegality.Playable(d, repoRoot)).ToList();
             models.Clear(); // decks may have been edited or imported
+            // Decks Forge hasn't judged yet (new, imported or edited) are checked in the background, then appear.
+            DeckLegality.CheckUnchecked(allDecks.Where(d => !DeckLegality.IsDevDeck(d, repoRoot)),
+                ForgeServerSettings.CreateDefault(Application.dataPath), () =>
+                {
+                    if (root == null || !root.gameObject.activeInHierarchy) return;
+                    Reload();
+                    if (decksPage.gameObject.activeSelf) RedrawTiles();
+                });
             if (myDeck == null || !decks.Contains(myDeck)) myDeck = decks.FirstOrDefault();
             if (aiDecks.Count == 0) SetOpponents(1);
             for (int i = 0; i < aiDecks.Count; i++) if (!decks.Contains(aiDecks[i])) aiDecks[i] = Pick(i + 1);
