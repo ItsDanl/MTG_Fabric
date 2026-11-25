@@ -121,9 +121,11 @@ namespace MTGFabric.Tests
                 var picker = GameObject.Find("Card Picker");
                 if (picker != null && picker.activeInHierarchy)
                 {
-                    var card = Me.library.FirstOrDefault(c => Session.HighlightFor(c.id) == CardHighlight.Selectable);
-                    Assert.IsNotNull(card, "picker is open but no selectable library card was sent");
-                    picked = card.id;
+                    Assert.IsTrue(Me.library.Any(c => Session.HighlightFor(c.id) == CardHighlight.Selectable),
+                        "picker is open but no selectable library card was sent");
+                    // Identical cards are piled: the pile's widget is the card a click picks.
+                    var widget = picker.GetComponentsInChildren<CardWidget>().First();
+                    picked = widget.CardId;
                     yield return Screenshot("05-library-search");
                     ClickCardWidget(picked);
                     break;

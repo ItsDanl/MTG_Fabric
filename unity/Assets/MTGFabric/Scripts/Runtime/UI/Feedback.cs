@@ -55,6 +55,25 @@ namespace MTGFabric.UI
         static float Env(float t, float length, float attack) => t < attack ? t / attack : Mathf.Pow(1 - (t - attack) / (length - attack), 2);
     }
 
+    /// <summary>Fades a UI element out and removes it (turn banner).</summary>
+    public sealed class FadeOut : MonoBehaviour
+    {
+        public float Duration = 1f;
+        float age;
+        CanvasGroup group;
+
+        void Start() => group = Ui.GetOrAdd<CanvasGroup>(gameObject);
+
+        void Update()
+        {
+            age += Time.unscaledDeltaTime;
+            float t = age / Duration;
+            if (group != null) group.alpha = t < 0.6f ? 1 : 1 - (t - 0.6f) / 0.4f;
+            transform.localScale = Vector3.one * (1 + 0.04f * t);
+            if (t >= 1) Destroy(gameObject);
+        }
+    }
+
     /// <summary>A number that floats up and fades (life lost or gained).</summary>
     public sealed class FloatingNumber : MonoBehaviour
     {

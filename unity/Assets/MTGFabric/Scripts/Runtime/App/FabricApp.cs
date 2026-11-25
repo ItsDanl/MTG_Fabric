@@ -220,7 +220,7 @@ namespace MTGFabric.App
             connection = new ForgeConnection { RawLog = WriteProtocolLog };
             session = new GameSession(connection) { JoinMessage = joinMessage };
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
-            table = new TableScreen(canvas.transform, session, ShowMenu);
+            table = new TableScreen(canvas.transform, session, ShowMenu, () => StartGame(lastSetup));
             statusScreen.SetAsLastSibling();
             connection.ConnectAsync(host, port, host == "127.0.0.1" ? 15 : 30);
         }
