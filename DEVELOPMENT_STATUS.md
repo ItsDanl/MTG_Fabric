@@ -78,18 +78,22 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - Arena pass (part): stops on the phase bar, Ctrl full control, auto-pass when nothing to do, Space/Enter/Shift+Enter/Z,
   fanned hand with hover lift, drag to play, drag to reorder, icons instead of words, history = what was played.
 
+- Arena pass: target/attack arrows, drag-to-block, context main button, token images, damage assignment and
+  Scry/Surveil (`arrange`) browsers, piles in pickers, play/death animations (FLIP slides, flying cards).
+- Focus / Table / Windows board views; reconnect after a dropped connection (seat token, 3-minute grace).
+- Overlord: three Eldrazi commanders (Ulamog + two custom: Vhoruun, Sereth), emblem difficulties.
+- UI overhaul: hover preview beside the card (no inspector column), hero-corner life badges, table surface,
+  history as "Player › Card" with previews, turn banner, centre-stage mulligan, Victory/Defeat screen with Rematch,
+  prompt banner over the board, Forge-paced opponent actions (read time, faster in bursts).
+- Keywords: icon column + visual effects per keyword, plain-language explanations on hover (Forge's reminder text).
+- Main menu: Play / Decks (editor, Moxfield import) / Join.
+
 ## Incomplete / known gaps
-- Arena pass, still to do: arrows for targets/attacks, drag a blocker onto an attacker, one big context button with short
-  labels, library/graveyard/exile as piles, play animations, token images (Scryfall token lookup), multiplayer layout polish.
-- Damage assignment: only Forge's standard split can be accepted; custom splits not yet.
-- `arrange` request for Scry/Surveil (two-zone browser) and Cultivate-style destination hints.
-- No reconnect: a lost connection shows an error screen with "Try again" / "Menu". Online: if a friend drops,
-  the game continues with their seat idle (Forge waits on their decisions). Reconnect needs server support (planned).
-- Horde mode: needs the hordemagic decklist and rules decisions (see questions for the user).
-- Overlord: the boss uses a normal Eldrazi Commander deck; the "3 Eldrazi commanders" design and final emblem sets per
-  difficulty are open decisions.
-- `HumanGameServer` doesn't expose coop rules / emblems yet (Phase 4/5). Emblems other than Unbreakable not re-run on Windows.
-- Bundled Java runtime + self-contained build (Phase 7).
+- Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
+- Packaging (Phase 7): install folder with a jlink runtime (tested, 82 MB) + jar + Forge res + GPL notice.
+- Polish ideas from the user's research doc not done yet: MTGO-style number shortcuts, colour-blind option,
+  a richer action log.
+- Campaign mode: on hold until the game plays better than Arena (user's decision).
 - JDK 25 prints a harmless "restricted method / native access" warning at server start.
 
 ## Bugs fixed this session (root causes)
@@ -100,7 +104,7 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - Inspector text kept stale state; image overlapped text (AspectRatioFitter overrides anchors).
 
 ## Roadmap (next concrete tasks)
-1. Arena pass: arrows, drag-to-block, context button, zone piles, animations, token images.
-2. Damage assignment UI; `arrange` (Scry/Surveil) browser.
-3. Table and Windows views (Phase 3), settings persistence.
-4. Phases 4–7 as in `docs/DIRECTIVE.md`.
+1. Keep polishing play feel (animations, sound, readability) — the current priority.
+2. Horde mode.
+3. Packaging for friends (Phase 7).
+4. Campaign later.
