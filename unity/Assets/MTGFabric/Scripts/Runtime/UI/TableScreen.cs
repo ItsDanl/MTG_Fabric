@@ -292,6 +292,7 @@ namespace MTGFabric.UI
                 RefreshOpponents(s);
                 RefreshMe(s);
                 RefreshStack(s);
+                PlaceAttachments(s);
                 pool.End(ExitTarget, EntrySource);
             }
             RefreshPicker();
@@ -454,7 +455,7 @@ namespace MTGFabric.UI
                 Ui.Clear(panel.Info);
                 PlayerInfo(panel.Info, p, targetable);
                 // Non-lands first, then lands, so creatures stay visible when space runs out.
-                foreach (var group in Piles(p.battlefield.OrderBy(c => c.IsLand ? 1 : 0)))
+                foreach (var group in Piles(p.battlefield.Where(c => !Tucked(c)).OrderBy(c => c.IsLand ? 1 : 0)))
                 {
                     var w = pool.Get(group[0].id, panel.Grid);
                     HandCard.Detach(w);
@@ -523,7 +524,7 @@ namespace MTGFabric.UI
                 Ui.Size(b, 64);
             }
 
-            foreach (var group in Piles(me.battlefield.Where(c => !c.IsLand)))
+            foreach (var group in Piles(me.battlefield.Where(c => !c.IsLand && !Tucked(c))))
             {
                 var mine = pool.Get(group[0].id, myBattlefieldMain);
                 HandCard.Detach(mine);
@@ -534,7 +535,7 @@ namespace MTGFabric.UI
                 else BattlefieldDrag.Detach(mine);
             }
             // Lands are never piled: each one can be tapped separately for mana.
-            foreach (var land in me.battlefield.Where(c => c.IsLand))
+            foreach (var land in me.battlefield.Where(c => c.IsLand && !Tucked(c)))
             {
                 var w = pool.Get(land.id, myBattlefieldLands);
                 HandCard.Detach(w);
@@ -724,6 +725,35 @@ namespace MTGFabric.UI
             if (string.IsNullOrEmpty(text)) return "";
             int i = text.IndexOf('\n');
             return i < 0 ? text : text.Substring(0, i);
+        }
+
+        /// <summary>Equipment and auras attached to a permanent are drawn tucked behind it (Arena-style).</summary>
+        bool Tucked(CardState c) =>
+            c.attachedToId.HasValue && session.State.players.Any(p => p.battlefield.Any(h => h.id == c.attachedToId.Value));
+
+        void PlaceAttachments(StateMessage s)
+        {
+            foreach (var host in s.players.SelectMany(p => p.battlefield))
+            {
+                if (!cardAnchors.TryGetValue(host.id, out var hostCell) || hostCell == null) continue;
+                var attached = s.players.SelectMany(p => p.battlefield).Where(c => c.attachedToId == host.id).ToList();
+                var layout = hostCell.GetComponent<LayoutElement>();
+                float scale = layout != null ? layout.preferredHeight / CardWidget.BaseHeight : 0.75f;
+                for (int k = 0; k < attached.Count; k++)
+                {
+                    // A child of the host's cell (not its visuals, which rebuild): drawn first, so behind the host.
+                    var w = pool.Get(attached[k].id, hostCell);
+                    HandCard.Detach(w);
+                    BattlefieldDrag.Detach(w);
+                    w.Bind(attached[k], session.HighlightFor(attached[k].id), scale * 0.92f);
+                    var rt = (RectTransform)w.transform;
+                    rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.sizeDelta = hostCell.sizeDelta;
+                    rt.anchoredPosition = new Vector2(6 + 6 * k, (22 + 16 * k) * scale);
+                    rt.SetAsFirstSibling();
+                    cardAnchors[attached[k].id] = rt;
+                }
+            }
         }
 
         void Anchor(List<CardState> pile, CardWidget widget)
