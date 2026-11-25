@@ -54,6 +54,38 @@ public class HumanGameServer {
         });
     }
 
+    /**
+     * During the game, a screen that dropped can come back: it connects and first sends
+     * {"type":"rejoin","seat":N,"token":"..."} (token from its hello). Anything else is turned away.
+     */
+    static void acceptRejoins(ServerSocket server, List<ClientConnection> clients, List<JsonObject> hellos) {
+        Thread t = new Thread(() -> {
+            while (!server.isClosed()) {
+                try {
+                    Socket s = server.accept();
+                    s.setSoTimeout(10_000);
+                    String line = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream(), java.nio.charset.StandardCharsets.UTF_8)).readLine();
+                    s.setSoTimeout(0);
+                    JsonObject m = line == null ? null : com.google.gson.JsonParser.parseString(line).getAsJsonObject();
+                    int seat = m != null && m.has("seat") ? m.get("seat").getAsInt() : -1;
+                    boolean ok = m != null && "rejoin".equals(m.has("type") ? m.get("type").getAsString() : "")
+                            && seat >= 1 && seat <= clients.size() && m.has("token")
+                            && clients.get(seat - 1).token.equals(m.get("token").getAsString());
+                    if (ok) {
+                        clients.get(seat - 1).attach(s, hellos.get(seat - 1));
+                    } else {
+                        s.getOutputStream().write("{\"type\":\"error\",\"title\":\"Game in progress\",\"message\":\"This game has started; only its players can rejoin.\"}\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        s.close();
+                    }
+                } catch (Exception e) {
+                    if (!server.isClosed()) System.out.println("Rejoin attempt failed: " + e.getMessage());
+                }
+            }
+        }, "rejoin-acceptor");
+        t.setDaemon(true);
+        t.start();
+    }
+
     public static void main(String[] args) throws Exception {
         String assets = null, config = null, bind = null, code = null;
         int port = 7777, humans = 1;
@@ -98,7 +130,10 @@ public class HumanGameServer {
         List<GameSetup.Seat> humanSeats = setup.seats.stream().filter(x -> x.human).toList();
         Map<GameSetup.Seat, JsonObject> joins = new LinkedHashMap<>();
         InetAddress address = bind == null ? InetAddress.getLoopbackAddress() : InetAddress.getByName(bind);
-        try (ServerSocket server = new ServerSocket(port, humans, address)) {
+        // Stays open for the whole game: screens that drop can rejoin their seat (see acceptRejoins).
+        ServerSocket server = new ServerSocket(port, humans, address);
+        List<JsonObject> hellos = new ArrayList<>();
+        {
             System.out.println("READY - waiting for " + humans + " player screen(s) on " + address.getHostAddress() + ":" + port + " ...");
             for (int i = 0; i < humans; i++) {
                 Socket s = server.accept();
@@ -108,6 +143,7 @@ public class HumanGameServer {
                 hello.addProperty("protocolVersion", PROTOCOL_VERSION);
                 hello.addProperty("gameType", setup.mode);
                 hello.addProperty("seat", i + 1);
+                hello.addProperty("token", c.token); // proves it's this seat when rejoining
                 c.send(hello);
                 GameSetup.Seat seat = humanSeats.get(i);
                 if (code != null || seat.deck == null) {
@@ -127,6 +163,7 @@ public class HumanGameServer {
                     joins.put(seat, join);
                 }
                 clients.add(c);
+                hellos.add(hello);
                 System.out.println("Player screen " + (i + 1) + " connected");
             }
         }
@@ -185,6 +222,7 @@ public class HumanGameServer {
         // 5) Start the match through Forge's HostedMatch (wires PlayerControllerHuman to our screens)
         HostedMatch match = GuiBase.getInterface().hostMatch();
         match.startMatch(setup.rules(), setup.variants(), players, guis, null);
+        acceptRejoins(server, clients, hellos);
 
         // 5) Wait for the game to end (or every human screen to disconnect)
         long start = System.currentTimeMillis();
@@ -192,8 +230,8 @@ public class HumanGameServer {
         while (true) {
             game = match.getGame();
             if (game != null && game.isGameOver()) break;
-            if (clients.stream().noneMatch(ClientConnection::isOpen)) {
-                System.out.println("All player screens disconnected. Stopping.");
+            if (clients.stream().noneMatch(c -> c.isOpen() || c.mayReturn())) {
+                System.out.println("All player screens are gone. Stopping.");
                 System.exit(1);
             }
             Thread.sleep(200);

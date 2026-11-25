@@ -30,6 +30,7 @@ namespace MTGFabric.Engine
         volatile ConnectionStatus status = ConnectionStatus.Idle;
         volatile string closeReason;
         volatile bool disposed;
+        string greeting;
 
         public ConnectionStatus Status => status;
         public string CloseReason => closeReason;
@@ -37,8 +38,10 @@ namespace MTGFabric.Engine
         public Action<string> RawLog;
 
         /// <summary>Connects in the background, retrying until <paramref name="timeoutSeconds"/>. Check <see cref="Status"/>.</summary>
-        public void ConnectAsync(string host, int port, int timeoutSeconds = 15)
+        /// <param name="greeting">Optional first line sent right after connecting (e.g. a rejoin message).</param>
+        public void ConnectAsync(string host, int port, int timeoutSeconds = 15, string greeting = null)
         {
+            this.greeting = greeting;
             if (status != ConnectionStatus.Idle) throw new InvalidOperationException("Already used; create a new connection.");
             status = ConnectionStatus.Connecting;
             reader = new Thread(() => ConnectAndRead(host, port, timeoutSeconds)) { IsBackground = true, Name = "forge-reader" };
@@ -73,6 +76,7 @@ namespace MTGFabric.Engine
             writer = new Thread(() => WriteLoop(stream)) { IsBackground = true, Name = "forge-writer" };
             writer.Start();
             status = ConnectionStatus.Connected;
+            if (greeting != null) outgoing.Add(greeting);
 
             try
             {

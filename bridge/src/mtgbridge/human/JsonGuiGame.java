@@ -75,6 +75,7 @@ public class JsonGuiGame extends AbstractGuiGame {
     public JsonGuiGame(ClientConnection client) {
         this.client = client;
         client.setActionHandler(this::onAction);
+        client.setOnReattach(this::sendStateNow); // a rejoining screen first needs the board
     }
 
     // =====================================================================

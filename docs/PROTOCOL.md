@@ -146,6 +146,11 @@ The first `--humans N` decks are human seats, assigned in the order screens conn
 `{"type":"join","name":"Ana","code":"ABC123","deckText":"Commander
 1 Omnath..."}` (`deckText` only when the seat has no deck).
 A wrong code gets an `error` and the connection is closed; the seat stays free. Decks are read (and reported) once all seats joined.
+**Reconnecting:** `hello` carries a secret `token`. If a screen's connection drops during the game, its seat waits
+(open questions stay open) for up to 3 minutes. The screen reconnects and sends `{"type":"rejoin","seat":1,"token":"..."}`
+as its first line; the server answers with `hello`, `openView`, `state`, the current `prompt`/`buttons`/`selection` and any
+open `request`s. Other connections during the game get an `error` ("Game in progress"). After 3 minutes away, open
+questions get Forge's defaults; the server stops when every seat has been gone that long.
 Each player in `state` has `opponentIds` (Forge's team-aware opponents); everyone else is an ally.
 `--parent-pid <pid>`: the server exits when that process ends (Unity passes its own pid, so a crashed client never
 leaves Java running). The server prints `READY - waiting for ...` on stdout once Forge has loaded; connect after that line.

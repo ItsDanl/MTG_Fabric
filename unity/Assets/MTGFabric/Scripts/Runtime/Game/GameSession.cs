@@ -17,7 +17,7 @@ namespace MTGFabric.Game
     /// </summary>
     public sealed class GameSession
     {
-        readonly ForgeConnection connection;
+        ForgeConnection connection;
 
         public HelloMessage Hello { get; private set; }
         /// <summary>Sent right after hello when set: {"type":"join","name","code","deckText"} (online games).</summary>
@@ -55,6 +55,24 @@ namespace MTGFabric.Game
         }
 
         public bool IsConnected => connection.Status == ConnectionStatus.Connected && FatalError == null;
+
+        /// <summary>The connection dropped during the game, and the server gave this seat a token to come back with.</summary>
+        public bool CanRejoin => connection.Status == ConnectionStatus.Closed && GameOver == null && Hello?.token != null;
+
+        /// <summary>The message that takes this seat back on a new connection.</summary>
+        public string RejoinMessage => new Newtonsoft.Json.Linq.JObject
+        {
+            ["type"] = "rejoin", ["seat"] = Hello.seat, ["token"] = Hello.token,
+        }.ToString(Newtonsoft.Json.Formatting.None);
+
+        /// <summary>Continues the same game on a new connection; the server re-sends the board and open questions.</summary>
+        public void Reconnect(ForgeConnection newConnection)
+        {
+            connection.Dispose();
+            connection = newConnection;
+            FatalError = null;
+            AddHistory("[connection] reconnected");
+        }
 
         public PlayerState Me => State?.players.FirstOrDefault(p => MyPlayerIds.Contains(p.id));
         /// <summary>Every other player, opponents and allies.</summary>
@@ -95,6 +113,7 @@ namespace MTGFabric.Game
                 case HelloMessage h:
                     Hello = h;
                     if (JoinMessage != null) Send(JoinMessage.ToString(Newtonsoft.Json.Formatting.None));
+                    JoinMessage = null; // a rejoined seat must not join a second time
                     if (h.protocolVersion != ProtocolParser.SupportedProtocolVersion)
                         FatalError = "The Forge server speaks protocol version " + h.protocolVersion +
                                      ", but this client understands version " + ProtocolParser.SupportedProtocolVersion + ".";

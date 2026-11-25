@@ -21,12 +21,15 @@ from collections import Counter
 port = 7777
 transcript_path = None
 manual_mana = False
-join = {}                        # --code / --deck / --name: send a "join" after hello (online games)              # --manual-mana: pay by clicking lands instead of pressing "Auto"
+join = {}                        # --code / --deck / --name: send a "join" after hello (online games)
+rejoin = None                    # --rejoin <seat> <token>: take back a seat after a dropped connection              # --manual-mana: pay by clicking lands instead of pressing "Auto"
 args = sys.argv[1:]
 i = 0
 while i < len(args):
     if args[i] == "--log":
         transcript_path = args[i + 1]; i += 2
+    elif args[i] == "--rejoin":
+        rejoin = {"type": "rejoin", "seat": int(args[i + 1]), "token": args[i + 2]}; i += 3
     elif args[i] in ("--code", "--deck", "--name"):
         join[args[i][2:]] = args[i + 1]; i += 2
     elif args[i] == "--manual-mana":
@@ -37,6 +40,8 @@ while i < len(args):
 random.seed(7)
 sock = socket.create_connection(("127.0.0.1", port))
 reader = sock.makefile("r", encoding="utf-8")
+if rejoin:
+    sock.sendall((json.dumps(rejoin) + "\n").encode("utf-8"))
 send_lock = threading.Lock()
 must_attack = False             # Forge said a creature must attack: attack with everything
 nudges_this_input = 0

@@ -18,6 +18,8 @@ namespace MTGFabric.Protocol
         public int protocolVersion;
         public string gameType;
         public int seat;
+        /// <summary>Secret for taking this seat back after a dropped connection ("rejoin").</summary>
+        public string token;
     }
 
     public sealed class OpenViewMessage : ServerMessage

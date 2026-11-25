@@ -155,15 +155,65 @@ namespace MTGFabric.App
                 session.Pump();
                 if (session.State != null && statusScreen.gameObject.activeSelf && session.FatalError == null)
                     statusScreen.gameObject.SetActive(false);
-                if (session.FatalError != null && session.GameOver == null && !statusScreen.gameObject.activeSelf)
-                    ShowError("Lost the game connection", session.FatalError + "\n\nServer log:\n" + server?.Tail);
+                if (session.FatalError != null && session.GameOver == null)
+                    HandleLostConnection();
                 table?.Tick();
                 HandleKeyboard();
             }
         }
 
+        string lastHost;
+        int lastPort;
+        float reconnectUntil, nextAttemptAt;
+        ForgeConnection attempt;
+
+        /// <summary>
+        /// The connection dropped mid-game: try to take the seat back (the server keeps it for 3 minutes).
+        /// Only when that fails, or the local server itself stopped, does the error screen appear.
+        /// </summary>
+        void HandleLostConnection()
+        {
+            bool serverGone = server != null && server.Status == ServerStatus.Exited;
+            if (!session.CanRejoin || serverGone)
+            {
+                if (!statusScreen.gameObject.activeSelf)
+                    ShowError("Lost the game connection", session.FatalError + "\n\nServer log:\n" + server?.Tail);
+                return;
+            }
+            if (reconnectUntil == 0)
+            {
+                reconnectUntil = Time.realtimeSinceStartup + 150;
+                ShowStatus("<b>Connection lost</b>\n\nReconnecting to the game...");
+            }
+            if (attempt != null && attempt.Status == ConnectionStatus.Connected)
+            {
+                attempt.RawLog = WriteProtocolLog;
+                session.Reconnect(attempt);
+                attempt = null;
+                reconnectUntil = 0;
+                statusScreen.gameObject.SetActive(false);
+                return;
+            }
+            if (Time.realtimeSinceStartup > reconnectUntil)
+            {
+                reconnectUntil = 0;
+                ShowError("Lost the game connection", "Could not reconnect within 2.5 minutes.\n\n" + session.FatalError);
+                return;
+            }
+            if ((attempt == null || attempt.Status == ConnectionStatus.Closed) && Time.realtimeSinceStartup > nextAttemptAt)
+            {
+                attempt?.Dispose();
+                attempt = new ForgeConnection();
+                attempt.ConnectAsync(lastHost, lastPort, 5, session.RejoinMessage);
+                nextAttemptAt = Time.realtimeSinceStartup + 2;
+            }
+        }
+
         void Connect(string host, int port)
         {
+            lastHost = host;
+            lastPort = port;
+            reconnectUntil = 0;
             connectStarted = true;
             ShowStatus(waitingText ?? "Connecting to Forge...");
             OpenProtocolLog();
