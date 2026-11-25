@@ -1,0 +1,9 @@
+# Eldrazi Overlord commander: HEALING. First proposal; balance to be tuned in play.
+Name:Sereth, Maw of Renewal
+ManaCost:8
+Types:Legendary Creature Eldrazi
+PT:7/7
+K:Lifelink
+S:Mode$ Continuous | Affected$ Creature.Eldrazi+YouCtrl+Other | AddKeyword$ Lifelink | Description$ Other Eldrazi you control have lifelink.
+DeckHas:Ability$LifeGain
+Oracle:Lifelink\nOther Eldrazi you control have lifelink.

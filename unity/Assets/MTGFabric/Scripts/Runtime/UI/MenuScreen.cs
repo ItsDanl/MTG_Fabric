@@ -278,7 +278,14 @@ namespace MTGFabric.UI
             }
             Ui.Clear(modeRow);
             Choice(modeRow, "Commander", !overlord, () => { overlord = false; SetOpponents(Math.Max(1, aiDecks.Count)); });
-            Choice(modeRow, "Eldrazi Overlord", overlord, () => { overlord = true; Redraw(); });
+            Choice(modeRow, "Eldrazi Overlord", overlord, () =>
+            {
+                overlord = true;
+                // The boss plays the three-commander Overlord deck by default.
+                string boss = decks.FirstOrDefault(d => DeckLibrary.DisplayName(d) == "eldrazi-overlord");
+                if (boss != null && aiDecks.Count > 0) aiDecks[0] = boss;
+                Redraw();
+            });
             Ui.Clear(countRow);
             for (int n = 1; n <= 3; n++)
             {

@@ -1,0 +1,9 @@
+# Eldrazi Overlord commander: TOKENS. First proposal; balance to be tuned in play.
+Name:Vhoruun, Brood of the Overlord
+ManaCost:7
+Types:Legendary Creature Eldrazi
+PT:6/6
+T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigToken | TriggerDescription$ At the beginning of your upkeep, create two 1/1 colorless Eldrazi Scion creature tokens with "Sacrifice this creature: Add {C}."
+SVar:TrigToken:DB$ Token | TokenAmount$ 2 | TokenScript$ c_1_1_eldrazi_scion_sac | TokenOwner$ You
+DeckHas:Ability$Token|Mana.Colorless
+Oracle:At the beginning of your upkeep, create two 1/1 colorless Eldrazi Scion creature tokens with "Sacrifice this creature: Add {C}."
