@@ -6,83 +6,147 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// Arena-style hand card: fanned, lifts and grows on hover, drag up out of the hand to play it,
-    /// drag sideways to reorder. Only reports intentions; Forge's next state redraws the hand.
+    /// Arena-style hand card: fanned; lifts and grows on hover; drag it up out of the hand to play it; drag it
+    /// sideways and the other cards slide apart to show where it will go. Every movement eases toward its target.
+    /// Only reports intentions; Forge's next state redraws the hand.
     /// </summary>
     public sealed class HandCard : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IBeginDragHandler, IDragHandler, IEndDragHandler
     {
-        const float HoverLift = 70f, HoverScale = 1.35f;
+        const float HoverLift = 70f, HoverScale = 1.35f, Ease = 18f;
+        /// <summary>How far above the hand a card must be dropped to count as "play it".</summary>
+        const float PlayDistance = 60f;
 
-        RectTransform[] visuals;   // highlight border + card frame (the cell itself stays where the layout puts it)
+        CardWidget widget;         // its Motion layer holds the visuals (the cell stays where the layout puts it)
         RectTransform handArea;
         Canvas sortCanvas;
-        float fanAngle, fanDrop;
-        bool dragging;
+        float fanAngle, fanDrop, shiftX;
+        bool hovered;
+        Vector2? dragPos;
         Action onPlay;
         Action<int> onReorder;
 
         public static void Attach(CardWidget widget, RectTransform handArea, int index, int count, Action onPlay, Action<int> onReorder)
         {
-            var h = widget.gameObject.AddComponent<HandCard>();
+            var h = widget.GetComponent<HandCard>();
+            bool fresh = h == null;
+            if (fresh) h = widget.gameObject.AddComponent<HandCard>();
             h.handArea = handArea;
             h.onPlay = onPlay;
             h.onReorder = onReorder;
-            h.visuals = new[] { (RectTransform)widget.transform.Find("Highlight"), (RectTransform)widget.transform.Find("Frame") };
+            h.widget = widget;
             float t = count <= 1 ? 0 : index / (float)(count - 1) * 2 - 1; // -1 (left) .. 1 (right)
             h.fanAngle = -t * Mathf.Min(12f, count * 1.5f);
             h.fanDrop = t * t * Mathf.Min(18f, count * 2f);
+            if (!fresh) return;
             // Own canvas so a lifted card draws above its neighbours without changing the layout order.
             h.sortCanvas = widget.gameObject.AddComponent<Canvas>();
             widget.gameObject.AddComponent<GraphicRaycaster>();
-            h.Pose(false);
         }
 
-        void Pose(bool lifted, Vector2? dragOffset = null)
+        /// <summary>The card left the hand: remove the hand behaviour and put the visuals back to neutral.</summary>
+        public static void Detach(CardWidget widget)
         {
-            foreach (var v in visuals)
+            var h = widget.GetComponent<HandCard>();
+            if (h == null) return;
+            DestroyImmediate(widget.GetComponent<GraphicRaycaster>());
+            DestroyImmediate(h.sortCanvas);
+            DestroyImmediate(h);
+            foreach (RectTransform v in widget.Motion) { v.anchoredPosition = Vector2.zero; v.localScale = Vector3.one; }
+        }
+
+        bool Lifted => hovered || dragPos != null;
+
+        void Update() => Apply(1f - Mathf.Exp(-Ease * Time.unscaledDeltaTime));
+
+        /// <summary>Moves the visuals a fraction of the way to where they should be (1 = snap).</summary>
+        void Apply(float t)
+        {
+            Vector2 pos = dragPos ?? new Vector2(shiftX, Lifted ? HoverLift : -fanDrop);
+            var rot = Quaternion.Euler(0, 0, Lifted ? 0 : fanAngle);
+            var scale = Vector3.one * (Lifted ? HoverScale : 1f);
+            foreach (RectTransform v in widget.Motion)
             {
-                if (v == null) continue;
-                v.localRotation = Quaternion.Euler(0, 0, lifted ? 0 : fanAngle);
-                v.anchoredPosition = dragOffset ?? new Vector2(0, lifted ? HoverLift : -fanDrop);
-                v.localScale = Vector3.one * (lifted ? HoverScale : 1f);
+                if (!v.gameObject.activeSelf) continue;
+                v.anchoredPosition = dragPos != null ? pos : Vector2.Lerp(v.anchoredPosition, pos, t);
+                v.localRotation = Quaternion.Slerp(v.localRotation, rot, t);
+                v.localScale = Vector3.Lerp(v.localScale, scale, t);
             }
             if (sortCanvas != null && sortCanvas.isActiveAndEnabled)
             {
-                sortCanvas.overrideSorting = lifted; // only a lifted card draws above the rest
+                sortCanvas.overrideSorting = Lifted; // only a lifted card draws above the rest
                 sortCanvas.sortingOrder = 30;
             }
         }
 
-        public void OnPointerEnter(PointerEventData e) { if (!dragging) Pose(true); }
-        public void OnPointerExit(PointerEventData e) { if (!dragging) Pose(false); }
+        public void OnPointerEnter(PointerEventData e) => hovered = true;
+        public void OnPointerExit(PointerEventData e) => hovered = false;
 
-        public void OnBeginDrag(PointerEventData e) => dragging = true;
+        public void OnBeginDrag(PointerEventData e) => OnDrag(e);
 
         public void OnDrag(PointerEventData e)
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform, e.position, e.pressEventCamera, out var local);
-            Pose(true, local);
+            dragPos = local;
+            // Open a gap where the card would land; no gap while it hovers over the battlefield (= play).
+            int target = InHand(e) ? TargetIndex(e) : -1;
+            float slot = SlotWidth(e.pressEventCamera);
+            int origin = transform.GetSiblingIndex();
+            foreach (Transform sibling in transform.parent)
+            {
+                var other = sibling.GetComponent<HandCard>();
+                if (other == null || other == this) continue;
+                int s = sibling.GetSiblingIndex();
+                other.shiftX = target < 0 ? 0
+                    : (s > origin && s <= target) ? -slot
+                    : (s < origin && s >= target) ? slot : 0;
+            }
         }
 
         public void OnEndDrag(PointerEventData e)
         {
-            dragging = false;
-            Pose(false);
-            if (!RectTransformUtility.RectangleContainsScreenPoint(handArea, e.position, e.pressEventCamera))
+            dragPos = null;
+            foreach (Transform sibling in transform.parent)
+            {
+                var other = sibling.GetComponent<HandCard>();
+                if (other != null) other.shiftX = 0;
+            }
+            if (!InHand(e))
             {
                 onPlay();
                 return;
             }
-            // New position = number of other hand cards whose centre is left of the pointer.
+            int index = TargetIndex(e);
+            if (index != transform.GetSiblingIndex()) onReorder(index);
+        }
+
+        /// <summary>Inside the hand area, or not yet clearly above it.</summary>
+        bool InHand(PointerEventData e)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(handArea, e.position, e.pressEventCamera, out var local);
+            return local.y < handArea.rect.yMax + PlayDistance;
+        }
+
+        /// <summary>Final position = number of other hand cards whose centre is left of the pointer.</summary>
+        int TargetIndex(PointerEventData e)
+        {
             int index = 0;
             foreach (Transform sibling in transform.parent)
             {
-                if (sibling == transform || !sibling.gameObject.activeSelf) continue;
+                if (sibling == transform || !sibling.gameObject.activeSelf || sibling.GetComponent<HandCard>() == null) continue;
                 var screen = RectTransformUtility.WorldToScreenPoint(e.pressEventCamera, sibling.position);
                 if (screen.x < e.position.x) index++;
             }
-            if (index != transform.GetSiblingIndex()) onReorder(index);
+            return index;
+        }
+
+        /// <summary>Distance between neighbouring hand slots, in this card's local units.</summary>
+        float SlotWidth(Camera cam)
+        {
+            var parent = transform.parent;
+            if (parent.childCount < 2) return 0;
+            Vector3 a = parent.GetChild(0).localPosition, b = parent.GetChild(1).localPosition;
+            return Mathf.Abs(b.x - a.x);
         }
     }
 }

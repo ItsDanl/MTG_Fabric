@@ -48,6 +48,17 @@ namespace MTGFabric.UI
         RequestDialog requestDialog;
         RectTransform noticeLayer, picker;
         Arrows arrows;
+        CardPool pool;
+        RectTransform commandZone;
+        readonly Dictionary<int, OpponentPanel> panels = new Dictionary<int, OpponentPanel>();
+        readonly Dictionary<(int player, string zone), RectTransform> zoneAnchors = new Dictionary<(int player, string zone), RectTransform>();
+
+        sealed class OpponentPanel
+        {
+            public Image Root;
+            public Outline Outline;
+            public RectTransform Info, Grid;
+        }
         readonly Dictionary<int, RectTransform> cardAnchors = new Dictionary<int, RectTransform>();
         readonly Dictionary<int, RectTransform> playerAnchors = new Dictionary<int, RectTransform>();
         readonly Dictionary<int, RectTransform> stackAnchors = new Dictionary<int, RectTransform>();
@@ -184,8 +195,21 @@ namespace MTGFabric.UI
 
             var hand = Ui.Panel(centre, "Hand", new Color(0, 0, 0, 0.25f)).rectTransform;
             Ui.Anchor(hand, 0, 0, 1, 0.215f, 2);
+            // Command zone (Arena Brawl-style): its own framed slot left of the hand.
+            var cz = Ui.Panel(hand, "Command Zone", new Color(0.88f, 0.76f, 0.46f, 0.10f));
+            Ui.Anchor(cz.rectTransform, 0, 0, 0, 1);
+            cz.rectTransform.offsetMin = new Vector2(4, 4);
+            cz.rectTransform.offsetMax = new Vector2(4 + CardWidget.BaseHeight + 16, -4);
+            var czOutline = cz.gameObject.AddComponent<Outline>();
+            czOutline.effectColor = new Color(0.88f, 0.76f, 0.46f, 0.55f);
+            czOutline.effectDistance = new Vector2(2, 2);
+            var crown = Ui.Text(cz.transform, Icons.Game(Icons.Crown), 40, new Color(0.88f, 0.76f, 0.46f, 0.25f), TextAlignmentOptions.Center, "Empty");
+            Ui.Stretch(crown.rectTransform);
+            commandZone = Ui.Rect(cz.transform, "Cards");
+            Ui.Stretch(commandZone, 4, 4, 4, 4);
+            Ui.HRow(commandZone, 2, 0, TextAnchor.MiddleCenter);
             myHand = Ui.Rect(hand, "Cards");
-            Ui.Stretch(myHand, 4, 4, 4, 4);
+            Ui.Stretch(myHand, CardWidget.BaseHeight + 28, 4, 4, 4);
             Ui.HRow(myHand, 4, 2, TextAnchor.MiddleCenter);
 
             // Overlays
@@ -193,6 +217,7 @@ namespace MTGFabric.UI
             Ui.Stretch(flash.rectTransform);
             flash.enabled = false;
             arrows = new Arrows(Ui.Stretch(Ui.Rect(root, "Arrows")));
+            pool = new CardPool(Ui.Stretch(Ui.Rect(root, "Card FX")), Inspect, ClickCard);
             picker = Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, 0.55f)).rectTransform);
             picker.gameObject.SetActive(false);
             requestDialog = new RequestDialog(root, session, Inspect);
@@ -252,11 +277,14 @@ namespace MTGFabric.UI
             cardAnchors.Clear();
             playerAnchors.Clear();
             stackAnchors.Clear();
+            zoneAnchors.Clear();
             if (s != null)
             {
+                pool.Begin();
                 RefreshOpponents(s);
                 RefreshMe(s);
                 RefreshStack(s);
+                pool.End(ExitTarget, EntrySource);
             }
             RefreshPicker();
             RefreshArrows(s);
@@ -401,32 +429,75 @@ namespace MTGFabric.UI
 
         void RefreshOpponents(StateMessage s)
         {
-            Ui.Clear(opponentsArea);
-            foreach (var p in session.Opponents.Concat(session.Allies))
+            var others = session.Opponents.Concat(session.Allies).ToList();
+            foreach (int id in panels.Keys.Where(id => others.All(p => p.id != id)).ToList())
             {
-                bool active = p.id == s.activePlayerId;
+                Object.Destroy(panels[id].Root.gameObject);
+                panels.Remove(id);
+            }
+            foreach (var p in others)
+            {
+                if (!panels.TryGetValue(p.id, out var panel)) panels[p.id] = panel = CreatePanel(p.id);
+                panel.Root.transform.SetAsLastSibling();
                 bool targetable = session.Selection.selectablePlayerIds.Contains(p.id);
-                var panel = Ui.Panel(opponentsArea, "Opponent " + p.id, active ? Theme.PanelActive : session.IsOpponent(p) ? Theme.Panel : Theme.AllyPanel);
-                Ui.Size(panel, -1, -1, 1, 1);
-                var outline = panel.gameObject.AddComponent<Outline>();
-                outline.effectColor = targetable ? Theme.Selectable : Color.clear;
-                outline.effectDistance = new Vector2(3, 3);
-
-                var info = Ui.Rect(panel.transform, "Info");
-                Ui.Anchor(info, 0, 1, 1, 1);
-                info.offsetMin = new Vector2(6, -34);
-                info.offsetMax = new Vector2(-6, -2);
-                Ui.HRow(info, 10, 0);
-                PlayerInfo(info, p, targetable);
-
-                var grid = Grid((RectTransform)panel.transform, "Battlefield", 0, 1, 36);
-                var gl = grid.GetComponent<GridLayoutGroup>();
-                gl.cellSize = new Vector2(CardWidget.BaseHeight * 0.62f, CardWidget.BaseHeight * 0.62f);
+                panel.Root.color = p.id == s.activePlayerId ? Theme.PanelActive : session.IsOpponent(p) ? Theme.Panel : Theme.AllyPanel;
+                panel.Outline.effectColor = targetable ? Theme.Selectable : Color.clear;
+                Ui.Clear(panel.Info);
+                PlayerInfo(panel.Info, p, targetable);
                 // Non-lands first, then lands, so creatures stay visible when space runs out.
                 foreach (var group in Piles(p.battlefield.OrderBy(c => c.IsLand ? 1 : 0)))
-                    Anchor(group, CardWidget.Create(grid, group[0], session.HighlightFor(group[0].id), 0.6f, Inspect, ClickCard, group.Count, session.CombatNote(group[0].id)));
+                {
+                    var w = pool.Get(group[0].id, panel.Grid);
+                    HandCard.Detach(w);
+                    BattlefieldDrag.Detach(w);
+                    w.Bind(group[0], session.HighlightFor(group[0].id), 0.6f, group.Count, session.CombatNote(group[0].id));
+                    Anchor(group, w);
+                }
             }
         }
+
+        OpponentPanel CreatePanel(int playerId)
+        {
+            var panel = new OpponentPanel { Root = Ui.Panel(opponentsArea, "Opponent " + playerId, Theme.Panel) };
+            Ui.Size(panel.Root, -1, -1, 1, 1);
+            panel.Outline = panel.Root.gameObject.AddComponent<Outline>();
+            panel.Outline.effectDistance = new Vector2(3, 3);
+            panel.Info = Ui.Rect(panel.Root.transform, "Info");
+            Ui.Anchor(panel.Info, 0, 1, 1, 1);
+            panel.Info.offsetMin = new Vector2(6, -34);
+            panel.Info.offsetMax = new Vector2(-6, -2);
+            Ui.HRow(panel.Info, 10, 0);
+            panel.Grid = Grid((RectTransform)panel.Root.transform, "Battlefield", 0, 1, 36);
+            panel.Grid.GetComponent<GridLayoutGroup>().cellSize = new Vector2(CardWidget.BaseHeight * 0.62f, CardWidget.BaseHeight * 0.62f);
+            return panel;
+        }
+
+        /// <summary>Where a card that left the table went: its owner's graveyard/exile, the stack, or the player.</summary>
+        RectTransform ExitTarget(int cardId)
+        {
+            var s = session.State;
+            if (s == null) return null;
+            var onStack = s.stack.FirstOrDefault(x => x.sourceCardId == cardId);
+            if (onStack != null && stackAnchors.TryGetValue(onStack.id, out var st)) return st;
+            foreach (var p in s.players)
+            {
+                if (p.graveyard.Any(c => c.id == cardId)) return Get(zoneAnchors, (p.id, "graveyard"));
+                if (p.exile.Any(c => c.id == cardId)) return Get(zoneAnchors, (p.id, "exile"));
+            }
+            return null; // to a hidden zone (hand, library): no way to tell whose, so it just fades
+        }
+
+        /// <summary>Where a newly shown card comes from: your library (draws) or its controller's player bar.</summary>
+        RectTransform EntrySource(int cardId)
+        {
+            var me = session.Me;
+            if (me != null && me.hand.Any(c => c.id == cardId)) return Get(playerAnchors, me.id);
+            var card = session.FindCard(cardId);
+            return card == null ? null : Get(playerAnchors, card.controllerId);
+        }
+
+        static RectTransform Get(Dictionary<(int player, string zone), RectTransform> map, (int, string) key) =>
+            map.TryGetValue(key, out var rt) ? rt : null;
 
         void RefreshMe(StateMessage s)
         {
@@ -443,34 +514,66 @@ namespace MTGFabric.UI
                 Ui.Size(b, 64);
             }
 
-            Ui.Clear(myBattlefieldMain);
-            Ui.Clear(myBattlefieldLands);
             foreach (var group in Piles(me.battlefield.Where(c => !c.IsLand)))
             {
-                var mine = CardWidget.Create(myBattlefieldMain, group[0], session.HighlightFor(group[0].id), 0.75f, Inspect, ClickCard, group.Count, session.CombatNote(group[0].id));
+                var mine = pool.Get(group[0].id, myBattlefieldMain);
+                HandCard.Detach(mine);
+                mine.Bind(group[0], session.HighlightFor(group[0].id), 0.75f, group.Count, session.CombatNote(group[0].id));
                 Anchor(group, mine);
-                if (group[0].IsCreature) BattlefieldDrag.Attach(mine, arrows, target => DropOn(group[0].id, target));
+                int id = group[0].id;
+                if (group[0].IsCreature) BattlefieldDrag.Attach(mine, arrows, target => DropOn(id, target));
+                else BattlefieldDrag.Detach(mine);
             }
             // Lands are never piled: each one can be tapped separately for mana.
             foreach (var land in me.battlefield.Where(c => c.IsLand))
-                cardAnchors[land.id] = (RectTransform)CardWidget.Create(myBattlefieldLands, land, session.HighlightFor(land.id), 0.75f, Inspect, ClickCard).transform;
+            {
+                var w = pool.Get(land.id, myBattlefieldLands);
+                HandCard.Detach(w);
+                BattlefieldDrag.Detach(w);
+                w.Bind(land, session.HighlightFor(land.id), 0.75f);
+                cardAnchors[land.id] = (RectTransform)w.transform;
+            }
 
-            Ui.Clear(myHand);
+            // Command zone: commanders waiting to be cast, with their tax.
+            var commanders = me.command.Where(c => me.commanderIds.Contains(c.id)).ToList();
+            commandZone.parent.Find("Empty").gameObject.SetActive(commanders.Count == 0);
+            foreach (var c in commanders)
+            {
+                var w = pool.Get(c.id, commandZone);
+                HandCard.Detach(w);
+                BattlefieldDrag.Detach(w);
+                w.Bind(c, session.HighlightFor(c.id), commanders.Count > 1 ? 0.7f : 0.95f);
+                me.commanderCasts.TryGetValue(c.id.ToString(), out int casts);
+                if (casts > 0) TaxBadge(w, 2 * casts);
+            }
+
             float cell = CardWidget.BaseHeight, width = myHand.rect.width;
-            int total = me.hand.Count + me.command.Count(c => me.commanderIds.Contains(c.id));
+            int total = me.hand.Count;
             myHand.GetComponent<HorizontalLayoutGroup>().spacing =
                 total <= 1 ? 4 : Mathf.Min(4, (width - total * cell) / (total - 1));
             for (int i = 0; i < me.hand.Count; i++)
             {
                 var c = me.hand[i];
-                var widget = CardWidget.Create(myHand, c, session.HighlightFor(c.id), 1.0f, Inspect, ClickCard);
+                var widget = pool.Get(c.id, myHand);
+                BattlefieldDrag.Detach(widget);
+                widget.Bind(c, session.HighlightFor(c.id), 1.0f);
                 int handSize = me.hand.Count;
                 HandCard.Attach(widget, (RectTransform)myHand.parent, i, total, () => ClickCard(c),
                     index => session.ReorderHand(c.id, Mathf.Min(index, handSize - 1)));
             }
-            // Commanders waiting in the command zone can be cast from there: show them with the hand.
-            foreach (var c in me.command.Where(c => me.commanderIds.Contains(c.id)))
-                CardWidget.Create(myHand, c, session.HighlightFor(c.id), 1.0f, Inspect, ClickCard);
+        }
+
+        /// <summary>Commander tax on the card in the command zone, e.g. "+2".</summary>
+        static void TaxBadge(CardWidget w, int tax)
+        {
+            var old = w.Motion.Find("Tax");
+            if (old != null) Object.Destroy(old.gameObject);
+            var badge = Ui.Panel(w.Motion, "Tax", new Color(0.12f, 0.1f, 0.05f, 0.92f), false);
+            badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(0.5f, 0);
+            badge.rectTransform.sizeDelta = new Vector2(64, 24);
+            badge.rectTransform.anchoredPosition = new Vector2(0, 14);
+            var t = Ui.Text(badge.transform, Icons.Game(Icons.Crown, "#E2C275") + " +" + tax, 16, Color.white, TextAlignmentOptions.Center);
+            Ui.Stretch(t.rectTransform);
         }
 
         void PlayerInfo(RectTransform row, PlayerState p, bool targetable)
@@ -501,10 +604,25 @@ namespace MTGFabric.UI
             int id = p.id;
             Ui.Clickable(t.gameObject, () => session.ClickPlayer(id));
 
+            if (p.id != session.Me?.id)
+                foreach (var c in p.command)
+                {
+                    bool isCommander = p.commanderIds.Contains(c.id);
+                    var chip = Ui.Button(row, (isCommander ? Icons.Game(Icons.Crown, "#E2C275") + " " : "") + c.name.Replace("Boss Emblem - ", ""), null, 13, "Command " + c.id);
+                    Ui.Size(chip, isCommander ? 150 : 120);
+                    chip.GetComponent<Image>().color = isCommander ? new Color(0.88f, 0.76f, 0.46f, 0.18f) : new Color(0.6f, 0.2f, 0.25f, 0.35f);
+                    var card = c;
+                    var hover = chip.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+                    var enter = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
+                    enter.callback.AddListener(_ => Inspect(card));
+                    hover.triggers.Add(enter);
+                    chip.onClick.AddListener(() => ClickCard(card)); // e.g. an opponent's commander as a target
+                }
             foreach (var (zone, label, icon, count) in new[] { ("graveyard", "Graveyard", Icons.Tombstone, p.graveyard.Count), ("exile", "Exile", Icons.Exile, p.exile.Count) })
             {
                 var b = Ui.Button(row, Icons.Game(icon) + " " + count, () => { viewPlayerId = id; viewZone = zone; Refresh(); }, 16, label + " " + id);
                 Ui.Size(b, 70);
+                zoneAnchors[(id, zone)] = (RectTransform)b.transform;
             }
         }
 

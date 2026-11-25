@@ -12,31 +12,100 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// One card on screen: frame coloured by colour identity, name, cost, P/T, counters, and the Forge highlight
-    /// (blue playable / amber auto-tap / rose selectable / white chosen) with a text badge so colour is never the
-    /// only signal. Tapped cards are turned 90°. Hover shows the card in the inspector; click sends selectCard.
-    ///
-    /// Artwork from Scryfall arrives in Phase 3; until then the frame shows the card's text fields.
+    /// One card on screen, kept for as long as the card is shown (see <see cref="CardPool"/>) and re-bound in place.
+    /// Layers: the cell (placed by the layout) → Motion (slides the card from where it was) → Highlight + Frame
+    /// (card visuals; the hand fans them, tapping turns them).
+    /// The Forge highlight (blue playable / amber auto-tap / rose selectable / white chosen) comes with an icon badge,
+    /// so colour is never the only signal. Hover shows the card in the inspector; click sends selectCard.
     /// </summary>
     public sealed class CardWidget : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
     {
         public const float BaseWidth = 100, BaseHeight = 140;
+        const float Ease = 14f;
 
         CardState card;
         public int CardId => card.id;
+        public CardState Card => card;
         Action<CardState> onHover;
         Action<CardState> onClick;
+        RectTransform motion;
+        string boundKey;
+        float tapAngle, shownTapAngle;
+        Vector2 motionOffset;
 
-        /// <summary>
-        /// Creates a card inside a square-ish cell so it can rotate when tapped without overlapping its neighbours.
-        /// <paramref name="scale"/> 1 = 100×140 px card.
-        /// </summary>
+        /// <summary>The layer that moves the card's visuals (for animations and hand poses).</summary>
+        public RectTransform Motion => motion;
+
+        /// <summary>Creates and binds a card (for one-off use, e.g. in popups).</summary>
         public static CardWidget Create(Transform parent, CardState card, CardHighlight highlight, float scale,
             Action<CardState> onHover, Action<CardState> onClick, int stackCount = 1, string combatNote = null)
         {
+            var w = CreateEmpty(parent, card.id, onHover, onClick);
+            w.Bind(card, highlight, scale, stackCount, combatNote);
+            return w;
+        }
+
+        public static CardWidget CreateEmpty(Transform parent, int id, Action<CardState> onHover, Action<CardState> onClick)
+        {
+            var cell = Ui.Rect(parent, "Card " + id);
+            var hit = cell.gameObject.AddComponent<Image>(); // raycast target for hover/click covering the whole cell
+            hit.color = new Color(0, 0, 0, 0);
+            var w = cell.gameObject.AddComponent<CardWidget>();
+            w.motion = Ui.Rect(cell, "Motion");
+            w.onHover = onHover;
+            w.onClick = onClick;
+            return w;
+        }
+
+        public void SetHandlers(Action<CardState> hover, Action<CardState> click)
+        {
+            onHover = hover;
+            onClick = click;
+        }
+
+        /// <summary>Shows this card state; rebuilds the visuals only if something visible changed.</summary>
+        public void Bind(CardState c, CardHighlight highlight, float scale, int stackCount = 1, string combatNote = null)
+        {
+            card = c;
+            name = "Card " + c.id;
+            string key = string.Join("|", c.name, c.setCode, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
+                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote);
+            tapAngle = c.tapped ? -90 : 0;
+            if (key == boundKey) return;
+            boundKey = key;
+            Ui.Clear(motion);
+            Build(c, highlight, scale, stackCount, combatNote);
+        }
+
+        /// <summary>Starts the card's visuals at a world position; they ease into place.</summary>
+        public void SlideFrom(Vector3 worldPosition)
+        {
+            Vector2 here = ((RectTransform)transform.parent).InverseTransformPoint(transform.position);
+            Vector2 there = ((RectTransform)transform.parent).InverseTransformPoint(worldPosition);
+            motionOffset = there - here;
+            motion.anchoredPosition = motionOffset;
+        }
+
+        void Update()
+        {
+            float t = 1f - Mathf.Exp(-Ease * Time.unscaledDeltaTime);
+            motionOffset = Vector2.Lerp(motionOffset, Vector2.zero, t);
+            if (motionOffset.sqrMagnitude < 0.25f) motionOffset = Vector2.zero;
+            motion.anchoredPosition = motionOffset;
+            if (!Mathf.Approximately(shownTapAngle, tapAngle))
+            {
+                shownTapAngle = Mathf.Lerp(shownTapAngle, tapAngle, t);
+                if (Mathf.Abs(shownTapAngle - tapAngle) < 0.5f) shownTapAngle = tapAngle;
+                if (GetComponent<HandCard>() == null)
+                    foreach (Transform v in motion) v.localRotation = Quaternion.Euler(0, 0, shownTapAngle);
+            }
+        }
+
+        void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote)
+        {
             float w = BaseWidth * scale, h = BaseHeight * scale;
-            var cell = Ui.Rect(parent, "Card " + card.id);
-            Ui.Size(cell, h, h); // square cell: fits the card upright or tapped
+            Ui.Size((RectTransform)transform, h, h); // square cell: fits the card upright or tapped
+            Transform cell = motion;
 
             // Highlight border (behind the frame).
             var border = Ui.Panel(cell, "Highlight", HighlightColor(highlight));
@@ -45,11 +114,7 @@ namespace MTGFabric.UI
 
             var frame = Ui.Panel(cell, "Frame", FrameColor(card));
             frame.rectTransform.sizeDelta = new Vector2(w, h);
-            if (card.tapped)
-            {
-                frame.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
-                border.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
-            }
+            frame.rectTransform.localRotation = border.rectTransform.localRotation = Quaternion.Euler(0, 0, shownTapAngle);
 
             var art = Ui.Rect(frame.transform, "Art").gameObject.AddComponent<RawImage>();
             Ui.Stretch(art.rectTransform, 2, 2, 2, 2);
@@ -154,22 +219,14 @@ namespace MTGFabric.UI
                 t.fontStyle = FontStyles.Bold;
             }
 
-            // Raycast target for hover/click covering the whole cell.
-            var hit = cell.gameObject.AddComponent<Image>();
-            hit.color = new Color(0, 0, 0, 0);
-
-            var w2 = cell.gameObject.AddComponent<CardWidget>();
-            w2.card = card;
-            w2.onHover = onHover;
-            w2.onClick = onClick;
-            return w2;
         }
 
         public void OnPointerEnter(PointerEventData e) => onHover?.Invoke(card);
         public void OnPointerExit(PointerEventData e) { }
         public void OnPointerClick(PointerEventData e)
         {
-            if (e.button == PointerEventData.InputButton.Left) onClick?.Invoke(card);
+            // Unity still sends the click at the end of a drag; the drag handler decides that gesture.
+            if (e.button == PointerEventData.InputButton.Left && !e.dragging) onClick?.Invoke(card);
         }
 
         static string CombatIcon(string note)
