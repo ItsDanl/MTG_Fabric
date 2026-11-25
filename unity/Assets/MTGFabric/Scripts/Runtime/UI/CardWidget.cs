@@ -78,6 +78,7 @@ namespace MTGFabric.UI
             card = c;
             name = "Card " + c.id;
             string key = string.Join("|", c.name, c.setCode, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
+                c.keywords == null ? "" : string.Join(",", c.keywords),
                 c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote);
             bool wasTapped = tapAngle != 0;
             tapAngle = c.tapped ? -90 : 0;
@@ -124,6 +125,8 @@ namespace MTGFabric.UI
             float w = BaseWidth * scale, h = BaseHeight * scale;
             Ui.Size((RectTransform)transform, h, h); // square cell: fits the card upright or tapped
             Transform cell = motion;
+
+            KeywordEffects(cell, card, w, h);
 
             // Highlight border (behind the frame).
             var border = Ui.Panel(cell, "Highlight", HighlightColor(highlight));
@@ -212,6 +215,24 @@ namespace MTGFabric.UI
                 Ui.Stretch(t.rectTransform);
             }
 
+            if (card.keywords != null && !card.faceDown)
+            {
+                var icons = new StringBuilder();
+                foreach (string k in card.keywords)
+                    if (Icons.KeywordIcons.TryGetValue(k, out var glyph)) icons.Append(Icons.Game(glyph)).Append('\n');
+                if (icons.Length > 0)
+                {
+                    var column = Ui.Panel(frame.transform, "Keywords", new Color(0, 0, 0, 0.6f), false);
+                    column.rectTransform.anchorMin = new Vector2(0, 0.2f);
+                    column.rectTransform.anchorMax = new Vector2(0, 0.85f);
+                    column.rectTransform.pivot = new Vector2(0, 0.5f);
+                    column.rectTransform.sizeDelta = new Vector2(16 * scale + 6, 0);
+                    var t = Ui.Text(column.transform, icons.ToString().TrimEnd(), fs * 0.95f, Color.white, TextAlignmentOptions.Top, "Icons");
+                    Ui.Stretch(t.rectTransform, 1, 2, 1, 2);
+                    t.overflowMode = TextOverflowModes.Truncate;
+                }
+            }
+
             if (combatNote != null)
             {
                 var strip = Ui.Panel(frame.transform, "Combat", new Color(0.55f, 0.1f, 0.12f, 0.95f), false);
@@ -263,6 +284,51 @@ namespace MTGFabric.UI
         {
             // Unity still sends the click at the end of a drag; the drag handler decides that gesture.
             if (e.button == PointerEventData.InputButton.Left && !e.dragging) onClick?.Invoke(card);
+        }
+
+        /// <summary>
+        /// Keyword effects behind/around the card (design doc): flying = lifted with a shadow, deathtouch = green glow,
+        /// lifelink = gold glow, hexproof = blue, shroud = grey, indestructible = gold outline, menace = red at the base,
+        /// haste = speed streaks. Every keyword also gets an icon (added in Build), so colour is never the only signal.
+        /// </summary>
+        static void KeywordEffects(Transform cell, CardState c, float w, float h)
+        {
+            if (c.keywords == null || c.faceDown) return;
+            if (c.HasKeyword("Flying"))
+            {
+                var shadow = Ui.Panel(cell, "Shadow", new Color(0, 0, 0, 0.45f), false);
+                shadow.rectTransform.sizeDelta = new Vector2(w, h);
+                shadow.rectTransform.anchoredPosition = new Vector2(7, -9);
+            }
+            Color? glow = c.HasKeyword("Deathtouch") ? new Color(0.25f, 0.9f, 0.35f, 0.55f)
+                : c.HasKeyword("Lifelink") ? new Color(1f, 0.82f, 0.3f, 0.5f)
+                : c.HasKeyword("Hexproof") ? new Color(0.35f, 0.65f, 1f, 0.5f)
+                : c.HasKeyword("Shroud") ? new Color(0.7f, 0.72f, 0.75f, 0.45f)
+                : (Color?)null;
+            if (glow != null)
+            {
+                var g = Ui.Panel(cell, "Glow", glow.Value, false);
+                g.rectTransform.sizeDelta = new Vector2(w + 16, h + 16);
+                g.gameObject.AddComponent<Pulse>();
+            }
+            if (c.HasKeyword("Indestructible"))
+            {
+                var o = Ui.Panel(cell, "Indestructible", new Color(0.95f, 0.78f, 0.3f, 0.95f), false);
+                o.rectTransform.sizeDelta = new Vector2(w + 8, h + 8);
+            }
+            if (c.HasKeyword("Menace"))
+            {
+                var m = Ui.Panel(cell, "Menace", new Color(0.8f, 0.12f, 0.12f, 0.55f), false);
+                m.rectTransform.sizeDelta = new Vector2(w + 14, h * 0.3f);
+                m.rectTransform.anchoredPosition = new Vector2(0, -h * 0.42f);
+            }
+            if (c.HasKeyword("Haste"))
+                for (int i = 0; i < 3; i++)
+                {
+                    var streak = Ui.Panel(cell, "Haste", new Color(1, 1, 1, 0.35f - 0.08f * i), false);
+                    streak.rectTransform.sizeDelta = new Vector2(16 + 6 * i, 2);
+                    streak.rectTransform.anchoredPosition = new Vector2(-w / 2 - 12 - 4 * i, (i - 1) * h * 0.22f);
+                }
         }
 
         static string CombatIcon(string note)

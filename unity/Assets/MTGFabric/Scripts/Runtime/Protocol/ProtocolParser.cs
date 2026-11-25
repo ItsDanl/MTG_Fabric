@@ -48,6 +48,7 @@ namespace MTGFabric.Protocol
                 case "request": msg = json.ToObject<RequestMessage>(Serializer); break;
                 case "gameOver": msg = json.ToObject<GameOverMessage>(Serializer); break;
                 case "deckReport": msg = json.ToObject<DeckReportMessage>(Serializer); break;
+                case "glossary": msg = json.ToObject<GlossaryMessage>(Serializer); break;
                 case "message":
                 case "error":
                 case "alertUser":

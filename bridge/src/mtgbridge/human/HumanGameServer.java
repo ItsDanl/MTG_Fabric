@@ -145,6 +145,7 @@ public class HumanGameServer {
                 hello.addProperty("seat", i + 1);
                 hello.addProperty("token", c.token); // proves it's this seat when rejoining
                 c.send(hello);
+                c.send(mtgbridge.StateJson.glossary());
                 GameSetup.Seat seat = humanSeats.get(i);
                 if (code != null || seat.deck == null) {
                     // Remote seats send {"type":"join","name":..,"deckText":..,"code":..}; a wrong code is turned away.

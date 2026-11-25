@@ -829,7 +829,7 @@ namespace MTGFabric.UI
                 {
                     bool isCommander = p.commanderIds.Contains(c.id);
                     var chip = Ui.Button(row, isCommander ? Icons.Game(Icons.Crown, "#E2C275") : Icons.Game(Icons.Skull, "#F87171"), null, 18, "Command " + c.id);
-                    Ui.Size(chip, 34);
+                    Ui.Size(chip, 34).minWidth = 34; // the player name shrinks first
                     chip.GetComponent<Image>().color = isCommander ? new Color(0.88f, 0.76f, 0.46f, 0.18f) : new Color(0.6f, 0.2f, 0.25f, 0.35f);
                     var card = c;
                     var hover = chip.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
@@ -1166,6 +1166,12 @@ namespace MTGFabric.UI
             if (c.summoningSick && c.IsCreature) live.Append("Summoning sick. ");
             if (c.damage > 0) live.Append("Damage: ").Append(c.damage).Append(". ");
             if (c.counters != null) foreach (var kv in c.counters) live.Append(kv.Value).Append(' ').Append(kv.Key).Append(" counter(s). ");
+            // Keywords in plain words (Forge's own reminder text).
+            if (c.keywords != null)
+                foreach (string k in c.keywords)
+                    if (session.Glossary.TryGetValue(k, out var text))
+                        live.Append("\n").Append(Icons.KeywordIcons.TryGetValue(k, out var g) ? Icons.Game(g) + " " : "")
+                            .Append("<b>").Append(k).Append("</b>  <color=#8A93A6>").Append(text.Replace("%s", "X")).Append("</color>");
             return live.ToString().Trim();
         }
 

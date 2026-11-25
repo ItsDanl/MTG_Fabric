@@ -98,6 +98,10 @@ namespace MTGFabric.Protocol
         public int ownerId = -1;
         public int? attachedToId;
         public Dictionary<string, int> counters;
+        /// <summary>Current evergreen keywords (including granted ones), e.g. "Flying", "Deathtouch".</summary>
+        public List<string> keywords;
+
+        public bool HasKeyword(string k) => keywords != null && keywords.Contains(k);
 
         public bool IsCreature => power.HasValue && toughness.HasValue;
         public bool IsLand => typeLine != null && typeLine.Contains("Land");
@@ -207,6 +211,12 @@ namespace MTGFabric.Protocol
         public bool draw;
         public string winner = "";
         public int turns;
+    }
+
+    /// <summary>Forge's plain-language reminder text per keyword (sent once after hello).</summary>
+    public sealed class GlossaryMessage : ServerMessage
+    {
+        public Dictionary<string, string> keywords = new Dictionary<string, string>();
     }
 
     /// <summary>Sent after hello: how Forge read each deck (unknown cards, unreadable lines).</summary>

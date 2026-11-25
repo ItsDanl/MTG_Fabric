@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 using TMPro;
@@ -16,6 +17,17 @@ namespace MTGFabric.UI
         public const string Sword = "\ue946", Shield = "\uea96", Skull = "\ueaa1", Book = "\ue93a", Tombstone = "\ueacf",
             Hourglass = "\uea09", Cog = "\ue970", Heart = "\ue9fa", Cards = "\ueaa9", Exile = "\uea6d", Crown = "\ue97f",
             Target = "\ueac5", Poison = "\uea71", CrossedSwords = "\ue97d", Player = "\uea6f";
+
+        // Keywords
+        public static readonly Dictionary<string, string> KeywordIcons = new Dictionary<string, string>
+        {
+            ["Flying"] = "\ue9bc", ["Reach"] = "\ue911", ["Deathtouch"] = "\ueaa1",
+            ["Lifelink"] = "\ue9fa", ["Hexproof"] = "\ue9b4", ["Shroud"] = "\ue9b4",
+            ["Indestructible"] = "\ue909", ["Menace"] = "\uea05", ["Haste"] = "\uea2d",
+            ["Trample"] = "\ue93c", ["Vigilance"] = "\ue9b5", ["First Strike"] = "\ue946",
+            ["Double Strike"] = "\ue97d", ["Defender"] = "\uead2", ["Infect"] = "\ue92d",
+            ["Ward"] = "\ue935", ["Annihilator"] = "\ue9b3",
+        };
 
         // Mana
         public const string Tap = "\ue61a";

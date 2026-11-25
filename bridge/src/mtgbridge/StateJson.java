@@ -205,7 +205,34 @@ public class StateJson {
         o.addProperty("ownerId", c.getOwner() == null ? -1 : c.getOwner().getId());
         if (c.getAttachedTo() != null) o.addProperty("attachedToId", c.getAttachedTo().getId());
         if (c.getCounters() != null && !c.getCounters().isEmpty()) o.add("counters", counters(c.getCounters()));
+        if (!hidden && state.getKeywords() != null) {
+            JsonArray kw = new JsonArray();
+            for (forge.game.keyword.Keyword k : SHOWN_KEYWORDS) if (state.hasKeyword(k)) kw.add(k.toString());
+            if (state.hasWard()) kw.add("Ward");
+            if (state.hasAnnihilator()) kw.add("Annihilator");
+            if (!kw.isEmpty()) o.add("keywords", kw);
+        }
         return o;
+    }
+
+    /** Keywords the client shows as effects/icons (current, including granted ones). */
+    private static final forge.game.keyword.Keyword[] SHOWN_KEYWORDS = {
+            forge.game.keyword.Keyword.FLYING, forge.game.keyword.Keyword.REACH, forge.game.keyword.Keyword.DEATHTOUCH,
+            forge.game.keyword.Keyword.LIFELINK, forge.game.keyword.Keyword.HEXPROOF, forge.game.keyword.Keyword.SHROUD,
+            forge.game.keyword.Keyword.INDESTRUCTIBLE, forge.game.keyword.Keyword.MENACE, forge.game.keyword.Keyword.HASTE,
+            forge.game.keyword.Keyword.TRAMPLE, forge.game.keyword.Keyword.VIGILANCE, forge.game.keyword.Keyword.FIRST_STRIKE,
+            forge.game.keyword.Keyword.DOUBLE_STRIKE, forge.game.keyword.Keyword.DEFENDER, forge.game.keyword.Keyword.INFECT,
+    };
+
+    /** Forge's plain-language reminder text per keyword, sent once so the client can explain keywords on hover. */
+    public static JsonObject glossary() {
+        JsonObject g = new JsonObject();
+        g.addProperty("type", "glossary");
+        JsonObject kw = new JsonObject();
+        for (forge.game.keyword.Keyword k : forge.game.keyword.Keyword.values())
+            if (k.getReminderText() != null && !k.getReminderText().isBlank()) kw.addProperty(k.toString(), k.getReminderText());
+        g.add("keywords", kw);
+        return g;
     }
 
     /** Counter name → amount, e.g. {"P1P1": 2} on a card or {"POISON": 3} on a player. */

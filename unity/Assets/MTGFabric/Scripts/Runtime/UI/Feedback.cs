@@ -55,6 +55,27 @@ namespace MTGFabric.UI
         static float Env(float t, float length, float attack) => t < attack ? t / attack : Mathf.Pow(1 - (t - attack) / (length - attack), 2);
     }
 
+    /// <summary>A soft breathing glow (keyword effects).</summary>
+    public sealed class Pulse : MonoBehaviour
+    {
+        UnityEngine.UI.Image image;
+        float baseAlpha, phase;
+
+        void Start()
+        {
+            image = GetComponent<UnityEngine.UI.Image>();
+            baseAlpha = image.color.a;
+            phase = Random.value * 6f;
+        }
+
+        void Update()
+        {
+            var c = image.color;
+            c.a = baseAlpha * (0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 2.2f + phase));
+            image.color = c;
+        }
+    }
+
     /// <summary>Fades a UI element out and removes it (turn banner).</summary>
     public sealed class FadeOut : MonoBehaviour
     {

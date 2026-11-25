@@ -20,6 +20,8 @@ namespace MTGFabric.Game
         ForgeConnection connection;
 
         public HelloMessage Hello { get; private set; }
+        /// <summary>Keyword → Forge's reminder text, for explaining keywords on hover.</summary>
+        public Dictionary<string, string> Glossary { get; private set; } = new Dictionary<string, string>();
         /// <summary>Sent right after hello when set: {"type":"join","name","code","deckText"} (online games).</summary>
         public Newtonsoft.Json.Linq.JObject JoinMessage;
         public StateMessage State { get; private set; }
@@ -164,6 +166,9 @@ namespace MTGFabric.Game
                             Notice?.Invoke(n);
                             break;
                     }
+                    break;
+                case GlossaryMessage g:
+                    Glossary = g.keywords;
                     break;
                 case DeckReportMessage dr:
                     foreach (var d in dr.decks.Where(d => d.problems.Count > 0))

@@ -97,7 +97,8 @@ Check `protocolVersion` and refuse to continue if it's not one you understand.
   "controllerId": 0,
   "ownerId": 0,
   "attachedToId": 57,       // only if attached (Auras, Equipment)
-  "counters": {"P1P1": 2}   // only if it has counters; key = Forge counter name
+  "counters": {"P1P1": 2},  // only if it has counters; key = Forge counter name
+  "keywords": ["Flying"]    // only if any: current evergreen keywords, granted ones included
 }
 ```
 
@@ -169,6 +170,10 @@ what is **selectable**, and you respond by clicking a card/player or pressing OK
 
 ### `hello` (first)
 `{"type":"hello","protocolVersion":2,"gameType":"Commander","seat":1}`
+
+### `glossary` (right after hello)
+`{"type":"glossary","keywords":{"Flying":"This creature can't be blocked except by…", …}}`: Forge's reminder
+text per keyword, used to explain keywords on hover.
 
 ### `openView`
 `{"type":"openView","myPlayerIds":[0]}`. The player id(s) this screen controls. Use it to find "me" in `state`.
