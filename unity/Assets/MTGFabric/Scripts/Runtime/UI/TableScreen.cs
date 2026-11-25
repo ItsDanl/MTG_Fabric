@@ -53,7 +53,10 @@ namespace MTGFabric.UI
         RectTransform centreArea, myBoard, tableViewport, tableContent, windowsLayer, viewTools;
         PanZoom panZoom;
         readonly Dictionary<BoardView, Image> viewButtons = new Dictionary<BoardView, Image>();
-        RectTransform spotlight;
+        RectTransform spotlight, zoom, fxLayer;
+        int lastClickedId = -1;
+        readonly Dictionary<int, int> lastLife = new Dictionary<int, int>();
+        readonly HashSet<int> handIdsBefore = new HashSet<int>();
         int spotlightItemId = -1;
         RectTransform commandZone;
         readonly Dictionary<int, OpponentPanel> panels = new Dictionary<int, OpponentPanel>();
@@ -85,7 +88,15 @@ namespace MTGFabric.UI
             Build();
             session.Changed += Refresh;
             session.Notice += ShowNotice;
-            session.IncorrectAction += () => { flashUntil = Time.time + 0.25f; };
+            session.IncorrectAction += () =>
+            {
+                Sfx.Play("error");
+                var w = pool.Find(lastClickedId);
+                if (w != null) w.Shake();
+                else flashUntil = Time.time + 0.25f;
+            };
+            CardWidget.ZoomStarted += ShowZoom;
+            CardWidget.ZoomEnded += () => zoom.gameObject.SetActive(false);
         }
 
         public bool RequestOpen => requestDialog.IsOpen;
@@ -254,7 +265,8 @@ namespace MTGFabric.UI
             Ui.Stretch(flash.rectTransform);
             flash.enabled = false;
             arrows = new Arrows(Ui.Stretch(Ui.Rect(root, "Arrows")));
-            pool = new CardPool(Ui.Stretch(Ui.Rect(root, "Card FX")), Inspect, ClickCard);
+            fxLayer = Ui.Stretch(Ui.Rect(root, "Card FX"));
+            pool = new CardPool(fxLayer, Inspect, ClickCard);
             spotlight = Ui.Rect(root, "Stack Spotlight");
             Ui.Anchor(spotlight, 1, 0.5f, 1, 0.5f);
             spotlight.pivot = new Vector2(1, 0.5f);
@@ -329,7 +341,8 @@ namespace MTGFabric.UI
                 RefreshMe(s);
                 RefreshStack(s);
                 PlaceAttachments(s);
-                pool.End(ExitTarget, EntrySource);
+                pool.End(ExitTarget, EntrySource, Moved);
+                LifeChanges(s);
             }
             RefreshPicker();
             RefreshSpotlight(s);
@@ -605,9 +618,56 @@ namespace MTGFabric.UI
         RectTransform EntrySource(int cardId)
         {
             var me = session.Me;
-            if (me != null && me.hand.Any(c => c.id == cardId)) return Get(playerAnchors, me.id);
+            if (me != null && me.hand.Any(c => c.id == cardId)) { Sfx.Play("draw"); return Get(playerAnchors, me.id); }
+            if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId))) Sfx.Play("play");
             var card = session.FindCard(cardId);
             return card == null ? null : Get(playerAnchors, card.controllerId);
+        }
+
+        /// <summary>A card changed place on the table: entering the battlefield (e.g. from the hand) makes a sound.</summary>
+        void Moved(int cardId)
+        {
+            if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId))) Sfx.Play("play");
+        }
+
+        /// <summary>Life lost or gained floats up next to the player, with a hit sound for damage.</summary>
+        void LifeChanges(StateMessage s)
+        {
+            foreach (var p in s.players)
+            {
+                if (lastLife.TryGetValue(p.id, out int before) && before != p.life && playerAnchors.TryGetValue(p.id, out var at) && at != null)
+                {
+                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(new Vector3(at.rect.xMin + 160, at.rect.center.y)), p.life - before);
+                    if (p.life < before) Sfx.Play("damage");
+                }
+                lastLife[p.id] = p.life;
+            }
+        }
+
+        /// <summary>Right-click (hold) on any card: show it large in the middle of the screen.</summary>
+        void ShowZoom(CardState c)
+        {
+            if (zoom == null)
+            {
+                zoom = Ui.Rect(root, "Zoom");
+                zoom.anchorMin = zoom.anchorMax = new Vector2(0.5f, 0.5f);
+                zoom.sizeDelta = new Vector2(CardWidget.BaseWidth * 4.4f, CardWidget.BaseHeight * 4.4f);
+                var img = Ui.Rect(zoom, "Image").gameObject.AddComponent<RawImage>();
+                Ui.Stretch(img.rectTransform);
+                img.raycastTarget = false;
+            }
+            var image = zoom.GetComponentInChildren<RawImage>();
+            image.enabled = false;
+            if (!c.faceDown) CardImages.Instance.Get(c.name, c.setCode, tex => { image.texture = tex; image.enabled = true; });
+            zoom.gameObject.SetActive(true);
+            zoom.SetAsLastSibling();
+        }
+
+        /// <summary>Esc: close a zone popup, else press Forge's Cancel (e.g. stop casting and untap what was tapped).</summary>
+        public void Cancel()
+        {
+            if (viewPlayerId >= 0) { viewPlayerId = -1; Refresh(); return; }
+            if (session.Buttons.cancel.enabled) session.PressCancel();
         }
 
         static RectTransform Get(Dictionary<(int player, string zone), RectTransform> map, (int, string) key) =>
@@ -665,12 +725,16 @@ namespace MTGFabric.UI
             int total = me.hand.Count;
             myHand.GetComponent<HorizontalLayoutGroup>().spacing =
                 total <= 1 ? 4 : Mathf.Min(4, (width - total * cell) / (total - 1));
+            bool anyPlayable = me.hand.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable);
             for (int i = 0; i < me.hand.Count; i++)
             {
                 var c = me.hand[i];
                 var widget = pool.Get(c.id, myHand);
                 BattlefieldDrag.Detach(widget);
                 widget.Bind(c, session.HighlightFor(c.id), 1.0f);
+                // While something in hand is playable, the rest is dimmed so the options stand out.
+                var group = widget.Motion.GetComponent<CanvasGroup>() ?? widget.Motion.gameObject.AddComponent<CanvasGroup>();
+                group.alpha = anyPlayable && session.HighlightFor(c.id) == CardHighlight.None ? 0.55f : 1f;
                 int handSize = me.hand.Count;
                 HandCard.Attach(widget, (RectTransform)myHand.parent, i, total, () => ClickCard(c),
                     index => session.ReorderHand(c.id, Mathf.Min(index, handSize - 1)));
@@ -929,6 +993,7 @@ namespace MTGFabric.UI
 
         void ClickCard(CardState c)
         {
+            lastClickedId = c.id;
             if (requestDialog.IsOpen) return;
             session.ClickCard(c.id);
         }

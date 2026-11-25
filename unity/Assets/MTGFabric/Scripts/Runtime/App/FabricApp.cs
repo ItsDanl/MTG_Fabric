@@ -264,6 +264,7 @@ namespace MTGFabric.App
             if (Input.GetKeyDown(KeyCode.LeftControl) || Input.GetKeyDown(KeyCode.RightControl))
                 session.SetFullControl(!session.FullControl);
             if (Input.GetKeyDown(KeyCode.Z)) session.Undo();
+            if (Input.GetKeyDown(KeyCode.Escape)) table.Cancel();
         }
 
         // ------------------------------------------------------------------

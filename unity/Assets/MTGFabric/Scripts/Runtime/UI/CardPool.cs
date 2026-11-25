@@ -26,6 +26,8 @@ namespace MTGFabric.UI
             this.onClick = onClick;
         }
 
+        public CardWidget Find(int id) => live.TryGetValue(id, out var w) ? w : null;
+
         public void Begin()
         {
             before.Clear();
@@ -48,7 +50,7 @@ namespace MTGFabric.UI
 
         /// <param name="exitTarget">Where a card that left the table went (e.g. its owner's graveyard button), or null.</param>
         /// <param name="entrySource">Where a newly shown card comes from (e.g. its owner's library), or null.</param>
-        public void End(Func<int, RectTransform> exitTarget, Func<int, RectTransform> entrySource)
+        public void End(Func<int, RectTransform> exitTarget, Func<int, RectTransform> entrySource, Action<int> moved = null)
         {
             Canvas.ForceUpdateCanvases(); // lay out first, then compare positions
             var gone = new List<int>();
@@ -64,7 +66,11 @@ namespace MTGFabric.UI
                 }
                 if (before.TryGetValue(kv.Key, out var old))
                 {
-                    if ((w.transform.position - old).sqrMagnitude > 1f) w.SlideFrom(old);
+                    if ((w.transform.position - old).sqrMagnitude > 1f)
+                    {
+                        w.SlideFrom(old);
+                        moved?.Invoke(kv.Key);
+                    }
                 }
                 else
                 {

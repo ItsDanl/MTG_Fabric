@@ -18,7 +18,8 @@ namespace MTGFabric.UI
     /// The Forge highlight (blue playable / amber auto-tap / rose selectable / white chosen) comes with an icon badge,
     /// so colour is never the only signal. Hover shows the card in the inspector; click sends selectCard.
     /// </summary>
-    public sealed class CardWidget : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
+    public sealed class CardWidget : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler,
+        IPointerDownHandler, IPointerUpHandler
     {
         public const float BaseWidth = 100, BaseHeight = 140;
         const float Ease = 14f;
@@ -32,6 +33,14 @@ namespace MTGFabric.UI
         string boundKey;
         float tapAngle, shownTapAngle;
         Vector2 motionOffset;
+        float shakeAge = -1;
+
+        /// <summary>Right mouse button held on a card: show it large (Arena-style zoom); released: hide.</summary>
+        public static event Action<CardState> ZoomStarted;
+        public static event Action ZoomEnded;
+
+        /// <summary>A short sideways shake (e.g. Forge refused the click).</summary>
+        public void Shake() => shakeAge = 0;
 
         /// <summary>The layer that moves the card's visuals (for animations and hand poses).</summary>
         public RectTransform Motion => motion;
@@ -70,7 +79,9 @@ namespace MTGFabric.UI
             name = "Card " + c.id;
             string key = string.Join("|", c.name, c.setCode, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
                 c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote);
+            bool wasTapped = tapAngle != 0;
             tapAngle = c.tapped ? -90 : 0;
+            if (boundKey != null && c.tapped && !wasTapped) Sfx.Play("tap");
             if (key == boundKey) return;
             boundKey = key;
             Ui.Clear(motion);
@@ -91,7 +102,14 @@ namespace MTGFabric.UI
             float t = 1f - Mathf.Exp(-Ease * Time.unscaledDeltaTime);
             motionOffset = Vector2.Lerp(motionOffset, Vector2.zero, t);
             if (motionOffset.sqrMagnitude < 0.25f) motionOffset = Vector2.zero;
-            motion.anchoredPosition = motionOffset;
+            float shake = 0;
+            if (shakeAge >= 0)
+            {
+                shakeAge += Time.unscaledDeltaTime;
+                shake = shakeAge > 0.3f ? 0 : Mathf.Sin(shakeAge * 60) * 10 * (1 - shakeAge / 0.3f);
+                if (shakeAge > 0.3f) shakeAge = -1;
+            }
+            motion.anchoredPosition = motionOffset + new Vector2(shake, 0);
             if (!Mathf.Approximately(shownTapAngle, tapAngle))
             {
                 shownTapAngle = Mathf.Lerp(shownTapAngle, tapAngle, t);
@@ -222,6 +240,16 @@ namespace MTGFabric.UI
         }
 
         public void OnPointerEnter(PointerEventData e) => onHover?.Invoke(card);
+
+        public void OnPointerDown(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Right) ZoomStarted?.Invoke(card);
+        }
+
+        public void OnPointerUp(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Right) ZoomEnded?.Invoke();
+        }
         public void OnPointerExit(PointerEventData e) { }
         public void OnPointerClick(PointerEventData e)
         {
