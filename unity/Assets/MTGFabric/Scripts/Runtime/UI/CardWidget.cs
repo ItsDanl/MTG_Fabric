@@ -35,6 +35,7 @@ namespace MTGFabric.UI
         string boundKey;
         float tapAngle, shownTapAngle;
         Vector2 motionOffset;
+        float bobAmp;         // flyers float up and down by this much
         RectTransform badges; // upright layer around the card: counters, keywords, P/T (never turned when tapped)
         Vector2 cardSize;
         float shakeAge = -1;
@@ -82,7 +83,7 @@ namespace MTGFabric.UI
             name = "Card " + c.id;
             string key = string.Join("|", c.name, c.setCode, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
                 c.keywords == null ? "" : string.Join(",", c.keywords),
-                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote);
+                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, highlight == CardHighlight.Selectable || highlight == CardHighlight.Playable ? SelectableIcon : null);
             bool wasTapped = tapAngle != 0;
             tapAngle = c.tapped ? -90 : 0;
             if (boundKey != null && c.tapped && !wasTapped) Sfx.Play("tap");
@@ -113,7 +114,8 @@ namespace MTGFabric.UI
                 shake = shakeAge > 0.3f ? 0 : Mathf.Sin(shakeAge * 60) * 10 * (1 - shakeAge / 0.3f);
                 if (shakeAge > 0.3f) shakeAge = -1;
             }
-            motion.anchoredPosition = motionOffset + new Vector2(shake, 0) + Lift;
+            float bob = bobAmp > 0 ? Mathf.Sin(Time.unscaledTime * 1.8f + (card?.id ?? 0)) * bobAmp : 0;
+            motion.anchoredPosition = motionOffset + new Vector2(shake, bob) + Lift;
             if (!Mathf.Approximately(shownTapAngle, tapAngle))
             {
                 shownTapAngle = Mathf.Lerp(shownTapAngle, tapAngle, t);
@@ -133,6 +135,7 @@ namespace MTGFabric.UI
 
             // Depth: a soft shadow under every card (deeper for flyers, which hover above the table).
             bool flying = card.HasKeyword("Flying") && !card.faceDown;
+            bobAmp = flying ? 3 * Mathf.Max(0.6f, scale) : 0;
             var shadow = Ui.Panel(cell, "Shadow", new Color(0, 0, 0, flying ? 0.5f : 0.6f), false);
             shadow.sprite = Theme.Soft;
             shadow.type = Image.Type.Sliced;
@@ -278,10 +281,10 @@ namespace MTGFabric.UI
                 : (Color?)null;
             if (glow != null)
             {
-                var g = Ui.Panel(cell, "Glow", glow.Value, false);
+                var g = Ui.Panel(cell, "Glow", new Color(glow.Value.r, glow.Value.g, glow.Value.b, Mathf.Min(1, glow.Value.a * 1.5f)), false);
                 g.sprite = Theme.Soft;
                 g.type = Image.Type.Sliced;
-                g.rectTransform.sizeDelta = new Vector2(w + 24, h + 24);
+                g.rectTransform.sizeDelta = new Vector2(w + 48, h + 48);
                 g.gameObject.AddComponent<Pulse>();
             }
             if (c.HasKeyword("Indestructible"))
@@ -292,11 +295,12 @@ namespace MTGFabric.UI
             }
             if (c.HasKeyword("Menace"))
             {
-                var m = Ui.Panel(cell, "Menace", new Color(0.8f, 0.12f, 0.12f, 0.6f), false);
+                var m = Ui.Panel(cell, "Menace", new Color(0.9f, 0.12f, 0.12f, 0.85f), false);
                 m.sprite = Theme.Soft;
                 m.type = Image.Type.Sliced;
-                m.rectTransform.sizeDelta = new Vector2(w + 14, h * 0.3f);
-                m.rectTransform.anchoredPosition = new Vector2(0, -h * 0.42f);
+                m.rectTransform.sizeDelta = new Vector2(w + 40, h * 0.45f);
+                m.rectTransform.anchoredPosition = new Vector2(0, -h * 0.45f);
+                m.gameObject.AddComponent<Pulse>();
             }
             if (c.HasKeyword("Haste"))
                 for (int i = 0; i < 3; i++)
@@ -348,7 +352,9 @@ namespace MTGFabric.UI
             {
                 case CardHighlight.AutoTap: return Icons.Mana(Icons.Tap);
                 case CardHighlight.Chosen: return Icons.Game(Icons.Target);
-                default: return null; // "playable" is the common case: border only, plus the inspector says so
+                case CardHighlight.Selectable:
+                case CardHighlight.Playable: return SelectableIcon; // e.g. a sword while declaring attackers
+                default: return null;
             }
         }
 
@@ -376,6 +382,9 @@ namespace MTGFabric.UI
             int dash = typeLine.IndexOf(" - ", StringComparison.Ordinal);
             return dash > 0 ? typeLine.Substring(0, dash) : typeLine;
         }
+
+        /// <summary>What clicking a highlighted card means right now (sword = attack, shield = block); null = no medallion.</summary>
+        public static string SelectableIcon;
 
         /// <summary>Forge's label and colour per counter name (from the glossary message).</summary>
         public static Dictionary<string, CounterInfo> CounterStyles = new Dictionary<string, CounterInfo>();
@@ -436,6 +445,15 @@ namespace MTGFabric.UI
                 }
             if (card.summoningSick && card.IsCreature && !card.faceDown)
             {
+                var haze = Ui.Panel(badges, "Sick Haze", new Color(0.25f, 0.4f, 0.75f, 0.28f), false);
+                Ui.Round(haze);
+                Ui.Stretch(haze.rectTransform);
+                haze.transform.SetAsFirstSibling();
+                haze.gameObject.AddComponent<Pulse>();
+                var zs = Ui.Rect(badges, "Sleep");
+                zs.anchorMin = zs.anchorMax = new Vector2(0.75f, 0.85f);
+                zs.sizeDelta = Vector2.zero;
+                zs.gameObject.AddComponent<SleepZ>().Size = Mathf.Max(20, 28 * scale);
                 var circle = Circle(badges, new Vector2(0, 1), new Vector2(-k * 0.3f, -k * 0.6f - j * (k + 3)), k, new Color(0.05f, 0.06f, 0.08f, 0.92f), new Color(1, 1, 1, 0.35f));
                 var t = Ui.Text(circle, Icons.Game(Icons.Hourglass, "#C9CED8"), k * 0.5f, Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);

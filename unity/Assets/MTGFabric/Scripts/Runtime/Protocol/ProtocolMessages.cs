@@ -122,6 +122,10 @@ namespace MTGFabric.Protocol
         public List<int> targetStackIds = new List<int>();
         /// <summary>The spell's card, or the permanent whose ability this is (null if hidden).</summary>
         public CardState source;
+        /// <summary>Forge's auto-yield key (abilities only): "always pass for this".</summary>
+        public string yieldKey;
+        /// <summary>An optional trigger ("you may"): can also be answered always yes / always no.</summary>
+        public bool optionalTrigger;
     }
 
     public sealed class PromptMessage : ServerMessage

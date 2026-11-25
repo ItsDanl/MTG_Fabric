@@ -14,7 +14,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class HoverPreview : MonoBehaviour
     {
-        const float Delay = 0.2f, HeightOfScreen = 0.5f, SideWidth = 330, Gap = 14;
+        const float Delay = 0f, HeightOfScreen = 0.5f, SideWidth = 330, Gap = 14;
         RectTransform panel, side;
         RawImage image;
         TextMeshProUGUI oracle;
@@ -24,7 +24,6 @@ namespace MTGFabric.UI
         float showAt = -1;
         int cardId = int.MinValue;
         bool inHand, atPointer;
-        Vector2 pointerAtShow;
 
         public static HoverPreview Create(RectTransform layer)
         {
@@ -83,7 +82,6 @@ namespace MTGFabric.UI
         {
             Show(card, (RectTransform)panel.parent, liveInfo);
             atPointer = true;
-            pointerAtShow = Input.mousePosition;
         }
 
         /// <summary>Shows the card next to <paramref name="near"/>; a hand card rises in place over the hand.</summary>
@@ -151,7 +149,6 @@ namespace MTGFabric.UI
             float half;
             if (atPointer)
             {
-                if (((Vector2)Input.mousePosition - pointerAtShow).sqrMagnitude > 140 * 140) { Hide(); return; }
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, Input.mousePosition, null, out at);
                 half = 30;
             }

@@ -477,11 +477,8 @@ namespace MTGFabric.UI
         void AddHoverInspect(GameObject go, RequestOption o)
         {
             if (!o.cardId.HasValue) return;
-            var trigger = go.AddComponent<UnityEngine.EventSystems.EventTrigger>();
-            var entry = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
             int id = o.cardId.Value;
-            entry.callback.AddListener(_ => { var c = session.FindCard(id); if (c != null) inspect(c); });
-            trigger.triggers.Add(entry);
+            Hover.Attach(go, () => { var c = session.FindCard(id); if (c != null) inspect(c); }, () => inspect(null));
         }
 
         Button AddFooter(RectTransform col, string label, Action onClick, Func<bool> valid, TMP_InputField watch = null)

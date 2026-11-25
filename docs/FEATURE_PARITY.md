@@ -21,8 +21,8 @@ _Reviewed 2026-11-25; updated the same day after the first fixes._ ✅ have it �
 ## 2. Triggers and repeated abilities
 | Feature | Forge | Arena | Us | Work |
 |---|---|---|---|---|
-| Auto-yield a specific ability ("always pass for this") | ✅ `setShouldAutoYield`, shortcut Y/N | ✅ right-click stack item | ❌ | Bridge action + stack item menu |
-| Optional trigger: always accept / always decline | ✅ `setTriggerDecision` | ✅ | ❌ (asked every time) | Bridge action + option in the request popup |
+| Auto-yield a specific ability ("always pass for this") | ✅ `setShouldAutoYield`, shortcut Y/N | ✅ right-click stack item | ✅ (2026-11-25) "Always pass" under the stack spotlight | – |
+| Optional trigger: always accept / always decline | ✅ `setTriggerDecision` | ✅ | ✅ (2026-11-25) "Always yes / no" under the stack spotlight (your optional triggers) | – |
 | Order simultaneous triggers | ✅ request | ✅ (auto option) | ✅ via request popup | – |
 | Disable all auto-yields / auto-triggers | ✅ | – | ❌ | Bridge, settings |
 
@@ -30,11 +30,11 @@ _Reviewed 2026-11-25; updated the same day after the first fixes._ ✅ have it �
 | Feature | Forge | Arena | Us | Work |
 |---|---|---|---|---|
 | Undo (Z) | ✅ | ✅ | ✅ Z | – |
-| Attack with everything | ✅ alpha strike (shortcut) | ✅ "All attack" | 🟡 protocol only, no button/key | Client: button during declare attackers |
-| Concede | ✅ | ✅ | 🟡 protocol only; leaving the game doesn't concede | Client: Concede in the gear menu |
+| Attack with everything | ✅ alpha strike (shortcut) | ✅ "All attack" | ✅ Forge's Alpha Strike button, shown as "All attack" | – |
+| Concede | ✅ | ✅ | ✅ (2026-11-25) gear menu, click twice | – |
 | Tap all mana sources (Arena double-Q) | 🟡 click mana in pool | ✅ | ❌ | Client: tap untapped mana sources one by one via `selectCard` |
 | Right-click / hold to zoom a card | ✅ | ✅ | ✅ | – |
-| Shortcut help overlay | ✅ show hotkeys | ✅ settings page | ❌ | Client |
+| Shortcut help overlay | ✅ show hotkeys | ✅ settings page | ✅ (2026-11-25) "?" button / F1: How to play | – |
 | Macros (record / repeat actions) | ✅ | – | ❌ | low priority |
 | Choose which ability to activate | ✅ | ✅ | ✅ via request popup | – |
 

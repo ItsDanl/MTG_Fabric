@@ -262,9 +262,15 @@ namespace MTGFabric.UI
             gearRt.anchorMin = gearRt.anchorMax = gearRt.pivot = new Vector2(1, 1);
             gearRt.sizeDelta = new Vector2(44, 44);
             gearRt.anchoredPosition = new Vector2(-12, -10);
+            var helpButton = Ui.Button(root, "?", () => ToggleHelp(), 24, "Help");
+            Theme.Ghost(helpButton);
+            var helpRt = (RectTransform)helpButton.transform;
+            helpRt.anchorMin = helpRt.anchorMax = helpRt.pivot = new Vector2(1, 1);
+            helpRt.sizeDelta = new Vector2(44, 44);
+            helpRt.anchoredPosition = new Vector2(-64, -10);
             gearMenu = Ui.Round(Ui.Panel(root, "Settings Menu", Theme.Glass)).rectTransform;
             gearMenu.anchorMin = gearMenu.anchorMax = gearMenu.pivot = new Vector2(1, 1);
-            gearMenu.sizeDelta = new Vector2(180, 4 * 44 + 16);
+            gearMenu.sizeDelta = new Vector2(180, 5 * 44 + 16);
             gearMenu.anchoredPosition = new Vector2(-12, -60);
             Ui.VCol(gearMenu, 4, 8);
             foreach (BoardView v in System.Enum.GetValues(typeof(BoardView)))
@@ -274,6 +280,17 @@ namespace MTGFabric.UI
                 Ui.Size(b, -1, 40);
                 viewButtons[v] = b.GetComponent<Image>();
             }
+            // Concede (Forge's own): the first click asks, the second concedes.
+            Button concede = null;
+            concede = Ui.Button(gearMenu, "Concede", () =>
+            {
+                var label = concede.GetComponentInChildren<TextMeshProUGUI>();
+                if (label.text != "Really concede?") { label.text = "Really concede?"; return; }
+                label.text = "Concede";
+                session.Concede();
+                ToggleGearMenu();
+            }, 16, "Concede");
+            Ui.Size(concede, -1, 40);
             Ui.Size(Ui.Button(gearMenu, "Leave game", () => onMenu(), 16, "Menu"), -1, 40);
             gearMenu.gameObject.SetActive(false);
 
@@ -608,10 +625,7 @@ namespace MTGFabric.UI
                 {
                     t.raycastTarget = true;
                     var card = h.Card;
-                    var trigger = t.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
-                    var enter = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
-                    enter.callback.AddListener(_ => Inspect(card));
-                    trigger.triggers.Add(enter);
+                    Hover.Attach(t.gameObject, () => Inspect(card), () => Inspect(null));
                 }
             }
             Canvas.ForceUpdateCanvases();
@@ -630,6 +644,13 @@ namespace MTGFabric.UI
             var p = session.Prompt;
             string text = p?.message ?? "";
             if (text.StartsWith("Priority:") || text.StartsWith("Waiting for")) text = ""; // status, not an instruction
+            // Declaring attackers / blockers needs no words: the creatures that can attack or block carry a sword or
+            // shield medallion, and the main button says what will happen.
+            bool attacking = (p?.message ?? "").StartsWith("Select creatures to attack");
+            bool blocking = (p?.message ?? "").StartsWith("Select creatures to block");
+            if (attacking || blocking) text = "";
+            CardWidget.SelectableIcon = attacking ? Icons.Game(Icons.Sword) : blocking ? Icons.Game(Icons.Shield) : null;
+
             text = text.Replace("card(s)", "cards");
             text = string.Join("  ·  ", System.Text.RegularExpressions.Regex.Replace(text, @" \(\d+\)", "")
                 .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
@@ -649,7 +670,8 @@ namespace MTGFabric.UI
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen;
             Ui.SetLabel(okButton, ContextLabel(p?.message ?? "", b.ok.label));
             okButton.interactable = live && b.ok.enabled;
-            Ui.SetLabel(cancelButton, string.IsNullOrEmpty(b.cancel.label) ? "Cancel" : b.cancel.label);
+            Ui.SetLabel(cancelButton, string.IsNullOrEmpty(b.cancel.label) ? "Cancel"
+                : b.cancel.label == "Alpha Strike" ? Icons.Game(Icons.Sword) + "  All attack" : b.cancel.label);
             cancelButton.interactable = live && b.cancel.enabled;
         }
 
@@ -842,8 +864,18 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Esc: close a zone popup, else press Forge's Cancel (e.g. stop casting and untap what was tapped).</summary>
+        /// <summary>The "How to play" page (Help button, F1).</summary>
+        public void ToggleHelp()
+        {
+            if (help == null) help = new HelpOverlay(root);
+            help.Toggle();
+        }
+
+        HelpOverlay help;
+
         public void Cancel()
         {
+            if (help != null && help.IsOpen) { help.Hide(); return; }
             if (viewPlayerId >= 0) { viewPlayerId = -1; Refresh(); return; }
             if (session.Buttons.cancel.enabled) session.PressCancel();
         }
@@ -1073,10 +1105,7 @@ namespace MTGFabric.UI
                 var chip = Ui.Button(row, text, null, 16, "Command " + first.id);
                 Ui.Size(chip, commanders > 1 ? 50 : 32, 30).minWidth = 32;
                 chip.GetComponent<Image>().color = new Color(0.3f, 0.23f, 0.08f, 0.95f);
-                var hover = chip.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
-                var enter = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
-                enter.callback.AddListener(_ => Inspect(first));
-                hover.triggers.Add(enter);
+                Hover.Attach(chip.gameObject, () => Inspect(first), () => Inspect(null));
                 chip.onClick.AddListener(() => ClickCard(first)); // e.g. an opponent's commander as a target
             }
         }
@@ -1112,10 +1141,7 @@ namespace MTGFabric.UI
                 var src = session.FindCard(item.sourceCardId);
                 if (src != null)
                 {
-                    var trigger = row.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
-                    var e = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
-                    e.callback.AddListener(_ => Inspect(src));
-                    trigger.triggers.Add(e);
+                    Hover.Attach(row.gameObject, () => Inspect(src), () => Inspect(null));
                 }
             }
         }
@@ -1134,6 +1160,43 @@ namespace MTGFabric.UI
         /// Arena-style: the spell or ability on top of the stack is shown large, with who played it, while it waits to
         /// resolve (the server holds the game briefly so it can be read). Targeting arrows start from it.
         /// </summary>
+        /// <summary>
+        /// Under the spotlighted stack item (Forge desktop's stack menu): always pass for this ability, and for an
+        /// optional trigger of yours always yes / always no. Lit while on; click again to be asked again.
+        /// </summary>
+        void StackOptions(StackItemState top)
+        {
+            if (top.yieldKey == null) return;
+            var row = Ui.Rect(spotlight, "Stack Options");
+            row.anchorMin = new Vector2(0, 0);
+            row.anchorMax = new Vector2(1, 0);
+            row.pivot = new Vector2(0.5f, 1);
+            row.sizeDelta = new Vector2(0, 34);
+            row.anchoredPosition = new Vector2(0, -6);
+            Ui.HRow(row, 6, 0, TextAnchor.MiddleCenter);
+            session.AutoYields.TryGetValue(top.yieldKey, out var current);
+            bool mine = session.MyPlayerIds.Contains(top.controllerId);
+            void Option(string mode, string label, string tip)
+            {
+                bool on = current == mode;
+                var b = Ui.Button(row, label, () =>
+                {
+                    session.AutoYield(top, on ? "off" : mode);
+                    spotlightItemId = -1; // redraw the options lit / unlit
+                }, 14, "Yield " + mode);
+                Theme.Ghost(b);
+                if (on) b.GetComponent<Image>().color = new Color(0.36f, 0.27f, 0.1f, 0.95f);
+                Ui.Size(b, 104, 32);
+                Tooltip.Attach(b.GetComponent<Image>(), tip);
+            }
+            Option("yield", "Always pass", "<b>Always pass</b>\nDon't stop for this ability again this game (Forge's auto-yield).");
+            if (top.optionalTrigger && mine)
+            {
+                Option("yes", "Always yes", "<b>Always yes</b>\nAnswer this \"you may\" trigger with yes from now on, without asking.");
+                Option("no", "Always no", "<b>Always no</b>\nAnswer this \"you may\" trigger with no from now on, without asking.");
+            }
+        }
+
         void RefreshSpotlight(StateMessage s)
         {
             var top = s?.stack.FirstOrDefault();
@@ -1164,6 +1227,10 @@ namespace MTGFabric.UI
                 holder.offsetMax = new Vector2(-12, -64);
                 var card = top.source ?? new CardState { id = -top.id, name = FirstLine(top.text) };
                 var w = CardWidget.Create(holder, card, CardHighlight.None, 2.4f, Inspect, _ => session.ClickStackItem(top.id));
+                StackOptions(top);
+                // The spell we were casting flies from where it hovered onto the stack.
+                if (casting != null && top.sourceCardId == casting.id && castingHolder != null && castingHolder.gameObject.activeSelf)
+                    w.SlideFrom(castingHolder.position);
                 var rt = (RectTransform)w.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
@@ -1416,16 +1483,30 @@ namespace MTGFabric.UI
         {
             lastClickedId = c.id;
             if (requestDialog.IsOpen) return;
-            if (session.Me != null && session.Me.hand.Any(h => h.id == c.id))
+            string zone = MyZoneOf(c.id);
+            if (zone == "hand" || zone == "command")
             {
                 casting = c;
+                castingZone = zone;
                 castingFrom = cardAnchors.TryGetValue(c.id, out var at) && at != null ? at.position : (Vector3?)null;
             }
             session.ClickCard(c.id);
         }
 
-        CardState casting;     // the hand card we last played, until Forge puts it somewhere
+        CardState casting;     // the card we last played from hand or command zone, until Forge puts it somewhere
+        string castingZone;
         Vector3? castingFrom;
+
+        /// <summary>Which of my zones holds the card ("hand", "command", "battlefield"...), or null.</summary>
+        string MyZoneOf(int id)
+        {
+            var me = session.Me;
+            if (me == null) return null;
+            if (me.hand.Any(x => x.id == id)) return "hand";
+            if (me.command.Any(x => x.id == id)) return "command";
+            if (me.battlefield.Any(x => x.id == id)) return "battlefield";
+            return session.FindCard(id) != null ? "elsewhere" : null;
+        }
         RectTransform castingHolder;
         int castingShownId = -1;
 
@@ -1442,12 +1523,11 @@ namespace MTGFabric.UI
                 castingHolder.pivot = new Vector2(0.5f, 0.5f);
                 castingHolder.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
             }
-            bool limbo = casting != null && s != null && session.Me != null
-                && session.Me.hand.All(c => c.id != casting.id)
-                && session.FindCard(casting.id) == null
-                && s.stack.All(i => i.sourceCardId != casting.id);
-            if (casting != null && !limbo && session.Me != null && session.Me.hand.All(c => c.id != casting.id))
-                casting = null; // it arrived somewhere
+            string zone = casting == null ? null : MyZoneOf(casting.id);
+            bool onStack = casting != null && s != null && s.stack.Any(i => i.sourceCardId == casting.id);
+            bool limbo = casting != null && s != null && zone == null && !onStack;
+            if (casting != null && (onStack || (zone != null && zone != castingZone)))
+                casting = null; // it arrived somewhere (still in its own zone = not played yet, keep waiting)
             castingHolder.gameObject.SetActive(limbo);
             if (!limbo) { castingShownId = -1; return; }
             castingHolder.SetSiblingIndex(spotlight.GetSiblingIndex());
@@ -1468,7 +1548,11 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Preview for things that are not card widgets (stack rows, dialog options, chips): at the pointer.</summary>
-        void Inspect(CardState c) => preview.ShowAtPointer(c, LiveInfo(c));
+        void Inspect(CardState c)
+        {
+            if (c == null) preview.Hide(); // the pointer left what it was over
+            else preview.ShowAtPointer(c, LiveInfo(c));
+        }
 
         /// <summary>What is true about the card right now in the game (playable, combat, status, counters).</summary>
         string LiveInfo(CardState c)

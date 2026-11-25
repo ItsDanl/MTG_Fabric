@@ -279,6 +279,22 @@ namespace MTGFabric.Game
             Send(ProtocolParser.Action("reorderHand", o => { o["cardId"] = cardId; o["index"] = index; }));
         public bool PassUntilEndOfTurn() => Send(ProtocolParser.Action("passUntilEndOfTurn"));
 
+        /// <summary>The auto-yield keys this player turned on (Forge keeps the real list; this is for showing it).</summary>
+        public readonly Dictionary<string, string> AutoYields = new Dictionary<string, string>();
+
+        /// <summary>
+        /// Forge's stack-item options: mode "yield" (always pass for this ability), "yes" / "no" (an optional trigger
+        /// of yours: always answer so, and pass), "off" (ask again).
+        /// </summary>
+        public bool AutoYield(StackItemState item, string mode)
+        {
+            if (item?.yieldKey == null) return false;
+            if (mode == "off") AutoYields.Remove(item.yieldKey); else AutoYields[item.yieldKey] = mode;
+            bool sent = Send(ProtocolParser.Action("autoYield", o => { o["stackId"] = item.id; o["mode"] = mode; }));
+            Changed?.Invoke();
+            return sent;
+        }
+
         // ------------------------------------------------------------------
         //  Stops (Arena-style). Forge auto-passes phases without a stop, and with auto-pass on it also passes
         //  whenever the player has nothing they could do. Full control stops everywhere and never auto-passes.

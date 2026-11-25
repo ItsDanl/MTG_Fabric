@@ -132,7 +132,7 @@ namespace MTGFabric.UI
             grid.cellSize = new Vector2(TileWidth + 20, TileWidth * 1.4f + 70);
             grid.spacing = new Vector2(14, 14);
             BuildImportPopup();
-            editor = new DeckEditor(root, () => ForgeServerSettings.CreateDefault(Application.dataPath), () => { ShowPage(decksPage); Reload(); });
+            editor = new DeckEditor(root, () => ForgeServerSettings.CreateDefault(Application.dataPath), () => { Reload(); ShowPage(decksPage); });
 
             BuildJoinPopup();
             ShowPage(playPage);
@@ -419,6 +419,18 @@ namespace MTGFabric.UI
             ph.text = placeholder;
             ph.fontSize = 14;
             ph.alignment = input.textComponent.alignment;
+            // Dark glass field with light text, like the rest of the UI (Unity's default is a white box).
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.03f, 0.04f, 0.06f, 0.85f);
+            Ui.Round(bg);
+            var edge = Ui.GetOrAdd<Outline>(go);
+            edge.effectColor = new Color(1, 1, 1, 0.14f);
+            input.textComponent.color = Theme.Text;
+            ph.color = new Color(Theme.TextDim.r, Theme.TextDim.g, Theme.TextDim.b, 0.7f);
+            ph.fontStyle = FontStyles.Italic;
+            input.caretColor = Theme.Gold;
+            input.customCaretColor = true;
+            input.selectionColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
             return input;
         }
 

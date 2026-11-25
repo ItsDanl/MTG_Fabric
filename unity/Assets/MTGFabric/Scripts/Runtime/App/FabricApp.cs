@@ -276,6 +276,7 @@ namespace MTGFabric.App
                 session.SetFullControl(false);
             if (Input.GetKeyDown(KeyCode.Z)) session.Undo();
             if (Input.GetKeyDown(KeyCode.Escape)) table.Cancel();
+            if (Input.GetKeyDown(KeyCode.F1)) table.ToggleHelp();
         }
 
         // ------------------------------------------------------------------

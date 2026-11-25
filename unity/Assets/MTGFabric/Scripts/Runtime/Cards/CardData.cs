@@ -99,7 +99,13 @@ namespace MTGFabric.Cards
         }
 
         /// <summary>Scryfall search (their query syntax), first page; most-played Commander cards first.</summary>
-        public void Search(string query, Action<List<CardInfo>> done) => StartCoroutine(SearchRoutine(query, done));
+        public void Search(string query, Action<List<CardInfo>> done)
+        {
+            if (searches.TryGetValue(query, out var known)) { done(known); return; } // same query this session
+            StartCoroutine(SearchRoutine(query, done));
+        }
+
+        readonly Dictionary<string, List<CardInfo>> searches = new Dictionary<string, List<CardInfo>>();
 
         IEnumerator SearchRoutine(string query, Action<List<CardInfo>> done)
         {
@@ -109,8 +115,12 @@ namespace MTGFabric.Cards
             {
                 yield return Send(req);
                 if (req.result == UnityWebRequest.Result.Success)
+                {
                     foreach (var card in JObject.Parse(req.downloadHandler.text)["data"] ?? new JArray()) results.Add(Store(card));
-                else if (req.responseCode != 404) Debug.LogWarning("[MTG Fabric] Scryfall search: " + req.error); // 404 = no results
+                    searches[query] = results;
+                }
+                else if (req.responseCode == 404) searches[query] = results; // no results is an answer too
+                else Debug.LogWarning("[MTG Fabric] Scryfall search: " + req.error);
             }
             done(results);
         }

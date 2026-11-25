@@ -108,6 +108,19 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Decks: only decks Forge accepts as legal Commander decks can be played (checked automatically in the background,
     one Forge run for all, remembered per deck text in `legality.json`); `bridge/test-decks` are development decks,
     always playable and labelled. The Decks page shows every deck with "Not legal" + Forge's reasons on hover.
+- Round 4 (2026-11-25):
+  - Deck editor restyled (table look, glass panels, dark inputs); "Validate" is yellow with unvalidated changes, green
+    once Forge accepted this exact deck, red with Forge's reasons; reopening the same deck no longer rebuilds anything,
+    and Scryfall searches are cached per query.
+  - Hover: one `Hover` component (enter/exit only) replaced Unity's EventTrigger, which swallowed mouse-wheel scrolling
+    in lists; popups from text lines now close when the pointer leaves. Card preview is instant (no delay).
+  - Casting from the command zone hovers like casting from hand; the cast card slides onto the stack.
+  - Declaring attackers / blockers: no text banner; creatures that can attack / block carry a sword / shield
+    medallion; Forge's Alpha Strike button reads "All attack".
+  - VFX: summoning-sick creatures get a cool haze and drifting z's; flyers bob; keyword glows are larger and visible.
+  - "?" (or F1): How to play page. Gear menu: Concede (two clicks).
+  - Stack spotlight: Always pass (auto-yield) and, for your optional triggers, Always yes / Always no (Forge's own
+    auto-yield / trigger decisions, bridge action `autoYield`).
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

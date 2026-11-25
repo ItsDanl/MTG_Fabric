@@ -173,7 +173,8 @@ what is **selectable**, and you respond by clicking a card/player or pressing OK
 
 ### `glossary` (right after hello)
 `{"type":"glossary","keywords":{"Flying":"This creature can't be blocked except by…", …}}`: Forge's reminder
-text per keyword, used to explain keywords on hover.
+text per keyword, used to explain keywords on hover. Also `"counters":{"Lore":{"label":"LORE","color":"#D1C6A1"},…}`:
+Forge's short label and colour per counter name (the keys of every `counters` map).
 
 ### `openView`
 `{"type":"openView","myPlayerIds":[0]}`. The player id(s) this screen controls. Use it to find "me" in `state`.
@@ -187,6 +188,10 @@ Same as v1, plus:
   ("Select a card from your library") or "look at the top N". Forge then lists them in `selection.selectableCardIds`,
   so the client must be able to show and click cards from any zone, not only the battlefield and hand.
 - `manaPool`: floating mana, e.g. `{"G":2,"C":1}` (keys W U B R G C).
+- `mulligan`: true while a player puts cards on the bottom after a mulligan (Forge's `GameView.isMulligan`).
+- Card `reminders`: `[{"title":"Ward {2}","text":"Whenever this permanent becomes the target…"}]`, every keyword on
+  the card with Forge's reminder text, parameters filled in. Card `text` is Forge's Oracle text.
+- Stack item `yieldKey` (abilities only: Forge's auto-yield key) and `optionalTrigger` (a "you may" trigger).
 A snapshot is sent before every prompt/request and after board changes (at most one per 40 ms).
 
 ### `prompt`: what Forge is asking you right now
@@ -270,6 +275,7 @@ An invalid or missing answer falls back to the default / minimum.
 | `reorderHand` | `cardId`, `index` | Move a card in your hand (Forge keeps the order) |
 | `setAutoPass` | `enabled` | Pass priority automatically whenever you have nothing you could do (default on, like Arena) |
 | `passUntilEndOfTurn` | | Pass now and keep passing until the end of the turn (Forge's End Turn without its undo step) |
+| `autoYield` | `stackId`, `mode` | Forge desktop's stack menu for that ability: `yield` = always pass for it; `yes` / `no` = your optional trigger is always accepted / declined (and passed); `off` = ask again |
 
 ## Threading note (server side)
 Actions are executed on their own thread. Forge may ask a question (request) *during* an action, and the reader thread

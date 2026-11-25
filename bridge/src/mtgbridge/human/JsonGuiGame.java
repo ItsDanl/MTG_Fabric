@@ -555,6 +555,25 @@ public class JsonGuiGame extends AbstractGuiGame {
                 YieldController.endTurn(controller, findPlayer(myPlayerIds.iterator().next()));
                 controller.selectButtonOk();
             }
+            case "autoYield" -> {
+                // Forge desktop's stack menu: always pass for this ability, and for an optional trigger of yours
+                // always answer yes / no. "off" asks again.
+                String mode = a.get("mode").getAsString();
+                StackItemView si = null;
+                if (getGameView() != null && getGameView().getStack() != null)
+                    for (StackItemView it : getGameView().getStack()) if (it.getId() == a.get("stackId").getAsInt()) si = it;
+                if (si != null && si.isAbility() && !si.getKey().isEmpty()) {
+                    boolean scope = controller.getYieldController().isAbilityScope();
+                    String key = si.getKey();
+                    boolean optional = si.isOptionalTrigger();
+                    switch (mode) {
+                        case "yes" -> { if (optional) controller.setTriggerDecision(key, forge.player.AutoYieldStore.TriggerDecision.ACCEPT, scope); controller.setShouldAutoYield(key, true, scope); }
+                        case "no" -> { if (optional) controller.setTriggerDecision(key, forge.player.AutoYieldStore.TriggerDecision.DECLINE, scope); controller.setShouldAutoYield(key, true, scope); }
+                        case "off" -> { controller.setShouldAutoYield(key, false, scope); if (optional) controller.setTriggerDecision(key, forge.player.AutoYieldStore.TriggerDecision.ASK, scope); }
+                        default -> controller.setShouldAutoYield(key, true, scope);
+                    }
+                }
+            }
             case "setPacing" -> readTimeMs = Math.max(0, a.get("readTimeMs").getAsInt()); // 0 = no pauses
             case "setPhaseStops" -> {
                 stopsOnMyTurn = phases(a.getAsJsonArray("myTurn"));
