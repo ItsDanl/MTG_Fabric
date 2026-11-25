@@ -536,7 +536,10 @@ public class JsonGuiGame extends AbstractGuiGame {
             case "concede" -> controller.concede();
             case "reorderHand" -> {
                 CardView card = findCard(a.get("cardId").getAsInt());
-                if (card != null) controller.reorderHand(card, a.get("index").getAsInt());
+                if (card != null) {
+                    controller.reorderHand(card, a.get("index").getAsInt());
+                    sendStateNow(); // a reorder raises no game event, so nothing else would show it
+                }
             }
             case "setAutoPass" -> {
                 // Per-player override (setYieldPref alone only refreshes; Forge's dialog stores the global pref).

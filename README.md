@@ -24,6 +24,7 @@ Unity is the screen, and Forge's open-source rules engine handles the rules, car
 - Rules engine, cards and AI: [Forge](https://github.com/Card-Forge/forge) (GPL-3.0).
 - Card images: [Scryfall](https://scryfall.com), downloaded on demand and cached locally (never bundled).
 - Icons: [Mana](https://github.com/andrewgioia/mana) font by Andrew Gioia (SIL OFL 1.1; symbols © Wizards of the Coast)
+  [Cinzel](https://github.com/googlefonts/cinzel) and [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) (SIL OFL 1.1),
   and [RPG Awesome](https://github.com/nagoshiashumari/Rpg-Awesome) (SIL OFL 1.1; icons from game-icons.net, CC BY 3.0).
   See `unity/Assets/MTGFabric/Resources/Fonts/LICENSES.md`.
 

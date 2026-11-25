@@ -403,7 +403,9 @@ namespace MTGFabric.Tests
         {
             var root = GameObject.Find(area);
             if (root == null) return null;
-            return root.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Card " + cardId && t.gameObject.activeInHierarchy)?.gameObject;
+            // A card is shown by its own widget, or as part of a pile of identical cards.
+            return root.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.gameObject.activeInHierarchy &&
+                (t.name == "Card " + cardId || (t.GetComponent<CardWidget>()?.PileIds.Contains(cardId) ?? false)))?.gameObject;
         }
 
         static void ClickCardWidget(int cardId)

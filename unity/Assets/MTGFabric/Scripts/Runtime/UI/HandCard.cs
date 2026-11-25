@@ -13,7 +13,7 @@ namespace MTGFabric.UI
     public sealed class HandCard : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IBeginDragHandler, IDragHandler, IEndDragHandler
     {
-        const float HoverLift = 70f, HoverScale = 1.35f, Ease = 18f;
+        const float HoverLift = 120f, HoverScale = 1.4f, Ease = 18f;
         /// <summary>How far above the hand a card must be dropped to count as "play it".</summary>
         const float PlayDistance = 60f;
 
@@ -35,9 +35,11 @@ namespace MTGFabric.UI
             h.onPlay = onPlay;
             h.onReorder = onReorder;
             h.widget = widget;
-            float t = count <= 1 ? 0 : index / (float)(count - 1) * 2 - 1; // -1 (left) .. 1 (right)
-            h.fanAngle = -t * Mathf.Min(12f, count * 1.5f);
-            h.fanDrop = t * t * Mathf.Min(18f, count * 2f);
+            // A true arc: equal angle steps from the middle, each step lower by the square of its distance.
+            float k = index - (count - 1) / 2f;
+            float step = Mathf.Min(4f, 28f / Mathf.Max(1, count));
+            h.fanAngle = -k * step;
+            h.fanDrop = k * k * step * 1.4f;
             if (!fresh) return;
             // Own canvas so a lifted card draws above its neighbours without changing the layout order.
             h.sortCanvas = widget.gameObject.AddComponent<Canvas>();

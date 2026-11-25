@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Linq;
 using System.Text;
@@ -22,6 +23,8 @@ namespace MTGFabric.UI
         IPointerDownHandler, IPointerUpHandler
     {
         public const float BaseWidth = 100, BaseHeight = 140;
+        /// <summary>Every card this widget stands for (a pile of identical cards), set by the table.</summary>
+        public List<int> PileIds = new List<int>();
         const float Ease = 14f;
 
         CardState card;
@@ -126,19 +129,34 @@ namespace MTGFabric.UI
             Ui.Size((RectTransform)transform, h, h); // square cell: fits the card upright or tapped
             Transform cell = motion;
 
-            KeywordEffects(cell, card, w, h);
+            // Depth: a soft shadow under every card (deeper for flyers, which hover above the table).
+            bool flying = card.HasKeyword("Flying") && !card.faceDown;
+            var shadow = Ui.Panel(cell, "Shadow", new Color(0, 0, 0, flying ? 0.5f : 0.6f), false);
+            shadow.sprite = Theme.Soft;
+            shadow.type = Image.Type.Sliced;
+            shadow.rectTransform.sizeDelta = new Vector2(w + 14 * scale, h + 14 * scale);
+            shadow.rectTransform.anchoredPosition = flying ? new Vector2(9, -14) * scale : new Vector2(2, -5) * scale;
 
-            // Highlight border (behind the frame).
-            var border = Ui.Panel(cell, "Highlight", HighlightColor(highlight));
-            border.rectTransform.sizeDelta = new Vector2(w + 6, h + 6);
+            KeywordEffects(cell, card, w, h);
+            CombatGlow(cell, combatNote, w, h);
+
+            // Highlight: a glow around the card (behind the frame), never a hard border.
+            var border = Ui.Panel(cell, "Highlight", HighlightColor(highlight), false);
+            border.sprite = Theme.Soft;
+            border.type = Image.Type.Sliced;
+            border.rectTransform.sizeDelta = new Vector2(w + 26, h + 26);
             border.enabled = highlight != CardHighlight.None;
+            if (border.enabled) border.gameObject.AddComponent<Pulse>();
 
             var frame = Ui.Panel(cell, "Frame", FrameColor(card));
+            Ui.Round(frame);
+            frame.pixelsPerUnitMultiplier = 3.2f / Mathf.Max(0.5f, scale); // corner radius follows the card size
             frame.rectTransform.sizeDelta = new Vector2(w, h);
-            frame.rectTransform.localRotation = border.rectTransform.localRotation = Quaternion.Euler(0, 0, shownTapAngle);
+            frame.gameObject.AddComponent<Mask>(); // rounded corners for the art too
+            frame.rectTransform.localRotation = border.rectTransform.localRotation = shadow.rectTransform.localRotation = Quaternion.Euler(0, 0, shownTapAngle);
 
             var art = Ui.Rect(frame.transform, "Art").gameObject.AddComponent<RawImage>();
-            Ui.Stretch(art.rectTransform, 2, 2, 2, 2);
+            Ui.Stretch(art.rectTransform, 0, 0, 0, 0);
             art.raycastTarget = false;
             art.enabled = false;
 
@@ -202,12 +220,13 @@ namespace MTGFabric.UI
                     art.texture = tex;
                     art.enabled = true;
                     inner.gameObject.SetActive(false);
+                    frame.color = new Color(0.04f, 0.04f, 0.05f); // the printed card has its own border
                 });
             }
 
             if (stackCount > 1)
             {
-                var badge = Ui.Panel(frame.transform, "Count", Theme.Accent, false);
+                var badge = Ui.Round(Ui.Panel(frame.transform, "Count", new Color(0.05f, 0.06f, 0.08f, 0.9f), false));
                 badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(1, 1);
                 badge.rectTransform.sizeDelta = new Vector2(30 * scale + 8, 18 * scale + 4);
                 badge.rectTransform.anchoredPosition = new Vector2(-4, -4);
@@ -235,24 +254,29 @@ namespace MTGFabric.UI
 
             if (combatNote != null)
             {
-                var strip = Ui.Panel(frame.transform, "Combat", new Color(0.55f, 0.1f, 0.12f, 0.95f), false);
-                strip.rectTransform.anchorMin = new Vector2(0, 0.4f);
-                strip.rectTransform.anchorMax = new Vector2(1, 0.6f);
-                strip.rectTransform.offsetMin = strip.rectTransform.offsetMax = Vector2.zero;
-                var t = Ui.Text(strip.transform, CombatIcon(combatNote), fs * 1.1f, Color.white, TextAlignmentOptions.Center);
-                Ui.Stretch(t.rectTransform, 2, 0, 2, 0);
-                t.fontStyle = FontStyles.Bold;
+                // A round medallion on the card's top edge: sword (attacking), shield (blocking), both (blocked).
+                bool attack = combatNote != "BLOCKING";
+                float d = Mathf.Max(22, 30 * scale);
+                var medal = Ui.Panel(cell, "Combat", attack ? Theme.Hex("#B83A2E") : Theme.Hex("#2F6FB8"), false);
+                medal.sprite = Theme.Circle;
+                medal.rectTransform.sizeDelta = new Vector2(d, d);
+                medal.rectTransform.anchoredPosition = new Vector2(0, h / 2 - d * 0.15f);
+                var ring = medal.gameObject.AddComponent<Outline>();
+                ring.effectColor = new Color(0, 0, 0, 0.7f);
+                ring.effectDistance = new Vector2(1.5f, -1.5f);
+                var t = Ui.Text(medal.transform, CombatIcon(combatNote), d * 0.5f, Color.white, TextAlignmentOptions.Center);
+                Ui.Stretch(t.rectTransform);
+                t.textWrappingMode = TextWrappingModes.NoWrap;
             }
 
             string badgeText = HighlightBadge(highlight);
             if (badgeText != null)
             {
-                var hb = Ui.Panel(frame.transform, "Badge", HighlightColor(highlight), false);
-                hb.rectTransform.anchorMin = new Vector2(0, 1);
-                hb.rectTransform.anchorMax = new Vector2(1, 1);
+                // Outside the frame's rounded mask: a tab on the card's top edge.
+                var hb = Ui.Round(Ui.Panel(cell, "Badge", HighlightColor(highlight), false));
                 hb.rectTransform.pivot = new Vector2(0.5f, 0);
-                hb.rectTransform.sizeDelta = new Vector2(0, 14 * scale + 4);
-                hb.rectTransform.anchoredPosition = Vector2.zero;
+                hb.rectTransform.sizeDelta = new Vector2(w * 0.5f, 14 * scale + 6);
+                hb.rectTransform.anchoredPosition = new Vector2(0, h / 2 - 4);
                 var t = Ui.Text(hb.transform, badgeText, fs * 0.8f, highlight == CardHighlight.Chosen ? Color.black : Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);
                 t.fontStyle = FontStyles.Bold;
@@ -294,12 +318,6 @@ namespace MTGFabric.UI
         static void KeywordEffects(Transform cell, CardState c, float w, float h)
         {
             if (c.keywords == null || c.faceDown) return;
-            if (c.HasKeyword("Flying"))
-            {
-                var shadow = Ui.Panel(cell, "Shadow", new Color(0, 0, 0, 0.45f), false);
-                shadow.rectTransform.sizeDelta = new Vector2(w, h);
-                shadow.rectTransform.anchoredPosition = new Vector2(7, -9);
-            }
             Color? glow = c.HasKeyword("Deathtouch") ? new Color(0.25f, 0.9f, 0.35f, 0.55f)
                 : c.HasKeyword("Lifelink") ? new Color(1f, 0.82f, 0.3f, 0.5f)
                 : c.HasKeyword("Hexproof") ? new Color(0.35f, 0.65f, 1f, 0.5f)
@@ -308,17 +326,22 @@ namespace MTGFabric.UI
             if (glow != null)
             {
                 var g = Ui.Panel(cell, "Glow", glow.Value, false);
-                g.rectTransform.sizeDelta = new Vector2(w + 16, h + 16);
+                g.sprite = Theme.Soft;
+                g.type = Image.Type.Sliced;
+                g.rectTransform.sizeDelta = new Vector2(w + 24, h + 24);
                 g.gameObject.AddComponent<Pulse>();
             }
             if (c.HasKeyword("Indestructible"))
             {
                 var o = Ui.Panel(cell, "Indestructible", new Color(0.95f, 0.78f, 0.3f, 0.95f), false);
-                o.rectTransform.sizeDelta = new Vector2(w + 8, h + 8);
+                Ui.Round(o);
+                o.rectTransform.sizeDelta = new Vector2(w + 6, h + 6);
             }
             if (c.HasKeyword("Menace"))
             {
-                var m = Ui.Panel(cell, "Menace", new Color(0.8f, 0.12f, 0.12f, 0.55f), false);
+                var m = Ui.Panel(cell, "Menace", new Color(0.8f, 0.12f, 0.12f, 0.6f), false);
+                m.sprite = Theme.Soft;
+                m.type = Image.Type.Sliced;
                 m.rectTransform.sizeDelta = new Vector2(w + 14, h * 0.3f);
                 m.rectTransform.anchoredPosition = new Vector2(0, -h * 0.42f);
             }
@@ -331,13 +354,25 @@ namespace MTGFabric.UI
                 }
         }
 
+        /// <summary>Combat role as light on the table under the card: red-orange attacking, blue blocking.</summary>
+        static void CombatGlow(Transform cell, string note, float w, float h)
+        {
+            if (note == null) return;
+            var color = note == "BLOCKING" ? new Color(0.3f, 0.6f, 1f, 0.75f) : new Color(1f, 0.38f, 0.18f, 0.8f);
+            var g = Ui.Panel(cell, "Combat Glow", color, false);
+            g.sprite = Theme.Soft;
+            g.type = Image.Type.Sliced;
+            g.rectTransform.sizeDelta = new Vector2(w + 34, h + 34);
+            g.gameObject.AddComponent<Pulse>();
+        }
+
         static string CombatIcon(string note)
         {
             switch (note)
             {
                 case "ATTACKING": return Icons.Game(Icons.Sword);
                 case "BLOCKING": return Icons.Game(Icons.Shield);
-                case "BLOCKED": return Icons.Game(Icons.Sword) + " " + Icons.Game(Icons.Shield);
+                case "BLOCKED": return Icons.Game(Icons.CrossedSwords);
                 default: return note;
             }
         }
@@ -346,10 +381,10 @@ namespace MTGFabric.UI
         {
             switch (h)
             {
-                case CardHighlight.Playable: return Theme.Playable;
+                case CardHighlight.Playable: return Theme.Hex("#7FD8FF");
                 case CardHighlight.AutoTap: return Theme.AutoTap;
                 case CardHighlight.Selectable: return Theme.Selectable;
-                case CardHighlight.Chosen: return Theme.Chosen;
+                case CardHighlight.Chosen: return Theme.Gold;
                 default: return Color.clear;
             }
         }

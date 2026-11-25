@@ -35,24 +35,128 @@ namespace MTGFabric.UI
         public static readonly Color CardColorless = Hex("#8C8F96");
         public static readonly Color CardLand = Hex("#7A6650");
 
-        static Sprite tableSurface;
+        static TMP_FontAsset body, display;
 
-        /// <summary>The table: deep blue-green felt tone with a soft vignette, generated once (no image files).</summary>
+        /// <summary>Body text: Alegreya Sans (humanist, readable at small sizes); bold uses the real bold face.</summary>
+        public static TMP_FontAsset Body
+        {
+            get
+            {
+                if (body != null) return body;
+                body = LoadFont("Fonts/AlegreyaSans-Regular");
+                var bold = LoadFont("Fonts/AlegreyaSans-Bold");
+                if (body != null && bold != null)
+                {
+                    body.fontWeightTable[7].regularTypeface = bold; // array of structs: set in place
+                }
+                return body;
+            }
+        }
+
+        /// <summary>Display text (titles, banners, big numbers): Cinzel, a carved-capital face in the spirit of card titles.</summary>
+        public static TMP_FontAsset Display => display != null ? display : display = LoadFont("Fonts/Cinzel");
+
+        static TMP_FontAsset LoadFont(string path)
+        {
+            var font = Resources.Load<Font>(path);
+            if (font == null) { Debug.LogError("[MTG Fabric] Font missing: " + path); return null; }
+            var asset = TMP_FontAsset.CreateFontAsset(font);
+            asset.name = font.name;
+            return asset;
+        }
+
+        // Warm metal for the main action and the active player (the one accent colour of the table).
+        public static readonly Color Gold = Hex("#E8B85A");
+        public static readonly Color GoldDeep = Hex("#8A5420");
+        public static readonly Color Steel = Hex("#3A4452");
+        public static readonly Color Glass = new Color(0.05f, 0.07f, 0.1f, 0.78f);
+
+        static Sprite tableSurface, rounded, soft, circle, goldButton, seam;
+
+        /// <summary>The table: slate-teal centre falling off to near black, fine grain, generated once (no image files).</summary>
         public static Sprite TableSurface()
         {
             if (tableSurface != null) return tableSurface;
-            const int w = 256, h = 144;
+            const int w = 512, h = 288;
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false) { wrapMode = TextureWrapMode.Clamp };
-            Color centre = Hex("#1A2630"), edge = Hex("#0A0E13");
+            Color centre = Hex("#253535"), mid = Hex("#16202A"), edge = Hex("#080A0E");
+            var rng = new System.Random(7);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
                 {
-                    float dx = (x - w / 2f) / (w / 2f), dy = (y - h / 2f) / (h / 2f);
-                    float t = Mathf.Clamp01(Mathf.Sqrt(dx * dx * 0.7f + dy * dy) * 0.85f);
-                    tex.SetPixel(x, y, Color.Lerp(centre, edge, t * t));
+                    float dx = (x - w / 2f) / (w / 2f), dy = (y - h * 0.48f) / (h / 2f);
+                    float d = Mathf.Sqrt(dx * dx * 0.75f + dy * dy * 1.1f);
+                    var c = d < 0.55f ? Color.Lerp(centre, mid, d / 0.55f) : Color.Lerp(mid, edge, Mathf.Clamp01((d - 0.55f) / 0.7f));
+                    float grain = ((float)rng.NextDouble() - 0.5f) * 0.035f;
+                    tex.SetPixel(x, y, new Color(c.r + grain, c.g + grain, c.b + grain));
                 }
             tex.Apply();
             return tableSurface = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+        }
+
+        /// <summary>White rounded rectangle (radius 12), 9-sliced: tint it for panels and buttons.</summary>
+        public static Sprite Rounded => rounded != null ? rounded : rounded = Shape(48, 12, 1.2f, (x, y) => Color.white);
+
+        /// <summary>Soft blurred rectangle, 9-sliced: tinted black it is a drop shadow, tinted bright it is a glow.</summary>
+        public static Sprite Soft => soft != null ? soft : soft = Shape(64, 24, 24f, (x, y) => Color.white);
+
+        /// <summary>Anti-aliased white circle.</summary>
+        public static Sprite Circle => circle != null ? circle : circle = Shape(128, 64, 1.5f, (x, y) => Color.white, false);
+
+        /// <summary>The main action button: warm gold gradient, light bevel on top, dark rim.</summary>
+        public static Sprite GoldButton => goldButton != null ? goldButton : goldButton = Shape(64, 14, 1.2f, (x, y) =>
+        {
+            var c = Color.Lerp(GoldDeep, Hex("#D08F38"), y);
+            if (y > 0.9f) c = Color.Lerp(c, Hex("#FFE2A0"), 0.6f);       // top bevel
+            if (y < 0.06f || x < 0.04f || x > 0.96f) c *= 0.6f;           // dark rim
+            c.a = 1;
+            return c;
+        });
+
+        /// <summary>Horizontal light line, brightest in the middle: the seam between the two sides of the table.</summary>
+        public static Sprite Seam
+        {
+            get
+            {
+                if (seam != null) return seam;
+                const int w = 256, h = 16;
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        float along = 1 - Mathf.Abs(x - w / 2f) / (w / 2f);
+                        float across = 1 - Mathf.Abs(y - h / 2f + 0.5f) / (h / 2f);
+                        tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Pow(along, 1.5f) * Mathf.Pow(across, 3f)));
+                    }
+                tex.Apply();
+                return seam = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+            }
+        }
+
+        /// <summary>
+        /// Rounded shape with soft edges: <paramref name="radius"/> corner radius, <paramref name="feather"/> edge softness (px).
+        /// 9-sliced at the radius unless <paramref name="sliced"/> is false. <paramref name="fill"/> colours by (x, y) in 0..1.
+        /// </summary>
+        static Sprite Shape(int size, int radius, float feather, System.Func<float, float, Color> fill, bool sliced = true)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            float inset = feather > 2 ? feather : 0; // soft shapes keep their fade inside the texture
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float px = x + 0.5f, py = y + 0.5f;
+                    float cx = Mathf.Clamp(px, radius, size - radius), cy = Mathf.Clamp(py, radius, size - radius);
+                    float r = radius - inset;
+                    float d = Mathf.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy)) - r; // <0 inside
+                    float edge = feather > 2 ? Mathf.Clamp01(1 - d / inset) : Mathf.Clamp01(0.5f - d / feather);
+                    if (feather > 2) edge = edge * edge * (3 - 2 * edge);
+                    var c = fill(px / size, py / size);
+                    c.a *= edge;
+                    tex.SetPixel(x, y, c);
+                }
+            tex.Apply();
+            var border = sliced ? new Vector4(radius, radius, radius, radius) : Vector4.zero;
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, border);
         }
 
         public static Color Hex(string hex)
@@ -88,6 +192,7 @@ namespace MTGFabric.UI
         {
             var rt = Rect(parent, name);
             var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
+            if (Theme.Body != null) t.font = Theme.Body;
             t.text = text;
             t.fontSize = size;
             t.color = color ?? Theme.Text;
@@ -100,7 +205,8 @@ namespace MTGFabric.UI
 
         public static Button Button(Transform parent, string label, UnityAction onClick, float fontSize = 18, string name = null)
         {
-            var img = Panel(parent, name ?? ("Button " + label), Theme.PanelLight);
+            var img = Panel(parent, name ?? ("Button " + label), new Color(0.16f, 0.19f, 0.25f, 0.92f));
+            Round(img);
             var b = img.gameObject.AddComponent<Button>();
             var colors = b.colors;
             colors.highlightedColor = new Color(1.25f, 1.25f, 1.25f);
@@ -111,6 +217,51 @@ namespace MTGFabric.UI
             var t = Text(img.transform, label, fontSize, Theme.Text, TextAlignmentOptions.Center, "Label");
             Stretch(t.rectTransform, 6, 2, 6, 2);
             return b;
+        }
+
+        /// <summary>Rounded corners for a panel or button.</summary>
+        public static Image Round(Image img)
+        {
+            img.sprite = Theme.Rounded;
+            img.type = Image.Type.Sliced;
+            return img;
+        }
+
+        /// <summary>The one warm, prominent button style (main action, primary choice in a popup).</summary>
+        public static Button Primary(Button b)
+        {
+            var img = b.GetComponent<Image>();
+            img.sprite = Theme.GoldButton;
+            img.type = Image.Type.Sliced;
+            img.color = Color.white;
+            var colors = b.colors;
+            colors.disabledColor = new Color(0.62f, 0.6f, 0.58f, 0.8f); // still gold, just quieter
+            b.colors = colors;
+            var t = b.GetComponentInChildren<TextMeshProUGUI>();
+            if (t != null)
+            {
+                t.color = Theme.Hex("#2A1606");
+                t.fontStyle = FontStyles.Bold;
+                if (Theme.Display != null) t.font = Theme.Display;
+            }
+            return b;
+        }
+
+        /// <summary>A soft shadow (black) or glow (colour) behind <paramref name="target"/>, as its previous sibling.</summary>
+        public static Image Glow(RectTransform target, Color color, float spread, Vector2 offset = default)
+        {
+            var g = Panel(target.parent, "Glow", color, false);
+            g.sprite = Theme.Soft;
+            g.type = Image.Type.Sliced;
+            var rt = g.rectTransform;
+            rt.anchorMin = target.anchorMin;
+            rt.anchorMax = target.anchorMax;
+            rt.pivot = target.pivot;
+            rt.anchoredPosition = target.anchoredPosition + offset;
+            rt.sizeDelta = target.sizeDelta + new Vector2(spread * 2, spread * 2);
+            rt.localRotation = target.localRotation;
+            rt.SetSiblingIndex(target.GetSiblingIndex());
+            return g;
         }
 
         public static void SetLabel(Button b, string label)
