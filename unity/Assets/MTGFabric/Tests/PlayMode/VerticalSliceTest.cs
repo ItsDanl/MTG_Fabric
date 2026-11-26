@@ -41,11 +41,18 @@ namespace MTGFabric.Tests
 
             // 2) Get through the coin toss / mulligan / any pre-game questions by pressing the real buttons,
             //    until it's our main phase with a playable land in hand. Then click the land.
+            bool openingShot = false;
             int landId = -1;
             float deadline = Time.realtimeSinceStartup + 150;
             while (landId < 0 && Time.realtimeSinceStartup < deadline)
             {
                 Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                if (!openingShot && Session.Buttons.ok.enabled && Session.Buttons.ok.label == "Keep")
+                {
+                    openingShot = true;
+                    yield return new WaitForSecondsRealtime(1f); // the hand fans in
+                    yield return Screenshot("01b-opening-hand");
+                }
                 if (AnswerOpenDialog()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
 
                 var land = Me?.hand.FirstOrDefault(c => c.IsLand && Session.HighlightFor(c.id) == CardHighlight.Playable);
@@ -334,6 +341,13 @@ namespace MTGFabric.Tests
             Assert.AreEqual(1, Me.commanderCasts[commander.ToString()], "Forge counts one cast from the command zone");
             yield return null;
             StringAssert.Contains(Icons.Crown + "</color> +2", GameObject.Find("Player " + Me.id).GetComponent<TMPro.TextMeshProUGUI>().text);
+
+            // Concede (Forge's own): the game ends and the Victory / Defeat screen shows.
+            Session.Concede();
+            yield return WaitUntil(() => Session.GameOver != null, 30, "conceding did not end the game");
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.IsNotNull(GameObject.Find("Game Over"), "the game-over screen shows");
+            yield return Screenshot("11-game-over");
         }
 
         /// <summary>Starts a new game (decks from bridge/test-decks, yours first) so each test is independent.</summary>

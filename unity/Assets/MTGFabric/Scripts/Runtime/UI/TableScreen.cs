@@ -1564,15 +1564,16 @@ namespace MTGFabric.UI
             var row = Ui.Rect(decision, "Choices");
             Ui.Anchor(row, 0.3f, 0.14f, 0.7f, 0.24f);
             Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter);
-            var okB = Ui.Primary(Ui.Button(row, b.ok.label, () => session.PressOk(), 26, "Decision OK"));
-            okB.interactable = b.ok.enabled;
-            Ui.Size(okB, 340);
+            // Same order as every view: the dark answer left, the gold one right.
             if (b.cancel.enabled)
             {
                 var cancelB = Ui.Button(row, b.cancel.label, () => session.PressCancel(), 26, "Decision Cancel");
                 Theme.Ghost(cancelB);
                 Ui.Size(cancelB, 340);
             }
+            var okB = Ui.Primary(Ui.Button(row, b.ok.label, () => session.PressOk(), 26, "Decision OK"));
+            okB.interactable = b.ok.enabled;
+            Ui.Size(okB, 340);
         }
 
         void RefreshGameOver()
@@ -1593,8 +1594,8 @@ namespace MTGFabric.UI
             var row = Ui.Rect(gameOverPanel, "Buttons");
             Ui.Anchor(row, 0.35f, 0.26f, 0.65f, 0.35f);
             Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter, true);
+            Theme.Ghost(Ui.Button(row, "Menu", () => onMenu(), 24, "Game Over Menu"));
             Ui.Primary(Ui.Button(row, "Rematch", () => onRematch(), 24, "Rematch"));
-            Ui.Button(row, "Menu", () => onMenu(), 24, "Game Over Menu");
             Sfx.Play(won ? "spell" : "damage");
         }
 
