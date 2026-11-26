@@ -348,9 +348,20 @@ namespace MTGFabric.Tests
             yield return StartFreshGame("test-decisions", "green-omnath");
             var seen = new System.Collections.Generic.HashSet<string>();
             float until = Time.realtimeSinceStartup + 360;
+            string lastPrompt = null;
+            float promptSince = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup < until && Session.GameOver == null)
             {
                 Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                // Stuck on the same prompt (e.g. a spell we can't pay for): cancel it, as a player would.
+                string promptNow = Session.Prompt?.message + "|" + Session.Buttons.ok.enabled + "|" + Session.PendingRequest?.requestId;
+                if (promptNow != lastPrompt) { lastPrompt = promptNow; promptSince = Time.realtimeSinceStartup; }
+                else if (Time.realtimeSinceStartup - promptSince > 6 && Session.PendingRequest == null && Session.Buttons.cancel.enabled)
+                {
+                    Debug.Log("[gallery] stuck, cancel: " + Session.Prompt?.message);
+                    Session.PressCancel();
+                    promptSince = Time.realtimeSinceStartup;
+                }
                 var r = Session.PendingRequest;
                 var picker = GameObject.Find("Card Picker");
                 string key = r != null ? r.kind + " " + Slug(r.title)

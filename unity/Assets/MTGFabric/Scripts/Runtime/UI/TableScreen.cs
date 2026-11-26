@@ -728,6 +728,10 @@ namespace MTGFabric.UI
             CardWidget.SelectableIcon = attacking ? Icons.Game(Icons.Sword) : blocking ? Icons.Game(Icons.Shield) : null;
 
             text = text.Replace("card(s)", "cards");
+            // Forge's prompts are "Card - what it does\n\nInstruction": the card is on screen, the instruction is the prompt.
+            var blocks = System.Text.RegularExpressions.Regex.Split(text, @"\n\s*\n");
+            if (blocks.Length > 1 && System.Text.RegularExpressions.Regex.IsMatch(blocks[0], @"^[^.\n]{2,60}? - "))
+                text = string.Join("\n", blocks.Skip(1));
             var lines = System.Text.RegularExpressions.Regex.Replace(text, @" \(\d+\)", "")
                 .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
             // Forge's "Card - what it does" line repeats the card that is already on screen (casting / stack): with an

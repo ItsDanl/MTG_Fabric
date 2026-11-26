@@ -206,10 +206,12 @@ namespace MTGFabric.UI
             if (stackCount > 1)
             {
                 var badge = Ui.Round(Ui.Panel(frame.transform, "Count", new Color(0.05f, 0.06f, 0.08f, 0.9f), false));
-                badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(1, 1);
-                badge.rectTransform.sizeDelta = new Vector2(30 * scale + 8, 18 * scale + 4);
-                badge.rectTransform.anchoredPosition = new Vector2(-6, -6);
+                badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = badge.rectTransform.pivot = new Vector2(1, 1);
+                // Wide enough for the digits ("×15" was cut to "×1"), inside the card's corner.
                 var t = Ui.Text(badge.transform, "×" + stackCount, fs, Color.white, TextAlignmentOptions.Center);
+                t.textWrappingMode = TextWrappingModes.NoWrap;
+                badge.rectTransform.sizeDelta = new Vector2(t.GetPreferredValues("×" + stackCount).x + 10 * scale + 6, 18 * scale + 4);
+                badge.rectTransform.anchoredPosition = new Vector2(-4, -4);
                 Ui.Stretch(t.rectTransform);
             }
 

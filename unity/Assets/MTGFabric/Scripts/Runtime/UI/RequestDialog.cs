@@ -312,7 +312,7 @@ namespace MTGFabric.UI
             Ui.Text(col, max >= 0 ? $"From {min} to {max}" : $"{min} or more", 18, Theme.TextDim, TextAlignmentOptions.Center);
             Ui.Size(Ui.Rect(col, "Space"), -1, -1, -1, 1);
             var row = Ui.Rect(col, "Stepper");
-            Ui.HRow(row, 30, 0, TextAnchor.MiddleCenter);
+            Ui.HRow(row, 30, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false; // round buttons, not tall pills
             Ui.Size(row, -1, 150);
             TextMeshProUGUI number = null;
             Button minus = null, plus = null;
@@ -334,10 +334,11 @@ namespace MTGFabric.UI
             Theme.Ghost(plus);
             Ui.Size(plus, 96, 96);
             var quick = Ui.Rect(col, "Quick");
-            Ui.HRow(quick, 10, 0, TextAnchor.MiddleCenter);
-            Ui.Size(quick, -1, 44);
+            Ui.HRow(quick, 10, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
+            Ui.Size(quick, -1, 44, -1, 0);
             MenuScreen.Choice(quick, "Min (" + min + ")", false, () => Set(min));
             if (max >= 0) MenuScreen.Choice(quick, "Max (" + max + ")", false, () => Set(max));
+            foreach (Transform chip in quick) Ui.Size(chip.GetComponent<Image>(), 150, 40); // chips, not slivers
             Ui.Size(Ui.Rect(col, "Space"), -1, -1, -1, 1);
             Set(value);
             var done = AddFooter(col, "OK", () => session.Reply(ProtocolParser.ReplyValue(r.requestId, value.ToString())), () => true);
