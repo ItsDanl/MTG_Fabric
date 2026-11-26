@@ -450,7 +450,8 @@ namespace MTGFabric.UI
             var labels = new List<TextMeshProUGUI>();
             var row = Ui.Rect(col, "Targets");
             Ui.Size(row, -1, -1, -1, 1);
-            Ui.HRow(row, 28, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
+            var rowLayout = Ui.HRow(row, 28, 0, TextAnchor.MiddleCenter);
+            rowLayout.childForceExpandHeight = rowLayout.childForceExpandWidth = false; // slots keep the card's size
             float cardH = Mathf.Min(root.rect.height * 0.36f, (root.rect.width * 0.7f / Mathf.Max(1, slots.Count)) * CardWidget.BaseHeight / CardWidget.BaseWidth);
             float scale = cardH / CardWidget.BaseHeight, cardW = CardWidget.BaseWidth * scale;
             for (int i = 0; i < slots.Count; i++)
@@ -459,7 +460,7 @@ namespace MTGFabric.UI
                 var slot = Ui.Rect(row, "Slot " + k);
                 var v = Ui.VCol(slot, 12, 0);
                 v.childAlignment = TextAnchor.UpperCenter;
-                v.childForceExpandHeight = false;
+                v.childForceExpandHeight = v.childForceExpandWidth = false;
                 Ui.Size(slot, Mathf.Max(cardW, 190), cardH + 90);
                 var (card, name) = slots[k];
                 if (card != null)
@@ -471,7 +472,9 @@ namespace MTGFabric.UI
                 {
                     var plate = Ui.Round(Ui.Panel(slot, "Plate", new Color(0.06f, 0.08f, 0.11f, 0.95f)));
                     Ui.Size(plate, cardW, cardH);
-                    var t = Ui.Text(plate.transform, Icons.Game(Icons.Player) + "\n" + name, 24, Theme.Text, TextAlignmentOptions.Center);
+                    // A player: a nameplate the size of a card, "You" for yourself, no deck name.
+                    string who = name == session.Me?.name ? "You" : System.Text.RegularExpressions.Regex.Replace(name ?? "", @" \(.*\)$", "");
+                    var t = Ui.Text(plate.transform, "<size=48>" + Icons.Game(Icons.Player) + "</size>\n" + who, 26, Theme.Text, TextAlignmentOptions.Center);
                     Ui.Stretch(t.rectTransform, 10, 10, 10, 10);
                 }
                 var controls = Ui.Rect(slot, "Amount");

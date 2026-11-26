@@ -81,5 +81,5 @@ Checked against Arena's in-game features one by one; ✅ = we have it, ➕ = we 
 | Rules engine | Forge (every card it supports; cards without a script are reported when the deck is checked) |
 
 Not like Arena on purpose: no turn timer (friends), no cosmetics or store (never any monetisation).
-Open: sideboarding between games (not used in Commander); the divide-damage view has not come up in a test game yet
-(Forge splits evenly by itself when it can).
+Open: sideboarding between games (not used in Commander). Every decision view has been seen in a real test game
+(`DecisionGallery`, `DivideGallery`: Rolling Thunder X=6 split between a player and a creature).

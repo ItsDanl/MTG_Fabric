@@ -287,6 +287,23 @@ namespace MTGFabric.Tests
             Session.SendEmote("gg");
             yield return WaitUntil(() => GameObject.Find("Emote Bubble") != null, 10, "the emote never came back as a bubble");
             yield return Screenshot("12-emote");
+
+            // The in-game pages: gear menu, Yield options, How to play.
+            ClickButton("Settings");
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Screenshot("13-gear-menu");
+            ClickButton("Yield Options");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Assert.IsNotNull(GameObject.Find("Yield Options"), "Yield options page opens");
+            yield return Screenshot("14-yield-options");
+            ClickButton("Button Done");
+            yield return null;
+            ClickButton("Help");
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Screenshot("15-how-to-play");
+            // Close it by clicking the page itself (the "?" button is the other object called Help).
+            UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+                .First(b => b.name == "Help" && b.GetComponentInChildren<TMPro.TextMeshProUGUI>()?.text != "?").onClick.Invoke();
         }
 
         /// <summary>The start menu lists decks and starts a real game with the selected ones.</summary>
@@ -365,8 +382,8 @@ namespace MTGFabric.Tests
         public IEnumerator DecisionGallery() => Gallery("test-decisions", 360, 4);
 
         /// <summary>The same for the "divide damage" view (Electrolyze, Rolling Thunder), which the mixed deck rarely reaches.</summary>
-        [UnityTest, Explicit, Timeout(400000)]
-        public IEnumerator DivideGallery() => Gallery("test-divide", 240, 1);
+        [UnityTest, Explicit, Timeout(600000)]
+        public IEnumerator DivideGallery() => Gallery("test-divide", 420, 1);
 
         IEnumerator Gallery(string deck, float seconds, int minKinds)
         {
@@ -410,6 +427,22 @@ namespace MTGFabric.Tests
                     }
                     else if (Session.Buttons.ok.enabled) Session.PressOk();
                     else if (Session.Buttons.cancel.enabled) Session.PressCancel();
+                    yield return new WaitForSecondsRealtime(0.4f);
+                    continue;
+                }
+                // Distributing damage: two targets, then OK (with as many targets as damage Forge splits 1 each by itself).
+                var sel = Session.Selection;
+                if ((Session.Prompt?.message ?? "").Contains("distribute damage") && sel.chosenIds.Count + sel.chosenPlayerIds.Count >= 2
+                    && Session.Buttons.ok.enabled && r == null)
+                {
+                    Session.PressOk();
+                    yield return new WaitForSecondsRealtime(0.4f);
+                    continue;
+                }
+                // X costs: as much as we can pay (X = 0 never reaches the "divide the damage" question).
+                if (r != null && r.kind == "number" && r.stepper && r.affordable > 0)
+                {
+                    Session.Reply(ProtocolParser.ReplyValue(r.requestId, r.affordable.Value.ToString()));
                     yield return new WaitForSecondsRealtime(0.4f);
                     continue;
                 }

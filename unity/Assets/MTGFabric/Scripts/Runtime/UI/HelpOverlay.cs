@@ -26,6 +26,7 @@ namespace MTGFabric.UI
             (Icons.Target, "Undo and cancel", "Z: undo (where the rules allow it). Esc: cancel what you started, or close a popup."),
             (Icons.Tombstone, "Graveyard, exile, library", "Click the chips next to a player to see their graveyard or exile. Searches and \"look at the top\" open as a picker."),
             (Icons.Scroll, "History", "The scroll at the top left: what everyone played, plus the game log (lands, combat, damage, life). Point at a line for the card."),
+            (Icons.Player, "Emotes", "Click your own portrait: Hello, Good game, Nice, Thinking, Oops, Wow. Everyone at the table sees it by your portrait. The gear has Mute emotes."),
             (Icons.Cog, "Settings", "The gear: board views, Yield options (what stops your passing: spells, attacks, targeting...), concede, leave. The main menu has Settings for sound and opponent speed."),
         };
 

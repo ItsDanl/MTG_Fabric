@@ -1,9 +1,8 @@
-// Test deck for the "divide damage" view (Electrolyze, Rolling Thunder): cast early and often. Not a legal deck.
+// Test deck for the "divide damage" view: Rolling Thunder with a big X (fast mana). Not a legal deck.
 Commander
 1 Animar, Soul of Elements
 
 Deck
-30 Electrolyze
-10 Rolling Thunder
-30 Island
-29 Mountain
+45 Rolling Thunder
+10 Sol Ring
+44 Mountain
