@@ -50,6 +50,7 @@ namespace MTGFabric.Protocol
                 case "deckReport": msg = json.ToObject<DeckReportMessage>(Serializer); break;
                 case "glossary": msg = json.ToObject<GlossaryMessage>(Serializer); break;
                 case "log": msg = json.ToObject<LogMessage>(Serializer); break;
+                case "emote": msg = json.ToObject<EmoteMessage>(Serializer); break;
                 case "message":
                 case "error":
                 case "alertUser":

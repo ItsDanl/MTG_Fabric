@@ -58,6 +58,7 @@ namespace MTGFabric.UI
         public static void Title(RectTransform col, string title, string message = null)
         {
             title = Clean(title);
+            message = message?.Replace("card(s)", "cards");
             // "Player 1 (deck) activated Archdruid's Charm - Choose a mode": the card is on the left, the question is enough.
             var who = System.Text.RegularExpressions.Regex.Match(title, @"^.+? (?:activated|cast|triggered) .+? - (.+)$");
             if (who.Success) title = who.Groups[1].Value.Trim();

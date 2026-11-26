@@ -161,6 +161,22 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Ordering cards (bottom of library…) is a card row: click in order, numbered badges, Reset.
   - Prompt banner: Forge's "Card - description" line dropped when an instruction follows; "(pick 1–1)" gone.
 
+- Round 8 (2026-11-26):
+  - Pick-one questions (an ability, a mode, one card) answer on click, like Arena. Before, "Done" was enabled with
+    nothing picked and silently cancelled (e.g. casting Mulldrifter looped back to the hand). Cancel is an explicit
+    button where Forge allows it; multi-picks say "Choose none" when nothing is picked.
+  - X is capped at what you can pay (bridge: Forge's `ComputerUtilMana.getAvailableManaEstimate` minus the fixed
+    cost; request field `affordable`), with a Max chip.
+  - Emotes: click your portrait; six fixed emotes broadcast to every screen (`emote` action / message); bubbles by
+    the portrait; Mute emotes in the gear menu.
+  - Every centre-stage view draws on its own layer (nothing from the hand over a question); divide-damage and
+    combat-damage views show the targets as cards with − / amount / +; game-over and mulligan buttons in the shared
+    order (dark left, gold right).
+  - Deck editor: empty-deck hint; art picker shows a spinner per printing while Scryfall loads it.
+  - Arena comparison written down in `docs/FEATURE_PARITY.md` ("Arena vs MTG Fabric during play").
+  - Tests: menu tour covers every page, the art picker and a new deck; emote round trip; opening hand and game-over
+    screenshots; `DecisionGallery` / `DivideGallery` (explicit) photograph every kind of question.
+
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
 - Packaging (Phase 7): install folder with a jlink runtime (tested, 82 MB) + jar + Forge res + GPL notice.

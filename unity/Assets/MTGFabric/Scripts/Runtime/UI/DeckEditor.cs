@@ -217,6 +217,15 @@ namespace MTGFabric.UI
             Section("Commander", deck.Commanders, deck.Commanders);
             foreach (var group in deck.Main.GroupBy(e => GroupOf(e, deck.Main)).OrderBy(g => TypeOrder(g.Key)))
                 Section(group.Key, Sorted(group).ToList(), deck.Main);
+            if (deck.Commanders.Count == 0 && deck.Main.Count == 0)
+            {
+                // An empty deck says how to start instead of showing a blank column.
+                var hint = Ui.Text(list, "<size=22><color=#E2C275>An empty deck</color></size>\n\nSearch on the right and click a card to add it.\n"
+                    + "Point at a legendary creature in the list and click the crown to make it your commander.\n"
+                    + "Or import a whole list from Moxfield on the Decks page.", 17, Theme.TextDim, TextAlignmentOptions.TopLeft);
+                hint.raycastTarget = false;
+                Ui.Size(hint, -1, 200);
+            }
             UpdateTotals();
         }
 
@@ -446,7 +455,13 @@ namespace MTGFabric.UI
                     Ui.Stretch(img.rectTransform);
                     img.raycastTarget = false;
                     img.enabled = false;
-                    CardImages.Instance.Get(p.name, CardImages.Printing(p.set, p.collector_number), tex => { if (img != null) { img.texture = tex; img.enabled = true; } });
+                    var loading = Ui.Spinner(frame.transform, 30); // until Scryfall sends this printing's image
+                    loading.anchorMin = loading.anchorMax = new Vector2(0.5f, 0.5f);
+                    CardImages.Instance.Get(p.name, CardImages.Printing(p.set, p.collector_number), tex =>
+                    {
+                        if (loading != null) UnityEngine.Object.Destroy(loading.gameObject);
+                        if (img != null) { img.texture = tex; img.enabled = true; }
+                    });
                     if (current) Ui.Glow(frame.rectTransform, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.9f), 10).sprite = Theme.Soft;
                     var label = Ui.Text(cell, p.set.ToUpperInvariant() + " · " + p.collector_number, 13, current ? Theme.Gold : Theme.TextDim, TextAlignmentOptions.Center);
                     label.rectTransform.anchorMin = new Vector2(0, 0);

@@ -282,6 +282,11 @@ namespace MTGFabric.Tests
                 Session.CancelYield();
                 yield return WaitUntil(() => Session.State.yield == null, 10, "the yield was not cancelled");
             }
+
+            // Emotes go through the server to every screen, including the sender's: a bubble by the portrait.
+            Session.SendEmote("gg");
+            yield return WaitUntil(() => GameObject.Find("Emote Bubble") != null, 10, "the emote never came back as a bubble");
+            yield return Screenshot("12-emote");
         }
 
         /// <summary>The start menu lists decks and starts a real game with the selected ones.</summary>
@@ -368,6 +373,7 @@ namespace MTGFabric.Tests
             yield return StartFreshGame(deck, "green-omnath");
             var seen = new System.Collections.Generic.HashSet<string>();
             float until = Time.realtimeSinceStartup + seconds;
+            var skip = new System.Collections.Generic.HashSet<(int turn, int card)>(); // casts we couldn't pay for
             string lastPrompt = null;
             float promptSince = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup < until && Session.GameOver == null)
@@ -379,6 +385,7 @@ namespace MTGFabric.Tests
                 else if (Time.realtimeSinceStartup - promptSince > 6 && Session.PendingRequest == null && Session.Buttons.cancel.enabled)
                 {
                     Debug.Log("[gallery] stuck, cancel: " + Session.Prompt?.message);
+                    if (Session.Prompt?.cardId != null) skip.Add((Session.State.turn, Session.Prompt.cardId.Value)); // not again this turn
                     Session.PressCancel();
                     promptSince = Time.realtimeSinceStartup;
                 }
@@ -411,7 +418,7 @@ namespace MTGFabric.Tests
                 bool myMain = Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN") && Session.State.stack.Count == 0
                               && Session.Prompt?.message?.StartsWith("Priority") == true;
                 var playable = Me.hand.Concat(Me.command).Concat(Me.battlefield)
-                    .Where(c => Session.HighlightFor(c.id) == CardHighlight.Playable)
+                    .Where(c => Session.HighlightFor(c.id) == CardHighlight.Playable && !skip.Contains((Session.State.turn, c.id)))
                     .OrderBy(c => c.IsLand ? 0 : 1).FirstOrDefault();
                 if (myMain && playable != null && FindCardWidget("Table", playable.id) != null)
                 {
@@ -464,6 +471,14 @@ namespace MTGFabric.Tests
             // A pick-N list: select the first row(s), then Done appears enabled next frame.
             var row = dialog.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name.StartsWith("Option"));
             if (row != null) { row.onClick.Invoke(); return true; }
+            // A card to pick (a single pick answers on click; several: pick, then Done is enabled next frame).
+            var card = dialog.GetComponentsInChildren<CardWidget>().FirstOrDefault(w => w.transform.parent.name != "About");
+            if (card != null)
+            {
+                var data = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+                ExecuteEvents.Execute(card.gameObject, data, ExecuteEvents.pointerClickHandler);
+                return true;
+            }
             return false;
         }
 

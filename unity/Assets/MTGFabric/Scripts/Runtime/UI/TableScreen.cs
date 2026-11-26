@@ -87,6 +87,7 @@ namespace MTGFabric.UI
             Build();
             session.Changed += Refresh;
             session.Notice += ShowNotice;
+            session.Emote += ShowEmote;
             session.IncorrectAction += () =>
             {
                 Sfx.Play("error");
@@ -296,7 +297,7 @@ namespace MTGFabric.UI
             helpRt.anchoredPosition = new Vector2(-64, -10);
             gearMenu = Ui.Round(Ui.Panel(root, "Settings Menu", Theme.Glass)).rectTransform;
             gearMenu.anchorMin = gearMenu.anchorMax = gearMenu.pivot = new Vector2(1, 1);
-            gearMenu.sizeDelta = new Vector2(200, 6 * 44 + 16);
+            gearMenu.sizeDelta = new Vector2(200, 7 * 44 + 16);
             gearMenu.anchoredPosition = new Vector2(-12, -60);
             Ui.VCol(gearMenu, 4, 8);
             foreach (BoardView v in System.Enum.GetValues(typeof(BoardView)))
@@ -318,6 +319,13 @@ namespace MTGFabric.UI
             }, 16, "Concede");
             Ui.Size(concede, -1, 40);
             Ui.Size(Ui.Button(gearMenu, "Yield options", () => { ToggleGearMenu(); yieldOptions.Open(); }, 16, "Yield Options"), -1, 40);
+            Button mute = null;
+            mute = Ui.Button(gearMenu, "Mute emotes", () =>
+            {
+                session.MuteEmotes = !session.MuteEmotes;
+                Ui.SetLabel(mute, session.MuteEmotes ? "Unmute emotes" : "Mute emotes");
+            }, 16, "Mute Emotes");
+            Ui.Size(mute, -1, 40);
             Ui.Size(Ui.Button(gearMenu, "Leave game", () => onMenu(), 16, "Menu"), -1, 40);
             gearMenu.gameObject.SetActive(false);
 
@@ -484,6 +492,11 @@ namespace MTGFabric.UI
         public void Tick()
         {
             flash.enabled = Time.time < flashUntil;
+            // Every frame (a question opens after the table's redraw): a view over a card being previewed drops the
+            // preview, which belongs to the table underneath. A preview placed at the pointer (dialog rows) stays.
+            var view = TopView();
+            var anchor = preview.Anchor;
+            if (view != null && anchor != null && anchor != preview.transform.parent && !anchor.IsChildOf(view)) preview.Hide();
         }
 
         // ------------------------------------------------------------------
@@ -516,11 +529,6 @@ namespace MTGFabric.UI
             RefreshCasting(s);
             RefreshMoments(s);
             RefreshPreparing(s);
-            // A view opened over a card being previewed: drop the preview (it belongs to the table underneath).
-            var view = TopView();
-            // (A preview placed at the pointer, e.g. from a dialog row, is anchored on its layer and stays.)
-            var anchor = preview.Anchor;
-            if (view != null && anchor != null && anchor != preview.transform.parent && !anchor.IsChildOf(view)) preview.Hide();
             RefreshArrows(s);
             requestDialog.Refresh();
         }
@@ -1157,7 +1165,12 @@ namespace MTGFabric.UI
                     art.enabled = true;
                 });
             }
-            Ui.Clickable(ring.gameObject, () => session.ClickPlayer(id));
+            // Your own portrait opens the emotes (as in Arena), unless Forge is asking you to pick a player.
+            Ui.Clickable(ring.gameObject, () =>
+            {
+                if (id == session.Me?.id && !session.Selection.selectablePlayerIds.Contains(id)) ToggleEmotes();
+                else session.ClickPlayer(id);
+            });
             if (p.id != session.Me?.id && !session.IsOpponent(p))
             {
                 var ally = Ui.Text(ring.transform, Icons.Game(Icons.Shield, "#5EEAD4"), 18, Color.white, TextAlignmentOptions.Center);
@@ -1705,6 +1718,56 @@ namespace MTGFabric.UI
             if (c.damage > 0) live.Append("Damage: ").Append(c.damage).Append(". ");
             if (c.counters != null) foreach (var kv in c.counters) live.Append(kv.Value).Append(' ').Append(kv.Key).Append(kv.Value == 1 ? " counter. " : " counters. ");
             return live.ToString().Trim();
+        }
+
+        static readonly (string key, string text)[] Emotes =
+        {
+            ("hello", "Hello!"), ("gg", "Good game"), ("nice", "Nice!"), ("thinking", "Thinking…"), ("oops", "Oops"), ("wow", "Wow!"),
+        };
+
+        RectTransform emoteMenu;
+
+        /// <summary>The emote chips above your portrait; picking one sends it to everyone at the table.</summary>
+        void ToggleEmotes()
+        {
+            if (emoteMenu != null) { Object.Destroy(emoteMenu.gameObject); emoteMenu = null; return; }
+            var me = session.Me;
+            if (me == null || !playerAnchors.TryGetValue(me.id, out var at) || at == null) return;
+            emoteMenu = Ui.Round(Ui.Panel(noticeLayer, "Emotes", Theme.Glass)).rectTransform;
+            emoteMenu.pivot = new Vector2(0, 0);
+            emoteMenu.anchorMin = emoteMenu.anchorMax = new Vector2(0.5f, 0.5f);
+            emoteMenu.position = at.position;
+            emoteMenu.anchoredPosition += new Vector2(-20, at.rect.height * 0.6f);
+            emoteMenu.sizeDelta = new Vector2(190, Emotes.Length * 40 + 16);
+            Ui.VCol(emoteMenu, 4, 8);
+            Juice.Appear(emoteMenu.gameObject, 0.92f);
+            foreach (var (key, text) in Emotes)
+            {
+                string k = key;
+                var b = Ui.Button(emoteMenu, text, () => { session.SendEmote(k); ToggleEmotes(); }, 16, "Emote " + key);
+                Theme.Ghost(b);
+                Ui.Size(b, -1, 36);
+            }
+        }
+
+        /// <summary>A speech bubble by the player's portrait for a few seconds.</summary>
+        void ShowEmote(int playerId, string key)
+        {
+            if (!playerAnchors.TryGetValue(playerId, out var at) || at == null) return;
+            string text = Emotes.FirstOrDefault(e => e.key == key).text;
+            if (text == null) return;
+            var bubble = Ui.Round(Ui.Panel(noticeLayer, "Emote Bubble", new Color(0.97f, 0.94f, 0.86f, 0.97f), false)).rectTransform;
+            bubble.anchorMin = bubble.anchorMax = new Vector2(0.5f, 0.5f);
+            bubble.pivot = new Vector2(0, 0);
+            bubble.position = at.position;
+            bubble.anchoredPosition += new Vector2(at.rect.width * 0.35f, at.rect.height * 0.35f);
+            var t = Ui.Text(bubble, text, 20, Theme.Hex("#2A1606"), TextAlignmentOptions.Center);
+            t.fontStyle = FontStyles.Bold;
+            t.raycastTarget = false;
+            bubble.sizeDelta = new Vector2(t.GetPreferredValues(text).x + 36, 44);
+            Ui.Stretch(t.rectTransform);
+            bubble.gameObject.AddComponent<FadeOut>().Duration = 3.2f;
+            Sfx.Play("click");
         }
 
         RectTransform toasts;

@@ -243,7 +243,7 @@ The game waits until you answer.
 | `chooseAbility` | same; only sent when a card has 2+ abilities | `{"indices":[0]}` or `[]` to cancel |
 | `reveal` | `title` (the resolving card's name, else Forge's text), `message` (Forge's text), `cardId?` (the resolving card), `options` (the revealed / looked-at cards, in order) | anything, e.g. `{"indices":[]}`: Forge waits until the player has seen them |
 | `order` | `title`, `options` (current order) | `{"indices":[2,0,1]}` (new order, all indices) |
-| `number` / `text` | `title`, `message`, `initial`; Forge's number questions (X costs) add `stepper:true`, `min`, `max` (-1 = no limit) | `{"value":"3"}`, `{"value":null}` = cancel |
+| `number` / `text` | `title`, `message`, `initial`; Forge's number questions (X costs) add `stepper:true`, `min`, `max` (-1 = no limit), `affordable?` (largest X you can pay now, from Forge's mana estimate) | `{"value":"3"}`, `{"value":null}` = cancel |
 | `assignCombatDamage` | `attackerId`, `damage`, `targets:[{cardId,lethal}]` (blockers in order), `ordered`, `defenderId` (-1 = no trample: can't assign to the defender), `defenderIsPlayer` | `{"assignments":{"40":3,"-1":2}}` (-1 = defender). Total must equal `damage`; if `ordered`, a blocker gets damage only after earlier ones have `lethal`; the defender only after all blockers have lethal. Invalid or `{}` = Forge's default. |
 | `arrange` | `title`, `options` (the movable cards only, e.g. the scried cards), `topOK`, `bottomOK` | `{"top":[i,...],"bottom":[i,...]}` every option exactly once; first in `top` = top card. Invalid = no change. |
 | `assignAmount` | `amount`, `label`, `options` | `{"amounts":[2,3]}` (same order as options). `{}` = spread evenly. |
@@ -278,6 +278,7 @@ An invalid or missing answer falls back to the default / minimum.
 | `setAutoPass` | `enabled` | Pass priority automatically whenever you have nothing you could do (default on, like Arena) |
 | `passUntilEndOfTurn` | | Pass now and keep passing until the end of the turn (Forge's End Turn without its undo step) |
 | `passUntilStackEmpty` | | Pass now and keep passing until the stack is empty (Forge's stack yield; interrupts still stop it) |
+| `emote` | `emote`: one of `hello`, `gg`, `nice`, `thinking`, `oops`, `wow` | Sent to every screen as `{"type":"emote","playerId":0,"emote":"gg"}` |
 | `cancelYield` | | End the active yield (Forge's Cancel on its waiting prompt) |
 | `setYieldOptions` | `interrupts:{attackers,opponentSpell,targeting,triggers,reveal,massRemoval}` (booleans, any subset), `disableAutoYields?`, `clearAutoYields?` | Forge's yield interrupt preferences for this seat, and its auto-yield lists |
 | `autoYield` | `stackId`, `mode` | Forge desktop's stack menu for that ability: `yield` = always pass for it; `yes` / `no` = your optional trigger is always accepted / declined (and passed); `off` = ask again |

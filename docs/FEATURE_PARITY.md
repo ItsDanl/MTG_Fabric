@@ -32,7 +32,7 @@ _Reviewed 2026-11-25; updated 2026-11-26 (yields, game log, settings)._ ✅ have
 | Undo (Z) | ✅ | ✅ | ✅ Z | – |
 | Attack with everything | ✅ alpha strike (shortcut) | ✅ "All attack" | ✅ Forge's Alpha Strike button, shown as "All attack" | – |
 | Concede | ✅ | ✅ | ✅ (2026-11-25) gear menu, click twice | – |
-| Tap all mana sources (Arena double-Q) | 🟡 click mana in pool | ✅ | ❌ | Client: tap untapped mana sources one by one via `selectCard` |
+| Tap all mana sources (Arena double-Q) | 🟡 click mana in pool | ✅ | ✅ Space / the main button = Forge's Auto pay (taps exactly what the cost needs; Forge's payment stops tapping once paid, so "tap everything" has no further effect) | – |
 | Right-click / hold to zoom a card | ✅ | ✅ | ✅ | – |
 | Shortcut help overlay | ✅ show hotkeys | ✅ settings page | ✅ (2026-11-25) "?" button / F1: How to play | – |
 | Macros (record / repeat actions) | ✅ | – | ❌ | low priority |
@@ -49,7 +49,7 @@ _Reviewed 2026-11-25; updated 2026-11-26 (yields, game log, settings)._ ✅ have
 | Sideboarding between games | ✅ `sideboard()` | ✅ (Bo3) | ❌ keeps the deck | later |
 
 ## 5. Arena-only touches (not in Forge)
-Emotes/mute (online with friends), turn timer/rope (not wanted for friends), phase labels on L, pet/sleeve
+Emotes/mute (✅ 2026-11-26: click your portrait, six fixed emotes, bubbles for everyone, mute in the gear menu), turn timer/rope (not wanted for friends), phase labels on L, pet/sleeve
 cosmetics (skip: no monetisation, cosmetics optional). Tips on the loading screen: worth adding once the
 controls above exist — they teach the shortcuts.
 
@@ -60,3 +60,26 @@ controls above exist — they teach the shortcuts.
 4. Auto-yield / always-accept on stack items and optional triggers.
 5. Attack-all button, Concede in the gear menu, shortcut help overlay, loading-screen tips.
 6. Full game log; tap-all-mana; storm/mana-lost prompts.
+
+## Arena vs MTG Fabric during play (2026-11-26)
+Checked against Arena's in-game features one by one; ✅ = we have it, ➕ = we go further.
+
+| Arena | MTG Fabric |
+|---|---|
+| Click / drag a card to play it; playable cards glow | ✅ same, also from the command zone (commander pedestal) |
+| Auto-pay, click lands to pay manually | ✅ Auto + manual; Esc cancels and untaps |
+| Targeting arrows, attack/block by click or drag | ✅ arrows; drag a creature onto a player or planeswalker to choose whom it attacks |
+| Pass / resolve / resolve all / pass turn | ✅ Space, Resolve all, Shift+Enter; ➕ a pill shows an active pass and stops it |
+| Phase stops, full control (Ctrl / Ctrl+Shift) | ✅ ➕ one stop per step (10 steps) for your turn and opponents' turns |
+| Auto-yield for a repeated ability | ✅ ➕ also Always yes / Always no for your optional triggers, and six interrupt options |
+| Card zoom on hover | ✅ ➕ Oracle text and every keyword explained beside it |
+| Scry / surveil, searches, reveals, modes, X, ordering, damage split | ✅ one centre-stage look for all of them; X capped at what you can pay |
+| Emotes, mute | ✅ |
+| Game log | ➕ Arena has none; we show Forge's full log (lands, combat, damage, life, cards moving) |
+| Undo | ➕ Z undoes where the rules allow (Forge) |
+| Commander: tax, commander damage, 4 players, free first mulligan | ✅ |
+| Rules engine | Forge (every card it supports; cards without a script are reported when the deck is checked) |
+
+Not like Arena on purpose: no turn timer (friends), no cosmetics or store (never any monetisation).
+Open: sideboarding between games (not used in Commander); the divide-damage view has not come up in a test game yet
+(Forge splits evenly by itself when it can).

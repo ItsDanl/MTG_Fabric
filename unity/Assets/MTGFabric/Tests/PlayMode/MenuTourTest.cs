@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using MTGFabric.App;
 using NUnit.Framework;
 using UnityEngine;
@@ -34,6 +35,24 @@ namespace MTGFabric.Tests
             yield return new WaitForSecondsRealtime(6f); // Scryfall facts + images
             Assert.IsTrue(GameObject.Find("Deck Editor") != null, "the deck editor opens");
             yield return Shot("m2-editor");
+
+            // Art picker: point at a row (its toolbar appears), click the first tool (Change art).
+            var row = GameObject.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).First(t => t.name.StartsWith("Row ") && t.name != "Row Tools").gameObject;
+            UnityEngine.EventSystems.ExecuteEvents.Execute(row, new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current),
+                UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
+            yield return null;
+            GameObject.Find("Row Tools").GetComponentInChildren<Button>().onClick.Invoke();
+            yield return new WaitForSecondsRealtime(5f); // every printing from Scryfall
+            Assert.IsNotNull(GameObject.Find("Art Picker"), "the art picker opens");
+            yield return Shot("m2b-art-picker");
+            GameObject.Find("Art Picker").GetComponent<Button>().onClick.Invoke();
+
+            FabricApp.Instance.ShowMenu();
+            Click("Nav Decks");
+            yield return null;
+            Click("Button New deck");
+            yield return new WaitForSecondsRealtime(3f);
+            yield return Shot("m2c-new-deck");
 
             FabricApp.Instance.ShowMenu();
             Click("Nav Decks");

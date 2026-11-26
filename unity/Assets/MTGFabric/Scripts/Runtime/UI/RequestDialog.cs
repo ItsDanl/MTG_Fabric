@@ -133,8 +133,60 @@ namespace MTGFabric.UI
         }
 
         // choose / chooseEntity / chooseAbility: toggle rows, Done when min <= picked <= max.
+        /// <summary>
+        /// Forge's "choose a pile" (Fact or Fiction...): its options are a fake "-- Pile 1 (2 cards) --" card, that
+        /// pile's cards, then the same for pile 2; only a pile header is an accepted answer (Forge asks again
+        /// otherwise). Each pile is one framed group of its cards; clicking anywhere on it picks the pile.
+        /// </summary>
+        void BuildPiles(RectTransform col, RequestMessage r)
+        {
+            var row = Ui.Rect(col, "Piles");
+            Ui.Size(row, -1, -1, -1, 1);
+            Ui.HRow(row, 40, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
+            float cardH = root.rect.height * 0.3f, scale = cardH / CardWidget.BaseHeight;
+            RequestOption header = null;
+            var piles = new List<(RequestOption header, List<CardState> cards)>();
+            foreach (var o in r.options)
+            {
+                if (o.cardId.HasValue && o.cardId.Value < 0) { header = o; piles.Add((o, new List<CardState>())); continue; }
+                if (header == null || !o.cardId.HasValue) continue;
+                piles[piles.Count - 1].cards.Add(session.FindCard(o.cardId.Value) ?? new CardState { id = o.cardId.Value, name = o.label });
+            }
+            for (int p = 0; p < piles.Count; p++)
+            {
+                var (head, cards) = piles[p];
+                var frame = Ui.Round(Ui.Panel(row, "Pile " + (p + 1), new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+                var edge = frame.gameObject.AddComponent<Outline>();
+                edge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.6f);
+                edge.effectDistance = new Vector2(1, -1);
+                var v = Ui.VCol(frame.rectTransform, 10, 16);
+                v.childAlignment = TextAnchor.UpperCenter;
+                v.childForceExpandHeight = false;
+                var label = Ui.Text(frame.transform, $"PILE {p + 1}  ·  {cards.Count} {(cards.Count == 1 ? "card" : "cards")}", 20, Theme.Gold, TextAlignmentOptions.Center);
+                if (Theme.Display != null) label.font = Theme.Display;
+                label.characterSpacing = 6;
+                label.raycastTarget = false;
+                Ui.Size(label, -1, 32);
+                var cardsRow = Ui.Rect(frame.transform, "Cards");
+                Ui.HRow(cardsRow, -CardWidget.BaseHeight * scale * 0.45f, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
+                Ui.Size(cardsRow, -1, CardWidget.BaseHeight * scale);
+                foreach (var c in cards)
+                {
+                    var w = CardWidget.Create(cardsRow, c, CardHighlight.None, scale, _ => { }, _ => session.Reply(ProtocolParser.ReplyIndices(r.requestId, new[] { head.index })));
+                    w.gameObject.AddComponent<HoverLift>();
+                }
+                if (cards.Count == 0) Ui.Text(cardsRow, "Face down", 18, Theme.TextDim, TextAlignmentOptions.Center);
+                float width = Mathf.Max(260, CardWidget.BaseHeight * scale * (0.55f * Mathf.Max(0, cards.Count - 1) + 1) + 40);
+                Ui.Size(frame, width, CardWidget.BaseHeight * scale + 90);
+                int pick = head.index;
+                Ui.Clickable(frame.gameObject, () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, new[] { pick })));
+                Juice.HoverGrow(frame.gameObject, 1.03f);
+            }
+        }
+
         void BuildChoose(RectTransform col, RequestMessage r)
         {
+            if (r.options.Any(o => o.cardId.HasValue && o.cardId.Value < 0 && (o.label ?? "").StartsWith("-- Pile"))) { BuildPiles(col, r); return; }
             var picked = new List<int>();
             // Forge uses -1 for "no limit" (e.g. informational lists: min -1, max -1).
             int min = Math.Max(0, r.min);
@@ -145,20 +197,41 @@ namespace MTGFabric.UI
             var cards = new Dictionary<int, (CardWidget w, CardState c, float scale)>();
 
             bool infoOnly = r.kind == "reveal" || (r.min < 0 && r.max < 0); // Forge: a list to read, nothing to pick
+            // Pick one (an ability, a mode, one card): the click is the answer, as in Arena. A "Done" with nothing
+            // picked used to cancel silently (e.g. casting Mulldrifter): cancelling is an explicit button instead.
+            bool singlePick = !infoOnly && max == 1;
 
             void Update()
             {
-                hint.text = infoOnly ? "" : min == max ? $"Choose {max}  ·  {picked.Count} chosen" : $"Choose {min} to {max}  ·  {picked.Count} chosen";
-                hint.gameObject.SetActive(!infoOnly);
+                hint.text = infoOnly || singlePick ? "" : min == max ? $"Choose {max}  ·  {picked.Count} chosen" : $"Choose {min} to {max}  ·  {picked.Count} chosen";
+                hint.gameObject.SetActive(hint.text.Length > 0);
                 foreach (var kv in rows) kv.Value.color = picked.Contains(kv.Key) ? PickedColor : RowColor;
                 foreach (var kv in cards)
                     kv.Value.w.Bind(kv.Value.c, picked.Contains(kv.Key) ? CardHighlight.Chosen : CardHighlight.None, kv.Value.scale);
-                if (done != null) done.interactable = picked.Count >= min && picked.Count <= max;
+                if (done != null)
+                {
+                    done.interactable = picked.Count >= min && picked.Count <= max;
+                    if (!infoOnly) Ui.SetLabel(done, picked.Count == 0 && min == 0 ? "Choose none" : "Done");
+                }
+            }
+
+            // The answer row: Done (several picks) or OK (a list to read); a single pick needs only Cancel, if allowed.
+            void Footer()
+            {
+                if (singlePick)
+                {
+                    if (min == 0)
+                        Stage.Secondary(Stage.Footer(col), r.kind == "chooseAbility" ? "Cancel" : "Choose none",
+                            () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, new int[0])));
+                    return;
+                }
+                done = AddFooter(col, infoOnly ? "OK" : "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, picked)), () => true);
             }
 
             void Toggle(int index)
             {
                 if (infoOnly) return;
+                if (singlePick) { session.Reply(ProtocolParser.ReplyIndices(r.requestId, new[] { index })); return; }
                 if (picked.Contains(index)) picked.Remove(index);
                 else if (max == 1) { picked.Clear(); picked.Add(index); }
                 else if (picked.Count < max) picked.Add(index);
@@ -174,7 +247,7 @@ namespace MTGFabric.UI
                     cards[index] = (w, c, scale);
                     w.SetHandlers(_ => { }, _ => Toggle(index));
                 });
-                done = AddFooter(col, infoOnly ? "OK" : "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, picked)), () => true);
+                Footer();
                 Update();
                 return;
             }
@@ -199,10 +272,7 @@ namespace MTGFabric.UI
                 AddHoverInspect(row.gameObject, o);
             }
 
-            done = AddFooter(col, infoOnly ? "OK" : "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, picked)), () => true);
-            if (min == 0 && r.kind == "chooseAbility")
-                AddFooterButton(done.transform.parent, r.kind == "chooseAbility" ? "Cancel" : "Choose none",
-                    () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, new int[0])));
+            Footer();
             Update();
         }
 
@@ -309,8 +379,11 @@ namespace MTGFabric.UI
         void BuildStepper(RectTransform col, RequestMessage r)
         {
             int min = r.min, max = r.max; // max -1 = no upper limit
+            bool capped = r.affordable.HasValue; // X: no higher than what you can pay (like Arena)
+            if (capped) max = r.affordable.Value;
             int value = int.TryParse(r.initial, out int v) ? v : min;
-            Ui.Text(col, max >= 0 ? $"From {min} to {max}" : $"{min} or more", 18, Theme.TextDim, TextAlignmentOptions.Center);
+            Ui.Text(col, capped ? $"You can pay for up to {max}" : max >= 0 ? $"From {min} to {max}" : $"{min} or more",
+                18, Theme.TextDim, TextAlignmentOptions.Center);
             Ui.Size(Ui.Rect(col, "Space"), -1, -1, -1, 1);
             var row = Ui.Rect(col, "Stepper");
             Ui.HRow(row, 30, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false; // round buttons, not tall pills

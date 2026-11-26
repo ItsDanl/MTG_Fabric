@@ -48,6 +48,9 @@ namespace MTGFabric.Game
         public event Action Changed;
         /// <summary>Popups that should be shown to the player (message / error), main thread.</summary>
         public event Action<NoticeMessage> Notice;
+        /// <summary>A player sent an emote (player id, emote key); not raised while emotes are muted.</summary>
+        public event Action<int, string> Emote;
+        public bool MuteEmotes { get; set; }
         /// <summary>Forge rejected a click (flashIncorrectAction).</summary>
         public event Action IncorrectAction;
         /// <summary>Forge wants the player's attention (it's their priority).</summary>
@@ -184,6 +187,9 @@ namespace MTGFabric.Game
                             break;
                     }
                     break;
+                case EmoteMessage em:
+                    if (!MuteEmotes || MyPlayerIds.Contains(em.playerId)) Emote?.Invoke(em.playerId, em.emote);
+                    break;
                 case GlossaryMessage g:
                     Glossary = g.keywords;
                     CounterStyles = g.counters;
@@ -297,6 +303,8 @@ namespace MTGFabric.Game
         public bool ReorderHand(int cardId, int index) =>
             Send(ProtocolParser.Action("reorderHand", o => { o["cardId"] = cardId; o["index"] = index; }));
         public bool PassUntilEndOfTurn() => Send(ProtocolParser.Action("passUntilEndOfTurn"));
+        /// <summary>Sends one of the fixed emotes to every player at the table.</summary>
+        public bool SendEmote(string emote) => Send(ProtocolParser.Action("emote", o => o["emote"] = emote));
         /// <summary>Forge's "yield until the stack resolves" (stops again if something interrupts it).</summary>
         public bool PassUntilStackEmpty() => Send(ProtocolParser.Action("passUntilStackEmpty"));
         /// <summary>Ends this seat's active yield (Forge's Cancel on its waiting prompt).</summary>

@@ -72,10 +72,16 @@ public class JsonGuiGame extends AbstractGuiGame {
     });
     private final AtomicBoolean stateQueued = new AtomicBoolean(false);
 
+    /** Every human screen of this match (one match per server process): emotes go to all of them. */
+    private static final List<JsonGuiGame> SCREENS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The emotes players can send (a fixed set, no free text). */
+    private static final Set<String> EMOTES = Set.of("hello", "gg", "nice", "thinking", "oops", "wow");
+
     public JsonGuiGame(ClientConnection client) {
         this.client = client;
         client.setActionHandler(this::onAction);
         client.setOnReattach(this::sendStateNow); // a rejoining screen first needs the board
+        SCREENS.add(this);
     }
 
     // =====================================================================
@@ -272,6 +278,26 @@ public class JsonGuiGame extends AbstractGuiGame {
         return askInteger(message, min, max);
     }
 
+    /**
+     * For Forge's "Choose X for <card>": the largest X this player can pay for now, from Forge's own mana estimate
+     * (ComputerUtilMana: lands, rocks, creatures, the pool) minus the spell's fixed cost. -1 if not an X cost.
+     */
+    private int affordableX(String message) {
+        String prefix = "Choose X for ";
+        if (message == null || !message.startsWith(prefix)) return -1;
+        if (!(getGameController() instanceof forge.player.PlayerControllerHuman h)) return -1;
+        forge.game.player.Player p = h.getPlayer();
+        String name = message.substring(prefix.length()).trim();
+        for (forge.game.card.Card c : p.getGame().getCardsInGame()) {
+            if (c.getController() != p || !c.getName().equals(name)) continue;
+            forge.card.mana.ManaCost cost = c.getManaCost();
+            if (cost == null || cost.countX() == 0) continue;
+            int available = forge.ai.ComputerUtilMana.getAvailableManaEstimate(p, false);
+            return Math.max(0, (available - cost.getCMC()) / cost.countX());
+        }
+        return -1;
+    }
+
     private Integer askInteger(String message, int min, int max) {
         if (max <= min) return min; // Forge does the same: nothing to choose
         JsonObject r = new JsonObject();
@@ -280,6 +306,8 @@ public class JsonGuiGame extends AbstractGuiGame {
         r.addProperty("stepper", true);
         r.addProperty("min", min);
         r.addProperty("max", max == Integer.MAX_VALUE ? -1 : max); // -1 = no upper bound
+        int affordable = affordableX(message);
+        if (affordable >= min) r.addProperty("affordable", Math.min(affordable, max)); // Arena caps X at what you can pay
         r.addProperty("initial", String.valueOf(min));
         JsonObject reply = ask(r);
         if (reply == null || !reply.has("value") || reply.get("value").isJsonNull()) return null;
@@ -732,6 +760,15 @@ public class JsonGuiGame extends AbstractGuiGame {
                         default -> controller.setShouldAutoYield(key, true, scope);
                     }
                 }
+            }
+            case "emote" -> {
+                String emote = a.has("emote") ? a.get("emote").getAsString() : "";
+                if (!EMOTES.contains(emote) || myPlayerIds.isEmpty()) return;
+                JsonObject m = new JsonObject();
+                m.addProperty("type", "emote");
+                m.addProperty("playerId", myPlayerIds.iterator().next());
+                m.addProperty("emote", emote);
+                for (JsonGuiGame screen : SCREENS) screen.client.send(m);
             }
             case "setPacing" -> readTimeMs = Math.max(0, a.get("readTimeMs").getAsInt()); // 0 = no pauses
             case "setPhaseStops" -> {

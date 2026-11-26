@@ -203,6 +203,8 @@ namespace MTGFabric.Protocol
         public string initial;
         /// <summary>number: Forge's getInteger (X costs...): min..max (max -1 = no limit), shown as a stepper.</summary>
         public bool stepper;
+        /// <summary>number (X costs): the largest X you can pay for now (Forge's mana estimate), if known.</summary>
+        public int? affordable;
         // assignCombatDamage
         public int attackerId;
         public List<int> blockerIds = new List<int>();
@@ -239,6 +241,13 @@ namespace MTGFabric.Protocol
         public string kind;
         public string text;
         public int? cardId;
+    }
+
+    /// <summary>A player sent an emote (one of a fixed set: hello, gg, nice, thinking, oops, wow).</summary>
+    public sealed class EmoteMessage : ServerMessage
+    {
+        public int playerId;
+        public string emote;
     }
 
     public sealed class NoticeMessage : ServerMessage
