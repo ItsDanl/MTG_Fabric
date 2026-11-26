@@ -63,6 +63,7 @@ namespace MTGFabric.UI
             // Abilities of one card (Forge's "choose an ability"): that card is what the question is about.
             var abilityCards = r.options.Where(o => o.kind == "ability" && o.cardId.HasValue).Select(o => o.cardId.Value).Distinct().ToList();
             if (about == null && abilityCards.Count == 1) about = session.FindCard(abilityCards[0]);
+            if (about == null && r.kind == "assignCombatDamage") about = session.FindCard(r.attackerId);
             var col = Stage.Column(root, about);
             Stage.Title(col, !string.IsNullOrEmpty(r.title) ? r.title : DefaultTitle(r.kind), r.message);
 
@@ -349,32 +350,72 @@ namespace MTGFabric.UI
         void BuildAssignAmount(RectTransform col, RequestMessage r)
         {
             var amounts = new int[r.options.Count];
-            var hint = Ui.Text(col, "", 16, Theme.TextDim);
+            var hint = Ui.Text(col, "", 20, Theme.TextDim, TextAlignmentOptions.Center);
             Button done = null;
-            var labels = new List<TextMeshProUGUI>();
+            var slots = r.options.Select(o => (o.cardId.HasValue ? session.FindCard(o.cardId.Value) : null, OptionLabel(o))).ToList();
+            List<TextMeshProUGUI> labels = null;
             void Update()
             {
                 int left = r.amount - amounts.Sum();
-                hint.text = $"Assign {r.amount} {r.label}. Remaining: {left}";
+                hint.text = left > 0 ? $"<b>{left}</b> {r.label} left to divide" : $"All {r.amount} {r.label} divided";
                 for (int i = 0; i < labels.Count; i++) labels[i].text = amounts[i].ToString();
                 if (done != null) done.interactable = left == 0;
             }
-            for (int i = 0; i < r.options.Count; i++)
+            labels = AmountSlots(col, slots, k => amounts.Sum() < r.amount, amounts, () => Update());
+            done = AddFooter(col, "Done", () => session.Reply(ProtocolParser.Reply(r.requestId, new JObject { ["amounts"] = new JArray(amounts) })), () => true);
+            AddFooterButton(done.transform.parent, "Split evenly", () => session.Reply(ProtocolParser.ReplyDefault(r.requestId)));
+            Update();
+        }
+
+        /// <summary>
+        /// Dividing an amount (damage, counters) between targets: each target as a card (or a nameplate for a player)
+        /// with a large − / amount / + under it, in one centred row. Returns the amount labels (one per slot).
+        /// </summary>
+        List<TextMeshProUGUI> AmountSlots(RectTransform col, IList<(CardState card, string name)> slots, Func<int, bool> canAdd,
+            int[] amounts, Action changed)
+        {
+            var labels = new List<TextMeshProUGUI>();
+            var row = Ui.Rect(col, "Targets");
+            Ui.Size(row, -1, -1, -1, 1);
+            Ui.HRow(row, 28, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
+            float cardH = Mathf.Min(root.rect.height * 0.36f, (root.rect.width * 0.7f / Mathf.Max(1, slots.Count)) * CardWidget.BaseHeight / CardWidget.BaseWidth);
+            float scale = cardH / CardWidget.BaseHeight, cardW = CardWidget.BaseWidth * scale;
+            for (int i = 0; i < slots.Count; i++)
             {
                 int k = i;
-                var row = Ui.Panel(col, "Row", RowColor);
-                Ui.Size(row, -1, 40);
-                Ui.HRow(row.rectTransform, 6, 4);
-                var t = Ui.Text(row.transform, OptionLabel(r.options[i]), 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
-                Ui.Size(t, -1, -1, 1);
-                Ui.Size(Ui.Button(row.transform, "-", () => { if (amounts[k] > 0) amounts[k]--; Update(); }), 40);
-                var v = Ui.Text(row.transform, "0", 18, Theme.Text, TextAlignmentOptions.Center);
-                Ui.Size(v, 40);
-                labels.Add(v);
-                Ui.Size(Ui.Button(row.transform, "+", () => { if (amounts.Sum() < r.amount) amounts[k]++; Update(); }), 40);
+                var slot = Ui.Rect(row, "Slot " + k);
+                var v = Ui.VCol(slot, 12, 0);
+                v.childAlignment = TextAnchor.UpperCenter;
+                v.childForceExpandHeight = false;
+                Ui.Size(slot, Mathf.Max(cardW, 190), cardH + 90);
+                var (card, name) = slots[k];
+                if (card != null)
+                {
+                    var w = CardWidget.Create(slot, card.Face(), CardHighlight.None, scale, _ => { }, _ => { });
+                    w.gameObject.AddComponent<HoverLift>();
+                }
+                else
+                {
+                    var plate = Ui.Round(Ui.Panel(slot, "Plate", new Color(0.06f, 0.08f, 0.11f, 0.95f)));
+                    Ui.Size(plate, cardW, cardH);
+                    var t = Ui.Text(plate.transform, Icons.Game(Icons.Player) + "\n" + name, 24, Theme.Text, TextAlignmentOptions.Center);
+                    Ui.Stretch(t.rectTransform, 10, 10, 10, 10);
+                }
+                var controls = Ui.Rect(slot, "Amount");
+                Ui.HRow(controls, 10, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
+                Ui.Size(controls, -1, 60);
+                var minus = Ui.Button(controls, "−", () => { if (amounts[k] > 0) amounts[k]--; changed(); }, 30, "Minus " + k);
+                Theme.Ghost(minus);
+                Ui.Size(minus, 52, 52);
+                var amount = Ui.Text(controls, "0", 40, Color.white, TextAlignmentOptions.Center);
+                if (Theme.Display != null) amount.font = Theme.Display;
+                Ui.Size(amount, 96, 56);
+                labels.Add(amount);
+                var plus = Ui.Button(controls, "+", () => { if (canAdd(k)) { amounts[k]++; Juice.Punch(amount.transform, 0.15f); } changed(); }, 30, "Plus " + k);
+                Theme.Ghost(plus);
+                Ui.Size(plus, 52, 52);
             }
-            done = AddFooter(col, "Done", () => session.Reply(ProtocolParser.Reply(r.requestId, new JObject { ["amounts"] = new JArray(amounts) })), () => true);
-            Update();
+            return labels;
         }
 
         // arrange (Scry and similar): two named zones; click a card to move it to the end of the other zone.
@@ -439,14 +480,13 @@ namespace MTGFabric.UI
         // and damage to the defender only once every blocker has lethal damage.
         void BuildCombatDamage(RectTransform col, RequestMessage r)
         {
-            var attacker = session.FindCard(r.attackerId);
             var slots = r.targets.Select(t => (id: t.cardId, lethal: t.lethal, label: session.FindCard(t.cardId)?.name ?? "#" + t.cardId)).ToList();
             if (r.defenderId >= 0)
                 slots.Add((id: -1, lethal: int.MaxValue, label: r.defenderIsPlayer ? session.FindPlayer(r.defenderId)?.name ?? "Defender" : session.FindCard(r.defenderId)?.name ?? "Defender"));
             var amounts = new int[slots.Count];
-            var hint = Ui.Text(col, "", 17, Theme.Text);
+            var hint = Ui.Text(col, "", 20, Theme.TextDim, TextAlignmentOptions.Center);
             Button done = null;
-            var labels = new List<TextMeshProUGUI>();
+            List<TextMeshProUGUI> labels = null;
 
             bool CanAdd(int k)
             {
@@ -457,32 +497,18 @@ namespace MTGFabric.UI
 
             void Update()
             {
-                hint.text = $"{Icons.Game(Icons.Sword)} {attacker?.name ?? "Attacker"}: {r.damage - amounts.Sum()} of {r.damage} left";
+                int left = r.damage - amounts.Sum();
+                hint.text = left > 0 ? $"<b>{left}</b> of {r.damage} damage left to assign" : $"All {r.damage} damage assigned";
+                // Each blocker: amount / what's lethal, a skull once it is.
                 for (int i = 0; i < slots.Count; i++)
-                    labels[i].text = amounts[i] + (slots[i].id != -1 && amounts[i] >= slots[i].lethal ? "  " + Icons.Game(Icons.Skull, "#F87171") : "");
+                    labels[i].text = amounts[i] + (slots[i].id == -1 ? ""
+                        : amounts[i] >= slots[i].lethal ? "<size=60%> " + Icons.Game(Icons.Skull, "#F87171") + "</size>"
+                        : "<size=55%><color=#8A93A6>/" + slots[i].lethal + "</color></size>");
                 done.interactable = amounts.Sum() == r.damage;
             }
 
-            for (int i = 0; i < slots.Count; i++)
-            {
-                int k = i;
-                var row = Ui.Panel(col, "Slot " + k, RowColor);
-                Ui.Size(row, -1, 44, -1, 0);
-                Ui.HRow(row.rectTransform, 6, 4);
-                string lethalText = slots[k].id == -1 ? "" : $"  <color=#8A93A6>(lethal {slots[k].lethal})</color>";
-                var t = Ui.Text(row.transform, slots[k].label + lethalText, 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
-                Ui.Size(t, -1, -1, 1);
-                Ui.Size(Ui.Button(row.transform, "-", () => { if (amounts[k] > 0) amounts[k]--; Update(); }), 44);
-                var v = Ui.Text(row.transform, "0", 18, Theme.Text, TextAlignmentOptions.Center);
-                Ui.Size(v, 70);
-                labels.Add(v);
-                Ui.Size(Ui.Button(row.transform, "+", () => { if (CanAdd(k)) amounts[k]++; Update(); }), 44);
-                if (slots[k].id != -1)
-                {
-                    var c = session.FindCard(slots[k].id);
-                    if (c != null) AddHoverInspect(row.gameObject, new RequestOption { cardId = c.id });
-                }
-            }
+            labels = AmountSlots(col, slots.Select(sl => (sl.id == -1 ? (r.defenderIsPlayer ? null : session.FindCard(r.defenderId)) : session.FindCard(sl.id), sl.label)).ToList(),
+                CanAdd, amounts, () => Update());
 
             done = AddFooter(col, "Done", () =>
             {

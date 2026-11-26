@@ -357,11 +357,17 @@ namespace MTGFabric.Tests
         /// every decision view can be checked for a consistent look. Run on request only (Explicit).
         /// </summary>
         [UnityTest, Explicit, Timeout(600000)]
-        public IEnumerator DecisionGallery()
+        public IEnumerator DecisionGallery() => Gallery("test-decisions", 360, 4);
+
+        /// <summary>The same for the "divide damage" view (Electrolyze, Rolling Thunder), which the mixed deck rarely reaches.</summary>
+        [UnityTest, Explicit, Timeout(400000)]
+        public IEnumerator DivideGallery() => Gallery("test-divide", 240, 1);
+
+        IEnumerator Gallery(string deck, float seconds, int minKinds)
         {
-            yield return StartFreshGame("test-decisions", "green-omnath");
+            yield return StartFreshGame(deck, "green-omnath");
             var seen = new System.Collections.Generic.HashSet<string>();
-            float until = Time.realtimeSinceStartup + 360;
+            float until = Time.realtimeSinceStartup + seconds;
             string lastPrompt = null;
             float promptSince = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup < until && Session.GameOver == null)
@@ -417,7 +423,7 @@ namespace MTGFabric.Tests
                 yield return new WaitForSecondsRealtime(0.3f);
             }
             Debug.Log("[gallery] kinds seen: " + string.Join(" | ", seen));
-            Assert.GreaterOrEqual(seen.Count, 4, "too few kinds of decisions came up: " + string.Join(" | ", seen));
+            Assert.GreaterOrEqual(seen.Count, minKinds, "too few kinds of decisions came up: " + string.Join(" | ", seen));
         }
 
         static string Slug(string s)
@@ -447,7 +453,7 @@ namespace MTGFabric.Tests
         {
             var dialog = GameObject.Find("Request Dialog");
             if (dialog == null || !dialog.activeInHierarchy) return false;
-            foreach (string name in new[] { "Button Done", "Button OK", "Button Assign automatically", "Button Use Forge's default" })
+            foreach (string name in new[] { "Button Done", "Button OK", "Button Assign automatically", "Button Split evenly", "Button Use Forge's default" })
             {
                 var b = dialog.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name == name && x.interactable);
                 if (b != null) { Debug.Log("[slice] dialog: " + name); b.onClick.Invoke(); return true; }

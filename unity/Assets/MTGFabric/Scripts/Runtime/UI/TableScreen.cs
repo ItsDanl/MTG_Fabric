@@ -741,7 +741,7 @@ namespace MTGFabric.UI
             text = Icons.Symbols(text);
             if (session.GameOver != null)
                 text = session.GameOver.draw ? "Game over: draw." : $"Game over: {session.GameOver.winner} won after {session.GameOver.turns} turns.";
-            else if (text.Length > 0 && session.Selection.max > 1)
+            else if (text.Length > 0 && session.Selection.max > 1 && !text.Contains("can be targeted")) // Forge's own count otherwise
             {
                 var sel = session.Selection; // how many, in words (nothing for the usual "exactly one")
                 string count = sel.min == sel.max ? $"choose {sel.max}" : sel.min == 0 ? $"up to {sel.max}" : $"{sel.min} to {sel.max}";
