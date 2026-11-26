@@ -31,6 +31,7 @@ namespace MTGFabric.UI
             // Dimmed backdrop: blocks clicks on the board while Forge waits for this answer.
             var backdrop = Ui.Panel(parent, "Request Dialog", new Color(0, 0, 0, 0.78f));
             root = Ui.Stretch(backdrop.rectTransform);
+            Juice.Appear(root.gameObject);
             root.gameObject.SetActive(false);
         }
 
@@ -57,7 +58,7 @@ namespace MTGFabric.UI
         {
             // Centre stage, like the opening-hand decision: the card it is about on the left, the question and the
             // choices in the middle, the answer buttons at the bottom.
-            var about = r.cardId.HasValue ? session.FindCard(r.cardId.Value) : null;
+            var about = r.cardId.HasValue ? session.FindCard(r.cardId.Value)?.Face() : null;
             if (about != null && !about.faceDown)
             {
                 var holder = Ui.Rect(root, "About");
@@ -91,6 +92,7 @@ namespace MTGFabric.UI
                 case "choose":
                 case "chooseEntity":
                 case "chooseAbility":
+                case "reveal": // Forge shows cards (revealed or looked at); nothing to pick, OK when seen
                     BuildChoose(col, r);
                     break;
                 case "order":
@@ -125,6 +127,7 @@ namespace MTGFabric.UI
                 case "assignCombatDamage": return "Assign combat damage";
                 case "assignAmount": return "Divide the amount";
                 case "arrange": return "Arrange";
+                case "reveal": return "Revealed";
                 default: return "Choose";
             }
         }
@@ -157,7 +160,7 @@ namespace MTGFabric.UI
             var rows = new Dictionary<int, Image>();
             var cards = new Dictionary<int, (CardWidget w, CardState c, float scale)>();
 
-            bool infoOnly = r.min < 0 && r.max < 0; // Forge: a list to read, nothing to pick
+            bool infoOnly = r.kind == "reveal" || (r.min < 0 && r.max < 0); // Forge: a list to read, nothing to pick
 
             void Update()
             {
@@ -185,7 +188,7 @@ namespace MTGFabric.UI
                     cards[index] = (w, c, scale);
                     w.SetHandlers(_ => { }, _ => Toggle(index));
                 });
-                done = AddFooter(col, "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, picked)), () => true);
+                done = AddFooter(col, infoOnly ? "OK" : "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, picked)), () => true);
                 Update();
                 return;
             }
@@ -210,7 +213,7 @@ namespace MTGFabric.UI
                 AddHoverInspect(row.gameObject, o);
             }
 
-            done = AddFooter(col, "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, picked)), () => true);
+            done = AddFooter(col, infoOnly ? "OK" : "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, picked)), () => true);
             if (min == 0 && r.kind == "chooseAbility")
                 AddFooterButton(done.transform.parent, r.kind == "chooseAbility" ? "Cancel" : "Choose none",
                     () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, new int[0])));

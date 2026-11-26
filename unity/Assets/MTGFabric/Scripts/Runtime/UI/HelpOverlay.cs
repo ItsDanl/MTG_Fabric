@@ -33,6 +33,7 @@ namespace MTGFabric.UI
         {
             var dim = Ui.Panel(parent, "Help", new Color(0.01f, 0.015f, 0.02f, 0.95f));
             root = Ui.Stretch(dim.rectTransform);
+            Juice.Appear(root.gameObject);
             Ui.Clickable(dim.gameObject, Hide);
             var title = Ui.Text(root, "HOW TO PLAY", 34, Theme.Gold, TextAlignmentOptions.Center);
             if (Theme.Display != null) title.font = Theme.Display;

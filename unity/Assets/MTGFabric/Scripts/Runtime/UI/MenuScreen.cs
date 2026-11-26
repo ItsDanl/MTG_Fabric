@@ -66,6 +66,8 @@ namespace MTGFabric.UI
             shade.sprite = Theme.TableSurface();
             shade.color = new Color(1, 1, 1, 0.78f);
             Ui.Stretch(shade.rectTransform);
+            backdrop.gameObject.AddComponent<KenBurns>();
+            Ui.Stretch(Ui.Rect(root, "Motes")).gameObject.AddComponent<Motes>();
 
             // Navigation rail: dark glass, the name in carved gold capitals.
             var rail = Ui.Panel(root, "Nav", new Color(0.02f, 0.03f, 0.04f, 0.72f)).rectTransform;
@@ -87,6 +89,7 @@ namespace MTGFabric.UI
 
             // Play page: deck tiles across the middle, opponents as seats, options, one big PLAY.
             playPage = Ui.Rect(root, "Play page");
+            Juice.Appear(playPage.gameObject, 0.985f);
             Ui.Stretch(playPage, 320, 0, 40, 0);
             Heading(playPage, "CHOOSE YOUR DECK", 0.9f);
             deckList = HScroll(playPage, "Decks", 0.5f, 0.88f);
@@ -110,6 +113,7 @@ namespace MTGFabric.UI
 
             // Decks page: tiles + import + new, and the editor
             decksPage = Ui.Rect(root, "Decks page");
+            Juice.Appear(decksPage.gameObject, 0.985f);
             Ui.Stretch(decksPage, 300, 0, 20, 0);
             var head = Ui.Rect(decksPage, "Header");
             Ui.Anchor(head, 0, 1, 1, 1);
@@ -206,6 +210,7 @@ namespace MTGFabric.UI
             var model = Model(file);
             float w = TileWidth, h = TileWidth * 1.4f;
             var cell = Ui.Rect(parent, name);
+            Juice.HoverGrow(cell.gameObject, 1.04f);
             Ui.Size(cell, w + 20, h + 70);
             if (selected) Ui.Glow(Holder(cell, w, h, selected), new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.75f), 22).sprite = Theme.Soft;
             var shadow = Ui.Glow(Holder(cell, w, h, selected), new Color(0, 0, 0, 0.7f), 14, new Vector2(4, -8));
@@ -227,7 +232,7 @@ namespace MTGFabric.UI
             Ui.Stretch(initial.rectTransform);
             initial.overflowMode = TextOverflowModes.Overflow;
             if (commander != null)
-                CardImages.Instance.Get(commander.Name, commander.Set, tex =>
+                CardImages.Instance.Get(commander.Name, commander.Printing, tex =>
                 {
                     if (art == null) return;
                     art.texture = tex;
@@ -295,7 +300,7 @@ namespace MTGFabric.UI
             art.enabled = false;
             var commander = model?.Commanders.FirstOrDefault();
             if (commander != null)
-                CardImages.Instance.Get(commander.Name, commander.Set, tex =>
+                CardImages.Instance.Get(commander.Name, commander.Printing, tex =>
                 {
                     if (art == null) return;
                     art.texture = tex;
@@ -355,6 +360,7 @@ namespace MTGFabric.UI
         void BuildImportPopup()
         {
             importPopup = Ui.Stretch(Ui.Panel(root, "Import popup", new Color(0, 0, 0, 0.75f)).rectTransform);
+            Juice.Appear(importPopup.gameObject);
             var box = Ui.Round(Ui.Panel(importPopup, "Box", new Color(0.07f, 0.09f, 0.12f, 0.97f))).rectTransform;
             Ui.Anchor(box, 0.3f, 0.12f, 0.7f, 0.88f);
             Ui.VCol(box, 8, 16);
@@ -475,10 +481,9 @@ namespace MTGFabric.UI
             var mine = myDeck == null ? null : Model(myDeck).Commanders.FirstOrDefault();
             backdrop.enabled = false;
             if (mine != null)
-                CardImages.Instance.Get(mine.Name, mine.Set, tex =>
+                CardImages.Instance.Get(mine.Name, mine.Printing, tex =>
                 {
                     backdrop.texture = tex;
-                    backdrop.uvRect = new Rect(0.1f, 0.5f, 0.8f, 0.34f); // the art box, cropped to the screen's shape
                     backdrop.color = new Color(0.55f, 0.55f, 0.6f);
                     backdrop.enabled = true;
                 });
@@ -550,6 +555,7 @@ namespace MTGFabric.UI
         void BuildJoinPopup()
         {
             joinPopup = Ui.Stretch(Ui.Panel(root, "Join popup", new Color(0, 0, 0, 0.75f)).rectTransform);
+            Juice.Appear(joinPopup.gameObject);
             var box = Ui.Round(Ui.Panel(joinPopup, "Box", new Color(0.07f, 0.09f, 0.12f, 0.97f))).rectTransform;
             Ui.Anchor(box, 0.35f, 0.3f, 0.65f, 0.72f);
             Ui.VCol(box, 8, 16);

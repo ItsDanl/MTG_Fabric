@@ -121,6 +121,17 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - "?" (or F1): How to play page. Gear menu: Concede (two clicks).
   - Stack spotlight: Always pass (auto-yield) and, for your optional triggers, Always yes / Always no (Forge's own
     auto-yield / trigger decisions, bridge action `autoYield`).
+- Round 5 (2026-11-25):
+  - Exact art: the bridge sends each card's collector number (`number`); images use the exact printing (checked
+    against Scryfall's name, since collector numbers don't always match). Deck editor: "Change art" picks any printing.
+  - Deck editor rows update in place (one shared row toolbar: art, commander, −, +); new rows slot into their section.
+  - Juice: button hover/press/click, panels fade and settle in, count punches, row flashes, menu Ken Burns + motes,
+    a gold shine on the main button, a landing ring + punch when a permanent arrives.
+  - Reveals ("reveal until…", tutors that reveal) are their own request kind `reveal`: the resolving card on the
+    left, the revealed cards in a row, OK. Before, Forge's default turned them into a pick-nothing "choose" that
+    looked like a library browser.
+  - Real sounds (CC0, 33 files, 0.7 MB in `Resources/Audio/<event>/`, random take per play; generated tones remain
+    the fallback): Kenney card/UI/RPG packs + OpenGameArt spells; a spell sound when something goes on the stack.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
@@ -151,6 +162,14 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - (2026-11-25) "Keep this hand?" stayed on screen during the opponents' turns: our `JsonGuiGame.awaitNextInput`
   (opponent pacing) never called Forge's own, which greys the buttons and shows "Waiting for…" 250 ms after an input
   ends. It now calls `super` first; the next input cancels it (Forge's `InputBase.showMessageInitial`).
+
+- (2026-11-25) Stack spotlight changed size now and then: its grow-in advanced only when a state message arrived
+  (per message, not per frame), and every card cell also grew on hover. Now a per-frame entrance; table cards
+  don't grow on hover (the preview does that job, the hand has its own lift).
+- (2026-11-25) Stack spotlight / "card this question is about" showed the source tapped (an ability whose cost
+  tapped it): they drew the permanent's table state. They now show the card itself (`CardState.Face()`).
+- (2026-11-25) Stale buttons after "Play"/"Keep": Forge clears finished buttons only for some inputs; the bridge
+  clears them 300 ms after an answer if Forge is no longer waiting on that player.
 
 ## Roadmap (next concrete tasks)
 1. Keep polishing play feel — the current priority. Next from the user's list: card play animations, a visual

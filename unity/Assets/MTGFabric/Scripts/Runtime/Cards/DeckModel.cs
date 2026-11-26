@@ -21,6 +21,8 @@ namespace MTGFabric.Cards
             public string Name;
             public string Set;      // optional printing
             public string Number;
+            /// <summary>The printing for card images (exact art when the collector number is known).</summary>
+            public string Printing => CardImages.Printing(Set, Number);
         }
 
         public string Name = "";

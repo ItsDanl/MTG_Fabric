@@ -90,7 +90,21 @@ namespace MTGFabric.Cards
                     lookup = name.Substring(0, name.Length - " Token".Length);
                     if (!string.IsNullOrEmpty(set)) lookupSet = "t" + set;
                 }
-                foreach (string url in new[] { string.IsNullOrEmpty(lookupSet) ? null : Url(lookup, lookupSet), Url(lookup, null) })
+                string setOnly = lookupSet != null && lookupSet.Contains("#") ? lookupSet.Substring(0, lookupSet.IndexOf('#')) : null;
+                // An exact printing is trusted only if Scryfall's card at that set/number has this name: collector
+                // numbers in decks (and Forge's) don't always match Scryfall's (e.g. WWK 107 is not Omnath).
+                string exact = null;
+                if (setOnly != null)
+                {
+                    using (var info = UnityWebRequest.Get(Url(lookup, lookupSet).Replace("format=image&version=normal", "format=json")))
+                    {
+                        info.SetRequestHeader("User-Agent", UserAgent);
+                        yield return info.SendWebRequest();
+                        yield return wait;
+                        if (info.result == UnityWebRequest.Result.Success) exact = ExactImage(info.downloadHandler.text, lookup);
+                    }
+                }
+                foreach (string url in new[] { exact, setOnly == null ? (string.IsNullOrEmpty(lookupSet) ? null : Url(lookup, lookupSet)) : Url(lookup, setOnly), Url(lookup, null) })
                 {
                     if (url == null) continue;
                     using (var req = new UnityWebRequest(url, "GET", Decoder(), null))
@@ -134,8 +148,31 @@ namespace MTGFabric.Cards
             return new DownloadHandlerTexture(p);
         }
 
+        /// <summary>The normal-size image of a Scryfall card (JSON) if its name is <paramref name="name"/>, else null.</summary>
+        static string ExactImage(string json, string name)
+        {
+            try
+            {
+                var card = Newtonsoft.Json.Linq.JObject.Parse(json);
+                string found = (string)card["name"] ?? "";
+                bool same = found.Equals(name, StringComparison.OrdinalIgnoreCase)
+                            || found.StartsWith(name + " //", StringComparison.OrdinalIgnoreCase);
+                if (!same) return null;
+                return (string)card["image_uris"]?["normal"] ?? (string)card["card_faces"]?[0]?["image_uris"]?["normal"];
+            }
+            catch (Newtonsoft.Json.JsonException) { return null; }
+        }
+
+        /// <summary>"set#number" names one exact printing (its art); a set alone means any printing in that set.</summary>
+        public static string Printing(string set, string number) =>
+            string.IsNullOrEmpty(set) ? null : string.IsNullOrEmpty(number) ? set : set + "#" + number;
+
         static string Url(string name, string set)
         {
+            int hash = set?.IndexOf('#') ?? -1;
+            if (hash > 0) // exact printing
+                return "https://api.scryfall.com/cards/" + UnityWebRequest.EscapeURL(set.Substring(0, hash).ToLowerInvariant()) + "/"
+                       + UnityWebRequest.EscapeURL(set.Substring(hash + 1)) + "?format=image&version=normal";
             string url = "https://api.scryfall.com/cards/named?format=image&version=normal&exact=" + UnityWebRequest.EscapeURL(name);
             if (!string.IsNullOrEmpty(set)) url += "&set=" + UnityWebRequest.EscapeURL(set.ToLowerInvariant());
             return url;

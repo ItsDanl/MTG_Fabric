@@ -96,7 +96,7 @@ namespace MTGFabric.UI
             {
                 cardId = card.id;
                 image.enabled = false;
-                CardImages.Instance.Get(card.name, card.setCode, tex => { if (cardId == card.id) { image.texture = tex; image.enabled = true; } });
+                CardImages.Instance.Get(card.name, card.Printing, tex => { if (cardId == card.id) { image.texture = tex; image.enabled = true; } });
                 showAt = Time.unscaledTime + (hand ? 0 : Delay);
                 group.alpha = 0;
                 panel.gameObject.SetActive(true);

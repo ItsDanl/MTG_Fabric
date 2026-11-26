@@ -240,6 +240,7 @@ The game waits until you answer.
 | `choose` | `title`, `min`, `max`, `options:[{index,kind,label,cardId?/playerId?}]` | `{"indices":[0,2]}` |
 | `chooseEntity` | same as `choose` (cards/players for an effect) | `{"indices":[1]}` |
 | `chooseAbility` | same; only sent when a card has 2+ abilities | `{"indices":[0]}` or `[]` to cancel |
+| `reveal` | `title` (the resolving card's name, else Forge's text), `message` (Forge's text), `cardId?` (the resolving card), `options` (the revealed / looked-at cards, in order) | anything, e.g. `{"indices":[]}`: Forge waits until the player has seen them |
 | `order` | `title`, `options` (current order) | `{"indices":[2,0,1]}` (new order, all indices) |
 | `number` / `text` | `title`, `message`, `initial` | `{"value":"3"}` |
 | `assignCombatDamage` | `attackerId`, `damage`, `targets:[{cardId,lethal}]` (blockers in order), `ordered`, `defenderId` (-1 = no trample: can't assign to the defender), `defenderIsPlayer` | `{"assignments":{"40":3,"-1":2}}` (-1 = defender). Total must equal `damage`; if `ordered`, a blocker gets damage only after earlier ones have `lethal`; the defender only after all blockers have lethal. Invalid or `{}` = Forge's default. |

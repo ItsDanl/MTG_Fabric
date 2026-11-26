@@ -101,6 +101,11 @@ namespace MTGFabric.UI
 
         void Build()
         {
+            // Faint motes of light drifting over the table, behind everything.
+            var motes = Ui.Stretch(Ui.Rect(root, "Motes")).gameObject.AddComponent<Motes>();
+            motes.Count = 28;
+            motes.Tint = new Color(1f, 0.88f, 0.6f, 0.22f);
+
             // History: faint, on the left edge.
             var left = Ui.Round(Ui.Panel(root, "History", Theme.Glass)).rectTransform;
             Ui.Anchor(left, 0, 0.3f, 0, 1);
@@ -827,7 +832,7 @@ namespace MTGFabric.UI
         {
             var me = session.Me;
             if (me != null && me.hand.Any(c => c.id == cardId)) { Sfx.Play("draw"); return Get(playerAnchors, me.id); }
-            if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId))) Sfx.Play("play");
+            if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId))) Landed(cardId);
             var card = session.FindCard(cardId);
             return card == null ? null : Get(playerAnchors, card.controllerId);
         }
@@ -835,7 +840,20 @@ namespace MTGFabric.UI
         /// <summary>A card changed place on the table: entering the battlefield (e.g. from the hand) makes a sound.</summary>
         void Moved(int cardId)
         {
-            if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId))) Sfx.Play("play");
+            if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId)) && !landedRecently.Contains(cardId)) Landed(cardId);
+        }
+
+        readonly HashSet<int> landedRecently = new HashSet<int>();
+
+        /// <summary>A permanent arrives: it slams down as its slide ends, and a gold ring bursts out under it.</summary>
+        void Landed(int cardId)
+        {
+            Sfx.Play("play");
+            if (!cardAnchors.TryGetValue(cardId, out var at) || at == null) return;
+            landedRecently.Add(cardId);
+            var w = at.GetComponent<CardWidget>();
+            if (w != null) Juice.Punch(w.Motion, 0.22f);
+            ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.6f, 0.18f);
         }
 
         /// <summary>Life lost or gained floats up next to the player, with a hit sound for damage.</summary>
@@ -1022,7 +1040,7 @@ namespace MTGFabric.UI
             art.enabled = false;
             if (portrait != null)
             {
-                CardImages.Instance.Get(portrait.name, portrait.setCode, tex =>
+                CardImages.Instance.Get(portrait.name, portrait.Printing, tex =>
                 {
                     if (art == null) return;
                     art.texture = tex;
@@ -1209,6 +1227,7 @@ namespace MTGFabric.UI
             if (top.id != spotlightItemId)
             {
                 spotlightItemId = top.id;
+                Sfx.Play("spell"); // something new on the stack
                 Ui.Clear(spotlight);
                 var bg = Ui.Round(Ui.Panel(spotlight, "Background", Theme.Glass, false));
                 Ui.Stretch(bg.rectTransform);
@@ -1225,7 +1244,7 @@ namespace MTGFabric.UI
                 Ui.Anchor(holder, 0, 0, 1, 1);
                 holder.offsetMin = new Vector2(12, 10);
                 holder.offsetMax = new Vector2(-12, -64);
-                var card = top.source ?? new CardState { id = -top.id, name = FirstLine(top.text) };
+                var card = top.source?.Face() ?? new CardState { id = -top.id, name = FirstLine(top.text) };
                 var w = CardWidget.Create(holder, card, CardHighlight.None, 2.4f, Inspect, _ => session.ClickStackItem(top.id));
                 StackOptions(top);
                 // The spell we were casting flies from where it hovered onto the stack.
@@ -1234,12 +1253,13 @@ namespace MTGFabric.UI
                 var rt = (RectTransform)w.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
-                spotlight.localScale = Vector3.one * 0.85f; // grows in
+                spotlight.gameObject.SetActive(true);
+                Juice.Appear(spotlight.gameObject, 0.85f); // grows in (per frame, not per state message)
+                spotlight.GetComponent<AppearOnEnable>().Play();
             }
             spotlight.gameObject.SetActive(true);
             spotlight.SetAsLastSibling();
             picker.SetAsLastSibling();
-            spotlight.localScale = Vector3.Lerp(spotlight.localScale, Vector3.one, 0.5f);
             stackAnchors[top.id] = (RectTransform)spotlight.Find("Card");
         }
 
@@ -1402,6 +1422,7 @@ namespace MTGFabric.UI
             if (decision == null)
             {
                 decision = Ui.Stretch(Ui.Panel(root, "Decision", new Color(0, 0, 0, 0.78f)).rectTransform);
+                Juice.Appear(decision.gameObject);
                 decision.gameObject.SetActive(false);
             }
             decision.gameObject.SetActive(show);
@@ -1450,6 +1471,7 @@ namespace MTGFabric.UI
             var over = session.GameOver;
             if (over == null || gameOverPanel != null) return;
             gameOverPanel = Ui.Stretch(Ui.Panel(root, "Game Over", new Color(0, 0, 0, 0.7f)).rectTransform);
+            Juice.Appear(gameOverPanel.gameObject, 0.9f);
             bool won = !over.draw && session.Me != null && over.winner == session.Me.name;
             var title = Ui.Text(gameOverPanel, over.draw ? "Draw" : won ? "Victory" : "Defeat", 96,
                 won ? new Color(0.98f, 0.82f, 0.4f) : over.draw ? Color.white : new Color(0.85f, 0.35f, 0.38f), TextAlignmentOptions.Center);

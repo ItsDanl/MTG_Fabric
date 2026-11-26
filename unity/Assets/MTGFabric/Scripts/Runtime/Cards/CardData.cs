@@ -107,6 +107,37 @@ namespace MTGFabric.Cards
 
         readonly Dictionary<string, List<CardInfo>> searches = new Dictionary<string, List<CardInfo>>();
 
+        /// <summary>Every printing of a card (newest first), for choosing its art.</summary>
+        public void Printings(string cardName, Action<List<CardInfo>> done)
+        {
+            string key = "prints:" + cardName;
+            if (searches.TryGetValue(key, out var known)) { done(known); return; }
+            StartCoroutine(PrintingsRoutine(cardName, key, done));
+        }
+
+        IEnumerator PrintingsRoutine(string cardName, string key, Action<List<CardInfo>> done)
+        {
+            var results = new List<CardInfo>();
+            string url = "https://api.scryfall.com/cards/search?unique=prints&order=released&dir=desc&q="
+                         + UnityWebRequest.EscapeURL("!\"" + cardName + "\" game:paper");
+            using (var req = UnityWebRequest.Get(url))
+            {
+                yield return Send(req);
+                if (req.result == UnityWebRequest.Result.Success)
+                {
+                    foreach (var card in JObject.Parse(req.downloadHandler.text)["data"] ?? new JArray())
+                        results.Add(new CardInfo
+                        {
+                            name = (string)card["name"], set = (string)card["set"], collector_number = (string)card["collector_number"],
+                            type_line = (string)card["type_line"], mana_cost = (string)card["mana_cost"],
+                        });
+                    searches[key] = results;
+                }
+                else Debug.LogWarning("[MTG Fabric] Scryfall printings: " + req.error);
+            }
+            done(results);
+        }
+
         IEnumerator SearchRoutine(string query, Action<List<CardInfo>> done)
         {
             var results = new List<CardInfo>();

@@ -192,6 +192,8 @@ public class StateJson {
         o.addProperty("faceDown", hidden);
         if (!hidden) {
             o.addProperty("setCode", state.getSetCode());
+            String number = collectorNumber(state);
+            if (number != null) o.addProperty("number", number); // the exact printing (its art)
             o.addProperty("manaCost", state.getManaCost() == null ? "" : state.getManaCost().toString());
             o.addProperty("typeLine", state.getType() == null ? "" : state.getType().toString());
             o.addProperty("text", state.getOracleText());
@@ -228,6 +230,22 @@ public class StateJson {
             if (!rem.isEmpty()) o.add("reminders", rem);
         }
         return o;
+    }
+
+    /** The printing's collector number, from Forge's image key "c:Name|SET|artIndex" and its card database. */
+    private static String collectorNumber(CardStateView state) {
+        String key = state.getImageKey(null);
+        if (key == null || !key.startsWith(forge.ImageKeys.CARD_PREFIX)) return null;
+        String[] parts = key.substring(forge.ImageKeys.CARD_PREFIX.length()).split("\\|");
+        if (parts.length < 3) return null;
+        try {
+            forge.item.PaperCard pc = forge.StaticData.instance().getCommonCards()
+                    .getCard(parts[0], parts[1], Integer.parseInt(parts[2].replaceAll("\\D.*", "")));
+            String n = pc == null ? null : pc.getCollectorNumber();
+            return n == null || n.isEmpty() || n.equals(forge.item.IPaperCard.NO_COLLECTOR_NUMBER) ? null : n;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** Keywords the client shows as effects/icons (current, including granted ones). */

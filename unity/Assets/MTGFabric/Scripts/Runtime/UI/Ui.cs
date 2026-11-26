@@ -115,6 +115,28 @@ namespace MTGFabric.UI
         /// <summary>Anti-aliased white circle.</summary>
         public static Sprite Circle => circle != null ? circle : circle = Shape(128, 64, 1.5f, (x, y) => Color.white, false);
 
+        static Sprite dot, ring;
+
+        /// <summary>Soft round glow, brightest in the middle (motes, sparks).</summary>
+        public static Sprite Dot => dot != null ? dot : dot = Radial(64, d => Mathf.Pow(Mathf.Clamp01(1 - d), 2.2f));
+
+        /// <summary>Thin soft ring (impacts, pulses).</summary>
+        public static Sprite Ring => ring != null ? ring : ring = Radial(128, d => Mathf.Exp(-Mathf.Pow((d - 0.82f) / 0.07f, 2)));
+
+        /// <summary>White sprite whose alpha is <paramref name="alpha"/>(distance from centre, 0..1 at the edge).</summary>
+        static Sprite Radial(int size, System.Func<float, float> alpha)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size * 2 - 1, dy = (y + 0.5f) / size * 2 - 1;
+                    tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(alpha(Mathf.Sqrt(dx * dx + dy * dy)))));
+                }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
         /// <summary>The main action button: warm gold gradient, light bevel on top, dark rim.</summary>
         public static Sprite GoldButton => goldButton != null ? goldButton : goldButton = Shape(64, 14, 1.2f, (x, y) =>
         {
@@ -228,6 +250,8 @@ namespace MTGFabric.UI
             if (onClick != null) b.onClick.AddListener(onClick);
             var t = Text(img.transform, label, fontSize, Theme.Text, TextAlignmentOptions.Center, "Label");
             Stretch(t.rectTransform, 6, 2, 6, 2);
+            t.raycastTarget = false;
+            img.gameObject.AddComponent<ButtonJuice>(); // hover lean, press squash, click
             return b;
         }
 
@@ -265,6 +289,7 @@ namespace MTGFabric.UI
             var colors = b.colors;
             colors.disabledColor = new Color(0.62f, 0.6f, 0.58f, 0.8f); // still gold, just quieter
             b.colors = colors;
+            if (b.GetComponent<Shine>() == null) b.gameObject.AddComponent<Shine>();
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null)
             {

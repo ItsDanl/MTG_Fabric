@@ -45,6 +45,7 @@ namespace MTGFabric.UI
             var bg = Ui.Panel(parent, "Deck Editor", Color.white);
             bg.sprite = Theme.TableSurface();
             root = Ui.Stretch(bg.rectTransform);
+            Juice.Appear(root.gameObject, 0.99f);
             Build();
             root.gameObject.SetActive(false);
         }
@@ -70,7 +71,10 @@ namespace MTGFabric.UI
             baseline = deck.ToText();
             nameInput.text = deck.Name;
             Status("");
+            ParkToolbar();
             Ui.Clear(list);
+            rows.Clear();
+            headers.Clear();
             preview.enabled = false;
             var names = deck.Commanders.Concat(deck.Main).Select(e => e.Name).ToList();
             // Group by type once Scryfall's card facts are known; the overlay shows only while something is fetched.
@@ -171,6 +175,7 @@ namespace MTGFabric.UI
             busyText = Ui.Text(busy, "", 22, Theme.Text, TextAlignmentOptions.Top);
             Ui.Anchor(busyText.rectTransform, 0.2f, 0.25f, 0.8f, 0.5f);
             busy.gameObject.SetActive(false);
+            BuildToolbar();
         }
 
         static RectTransform Glass(RectTransform parent, string name, float x0, float x1)
@@ -181,71 +186,289 @@ namespace MTGFabric.UI
             return panel;
         }
 
+        // ------------------------------------------------------------------
+        //  The deck list: rows are built once and then updated in place (adding or removing a card touches one
+        //  row, not the whole list). One shared toolbar (art, commander, −, +) sits on the row under the pointer.
+        // ------------------------------------------------------------------
+
+        sealed class RowView
+        {
+            public Image bg;
+            public TextMeshProUGUI count;
+            public string group;
+            public List<DeckModel.Entry> owner;
+        }
+
+        readonly Dictionary<DeckModel.Entry, RowView> rows = new Dictionary<DeckModel.Entry, RowView>();
+        readonly Dictionary<string, TextMeshProUGUI> headers = new Dictionary<string, TextMeshProUGUI>();
+        RectTransform toolbar;
+        Button artButton, crownButton, minusButton, plusButton;
+
         void Redraw()
         {
             if (deck == null) return;
+            ParkToolbar();
             Ui.Clear(list);
-            countText.text = $"{Icons.Game(Icons.Cards)} {deck.Total} / 100" + (deck.Commanders.Count == 0 ? "  <color=#F87171>no commander</color>" : "");
+            rows.Clear();
+            headers.Clear();
             Section("Commander", deck.Commanders, deck.Commanders);
-            foreach (var group in deck.Main.GroupBy(e => CardData.Instance.Cached(e.Name)?.MainType() ?? "Cards")
-                         .OrderBy(g => TypeOrder(g.Key)))
-                Section(group.Key + "  " + group.Sum(e => e.Count),
-                    group.OrderBy(e => CardData.Instance.Cached(e.Name)?.cmc ?? 0).ThenBy(e => e.Name).ToList(), deck.Main);
-            UpdateValidate();
+            foreach (var group in deck.Main.GroupBy(e => GroupOf(e, deck.Main)).OrderBy(g => TypeOrder(g.Key)))
+                Section(group.Key, Sorted(group).ToList(), deck.Main);
+            UpdateTotals();
         }
+
+        static IEnumerable<DeckModel.Entry> Sorted(IEnumerable<DeckModel.Entry> entries) =>
+            entries.OrderBy(e => CardData.Instance.Cached(e.Name)?.cmc ?? 0).ThenBy(e => e.Name);
+
+        string GroupOf(DeckModel.Entry e, List<DeckModel.Entry> owner) =>
+            owner == deck.Commanders ? "Commander" : CardData.Instance.Cached(e.Name)?.MainType() ?? "Cards";
 
         static int TypeOrder(string t) => Array.IndexOf(new[] { "Creature", "Planeswalker", "Battle", "Instant", "Sorcery", "Artifact", "Enchantment", "Land", "Other", "Cards" }, t);
 
-        void Section(string title, List<DeckModel.Entry> entries, List<DeckModel.Entry> owner)
+        void Section(string group, List<DeckModel.Entry> entries, List<DeckModel.Entry> owner)
         {
             if (entries.Count == 0) return;
-            var header = Ui.Text(list, title.ToUpperInvariant(), 14, Theme.Gold);
+            var header = Ui.Text(list, "", 14, Theme.Gold);
             if (Theme.Display != null) header.font = Theme.Display;
             header.characterSpacing = 4;
+            header.raycastTarget = false;
             Ui.Size(header, -1, 32, -1, 0);
-            foreach (var e in entries)
-            {
-                var entry = e;
-                var info = CardData.Instance.Cached(e.Name);
-                var row = Ui.Round(Ui.Panel(list, "Row " + e.Name, Row));
-                Ui.Size(row, -1, 36, -1, 0);
-                Ui.HRow(row.rectTransform, 6, 4);
-                row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(10, 6, 3, 3);
-                var count = Ui.Text(row.transform, e.Count + "×", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
-                Ui.Size(count, 30);
-                var cardName = Ui.Text(row.transform, e.Name, 16, Theme.Text, TextAlignmentOptions.MidlineLeft);
-                cardName.textWrappingMode = TextWrappingModes.NoWrap;
-                cardName.overflowMode = TextOverflowModes.Ellipsis;
-                Ui.Size(cardName, -1, -1, 1);
-                var cost = Ui.Text(row.transform, Icons.ManaCost(info?.mana_cost), 15, Theme.Text, TextAlignmentOptions.MidlineRight);
-                Ui.Size(cost, 100);
-                if (owner == deck.Main && (info == null || (info.type_line ?? "").Contains("Legendary")))
-                    Small(row.transform, Icons.Game(Icons.Crown, "#E2C275"), () => { deck.MakeCommander(entry); Redraw(); });
-                Small(row.transform, "−", () => { deck.Remove(entry, owner); Redraw(); });
-                if (owner == deck.Main) Small(row.transform, "+", () => { entry.Count++; Redraw(); });
-                ShowOnHover(row.gameObject, e.Name, e.Set, row);
-            }
+            headers[group] = header;
+            foreach (var e in entries) MakeRow(e, owner, group);
         }
 
-        static void Small(Transform row, string label, Action onClick)
+        RowView MakeRow(DeckModel.Entry e, List<DeckModel.Entry> owner, string group)
         {
-            var b = Ui.Button(row, label, () => onClick(), 18);
-            Theme.Ghost(b);
-            Ui.Size(b, 30);
-        }
-
-        /// <summary>The big preview in the middle while the pointer is on a row or a search result.</summary>
-        void ShowOnHover(GameObject go, string cardName, string set, Image highlight = null)
-        {
-            Hover.Attach(go, () =>
+            var info = CardData.Instance.Cached(e.Name);
+            var row = Ui.Round(Ui.Panel(list, "Row " + e.Name, Row));
+            Ui.Size(row, -1, 36, -1, 0);
+            Ui.HRow(row.rectTransform, 6, 4);
+            row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(10, 8, 3, 3);
+            var count = Ui.Text(row.transform, e.Count + "×", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
+            count.raycastTarget = false;
+            Ui.Size(count, 30);
+            var cardName = Ui.Text(row.transform, e.Name, 16, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            cardName.textWrappingMode = TextWrappingModes.NoWrap;
+            cardName.overflowMode = TextOverflowModes.Ellipsis;
+            cardName.raycastTarget = false;
+            Ui.Size(cardName, -1, -1, 1);
+            var cost = Ui.Text(row.transform, Icons.ManaCost(info?.mana_cost), 15, Theme.Text, TextAlignmentOptions.MidlineRight);
+            cost.raycastTarget = false;
+            Ui.Size(cost, 100);
+            var view = new RowView { bg = row, count = count, group = group, owner = owner };
+            rows[e] = view;
+            Hover.Attach(row.gameObject, () =>
             {
-                if (highlight != null) highlight.color = RowHover;
-                CardImages.Instance.Get(cardName, set, tex => { preview.texture = tex; preview.enabled = true; });
+                row.color = RowHover;
+                ShowToolbar(e, view);
+                CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; preview.enabled = true; });
             }, () =>
             {
-                if (highlight != null) highlight.color = Row;
+                row.color = Row;
                 preview.enabled = false;
             });
+            return view;
+        }
+
+        void BuildToolbar()
+        {
+            toolbar = Ui.Rect(root, "Row Tools");
+            toolbar.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Ui.HRow(toolbar, 4, 0, TextAnchor.MiddleRight).childForceExpandHeight = false;
+            artButton = Tool(Icons.Game(Icons.Book), "<b>Change art</b>\nPick any printing of this card.");
+            crownButton = Tool(Icons.Game(Icons.Crown, "#E2C275"), "<b>Make commander</b>");
+            minusButton = Tool("−", "<b>One fewer</b>");
+            plusButton = Tool("+", "<b>One more</b>");
+            toolbar.gameObject.SetActive(false);
+        }
+
+        Button Tool(string label, string tip)
+        {
+            var b = Ui.Button(toolbar, label, null, 18);
+            Theme.Ghost(b);
+            Ui.Size(b, 32, 30);
+            Tooltip.Attach(b.GetComponent<Image>(), tip);
+            return b;
+        }
+
+        /// <summary>Moves the shared toolbar onto a row and points its buttons at that entry.</summary>
+        void ShowToolbar(DeckModel.Entry e, RowView view)
+        {
+            toolbar.SetParent(view.bg.transform, false);
+            toolbar.anchorMin = new Vector2(1, 0);
+            toolbar.anchorMax = new Vector2(1, 1);
+            toolbar.pivot = new Vector2(1, 0.5f);
+            toolbar.sizeDelta = new Vector2(150, -4);
+            toolbar.anchoredPosition = new Vector2(-6, 0);
+            toolbar.gameObject.SetActive(true);
+            var info = CardData.Instance.Cached(e.Name);
+            bool main = view.owner == deck.Main;
+            crownButton.gameObject.SetActive(main && (info == null || (info.type_line ?? "").Contains("Legendary")));
+            plusButton.gameObject.SetActive(main);
+            Bind(artButton, () => PickArt(e));
+            Bind(crownButton, () => { deck.MakeCommander(e); Redraw(); });
+            Bind(minusButton, () => Minus(e, view));
+            Bind(plusButton, () => Plus(e, view));
+        }
+
+        static void Bind(Button b, Action action)
+        {
+            b.onClick.RemoveAllListeners();
+            b.onClick.AddListener(() => action());
+        }
+
+        /// <summary>Takes the toolbar off its row before rows are destroyed.</summary>
+        void ParkToolbar()
+        {
+            if (toolbar == null) return;
+            toolbar.SetParent(root, false);
+            toolbar.gameObject.SetActive(false);
+        }
+
+        void Plus(DeckModel.Entry e, RowView view)
+        {
+            e.Count++;
+            view.count.text = e.Count + "×";
+            Juice.Punch(view.count.transform);
+            UpdateTotals();
+        }
+
+        void Minus(DeckModel.Entry e, RowView view)
+        {
+            deck.Remove(e, view.owner);
+            if (view.owner.Contains(e))
+            {
+                view.count.text = e.Count + "×";
+                Juice.Punch(view.count.transform);
+            }
+            else
+            {
+                ParkToolbar();
+                rows.Remove(e);
+                UnityEngine.Object.Destroy(view.bg.gameObject);
+                if (rows.Values.All(r => r.group != view.group) && headers.TryGetValue(view.group, out var h))
+                {
+                    UnityEngine.Object.Destroy(h.gameObject);
+                    headers.Remove(view.group);
+                }
+            }
+            UpdateTotals();
+        }
+
+        /// <summary>A card from the search: one more copy, or a new row in its place in its section.</summary>
+        void AddCard(CardInfo c)
+        {
+            var existing = deck.Main.FirstOrDefault(x => x.Name.Equals(c.name, StringComparison.OrdinalIgnoreCase));
+            deck.Add(c.name, existing == null ? c.set?.ToUpperInvariant() : null, existing == null ? c.collector_number : null);
+            var e = existing ?? deck.Main.Last();
+            Status("Added " + c.name);
+            if (existing != null && rows.TryGetValue(existing, out var known))
+            {
+                known.count.text = e.Count + "×";
+                Juice.Punch(known.count.transform);
+                Juice.Flash(known.bg);
+                UpdateTotals();
+                return;
+            }
+            string group = GroupOf(e, deck.Main);
+            if (!headers.TryGetValue(group, out var header)) { Redraw(); return; } // a new section: rare, rebuild
+            var view = MakeRow(e, deck.Main, group);
+            // Its sorted place: before the first row of its section that sorts after it.
+            var after = Sorted(rows.Where(kv => kv.Value.group == group && kv.Key != e).Select(kv => kv.Key).Append(e))
+                .SkipWhile(x => x != e).Skip(1).FirstOrDefault();
+            int index = after != null ? rows[after].bg.transform.GetSiblingIndex()
+                : rows.Where(kv => kv.Value.group == group && kv.Key != e).Select(kv => kv.Value.bg.transform.GetSiblingIndex())
+                    .DefaultIfEmpty(header.transform.GetSiblingIndex()).Max() + 1;
+            view.bg.transform.SetSiblingIndex(index);
+            Juice.Flash(view.bg);
+            UpdateTotals();
+        }
+
+        void UpdateTotals()
+        {
+            countText.text = $"{Icons.Game(Icons.Cards)} {deck.Total} / 100" + (deck.Commanders.Count == 0 ? "  <color=#F87171>no commander</color>" : "");
+            foreach (var kv in headers)
+            {
+                int n = rows.Where(r => r.Value.group == kv.Key).Sum(r => r.Key.Count);
+                kv.Value.text = (kv.Key == "Commander" ? "COMMANDER" : kv.Key.ToUpperInvariant() + "  " + n);
+            }
+            UpdateValidate();
+        }
+
+        // ------------------------------------------------------------------
+        //  Art: every printing of a card, pick one (saved as "(SET) number" in the deck, used in games too)
+        // ------------------------------------------------------------------
+
+        RectTransform artPopup;
+
+        void PickArt(DeckModel.Entry e)
+        {
+            if (artPopup != null) UnityEngine.Object.Destroy(artPopup.gameObject);
+            var dim = Ui.Panel(root, "Art Picker", new Color(0.01f, 0.015f, 0.02f, 0.92f));
+            artPopup = Ui.Stretch(dim.rectTransform);
+            Juice.Appear(artPopup.gameObject);
+            Ui.Clickable(dim.gameObject, () => UnityEngine.Object.Destroy(artPopup.gameObject));
+            var title = Ui.Text(artPopup, "CHOOSE ART  ·  " + e.Name.ToUpperInvariant(), 28, Theme.Gold, TextAlignmentOptions.Center);
+            if (Theme.Display != null) title.font = Theme.Display;
+            title.characterSpacing = 4;
+            Ui.Anchor(title.rectTransform, 0.05f, 0.9f, 0.95f, 0.97f);
+            var gridHolder = Ui.ScrollList(artPopup, "Printings", out var scroll);
+            scroll.scrollSensitivity = 30;
+            Ui.Anchor((RectTransform)gridHolder.parent, 0.04f, 0.04f, 0.96f, 0.88f);
+            gridHolder.parent.GetComponent<Image>().color = Color.clear;
+            UnityEngine.Object.DestroyImmediate(gridHolder.GetComponent<VerticalLayoutGroup>());
+            var grid = gridHolder.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(CardWidget.BaseWidth * 2f, CardWidget.BaseHeight * 2f + 26);
+            grid.spacing = new Vector2(14, 14);
+            grid.childAlignment = TextAnchor.UpperCenter;
+            var spinner = Ui.Spinner(artPopup, 56);
+            spinner.anchorMin = spinner.anchorMax = new Vector2(0.5f, 0.5f);
+            CardData.Instance.Printings(e.Name, prints =>
+            {
+                if (artPopup == null) return;
+                spinner.gameObject.SetActive(false);
+                foreach (var p in prints)
+                {
+                    var print = p;
+                    bool current = string.Equals(e.Set, p.set, StringComparison.OrdinalIgnoreCase)
+                                   && (e.Number == null || e.Number == p.collector_number);
+                    var cell = Ui.Rect(gridHolder, p.set + " " + p.collector_number);
+                    var frame = Ui.Round(Ui.Panel(cell, "Frame", new Color(0.05f, 0.06f, 0.08f, 1)));
+                    frame.rectTransform.anchorMin = new Vector2(0, 0);
+                    frame.rectTransform.anchorMax = new Vector2(1, 1);
+                    frame.rectTransform.offsetMin = new Vector2(0, 26);
+                    frame.rectTransform.offsetMax = Vector2.zero;
+                    frame.gameObject.AddComponent<Mask>();
+                    var img = Ui.Rect(frame.transform, "Image").gameObject.AddComponent<RawImage>();
+                    Ui.Stretch(img.rectTransform);
+                    img.raycastTarget = false;
+                    img.enabled = false;
+                    CardImages.Instance.Get(p.name, CardImages.Printing(p.set, p.collector_number), tex => { if (img != null) { img.texture = tex; img.enabled = true; } });
+                    if (current) Ui.Glow(frame.rectTransform, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.9f), 10).sprite = Theme.Soft;
+                    var label = Ui.Text(cell, p.set.ToUpperInvariant() + " · " + p.collector_number, 13, current ? Theme.Gold : Theme.TextDim, TextAlignmentOptions.Center);
+                    label.rectTransform.anchorMin = new Vector2(0, 0);
+                    label.rectTransform.anchorMax = new Vector2(1, 0);
+                    label.rectTransform.pivot = new Vector2(0.5f, 0);
+                    label.rectTransform.sizeDelta = new Vector2(0, 24);
+                    Juice.HoverGrow(cell.gameObject, 1.05f);
+                    Ui.Clickable(frame.gameObject, () =>
+                    {
+                        e.Set = print.set.ToUpperInvariant();
+                        e.Number = print.collector_number;
+                        UnityEngine.Object.Destroy(artPopup.gameObject);
+                        CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; preview.enabled = true; });
+                        Status("Art: " + e.Name + " (" + e.Set + ")");
+                        UpdateValidate();
+                    });
+                }
+            });
+        }
+
+        /// <summary>The big preview in the middle while the pointer is on a search result.</summary>
+        void ShowOnHover(GameObject go, string cardName, string set)
+        {
+            Hover.Attach(go, () => CardImages.Instance.Get(cardName, set, tex => { preview.texture = tex; preview.enabled = true; }),
+                () => preview.enabled = false);
         }
 
         /// <summary>Searches Scryfall; without text, suggests popular cards in the commander's colours.</summary>
@@ -263,15 +486,11 @@ namespace MTGFabric.UI
                 Ui.Clear(results);
                 foreach (var info in found.Take(60))
                 {
-                    var card = new CardState { id = -1, name = info.name, setCode = info.set, typeLine = info.type_line, manaCost = info.mana_cost };
+                    var card = new CardState { id = -1, name = info.name, setCode = info.set, number = info.collector_number, typeLine = info.type_line, manaCost = info.mana_cost };
                     var c = info;
-                    var w = CardWidget.Create(results, card, CardHighlight.None, 1.25f, _ => { }, _ =>
-                    {
-                        deck.Add(c.name);
-                        Redraw();
-                        Status("Added " + c.name);
-                    });
-                    ShowOnHover(w.gameObject, info.name, info.set);
+                    var w = CardWidget.Create(results, card, CardHighlight.None, 1.25f, _ => { }, _ => AddCard(c));
+                    w.gameObject.AddComponent<HoverLift>();
+                    ShowOnHover(w.gameObject, info.name, CardImages.Printing(info.set, info.collector_number));
                 }
             });
         }

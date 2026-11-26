@@ -86,6 +86,8 @@ namespace MTGFabric.Protocol
         public string name = "";
         public bool faceDown;
         public string setCode;
+        /// <summary>Collector number of the printing Forge uses (its art), if known.</summary>
+        public string number;
         public string manaCost;
         public string typeLine;
         public string text;
@@ -108,6 +110,18 @@ namespace MTGFabric.Protocol
         public bool HasKeyword(string k) => keywords != null && keywords.Contains(k);
 
         public bool IsCreature => power.HasValue && toughness.HasValue;
+
+        /// <summary>The card itself, without its place on the table (not tapped, not summoning sick): how a card is
+        /// shown off the battlefield, e.g. as the source of a stack item or what a question is about.</summary>
+        public CardState Face()
+        {
+            var c = (CardState)MemberwiseClone();
+            c.tapped = false;
+            c.summoningSick = false;
+            return c;
+        }
+        /// <summary>The printing for card images: "set#number" (exact art) or just the set.</summary>
+        public string Printing => Cards.CardImages.Printing(setCode, number);
         public bool IsLand => typeLine != null && typeLine.Contains("Land");
     }
 

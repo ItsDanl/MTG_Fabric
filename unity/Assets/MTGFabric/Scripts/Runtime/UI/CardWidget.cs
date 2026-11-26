@@ -193,7 +193,7 @@ namespace MTGFabric.UI
 
             if (!card.faceDown)
             {
-                CardImages.Instance.Get(card.name, card.setCode, tex =>
+                CardImages.Instance.Get(card.name, card.Printing, tex =>
                 {
                     if (art == null) return; // widget was redrawn meanwhile
                     art.texture = tex;

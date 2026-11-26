@@ -239,6 +239,35 @@ public class JsonGuiGame extends AbstractGuiGame {
         return result;
     }
 
+    /**
+     * Forge's reveal / look-at (e.g. "reveal until you reveal an Elf"). AbstractGuiGame turns it into a choose with
+     * nothing to pick, which looked like a library browser; it is its own kind so the client shows a reveal. The
+     * card being resolved (top of the stack) is sent as what the reveal is about. Blocks until seen, like Forge.
+     */
+    @Override
+    public <T> void reveal(String message, List<T> items) {
+        JsonObject r = new JsonObject();
+        r.addProperty("kind", "reveal");
+        r.addProperty("message", message);
+        GameView gv = getGameView();
+        StackItemView top = gv == null || gv.getStack() == null || gv.getStack().isEmpty() ? null : gv.getStack().iterator().next();
+        CardView source = top == null ? null : top.getSourceCard();
+        if (source != null && canSee(source)) {
+            r.addProperty("title", source.getCurrentState().getName());
+            r.addProperty("cardId", source.getId());
+        } else {
+            r.addProperty("title", message);
+        }
+        JsonArray opts = new JsonArray();
+        for (int i = 0; i < items.size(); i++) {
+            JsonObject o = describe(items.get(i), null);
+            o.addProperty("index", i);
+            opts.add(o);
+        }
+        r.add("options", opts);
+        ask(r);
+    }
+
     @Override
     public <T> OrderResult<T> order(String title, String top, int remainingObjectsMin, int remainingObjectsMax, List<T> sourceChoices,
                                     List<T> destChoices, CardView referenceCard, boolean sideboardingMode, boolean showRememberCheckbox) {
@@ -510,6 +539,27 @@ public class JsonGuiGame extends AbstractGuiGame {
     //  Actions from the player's screen
     // =====================================================================
 
+    /** Actions that can finish what Forge was asking (its buttons may be over after them). */
+    private static final java.util.Set<String> ANSWERS =
+            java.util.Set.of("ok", "cancel", "selectCard", "selectPlayer", "selectStackItem", "alphaStrike", "useMana");
+    private static final java.util.concurrent.ScheduledExecutorService IDLE_CHECK =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "idle-buttons"); t.setDaemon(true); return t; });
+
+    /**
+     * Forge clears finished buttons only for some inputs (InputBase.allowAwaitNextInput) and its idle lock input never
+     * does, so after e.g. "Play" or "Keep" the client kept stale buttons while Forge auto-passed on. Shortly after an
+     * answer: if Forge is not waiting on this player any more, the buttons and prompt are cleared. Checked when the
+     * timer fires, so a question that arrived meanwhile is left alone.
+     */
+    private void clearWhenIdle(IGameController controller) {
+        if (!(controller instanceof forge.player.PlayerControllerHuman human)) return;
+        IDLE_CHECK.schedule(() -> {
+            if (human.getInputQueue().getInput() != null) return;
+            updateButtons(null, "", "", false, false, false);
+            showPromptMessage(null, "");
+        }, 300, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
     private void onAction(JsonObject a) {
         String action = a.get("action").getAsString();
         IGameController controller = getGameController();
@@ -517,6 +567,7 @@ public class JsonGuiGame extends AbstractGuiGame {
             System.out.println("Action before the game started, ignored: " + a);
             return;
         }
+        if (ANSWERS.contains(action)) clearWhenIdle(controller);
         switch (action) {
             case "ok" -> controller.selectButtonOk();          // OK / pass priority / keep hand / confirm attackers
             case "cancel" -> controller.selectButtonCancel();  // Cancel / mulligan / no blocks
