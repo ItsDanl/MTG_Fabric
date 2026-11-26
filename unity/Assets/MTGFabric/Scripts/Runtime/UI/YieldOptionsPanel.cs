@@ -18,12 +18,13 @@ namespace MTGFabric.UI
         public YieldOptionsPanel(RectTransform parent, GameSession session)
         {
             this.session = session;
-            root = Ui.Stretch(Ui.Panel(parent, "Yield Options", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform);
+            root = Stage.Layer(Ui.Stretch(Ui.Panel(parent, "Yield Options", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
             Juice.Appear(root.gameObject);
             root.gameObject.SetActive(false);
         }
 
         public bool IsOpen => root.gameObject.activeSelf;
+        public RectTransform Root => root;
 
         public void Close() => root.gameObject.SetActive(false);
 

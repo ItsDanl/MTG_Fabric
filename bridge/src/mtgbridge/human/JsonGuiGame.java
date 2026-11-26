@@ -257,6 +257,40 @@ public class JsonGuiGame extends AbstractGuiGame {
         return askOption("option", title, message, null, options, defaultOption);
     }
 
+    /**
+     * Forge's number questions (X costs, "choose a number"). AbstractGuiGame turns them into a list "0…9, Other…";
+     * here they are one "number" request with the bounds, so the client can show a stepper. Same answer rules:
+     * a number in [min, max], or null (cancel) where Forge allows it.
+     */
+    @Override
+    public Integer getInteger(String message, int min, int max, boolean sortDesc) {
+        return askInteger(message, min, max);
+    }
+
+    @Override
+    public Integer getInteger(String message, int min, int max, int cutoff) {
+        return askInteger(message, min, max);
+    }
+
+    private Integer askInteger(String message, int min, int max) {
+        if (max <= min) return min; // Forge does the same: nothing to choose
+        JsonObject r = new JsonObject();
+        r.addProperty("kind", "number");
+        r.addProperty("title", message);
+        r.addProperty("stepper", true);
+        r.addProperty("min", min);
+        r.addProperty("max", max == Integer.MAX_VALUE ? -1 : max); // -1 = no upper bound
+        r.addProperty("initial", String.valueOf(min));
+        JsonObject reply = ask(r);
+        if (reply == null || !reply.has("value") || reply.get("value").isJsonNull()) return null;
+        try {
+            int v = Integer.parseInt(reply.get("value").getAsString().trim());
+            return Math.max(min, Math.min(max, v));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     @Override
     public String showInputDialog(String message, String title, FSkinProp icon, String initialInput, List<String> inputOptions, boolean isNumeric) {
         if (inputOptions != null && !inputOptions.isEmpty()) {

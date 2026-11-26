@@ -21,6 +21,8 @@ namespace MTGFabric.UI
         RectTransform reminders;
         TextMeshProUGUI info;
         RectTransform anchor;
+        /// <summary>What the preview is shown next to (null when hidden).</summary>
+        public RectTransform Anchor => panel.gameObject.activeSelf ? anchor : null;
         float showAt = -1;
         int cardId = int.MinValue;
         bool inHand, atPointer;

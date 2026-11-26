@@ -18,6 +18,23 @@ namespace MTGFabric.UI
     {
         public const float DimAlpha = 0.78f;
 
+        /// <summary>Drawing layers: table cards lifted in the hand 30, views 50, cards lifted inside a view 60, toasts 70,
+        /// the hover preview 100, tooltips 200.</summary>
+        public const int ViewLayer = 50, ViewCardLayer = 60, ToastLayer = 70;
+
+        /// <summary>
+        /// Puts a view (or the toasts) on its own drawing layer, so nothing from the table (a lifted hand card, a
+        /// flying card) can draw over it; with its own raycaster so its buttons still get clicks.
+        /// </summary>
+        public static RectTransform Layer(RectTransform view, int order = ViewLayer)
+        {
+            var canvas = Ui.GetOrAdd<Canvas>(view.gameObject);
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = order;
+            Ui.GetOrAdd<GraphicRaycaster>(view.gameObject);
+            return view;
+        }
+
         /// <summary>The middle column (and the "about" card on the left when there is one).</summary>
         public static RectTransform Column(RectTransform root, CardState about)
         {
@@ -41,6 +58,9 @@ namespace MTGFabric.UI
         public static void Title(RectTransform col, string title, string message = null)
         {
             title = Clean(title);
+            // "Player 1 (deck) activated Archdruid's Charm - Choose a mode": the card is on the left, the question is enough.
+            var who = System.Text.RegularExpressions.Regex.Match(title, @"^.+? (?:activated|cast|triggered) .+? - (.+)$");
+            if (who.Success) title = who.Groups[1].Value.Trim();
             message = Clean(message);
             // Forge often packs "Card - rules text" into one string: first line big, the rest muted.
             int nl = title.IndexOf('\n');

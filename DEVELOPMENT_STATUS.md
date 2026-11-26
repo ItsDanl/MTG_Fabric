@@ -151,6 +151,16 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Tests: `MenuTourTest` opens every menu page and popup (screenshots); the reorder test no longer races a draw;
     yields are tested (state reports it, cancel clears it).
 
+- Round 7 (2026-11-26, from the decision gallery `VerticalSliceTest.DecisionGallery` + the user's report):
+  - Choosing an ability showed the same card once per ability (Mulldrifter / Evoke, Bestow, lands with two mana
+    abilities): option rows were drawn as cards whenever every option had a card id, and abilities carry their
+    card's id. Only `card` options are cards now; abilities are rows with their text, the card once on the left.
+  - A hand card's preview stayed over the question it opened: previews now only show cards of the topmost view.
+  - X costs: Forge's `getInteger` was a "0…9, Other…" list; the bridge sends `number` + `stepper`/min/max and the
+    client shows a stepper (− / +, Min / Max, Cancel).
+  - Ordering cards (bottom of library…) is a card row: click in order, numbered badges, Reset.
+  - Prompt banner: Forge's "Card - description" line dropped when an instruction follows; "(pick 1–1)" gone.
+
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
 - Packaging (Phase 7): install folder with a jlink runtime (tested, 82 MB) + jar + Forge res + GPL notice.

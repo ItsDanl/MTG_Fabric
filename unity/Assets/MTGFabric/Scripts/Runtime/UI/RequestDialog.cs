@@ -30,12 +30,13 @@ namespace MTGFabric.UI
             this.inspect = inspect;
             // Dimmed backdrop: blocks clicks on the board while Forge waits for this answer.
             var backdrop = Ui.Panel(parent, "Request Dialog", new Color(0, 0, 0, 0.78f));
-            root = Ui.Stretch(backdrop.rectTransform);
+            root = Stage.Layer(Ui.Stretch(backdrop.rectTransform));
             Juice.Appear(root.gameObject);
             root.gameObject.SetActive(false);
         }
 
         public bool IsOpen => root.gameObject.activeSelf;
+        public RectTransform Root => root;
 
         /// <summary>Call whenever the session changed: opens, keeps or closes the dialog.</summary>
         public void Refresh()
@@ -59,6 +60,9 @@ namespace MTGFabric.UI
             // Centre stage, like the opening-hand decision: the card it is about on the left, the question and the
             // choices in the middle, the answer buttons at the bottom.
             var about = r.cardId.HasValue ? session.FindCard(r.cardId.Value) : null;
+            // Abilities of one card (Forge's "choose an ability"): that card is what the question is about.
+            var abilityCards = r.options.Where(o => o.kind == "ability" && o.cardId.HasValue).Select(o => o.cardId.Value).Distinct().ToList();
+            if (about == null && abilityCards.Count == 1) about = session.FindCard(abilityCards[0]);
             var col = Stage.Column(root, about);
             Stage.Title(col, !string.IsNullOrEmpty(r.title) ? r.title : DefaultTitle(r.kind), r.message);
 
@@ -160,7 +164,9 @@ namespace MTGFabric.UI
                 Update();
             }
 
-            if (r.options.Count > 0 && r.options.All(o => o.cardId.HasValue))
+            // Only card options are drawn as cards. Abilities carry their card's id too, but drawing them as cards showed
+            // the same card once per ability with no way to tell them apart: they are rows with the ability's text.
+            if (r.options.Count > 0 && r.options.All(o => o.kind == "card" && o.cardId.HasValue))
             {
                 CardChoices(col, r.options, (index, w, c, scale) =>
                 {
@@ -202,6 +208,7 @@ namespace MTGFabric.UI
         // order: rows with up/down buttons. First = top (as Forge lists it).
         void BuildOrder(RectTransform col, RequestMessage r)
         {
+            if (r.options.Count > 0 && r.options.All(o => o.kind == "card" && o.cardId.HasValue)) { BuildCardOrder(col, r); return; }
             var order = r.options.Select(o => o.index).ToList();
             Ui.Text(col, "First in the list = first / top.", 15, Theme.TextDim);
             var list = Ui.ScrollList(col, "Order", out _);
@@ -232,6 +239,50 @@ namespace MTGFabric.UI
             AddFooter(col, "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, order)), () => true);
         }
 
+        /// <summary>
+        /// Ordering cards (e.g. which goes on top of the library): the cards in a row like every card choice; click them
+        /// in the order you want and each gets its number. Cards not clicked keep their order after the clicked ones.
+        /// </summary>
+        void BuildCardOrder(RectTransform col, RequestMessage r)
+        {
+            var picked = new List<int>();
+            var badges = new Dictionary<int, TextMeshProUGUI>();
+            var hint = Ui.Text(col, "Click the cards in order: the first you click is first (on top).", 17, Theme.TextDim, TextAlignmentOptions.Center);
+            void Update()
+            {
+                foreach (var kv in badges)
+                {
+                    int n = picked.IndexOf(kv.Key);
+                    kv.Value.transform.parent.gameObject.SetActive(n >= 0);
+                    kv.Value.text = (n + 1).ToString();
+                }
+                hint.text = picked.Count == 0 ? "Click the cards in order: the first you click is first (on top)."
+                    : picked.Count + " of " + r.options.Count + " in order";
+            }
+            CardChoices(col, r.options, (index, w, c, scale) =>
+            {
+                var badge = Ui.Panel(w.transform, "Order", Theme.Gold, false);
+                badge.sprite = Theme.Circle;
+                var rt = badge.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
+                rt.sizeDelta = new Vector2(46, 46);
+                rt.anchoredPosition = new Vector2(0, -10);
+                var t = Ui.Text(badge.transform, "", 24, Theme.Hex("#2A1606"), TextAlignmentOptions.Center);
+                t.fontStyle = FontStyles.Bold;
+                Ui.Stretch(t.rectTransform);
+                badges[index] = t;
+                w.SetHandlers(_ => { }, _ =>
+                {
+                    if (picked.Contains(index)) picked.Remove(index); else picked.Add(index);
+                    Update();
+                });
+            });
+            var done = AddFooter(col, "Done", () =>
+                session.Reply(ProtocolParser.ReplyIndices(r.requestId, picked.Concat(r.options.Select(o => o.index).Where(i => !picked.Contains(i))).ToList())), () => true);
+            AddFooterButton(done.transform.parent, "Reset", () => { picked.Clear(); Update(); });
+            Update();
+        }
+
         static void Swap(List<int> l, int a, int b)
         {
             if (a < 0 || b < 0 || a >= l.Count || b >= l.Count) return;
@@ -241,6 +292,7 @@ namespace MTGFabric.UI
         // number / text: an input field.
         void BuildInput(RectTransform col, RequestMessage r)
         {
+            if (r.kind == "number" && r.stepper) { BuildStepper(col, r); return; }
             var go = TMP_DefaultControls.CreateInputField(new TMP_DefaultControls.Resources());
             go.transform.SetParent(col, false);
             Ui.Size(go.GetComponent<RectTransform>(), -1, 44);
@@ -250,6 +302,46 @@ namespace MTGFabric.UI
             input.ActivateInputField();
             AddFooter(col, "OK", () => session.Reply(ProtocolParser.ReplyValue(r.requestId, input.text)),
                 () => r.kind != "number" || int.TryParse(input.text, out _), input);
+        }
+
+        /// <summary>Forge's number questions (X costs...): a big number with − / +, quick Min / Max, Cancel.</summary>
+        void BuildStepper(RectTransform col, RequestMessage r)
+        {
+            int min = r.min, max = r.max; // max -1 = no upper limit
+            int value = int.TryParse(r.initial, out int v) ? v : min;
+            Ui.Text(col, max >= 0 ? $"From {min} to {max}" : $"{min} or more", 18, Theme.TextDim, TextAlignmentOptions.Center);
+            Ui.Size(Ui.Rect(col, "Space"), -1, -1, -1, 1);
+            var row = Ui.Rect(col, "Stepper");
+            Ui.HRow(row, 30, 0, TextAnchor.MiddleCenter);
+            Ui.Size(row, -1, 150);
+            TextMeshProUGUI number = null;
+            Button minus = null, plus = null;
+            void Set(int x)
+            {
+                value = Mathf.Max(min, max >= 0 ? Mathf.Min(max, x) : x);
+                number.text = value.ToString();
+                minus.interactable = value > min;
+                plus.interactable = max < 0 || value < max;
+                Juice.Punch(number.transform, 0.12f);
+            }
+            minus = Ui.Button(row, "−", () => Set(value - 1), 48, "Minus");
+            Theme.Ghost(minus);
+            Ui.Size(minus, 96, 96);
+            number = Ui.Text(row, "", 110, Color.white, TextAlignmentOptions.Center);
+            if (Theme.Display != null) number.font = Theme.Display;
+            Ui.Size(number, 220, 150);
+            plus = Ui.Button(row, "+", () => Set(value + 1), 48, "Plus");
+            Theme.Ghost(plus);
+            Ui.Size(plus, 96, 96);
+            var quick = Ui.Rect(col, "Quick");
+            Ui.HRow(quick, 10, 0, TextAnchor.MiddleCenter);
+            Ui.Size(quick, -1, 44);
+            MenuScreen.Choice(quick, "Min (" + min + ")", false, () => Set(min));
+            if (max >= 0) MenuScreen.Choice(quick, "Max (" + max + ")", false, () => Set(max));
+            Ui.Size(Ui.Rect(col, "Space"), -1, -1, -1, 1);
+            Set(value);
+            var done = AddFooter(col, "OK", () => session.Reply(ProtocolParser.ReplyValue(r.requestId, value.ToString())), () => true);
+            AddFooterButton(done.transform.parent, "Cancel", () => session.Reply(ProtocolParser.ReplyValue(r.requestId, null)));
         }
 
         // assignAmount: split an amount between targets (+/-). Forge's server checks the total too.
@@ -420,6 +512,8 @@ namespace MTGFabric.UI
             {
                 var c = session.FindCard(o.cardId.Value);
                 if (c != null && o.kind == "card" && o.label != c.name) return o.label + "  (" + c.name + ")";
+                // Forge names the plain spell "Mulldrifter - Creature 2 / 2" next to "Evoke {2}{U}…": say what it does.
+                if (c != null && o.kind == "ability" && o.label.StartsWith(c.name + " - ")) return "Cast " + c.name;
             }
             return o.label;
         }

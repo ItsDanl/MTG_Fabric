@@ -34,7 +34,7 @@ namespace MTGFabric.UI
             if (sort != null && sort.isActiveAndEnabled)
             {
                 sort.overrideSorting = hovered;
-                sort.sortingOrder = 40;
+                sort.sortingOrder = Stage.ViewCardLayer;
             }
         }
     }

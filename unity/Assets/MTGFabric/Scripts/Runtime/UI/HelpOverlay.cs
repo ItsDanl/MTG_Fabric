@@ -21,18 +21,18 @@ namespace MTGFabric.UI
             (Icons.Sword, "Attack", "Creatures that can attack carry a sword: click them, or press All attack. Drag one onto a player or planeswalker to choose whom it attacks. The main button then says Attack."),
             (Icons.Shield, "Block", "Creatures that can block carry a shield: drag one onto an attacker (or click the blocker, then the attacker)."),
             (Icons.Sun, "Stops (when you get to act)", "The ladder in the middle is the turn. Click the top half of a step to stop there on opponents' turns, the bottom half for your own turns. A dot shows where you stop."),
-            (Icons.Hourglass, "Pass", "Space or Enter: pass / OK (the big button). Shift+Enter: pass until the end of the turn (you are still asked if something needs you)."),
+            (Icons.Hourglass, "Pass", "Space or Enter: pass / OK (the big button). Shift+Enter: pass to the end of the turn. With 2+ spells on the stack, Resolve all passes until it is empty. While passing, a pill above the button says so: click it to stop."),
             (Icons.Crown, "Full control", "Hold Ctrl: you get every chance to act while held. Ctrl+Shift: full control stays on until you press it again."),
             (Icons.Target, "Undo and cancel", "Z: undo (where the rules allow it). Esc: cancel what you started, or close a popup."),
             (Icons.Tombstone, "Graveyard, exile, library", "Click the chips next to a player to see their graveyard or exile. Searches and \"look at the top\" open as a picker."),
-            (Icons.Scroll, "History", "The scroll at the top left shows what everyone played; point at a line for the card."),
-            (Icons.Cog, "Settings", "The gear: board views (Focus / Table / Windows) and leaving the game."),
+            (Icons.Scroll, "History", "The scroll at the top left: what everyone played, plus the game log (lands, combat, damage, life). Point at a line for the card."),
+            (Icons.Cog, "Settings", "The gear: board views, Yield options (what stops your passing: spells, attacks, targeting...), concede, leave. The main menu has Settings for sound and opponent speed."),
         };
 
         public HelpOverlay(Transform parent)
         {
             var dim = Ui.Panel(parent, "Help", new Color(0.01f, 0.015f, 0.02f, 0.95f));
-            root = Ui.Stretch(dim.rectTransform);
+            root = Stage.Layer(Ui.Stretch(dim.rectTransform));
             Juice.Appear(root.gameObject);
             Ui.Clickable(dim.gameObject, Hide);
             var title = Ui.Text(root, "HOW TO PLAY", 34, Theme.Gold, TextAlignmentOptions.Center);
@@ -42,7 +42,7 @@ namespace MTGFabric.UI
             var grid = Ui.Rect(root, "Topics");
             Ui.Anchor(grid, 0.08f, 0.06f, 0.92f, 0.86f);
             var g = grid.gameObject.AddComponent<GridLayoutGroup>();
-            g.cellSize = new Vector2(500, 112);
+            g.cellSize = new Vector2(500, 124);
             g.spacing = new Vector2(16, 10);
             g.childAlignment = TextAnchor.UpperCenter;
             foreach (var (icon, head, text) in Topics)
@@ -62,6 +62,7 @@ namespace MTGFabric.UI
         }
 
         public bool IsOpen => root.gameObject.activeSelf;
+        public RectTransform Root => root;
 
         public void Toggle()
         {

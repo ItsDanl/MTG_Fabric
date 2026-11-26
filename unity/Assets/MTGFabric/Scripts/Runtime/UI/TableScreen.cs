@@ -334,11 +334,12 @@ namespace MTGFabric.UI
             spotlight.sizeDelta = new Vector2(CardWidget.BaseWidth * 2.4f + 24, CardWidget.BaseHeight * 2.4f + 70);
             spotlight.anchoredPosition = new Vector2(-24, 30); // its own place: right side, above the action button
             spotlight.gameObject.SetActive(false);
-            picker = Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform);
+            picker = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
             picker.gameObject.SetActive(false);
             requestDialog = new RequestDialog(root, session, Inspect);
             noticeLayer = Ui.Rect(root, "Notices");
             Ui.Stretch(noticeLayer);
+            Stage.Layer(noticeLayer, Stage.ToastLayer);
             yieldOptions = new YieldOptionsPanel(root, session);
             ApplyView();
             preview = HoverPreview.Create(root);
@@ -515,6 +516,11 @@ namespace MTGFabric.UI
             RefreshCasting(s);
             RefreshMoments(s);
             RefreshPreparing(s);
+            // A view opened over a card being previewed: drop the preview (it belongs to the table underneath).
+            var view = TopView();
+            // (A preview placed at the pointer, e.g. from a dialog row, is anchored on its layer and stays.)
+            var anchor = preview.Anchor;
+            if (view != null && anchor != null && anchor != preview.transform.parent && !anchor.IsChildOf(view)) preview.Hide();
             RefreshArrows(s);
             requestDialog.Refresh();
         }
@@ -621,7 +627,7 @@ namespace MTGFabric.UI
                         && !Decision() && !session.Buttons.ok.enabled;
             if (preparing == null && show)
             {
-                preparing = Ui.Stretch(Ui.Panel(root, "Preparing", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform);
+                preparing = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Preparing", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
                 var t = Ui.Text(preparing, "SHUFFLING UP", 30, Theme.Gold, TextAlignmentOptions.Center);
                 if (Theme.Display != null) t.font = Theme.Display;
                 t.characterSpacing = 12;
@@ -722,13 +728,21 @@ namespace MTGFabric.UI
             CardWidget.SelectableIcon = attacking ? Icons.Game(Icons.Sword) : blocking ? Icons.Game(Icons.Shield) : null;
 
             text = text.Replace("card(s)", "cards");
-            text = string.Join("  ·  ", System.Text.RegularExpressions.Regex.Replace(text, @" \(\d+\)", "")
-                .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
+            var lines = System.Text.RegularExpressions.Regex.Replace(text, @" \(\d+\)", "")
+                .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            // Forge's "Card - what it does" line repeats the card that is already on screen (casting / stack): with an
+            // instruction after it, the instruction alone is the prompt.
+            if (lines.Count > 1 && System.Text.RegularExpressions.Regex.IsMatch(lines[0], @"^[^.]{2,60}? - ")) lines.RemoveAt(0);
+            text = string.Join("  ·  ", lines);
             text = Icons.Symbols(text);
             if (session.GameOver != null)
                 text = session.GameOver.draw ? "Game over: draw." : $"Game over: {session.GameOver.winner} won after {session.GameOver.turns} turns.";
-            else if (session.Selection.min > 0 || session.Selection.max > 0)
-                text += $"  <color=#8A93A6>(pick {session.Selection.min}–{session.Selection.max})</color>";
+            else if (text.Length > 0 && session.Selection.max > 1)
+            {
+                var sel = session.Selection; // how many, in words (nothing for the usual "exactly one")
+                string count = sel.min == sel.max ? $"choose {sel.max}" : sel.min == 0 ? $"up to {sel.max}" : $"{sel.min} to {sel.max}";
+                text += $"  <color=#8A93A6>({count} · {sel.chosenIds.Count} chosen)</color>";
+            }
             promptText.text = text;
             promptBanner.gameObject.SetActive(text.Length > 0 && session.GameOver == null && !Decision() && !picker.gameObject.activeSelf);
             promptBanner.SetSiblingIndex(spotlight.GetSiblingIndex()); // above the board, below popups
@@ -943,8 +957,25 @@ namespace MTGFabric.UI
             }
         }
 
-        void ShowPreview(CardWidget w) =>
+        void ShowPreview(CardWidget w)
+        {
+            // Under an open view (a question, a pick, a page) only that view's cards preview: a hand card the pointer
+            // still rests on must not cover the question it just opened.
+            var top = TopView();
+            if (top != null && !w.transform.IsChildOf(top)) { preview.Hide(); return; }
             preview.Show(w.Card, (RectTransform)w.transform, LiveInfo(w.Card), w.GetComponent<HandCard>() != null);
+        }
+
+        /// <summary>The centre-stage view currently over the table (topmost first), or null.</summary>
+        RectTransform TopView()
+        {
+            if (help != null && help.IsOpen) return help.Root;
+            if (yieldOptions != null && yieldOptions.IsOpen) return yieldOptions.Root;
+            if (requestDialog != null && requestDialog.IsOpen) return requestDialog.Root;
+            if (picker != null && picker.gameObject.activeSelf) return picker;
+            if (decision != null && decision.gameObject.activeSelf) return decision;
+            return null;
+        }
         void HidePreview(CardWidget w) => preview.Hide();
 
         /// <summary>The game's screen is going away: stop listening to the card-wide events.</summary>
@@ -1495,7 +1526,7 @@ namespace MTGFabric.UI
             bool show = Decision();
             if (decision == null)
             {
-                decision = Ui.Stretch(Ui.Panel(root, "Decision", new Color(0, 0, 0, 0.78f)).rectTransform);
+                decision = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Decision", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
                 Juice.Appear(decision.gameObject);
                 decision.gameObject.SetActive(false);
             }
@@ -1544,7 +1575,7 @@ namespace MTGFabric.UI
         {
             var over = session.GameOver;
             if (over == null || gameOverPanel != null) return;
-            gameOverPanel = Ui.Stretch(Ui.Panel(root, "Game Over", new Color(0, 0, 0, 0.7f)).rectTransform);
+            gameOverPanel = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Game Over", new Color(0, 0, 0, 0.7f)).rectTransform));
             Juice.Appear(gameOverPanel.gameObject, 0.9f);
             bool won = !over.draw && session.Me != null && over.winner == session.Me.name;
             var title = Ui.Text(gameOverPanel, over.draw ? "Draw" : won ? "Victory" : "Defeat", 96,

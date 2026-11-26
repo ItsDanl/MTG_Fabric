@@ -201,6 +201,8 @@ namespace MTGFabric.Protocol
         public int min;
         public int max;
         public string initial;
+        /// <summary>number: Forge's getInteger (X costs...): min..max (max -1 = no limit), shown as a stepper.</summary>
+        public bool stepper;
         // assignCombatDamage
         public int attackerId;
         public List<int> blockerIds = new List<int>();
