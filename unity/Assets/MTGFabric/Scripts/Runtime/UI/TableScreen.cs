@@ -33,7 +33,10 @@ namespace MTGFabric.UI
         RectTransform stackContent, stackBox, gearMenu, historyPanel, myHero;
         readonly Dictionary<int, CardState> portraits = new Dictionary<int, CardState>();
         TextMeshProUGUI promptText;
-        Button okButton, cancelButton;
+        Button okButton, cancelButton, resolveAllButton;
+        RectTransform yieldPill;
+        TextMeshProUGUI yieldPillText;
+        YieldOptionsPanel yieldOptions;
         RequestDialog requestDialog;
         RectTransform noticeLayer, picker;
         Arrows arrows;
@@ -207,9 +210,15 @@ namespace MTGFabric.UI
             // Main action (bottom-right): one big warm button; Forge's second button small above it.
             var actions = Ui.Rect(root, "Actions");
             actions.anchorMin = actions.anchorMax = actions.pivot = new Vector2(1, 0);
-            actions.sizeDelta = new Vector2(230, 116);
+            actions.sizeDelta = new Vector2(230, 164);
             actions.anchoredPosition = new Vector2(-24, 26);
-            Ui.VCol(actions, 8, 0);
+            Ui.VCol(actions, 8, 0).childAlignment = TextAnchor.LowerCenter; // hidden buttons collapse downward
+            // Forge's "yield until the stack resolves": only with priority and 2+ items on the stack.
+            resolveAllButton = Ui.Button(actions, "Resolve all", () => session.PassUntilStackEmpty(), 15, "Resolve All");
+            Ui.Size(resolveAllButton, -1, 36);
+            Theme.Ghost(resolveAllButton);
+            Tooltip.Attach(resolveAllButton.GetComponent<Image>(), "<b>Resolve all</b>\nPass until the stack is empty. You still stop if an opponent responds (see Yield options).");
+            resolveAllButton.gameObject.SetActive(false);
             // Forge relabels this button by context: Cancel / End Turn / Mulligan / Undo / No blocks...
             // (Z also sends Forge's undo; see FabricApp.HandleKeyboard.)
             cancelButton = Ui.Button(actions, "Cancel", () => session.PressCancel(), 16, "Cancel");
@@ -218,6 +227,18 @@ namespace MTGFabric.UI
             okButton = Ui.Primary(Ui.Button(actions, "OK", () => session.PressOk(), 24, "OK"));
             Ui.Size(okButton, -1, 68);
             Ui.Glow((RectTransform)okButton.transform, new Color(0, 0, 0, 0.6f), 12, new Vector2(0, -4));
+
+            // While Forge passes for you (end of turn / until the stack is empty): what it's doing, click to stop.
+            yieldPill = Ui.Round(Ui.Panel(root, "Yield Pill", Theme.Glass)).rectTransform;
+            yieldPill.anchorMin = yieldPill.anchorMax = yieldPill.pivot = new Vector2(1, 0);
+            yieldPill.sizeDelta = new Vector2(230, 34);
+            yieldPill.anchoredPosition = new Vector2(-24, 26 + 164 + 10);
+            yieldPillText = Ui.Text(yieldPill, "", 15, Theme.Gold, TextAlignmentOptions.Center);
+            yieldPillText.raycastTarget = false;
+            Ui.Stretch(yieldPillText.rectTransform, 10, 0, 10, 0);
+            Ui.Clickable(yieldPill.gameObject, () => session.CancelYield());
+            Tooltip.Attach(yieldPill.GetComponent<Image>(), "<b>Stop passing</b>\nClick to take priority back at the next chance.");
+            yieldPill.gameObject.SetActive(false);
 
             // Forge's instructions, every one in the same place: a wide banner in the middle of the table, just under
             // the phase ladder (where Arena puts them), clear of the hand and the lands.
@@ -275,7 +296,7 @@ namespace MTGFabric.UI
             helpRt.anchoredPosition = new Vector2(-64, -10);
             gearMenu = Ui.Round(Ui.Panel(root, "Settings Menu", Theme.Glass)).rectTransform;
             gearMenu.anchorMin = gearMenu.anchorMax = gearMenu.pivot = new Vector2(1, 1);
-            gearMenu.sizeDelta = new Vector2(180, 5 * 44 + 16);
+            gearMenu.sizeDelta = new Vector2(200, 6 * 44 + 16);
             gearMenu.anchoredPosition = new Vector2(-12, -60);
             Ui.VCol(gearMenu, 4, 8);
             foreach (BoardView v in System.Enum.GetValues(typeof(BoardView)))
@@ -296,6 +317,7 @@ namespace MTGFabric.UI
                 ToggleGearMenu();
             }, 16, "Concede");
             Ui.Size(concede, -1, 40);
+            Ui.Size(Ui.Button(gearMenu, "Yield options", () => { ToggleGearMenu(); yieldOptions.Open(); }, 16, "Yield Options"), -1, 40);
             Ui.Size(Ui.Button(gearMenu, "Leave game", () => onMenu(), 16, "Menu"), -1, 40);
             gearMenu.gameObject.SetActive(false);
 
@@ -312,11 +334,12 @@ namespace MTGFabric.UI
             spotlight.sizeDelta = new Vector2(CardWidget.BaseWidth * 2.4f + 24, CardWidget.BaseHeight * 2.4f + 70);
             spotlight.anchoredPosition = new Vector2(-24, 30); // its own place: right side, above the action button
             spotlight.gameObject.SetActive(false);
-            picker = Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, 0.76f)).rectTransform);
+            picker = Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform);
             picker.gameObject.SetActive(false);
             requestDialog = new RequestDialog(root, session, Inspect);
             noticeLayer = Ui.Rect(root, "Notices");
             Ui.Stretch(noticeLayer);
+            yieldOptions = new YieldOptionsPanel(root, session);
             ApplyView();
             preview = HoverPreview.Create(root);
             CardWidget.HoverStarted += ShowPreview;
@@ -472,6 +495,7 @@ namespace MTGFabric.UI
             CardWidget.CounterStyles = session.CounterStyles;
             RefreshTopBar(s);
             RefreshHistory();
+            RefreshPicker(); // before the prompt: the banner hides under it
             RefreshPrompt();
             cardAnchors.Clear();
             playerAnchors.Clear();
@@ -487,10 +511,10 @@ namespace MTGFabric.UI
                 pool.End(ExitTarget, EntrySource, Moved);
                 LifeChanges(s);
             }
-            RefreshPicker();
             RefreshSpotlight(s);
             RefreshCasting(s);
             RefreshMoments(s);
+            RefreshPreparing(s);
             RefreshArrows(s);
             requestDialog.Refresh();
         }
@@ -511,70 +535,41 @@ namespace MTGFabric.UI
 
             if (forgeCards.Count > 0)
             {
+                // Forge's question about cards the table doesn't draw (library search, graveyard pick...): the card
+                // being resolved on the left, Forge's prompt, Forge's own buttons.
                 var b = session.Buttons;
-                ShowPopup(session.Prompt?.message ?? "", forgeCards, row =>
+                var about = session.State?.stack.FirstOrDefault()?.source;
+                ShowPopup(about, session.Prompt?.message ?? "", forgeCards, row =>
                 {
-                    var ok = Ui.Primary(Ui.Button(row, string.IsNullOrEmpty(b.ok.label) ? "OK" : b.ok.label, () => session.PressOk(), 20));
-                    Ui.Size(ok, 200);
-                    ok.interactable = b.ok.enabled;
-                    var cancel = Ui.Button(row, string.IsNullOrEmpty(b.cancel.label) ? "Cancel" : b.cancel.label, () => session.PressCancel(), 18);
-                    Ui.Size(cancel, 200);
-                    cancel.interactable = b.cancel.enabled;
+                    if (b.cancel.enabled || !string.IsNullOrEmpty(b.cancel.label))
+                        Stage.Secondary(row, string.IsNullOrEmpty(b.cancel.label) ? "Cancel" : b.cancel.label, () => session.PressCancel()).interactable = b.cancel.enabled;
+                    Stage.Primary(row, string.IsNullOrEmpty(b.ok.label) ? "OK" : b.ok.label, () => session.PressOk()).interactable = b.ok.enabled;
                 });
                 return;
             }
 
             var cards = viewZone == "exile" ? viewed.exile : viewed.graveyard;
-            string title = (viewed.id == session.Me?.id ? "Your" : Short(viewed.name) + "'s") + " " + (viewZone == "exile" ? "exile" : "graveyard") + " · " + cards.Count;
-            ShowPopup(cards.Count == 0 ? title + "\n<color=#8A93A6>Empty.</color>" : title, cards, row =>
-            {
-                var close = Ui.Button(row, "Close", () => { viewPlayerId = -1; Refresh(); }, 18, "Close");
-                Ui.Size(close, 200);
-            });
+            string title = (viewed.id == session.Me?.id ? "Your" : Short(viewed.name) + "'s") + " " + (viewZone == "exile" ? "exile" : "graveyard");
+            ShowPopup(null, title + "  ·  " + cards.Count, cards, row => Stage.Primary(row, "Close", () => { viewPlayerId = -1; Refresh(); }));
         }
 
-        void ShowPopup(string title, List<CardState> cards, System.Action<RectTransform> buttons)
+        /// <summary>The centre-stage look shared with Forge's questions (<see cref="Stage"/>); identical cards form a pile.</summary>
+        void ShowPopup(CardState about, string title, List<CardState> cards, System.Action<RectTransform> buttons)
         {
-            // Sized to its content: up to 7 large cards per row, centred, at most 3 rows before scrolling.
-            const float scale = 1.6f;
-            var piles = cards.GroupBy(c => $"{c.name}|{c.setCode}|{c.tapped}|{CounterKey(c)}|{session.HighlightFor(c.id)}").ToList();
-            Vector2 cell = new Vector2(CardWidget.BaseWidth * scale + 28, CardWidget.BaseHeight * scale + 28);
-            int cols = Mathf.Clamp(piles.Count, 1, 7), rows = Mathf.Clamp((piles.Count + cols - 1) / cols, 1, 3);
-            var box = Ui.Round(Ui.Panel(picker, "Box", new Color(0.07f, 0.09f, 0.12f, 0.97f))).rectTransform;
-            box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
-            box.sizeDelta = new Vector2(Mathf.Max(620, cols * cell.x + 60), rows * cell.y + 190);
-            Ui.Glow(box, new Color(0, 0, 0, 0.7f), 30, new Vector2(0, -8));
-            var hairline = box.gameObject.AddComponent<Outline>();
-            hairline.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
-            hairline.effectDistance = new Vector2(1, -1);
-            Ui.VCol(box, 10, 22);
-            // First line large; the rest (usually the ability's rules text) muted below it.
-            string clean = System.Text.RegularExpressions.Regex.Replace(title, @" \(\d+\)", "").Trim();
-            int nl = clean.IndexOf('\n');
-            string head = nl < 0 ? clean : clean.Substring(0, nl), rest = nl < 0 ? "" : clean.Substring(nl + 1).Trim();
-            var heading = Ui.Text(box, "<b>" + head + "</b>" + (rest.Length > 0 ? "\n<size=15><color=#8A93A6>" + rest + "</color></size>" : ""), 22, Theme.Text, TextAlignmentOptions.Top);
-            Ui.Size(heading, -1, rest.Length > 0 ? 70 : 34, -1, 0);
-            var list = Ui.ScrollList(box, "Cards", out _);
-            Ui.Size(list.parent.GetComponent<Image>(), -1, -1, -1, 1);
-            list.parent.GetComponent<Image>().color = Color.clear;
-            Object.DestroyImmediate(list.GetComponent<VerticalLayoutGroup>()); // one layout group per object
-            var grid = list.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = cell;
-            grid.spacing = new Vector2(4, 4);
-            grid.childAlignment = TextAnchor.UpperCenter;
+            var col = Stage.Column(picker, about);
+            Stage.Title(col, title);
             // Identical cards (same name, printing and state) form one pile; clicking it picks the next unchosen one.
-            foreach (var pile in piles)
-            {
-                var members = pile.ToList();
-                CardWidget.Create(list, members[0], session.HighlightFor(members[0].id), scale, Inspect,
-                    _ => ClickCard(members.FirstOrDefault(m => !session.Selection.chosenIds.Contains(m.id)) ?? members[0]),
-                    members.Count);
-            }
-
-            var row = Ui.Rect(box, "Buttons");
-            Ui.Size(row, -1, 52, -1, 0); // fixed height: no share of leftover space
-            Ui.HRow(row, 12, 0, TextAnchor.MiddleCenter);
-            buttons(row);
+            var piles = cards.GroupBy(c => $"{c.name}|{c.setCode}|{c.tapped}|{CounterKey(c)}|{session.HighlightFor(c.id)}")
+                .Select(p => p.ToList()).ToList();
+            if (piles.Count == 0) Stage.Note(col, "Empty.");
+            else
+                Stage.Cards(picker, col, piles.Select(p => p[0]).ToList(), piles.Select(p => p.Count).ToList(), (i, w, scale) =>
+                {
+                    var members = piles[i];
+                    w.Bind(members[0], session.HighlightFor(members[0].id), scale, members.Count);
+                    w.SetHandlers(Inspect, _ => ClickCard(members.FirstOrDefault(m => !session.Selection.chosenIds.Contains(m.id)) ?? members[0]));
+                });
+            buttons(Stage.Footer(col));
         }
 
         /// <summary>True if the table already draws this card (battlefields, your hand, your commanders).</summary>
@@ -614,27 +609,97 @@ namespace MTGFabric.UI
             }
         }
 
+        RectTransform preparing;
+
+        /// <summary>
+        /// Before the opening hand (turn 0, nothing asked yet) the table is empty: a dimmed "Shuffling up" with a
+        /// spinner instead of a bare board with live buttons. Gone as soon as Forge asks something or turn 1 starts.
+        /// </summary>
+        void RefreshPreparing(StateMessage s)
+        {
+            bool show = (s == null || s.turn == 0) && session.GameOver == null && session.PendingRequest == null
+                        && !Decision() && !session.Buttons.ok.enabled;
+            if (preparing == null && show)
+            {
+                preparing = Ui.Stretch(Ui.Panel(root, "Preparing", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform);
+                var t = Ui.Text(preparing, "SHUFFLING UP", 30, Theme.Gold, TextAlignmentOptions.Center);
+                if (Theme.Display != null) t.font = Theme.Display;
+                t.characterSpacing = 12;
+                Ui.Anchor(t.rectTransform, 0, 0.5f, 1, 0.6f);
+                var spin = Ui.Spinner(preparing, 48);
+                spin.anchorMin = spin.anchorMax = new Vector2(0.5f, 0.44f);
+            }
+            if (preparing != null)
+            {
+                preparing.gameObject.SetActive(show);
+                if (show) preparing.SetAsLastSibling();
+            }
+        }
+
+        int historyResets = -1;
+
+        /// <summary>
+        /// The history column: plays ("Player › Card", yours in blue), Forge's game log (lands, combat, damage, life,
+        /// cards moving; quiet, with an icon per kind; turns as gold separators) and notices. New lines are appended;
+        /// it is redrawn only after an undo. Lines about a card preview it on hover.
+        /// </summary>
         void RefreshHistory()
         {
-            if (session.HistoryVersion == lastHistoryCount) return;
+            if (session.HistoryVersion == lastHistoryCount && session.HistoryResets == historyResets) return;
+            int added = session.HistoryVersion - lastHistoryCount;
+            bool redraw = session.HistoryResets != historyResets || lastHistoryCount < 0 || added > session.History.Count;
             lastHistoryCount = session.HistoryVersion;
-            Ui.Clear(historyContent);
-            foreach (var h in session.History.Skip(System.Math.Max(0, session.History.Count - 60)))
-            {
-                // A play: "Player › Card" (yours in blue), the card previews on hover. A notice: plain text.
-                string text = h.Player == null ? h.Text
-                    : "<color=" + (h.Mine ? "#5B8DEF" : "#8A93A6") + ">" + Short(h.Player) + "</color>  <b>" + h.Text + "</b>";
-                var t = Ui.Text(historyContent, text, 14, Theme.Text);
-                t.overflowMode = TextOverflowModes.Overflow;
-                if (h.Card != null)
-                {
-                    t.raycastTarget = true;
-                    var card = h.Card;
-                    Hover.Attach(t.gameObject, () => Inspect(card), () => Inspect(null));
-                }
-            }
+            historyResets = session.HistoryResets;
+            if (redraw) { Ui.Clear(historyContent); added = session.History.Count; }
+            foreach (var h in session.History.Skip(System.Math.Max(0, session.History.Count - System.Math.Min(added, 120))))
+                HistoryLine(h);
+            for (int i = 0; i < historyContent.childCount - 120; i++) Object.Destroy(historyContent.GetChild(i).gameObject);
             Canvas.ForceUpdateCanvases();
             historyScroll.verticalNormalizedPosition = 0;
+        }
+
+        void HistoryLine(HistoryEntry h)
+        {
+            string text;
+            if (h.Player != null)
+                text = "<color=" + (h.Mine ? "#5B8DEF" : "#8A93A6") + ">" + Short(h.Player) + "</color>  <b>" + h.Text + "</b>";
+            else if (h.Kind == "TURN")
+                text = "<color=#E2C275><size=12><cspace=2>" + ShortNames(h.Text).ToUpperInvariant() + "</cspace></size></color>";
+            else if (h.Kind != null)
+                text = "<color=#5D6575>" + Icons.Game(LogIcon(h.Kind)) + "</color> <color=#AEB5C2><size=13>" + Icons.Symbols(ShortNames(h.Text)) + "</size></color>";
+            else
+                text = h.Text;
+            var t = Ui.Text(historyContent, text, 14, Theme.Text);
+            t.overflowMode = TextOverflowModes.Overflow;
+            if (h.Kind == "TURN") t.margin = new Vector4(0, 8, 0, 0);
+            if (h.Card != null)
+            {
+                t.raycastTarget = true;
+                var card = h.Card;
+                Hover.Attach(t.gameObject, () => Inspect(card), () => Inspect(null));
+            }
+        }
+
+        static string LogIcon(string kind)
+        {
+            switch (kind)
+            {
+                case "COMBAT": return Icons.Sword;
+                case "DAMAGE": return Icons.CrossedSwords;
+                case "LIFE": return Icons.Heart;
+                case "LAND": return Icons.Cards;
+                case "DISCARD": case "ZONE_CHANGE": return Icons.Tombstone;
+                case "GAME_OUTCOME": return Icons.Crown;
+                default: return Icons.Scroll;
+            }
+        }
+
+        /// <summary>Player names in Forge's text without their deck names.</summary>
+        string ShortNames(string text)
+        {
+            if (session.State == null) return text;
+            foreach (var p in session.State.players) text = text.Replace(p.name, Short(p.name));
+            return text;
         }
 
         /// <summary>"AI 2 (eldrazi-kozilek)" → "AI 2": the deck name is noise in tight places.</summary>
@@ -665,7 +730,7 @@ namespace MTGFabric.UI
             else if (session.Selection.min > 0 || session.Selection.max > 0)
                 text += $"  <color=#8A93A6>(pick {session.Selection.min}–{session.Selection.max})</color>";
             promptText.text = text;
-            promptBanner.gameObject.SetActive(text.Length > 0 && session.GameOver == null && !Decision());
+            promptBanner.gameObject.SetActive(text.Length > 0 && session.GameOver == null && !Decision() && !picker.gameObject.activeSelf);
             promptBanner.SetSiblingIndex(spotlight.GetSiblingIndex()); // above the board, below popups
             // At most 960 wide, wrapped, never cut: the box grows upward to fit.
             float width = Mathf.Clamp(promptText.GetPreferredValues(text, 9999, 0).x + 52, 320, 960);
@@ -678,6 +743,14 @@ namespace MTGFabric.UI
             Ui.SetLabel(cancelButton, string.IsNullOrEmpty(b.cancel.label) ? "Cancel"
                 : b.cancel.label == "Alpha Strike" ? Icons.Game(Icons.Sword) + "  All attack" : b.cancel.label);
             cancelButton.interactable = live && b.cancel.enabled;
+
+            var st = session.State;
+            bool priority = (p?.message ?? "").StartsWith("Priority:") && b.ok.enabled;
+            resolveAllButton.gameObject.SetActive(live && priority && st != null && st.stack.Count >= 2);
+            string y = st?.yield;
+            yieldPill.gameObject.SetActive(live && y != null);
+            if (y != null)
+                yieldPillText.text = Icons.Game(Icons.Hourglass) + "  " + (y == "turn" ? "Passing to end of turn" : y == "stack" ? "Resolving the stack" : "Passing to your stop") + "   <color=#8A93A6>×</color>";
         }
 
         /// <summary>Arena-style label for the main button, from what Forge is waiting for; Forge's label otherwise.</summary>
@@ -881,7 +954,6 @@ namespace MTGFabric.UI
             CardWidget.HoverEnded -= HidePreview;
         }
 
-        /// <summary>Esc: close a zone popup, else press Forge's Cancel (e.g. stop casting and untap what was tapped).</summary>
         /// <summary>The "How to play" page (Help button, F1).</summary>
         public void ToggleHelp()
         {
@@ -891,9 +963,11 @@ namespace MTGFabric.UI
 
         HelpOverlay help;
 
+        /// <summary>Esc: close an open page or zone popup, else press Forge's Cancel (e.g. stop casting and untap what was tapped).</summary>
         public void Cancel()
         {
             if (help != null && help.IsOpen) { help.Hide(); return; }
+            if (yieldOptions != null && yieldOptions.IsOpen) { yieldOptions.Close(); return; }
             if (viewPlayerId >= 0) { viewPlayerId = -1; Refresh(); return; }
             if (session.Buttons.cancel.enabled) session.PressCancel();
         }
@@ -1597,16 +1671,56 @@ namespace MTGFabric.UI
             return live.ToString().Trim();
         }
 
+        RectTransform toasts;
+
+        /// <summary>
+        /// Forge's notes (an opponent's choice, "X picked {W}", errors) as small toasts under the top-right buttons:
+        /// dark glass with a gold edge (red for errors), Forge's ids removed, mana symbols as icons. They stack (newest
+        /// on top, at most four), fade after a few seconds, and a click dismisses one. Never over the board's middle.
+        /// </summary>
         void ShowNotice(NoticeMessage n)
         {
-            var box = Ui.Panel(noticeLayer, "Notice", n.type == "error" ? Theme.Danger : Theme.PanelActive);
-            box.rectTransform.anchorMin = new Vector2(0.35f, 0.82f);
-            box.rectTransform.anchorMax = new Vector2(0.65f, 0.92f);
-            box.rectTransform.offsetMin = box.rectTransform.offsetMax = Vector2.zero;
-            var t = Ui.Text(box.transform, (string.IsNullOrEmpty(n.title) ? "" : "<b>" + n.title + "</b>\n") + n.message, 16, Color.white, TextAlignmentOptions.Center);
-            Ui.Stretch(t.rectTransform, 10, 6, 10, 6);
+            if (toasts == null)
+            {
+                toasts = Ui.Rect(noticeLayer, "Toasts");
+                toasts.anchorMin = toasts.anchorMax = toasts.pivot = new Vector2(1, 1);
+                toasts.anchoredPosition = new Vector2(-16, -76);
+                toasts.sizeDelta = new Vector2(380, 0);
+                var col = Ui.VCol(toasts, 8, 0);
+                col.childControlHeight = true;
+                col.childForceExpandHeight = false;
+                toasts.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            }
+            string Clean(string x) => string.IsNullOrEmpty(x) ? "" : Icons.Symbols(System.Text.RegularExpressions.Regex.Replace(x, @" \(\d+\)", "").Trim());
+            string title = Clean(n.title), message = Clean(n.message);
+            if (title == message || message.StartsWith(title + " ")) title = ""; // Forge often repeats the card name
+
+            bool error = n.type == "error";
+            var box = Ui.Round(Ui.Panel(toasts, "Notice", Theme.Glass));
+            box.transform.SetAsFirstSibling();
+            var pad = box.gameObject.AddComponent<VerticalLayoutGroup>();
+            pad.padding = new RectOffset(18, 14, 10, 10);
+            pad.spacing = 2;
+            pad.childControlHeight = pad.childControlWidth = true;
+            pad.childForceExpandHeight = false;
+            var edge = Ui.Panel(box.transform, "Edge", error ? Theme.Danger : Theme.Gold, false);
+            edge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            edge.rectTransform.anchorMin = new Vector2(0, 0);
+            edge.rectTransform.anchorMax = new Vector2(0, 1);
+            edge.rectTransform.pivot = new Vector2(0, 0.5f);
+            edge.rectTransform.sizeDelta = new Vector2(4, -12);
+            edge.rectTransform.anchoredPosition = new Vector2(6, 0);
+            if (title.Length > 0)
+            {
+                var t = Ui.Text(box.transform, title.ToUpperInvariant(), 12, error ? Theme.Danger : Theme.Gold);
+                t.characterSpacing = 3;
+                t.raycastTarget = false;
+            }
+            var m = Ui.Text(box.transform, message, 16, Theme.Text);
+            m.raycastTarget = false;
             Ui.Clickable(box.gameObject, () => Object.Destroy(box.gameObject)); // click to dismiss
-            Object.Destroy(box.gameObject, 6f);
+            box.gameObject.AddComponent<FadeOut>().Duration = error ? 9f : 6f;
+            for (int i = toasts.childCount - 1; i >= 4; i--) Object.Destroy(toasts.GetChild(i).gameObject);
         }
     }
 }

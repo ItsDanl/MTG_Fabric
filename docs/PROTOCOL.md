@@ -51,6 +51,7 @@ Check `protocolVersion` and refuse to continue if it's not one you understand.
   "phase": "MAIN1",                // Forge PhaseType name: UNTAP, UPKEEP, DRAW, MAIN1, COMBAT_BEGIN,
                                    // COMBAT_DECLARE_ATTACKERS, ..., MAIN2, END_OF_TURN, CLEANUP ("" before the game starts)
   "activePlayerId": 0,             // whose turn it is (-1 before the game starts)
+  "yield": "turn",                 // human seats only: this seat's active yield ("turn", "stack", "marker"); absent = none
   "gameOver": false,
   "players": [ /* one per player, see below */ ],
   "stack": [                        // top of the stack first
@@ -276,6 +277,9 @@ An invalid or missing answer falls back to the default / minimum.
 | `reorderHand` | `cardId`, `index` | Move a card in your hand (Forge keeps the order) |
 | `setAutoPass` | `enabled` | Pass priority automatically whenever you have nothing you could do (default on, like Arena) |
 | `passUntilEndOfTurn` | | Pass now and keep passing until the end of the turn (Forge's End Turn without its undo step) |
+| `passUntilStackEmpty` | | Pass now and keep passing until the stack is empty (Forge's stack yield; interrupts still stop it) |
+| `cancelYield` | | End the active yield (Forge's Cancel on its waiting prompt) |
+| `setYieldOptions` | `interrupts:{attackers,opponentSpell,targeting,triggers,reveal,massRemoval}` (booleans, any subset), `disableAutoYields?`, `clearAutoYields?` | Forge's yield interrupt preferences for this seat, and its auto-yield lists |
 | `autoYield` | `stackId`, `mode` | Forge desktop's stack menu for that ability: `yield` = always pass for it; `yes` / `no` = your optional trigger is always accepted / declined (and passed); `off` = ask again |
 
 ## Threading note (server side)

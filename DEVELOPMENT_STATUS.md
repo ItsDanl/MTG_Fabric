@@ -1,6 +1,6 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-11-25._
+_Last updated: 2026-11-26._
 
 ## Current phase
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Arena-style UI pass in progress.**
@@ -130,8 +130,26 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Reveals ("reveal until…", tutors that reveal) are their own request kind `reveal`: the resolving card on the
     left, the revealed cards in a row, OK. Before, Forge's default turned them into a pick-nothing "choose" that
     looked like a library browser.
-  - Real sounds (CC0, 33 files, 0.7 MB in `Resources/Audio/<event>/`, random take per play; generated tones remain
-    the fallback): Kenney card/UI/RPG packs + OpenGameArt spells; a spell sound when something goes on the stack.
+  - Real sounds only (CC0 Kenney card/UI/RPG packs in `Resources/Audio/<event>/`, random take per play); the generated
+    tones are gone (the user found them artificial). Casting = a card shoved onto the stack. No hover sound.
+
+- Round 6 (2026-11-26, goal: better than Arena):
+  - One look for every centre-stage view (`UI/Stage.cs`): Forge's questions, library searches / any off-table pick,
+    graveyard and exile viewers all share the title, the "about" card, the card row and the gold/dark answers.
+  - Forge's notes ("X picked {W}", errors) are small toasts under the top-right buttons, not a box over the board;
+    Forge's "(123)" card ids are gone from every text.
+  - Yields: "Resolve all" (Forge's stack yield), a pill showing an active yield (click = cancel), Yield options
+    (Forge's six interrupts, ignore / forget all Always…). Bridge actions `passUntilStackEmpty`, `cancelYield`,
+    `setYieldOptions`; state field `yield`.
+  - Full game log: Forge's own log (lands, combat, damage, life, cards moving, turns) forwarded (`log` message) and
+    shown in the history column, appended incrementally.
+  - Menu: Settings page (sound, opponent speed = the bridge's pacing, auto-pass, yield interrupts, window), saved
+    with PlayerPrefs (`Game/Preferences.cs`). Import / Join popups in the menu's look. Leaving a page or returning
+    to the menu closes the editor and popups (they used to stack).
+  - "Shuffling up" overlay before the opening hand; Forge's "AI can't play these cards well" popups at every game
+    start are off (`GameRules.setWarnAboutAICards(false)`).
+  - Tests: `MenuTourTest` opens every menu page and popup (screenshots); the reorder test no longer races a draw;
+    yields are tested (state reports it, cancel clears it).
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

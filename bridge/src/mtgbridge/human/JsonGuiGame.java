@@ -87,7 +87,50 @@ public class JsonGuiGame extends AbstractGuiGame {
         GameView gv = getGameView();
         if (gv == null) return;
         JsonObject state = StateJson.snapshot(gv, myPlayerIds);
+        // This seat's active yield (Forge passes for it until then): "turn", "stack", "marker" or absent.
+        if (getGameController() instanceof forge.player.PlayerControllerHuman h) {
+            YieldController yc = h.getYieldController();
+            String y = yc.autoPassUntilEndOfTurn() ? "turn" : yc.autoPassUntilStackEmpty() ? "stack"
+                    : yc.getAutoPassUntilMarker() != null ? "marker" : null;
+            if (y != null) state.addProperty("yield", y);
+        }
         client.send(state);
+        sendNewLogEntries(gv);
+    }
+
+    /** Forge's game log entries already sent (the log only grows, except when undo truncates it). */
+    private int logSent;
+    /** Log kinds not forwarded: phases and mana are noise; spells cast come from the stack in the state. */
+    private static final Set<forge.game.GameLogEntryType> LOG_SKIP = EnumSet.of(
+            forge.game.GameLogEntryType.PHASE, forge.game.GameLogEntryType.MANA, forge.game.GameLogEntryType.STACK_ADD);
+
+    /**
+     * Forge's own game log (the one its desktop log panel and network clients show), forwarded as it grows:
+     * {"type":"log","entries":[{kind,text,cardId?}],"reset"?}. "reset" = undo shortened the log; this is all of it.
+     */
+    private synchronized void sendNewLogEntries(GameView gv) {
+        forge.game.GameLog log = gv.getGameLog();
+        if (log == null) return;
+        List<forge.game.GameLogEntry> all = log.getAllEntries();
+        boolean reset = all.size() < logSent;
+        if (reset) logSent = 0;
+        if (all.size() == logSent) return;
+        JsonArray entries = new JsonArray();
+        for (forge.game.GameLogEntry e : all.subList(logSent, all.size())) {
+            if (LOG_SKIP.contains(e.type())) continue;
+            JsonObject o = new JsonObject();
+            o.addProperty("kind", e.type().name());
+            o.addProperty("text", e.message());
+            if (e.sourceCard() != null) o.addProperty("cardId", e.sourceCard().getId());
+            entries.add(o);
+        }
+        logSent = all.size();
+        if (entries.isEmpty() && !reset) return;
+        JsonObject m = new JsonObject();
+        m.addProperty("type", "log");
+        if (reset) m.addProperty("reset", true);
+        m.add("entries", entries);
+        client.send(m);
     }
 
     /** Coalesces many small updates into one snapshot. */
@@ -605,6 +648,37 @@ public class JsonGuiGame extends AbstractGuiGame {
                 // Same as Forge's "End Turn" button without its undo step: yield until end of turn, then pass.
                 YieldController.endTurn(controller, findPlayer(myPlayerIds.iterator().next()));
                 controller.selectButtonOk();
+            }
+            case "passUntilStackEmpty" -> {
+                // Forge's "yield until the stack resolves" (its STACK_YIELD suggestion), keeping the interrupts.
+                if (controller instanceof forge.player.PlayerControllerHuman h) h.getYieldController().setAutoPassUntilStackEmpty(true, true);
+                controller.selectButtonOk();
+            }
+            case "cancelYield" -> {
+                // Same as Cancel on Forge's lock prompt: ends an end-of-turn / stack / marker yield.
+                if (controller instanceof forge.player.PlayerControllerHuman h) h.getYieldController().clearActiveYieldAndDispatch();
+                sendStateNow();
+            }
+            case "setYieldOptions" -> {
+                // Forge's yield options (desktop: Game > Yield options): what stops a yield, and the auto-yield lists.
+                if (controller instanceof forge.player.PlayerControllerHuman h) {
+                    YieldController yc = h.getYieldController();
+                    JsonObject on = a.has("interrupts") ? a.getAsJsonObject("interrupts") : new JsonObject();
+                    for (var e : java.util.Map.of(
+                            "attackers", ForgePreferences.FPref.YIELD_INTERRUPT_ON_ATTACKERS,
+                            "opponentSpell", ForgePreferences.FPref.YIELD_INTERRUPT_ON_OPPONENT_SPELL,
+                            "targeting", ForgePreferences.FPref.YIELD_INTERRUPT_ON_TARGETING,
+                            "triggers", ForgePreferences.FPref.YIELD_INTERRUPT_ON_TRIGGERS,
+                            "reveal", ForgePreferences.FPref.YIELD_INTERRUPT_ON_REVEAL,
+                            "massRemoval", ForgePreferences.FPref.YIELD_INTERRUPT_ON_MASS_REMOVAL).entrySet())
+                        if (on.has(e.getKey())) yc.setPref(e.getValue(), String.valueOf(on.get(e.getKey()).getAsBoolean()));
+                    if (a.has("disableAutoYields")) {
+                        boolean off = a.get("disableAutoYields").getAsBoolean();
+                        yc.setDisableAutoYields(off);
+                        yc.setDisableAutoTriggers(off);
+                    }
+                    if (a.has("clearAutoYields") && a.get("clearAutoYields").getAsBoolean()) yc.clearAutoYields();
+                }
             }
             case "autoYield" -> {
                 // Forge desktop's stack menu: always pass for this ability, and for an optional trigger of yours

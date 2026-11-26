@@ -124,7 +124,7 @@ namespace MTGFabric.Tests
                     Assert.IsTrue(Me.library.Any(c => Session.HighlightFor(c.id) == CardHighlight.Selectable),
                         "picker is open but no selectable library card was sent");
                     // Identical cards are piled: the pile's widget is the card a click picks.
-                    var widget = picker.GetComponentsInChildren<CardWidget>().First();
+                    var widget = picker.GetComponentsInChildren<CardWidget>().First(w => Me.library.Any(c => c.id == w.CardId)); // not the "about" card
                     picked = widget.CardId;
                     yield return Screenshot("05-library-search");
                     ClickCardWidget(picked);
@@ -159,7 +159,7 @@ namespace MTGFabric.Tests
             yield return null;
             Assert.IsNotNull(FindCardWidget("Card Picker", elder.id), "graveyard popup shows the Elder");
             yield return Screenshot("08-graveyard");
-            GameObject.Find("Close").GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("Button Close").GetComponent<Button>().onClick.Invoke();
             yield return null;
             Assert.IsFalse(GameObject.Find("Card Picker")?.activeInHierarchy ?? false, "graveyard popup closes");
         }
@@ -238,7 +238,8 @@ namespace MTGFabric.Tests
 
             int moved = Me.hand[0].id;
             var go = FindCardWidget("Table", moved);
-            var last = FindCardWidget("Table", Me.hand[Me.hand.Count - 1].id);
+            int lastId = Me.hand[Me.hand.Count - 1].id;
+            var last = FindCardWidget("Table", lastId);
             Vector2 start = RectTransformUtility.WorldToScreenPoint(null, go.transform.position);
             Vector2 end = RectTransformUtility.WorldToScreenPoint(null, last.transform.position) + new Vector2(40, 0);
             var data = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left, position = start };
@@ -246,7 +247,9 @@ namespace MTGFabric.Tests
             data.position = end;
             ExecuteEvents.Execute(go, data, ExecuteEvents.dragHandler);
             ExecuteEvents.Execute(go, data, ExecuteEvents.endDragHandler);
-            yield return WaitUntil(() => Me.hand[Me.hand.Count - 1].id == moved, 10, "Forge did not move the card to the end of the hand");
+            // After the card that was last when dropped (a card drawn meanwhile may come after it).
+            yield return WaitUntil(() => Me.hand.FindIndex(c => c.id == moved) > Me.hand.FindIndex(c => c.id == lastId), 10,
+                "Forge did not move the card to the end of the hand");
 
             Session.SetFullControl(true);
             yield return WaitUntil(() =>
@@ -257,6 +260,21 @@ namespace MTGFabric.Tests
             }, 120, "full control never stopped in an upkeep");
             yield return Screenshot("10-full-control");
             Session.SetFullControl(false);
+
+            // Pass to end of turn: Forge reports the yield in the state; cancelling it (if still running) clears it.
+            bool sawYield = false;
+            System.Action watch = () => sawYield |= Session.State?.yield == "turn";
+            Session.Changed += watch;
+            int turn = Session.State.turn;
+            Session.PassUntilEndOfTurn();
+            yield return WaitUntil(() => sawYield || Session.State.turn != turn, 30, "the end-of-turn yield did nothing");
+            Session.Changed -= watch;
+            Assert.IsTrue(sawYield, "the state never reported the end-of-turn yield");
+            if (Session.State.yield != null)
+            {
+                Session.CancelYield();
+                yield return WaitUntil(() => Session.State.yield == null, 10, "the yield was not cancelled");
+            }
         }
 
         /// <summary>The start menu lists decks and starts a real game with the selected ones.</summary>
@@ -319,6 +337,70 @@ namespace MTGFabric.Tests
         }
 
         /// <summary>Starts a new game (decks from bridge/test-decks, yours first) so each test is independent.</summary>
+        /// <summary>
+        /// Decision gallery: plays the test-decisions deck (scry, X costs, divided damage, modes, piles, searches...)
+        /// for a few minutes, answering everything, and saves one screenshot per kind of question Forge asks, so
+        /// every decision view can be checked for a consistent look. Run on request only (Explicit).
+        /// </summary>
+        [UnityTest, Explicit, Timeout(600000)]
+        public IEnumerator DecisionGallery()
+        {
+            yield return StartFreshGame("test-decisions", "green-omnath");
+            var seen = new System.Collections.Generic.HashSet<string>();
+            float until = Time.realtimeSinceStartup + 360;
+            while (Time.realtimeSinceStartup < until && Session.GameOver == null)
+            {
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                var r = Session.PendingRequest;
+                var picker = GameObject.Find("Card Picker");
+                string key = r != null ? r.kind + " " + Slug(r.title)
+                    : picker != null && picker.activeInHierarchy ? "pick " + Slug(Session.Prompt?.message)
+                    : Session.Selection.max > 0 ? "target " + Slug(Session.Prompt?.message) : null;
+                if (key != null && seen.Add(key) && seen.Count <= 40)
+                {
+                    yield return new WaitForSecondsRealtime(0.6f); // entrance animation
+                    yield return Screenshot("g" + seen.Count.ToString("00") + "-" + key);
+                }
+                if (picker != null && picker.activeInHierarchy)
+                {
+                    var w = picker.GetComponentsInChildren<CardWidget>()
+                        .FirstOrDefault(x => Session.Selection.selectableCardIds.Contains(x.CardId) && !Session.Selection.chosenIds.Contains(x.CardId));
+                    if (w != null && Session.Selection.chosenIds.Count < Math.Max(1, Session.Selection.min))
+                    {
+                        var data = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+                        ExecuteEvents.Execute(w.gameObject, data, ExecuteEvents.pointerClickHandler);
+                    }
+                    else if (Session.Buttons.ok.enabled) Session.PressOk();
+                    else if (Session.Buttons.cancel.enabled) Session.PressCancel();
+                    yield return new WaitForSecondsRealtime(0.4f);
+                    continue;
+                }
+                if (AnswerOpenDialog()) { yield return new WaitForSecondsRealtime(0.4f); continue; }
+
+                bool myMain = Session.State.activePlayerId == Me.id && Session.State.phase.StartsWith("MAIN") && Session.State.stack.Count == 0
+                              && Session.Prompt?.message?.StartsWith("Priority") == true;
+                var playable = Me.hand.Concat(Me.command).Concat(Me.battlefield)
+                    .Where(c => Session.HighlightFor(c.id) == CardHighlight.Playable)
+                    .OrderBy(c => c.IsLand ? 0 : 1).FirstOrDefault();
+                if (myMain && playable != null && FindCardWidget("Table", playable.id) != null)
+                {
+                    ClickCardWidget(playable.id);
+                    yield return new WaitForSecondsRealtime(0.6f);
+                    continue;
+                }
+                Proceed();
+                yield return new WaitForSecondsRealtime(0.3f);
+            }
+            Debug.Log("[gallery] kinds seen: " + string.Join(" | ", seen));
+            Assert.GreaterOrEqual(seen.Count, 4, "too few kinds of decisions came up: " + string.Join(" | ", seen));
+        }
+
+        static string Slug(string s)
+        {
+            s = System.Text.RegularExpressions.Regex.Replace(s ?? "", @"[^A-Za-z0-9]+", "-").Trim('-');
+            return s.Length > 28 ? s.Substring(0, 28) : s;
+        }
+
         IEnumerator StartFreshGame(string myDeck, string aiDeck)
         {
             yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "FabricApp did not start");

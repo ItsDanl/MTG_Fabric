@@ -24,7 +24,7 @@ namespace MTGFabric.UI
         public static void Appear(GameObject go, float from = 0.96f) => Ui.GetOrAdd<AppearOnEnable>(go).FromScale = from;
     }
 
-    /// <summary>Every button: leans in on hover (with a soft tick), squashes on press, clicks.</summary>
+    /// <summary>Every button: leans in on hover, squashes on press, clicks.</summary>
     public sealed class ButtonJuice : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
     {
         Button button;
@@ -36,7 +36,6 @@ namespace MTGFabric.UI
         public void OnPointerEnter(PointerEventData e)
         {
             over = true;
-            if (button == null || button.interactable) Sfx.Play("hover");
         }
 
         public void OnPointerExit(PointerEventData e) { over = false; down = false; }

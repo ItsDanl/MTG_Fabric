@@ -77,6 +77,8 @@ public final class GameSetup {
     public GameRules rules() {
         GameRules rules = new GameRules(GameType.Commander);
         rules.setAppliedVariants(variants());
+        // Forge's "AI can't play these cards well" list: a deck-building hint, not a question for every game start.
+        rules.setWarnAboutAICards(false);
         if (turns.equals("coop")) rules.setSharedTurnsIndividualLife(true); // MTG_Fabric patch 0001
         return rules;
     }

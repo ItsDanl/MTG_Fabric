@@ -1,0 +1,30 @@
+// Test deck for the decision gallery: cheap spells that each ask a different kind of question (scry, look at the
+// top, X costs, divided damage, modes, piles, searches, targets, kicker, evoke). Not a legal Commander deck.
+Commander
+1 Animar, Soul of Elements
+
+Deck
+4 Opt
+4 Preordain
+3 Ponder
+3 Brainstorm
+4 Lightning Bolt
+3 Electrolyze
+3 Fireball
+2 Rolling Thunder
+3 Kodama's Reach
+3 Cultivate
+2 Fact or Fiction
+2 Impulse
+2 Anticipate
+2 Commune with Nature
+2 Archdruid's Charm
+2 Mulldrifter
+3 Rampant Growth
+2 Counterspell
+2 Clone
+2 Vines of Vastwood
+2 Sol Ring
+15 Island
+15 Forest
+14 Mountain

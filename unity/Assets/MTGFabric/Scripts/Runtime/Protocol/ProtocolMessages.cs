@@ -32,6 +32,8 @@ namespace MTGFabric.Protocol
         public int turn;
         public string phase = "";
         public int activePlayerId = -1;
+        /// <summary>This seat's active yield: "turn" (until end of turn), "stack" (until the stack is empty), "marker", or null.</summary>
+        public string yield;
         public bool gameOver;
         /// <summary>A player is putting cards on the bottom after a mulligan (Forge's GameView.isMulligan).</summary>
         public bool mulligan;
@@ -222,6 +224,21 @@ namespace MTGFabric.Protocol
     }
 
     /// <summary>message / error / alertUser / flashIncorrectAction / afterGameEnd / finishGame.</summary>
+    /// <summary>New entries of Forge's game log (oldest first); reset = undo shortened it and this is all of it.</summary>
+    public sealed class LogMessage : ServerMessage
+    {
+        public bool reset;
+        public List<LogEntry> entries = new List<LogEntry>();
+    }
+
+    public sealed class LogEntry
+    {
+        /// <summary>Forge's GameLogEntryType name: TURN, LAND, COMBAT, DAMAGE, LIFE, ZONE_CHANGE, STACK_RESOLVE...</summary>
+        public string kind;
+        public string text;
+        public int? cardId;
+    }
+
     public sealed class NoticeMessage : ServerMessage
     {
         public string message;

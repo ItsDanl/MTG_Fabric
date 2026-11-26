@@ -50,6 +50,9 @@ namespace MTGFabric.UI
             root.gameObject.SetActive(false);
         }
 
+        /// <summary>Closes the editor without saving (the menu is being reset).</summary>
+        public void Hide() => root.gameObject.SetActive(false);
+
         /// <summary>Shows a deck. <paramref name="check"/>: also run Forge's check once the cards are looked up.</summary>
         public void Open(string file, bool check = false, string note = null)
         {

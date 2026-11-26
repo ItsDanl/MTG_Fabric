@@ -67,6 +67,7 @@ namespace MTGFabric.App
         {
             Application.targetFrameRate = 60;
             Application.runInBackground = true; // keep talking to Forge while the window is unfocused
+            Game.Preferences.ApplyAtStartup();
             logDirectory = Path.Combine(Application.persistentDataPath, "Logs");
             EnsureCameraAndEventSystem();
             BuildCanvas();

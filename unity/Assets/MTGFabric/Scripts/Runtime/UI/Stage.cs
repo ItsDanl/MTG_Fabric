@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using MTGFabric.Game;
+using MTGFabric.Protocol;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace MTGFabric.UI
+{
+    /// <summary>
+    /// The one look for every centre-stage view (Forge's questions, card picks from any zone, zone viewers): a dimmed
+    /// table, the card it is about on the left, a big title with Forge's text muted below, the cards large in an
+    /// overlapping row (a scrolling grid when there are many), and the answers at the bottom (gold primary, dark
+    /// secondary). Built by RequestDialog and the table's card picker alike, so the two can't drift apart.
+    /// </summary>
+    public static class Stage
+    {
+        public const float DimAlpha = 0.78f;
+
+        /// <summary>The middle column (and the "about" card on the left when there is one).</summary>
+        public static RectTransform Column(RectTransform root, CardState about)
+        {
+            if (about != null && !about.faceDown)
+            {
+                var holder = Ui.Rect(root, "About");
+                Ui.Anchor(holder, 0.02f, 0.2f, 0.2f, 0.8f);
+                float aboutScale = Mathf.Min(root.rect.height * 0.42f / CardWidget.BaseHeight, 2.6f);
+                var w = CardWidget.Create(holder, about.Face(), CardHighlight.None, aboutScale, _ => { }, _ => { });
+                var wr = (RectTransform)w.transform;
+                wr.anchorMin = wr.anchorMax = new Vector2(0.5f, 0.5f);
+            }
+            var col = Ui.Rect(root, "Column");
+            bool side = about != null && !about.faceDown;
+            Ui.Anchor(col, side ? 0.22f : 0.08f, 0.05f, side ? 0.96f : 0.92f, 0.92f);
+            Ui.VCol(col, 14, 0).childAlignment = TextAnchor.UpperCenter;
+            return col;
+        }
+
+        /// <summary>Big title; Forge's longer text (e.g. the ability's rules) muted below it. Forge's "(123)" ids removed.</summary>
+        public static void Title(RectTransform col, string title, string message = null)
+        {
+            title = Clean(title);
+            message = Clean(message);
+            // Forge often packs "Card - rules text" into one string: first line big, the rest muted.
+            int nl = title.IndexOf('\n');
+            if (nl > 0 && string.IsNullOrEmpty(message)) { message = title.Substring(nl + 1).Trim(); title = title.Substring(0, nl).Trim(); }
+            var t = Ui.Text(col, title, 34, Color.white, TextAlignmentOptions.Center);
+            t.fontStyle = FontStyles.Bold;
+            if (Theme.Display != null) t.font = Theme.Display;
+            t.enableAutoSizing = true; // long titles shrink, then wrap
+            t.fontSizeMin = 22;
+            t.fontSizeMax = 34;
+            t.overflowMode = TextOverflowModes.Overflow;
+            if (!string.IsNullOrEmpty(message) && message != title)
+                Ui.Text(col, Icons.Symbols(message), 21, Theme.TextDim, TextAlignmentOptions.Center);
+        }
+
+        /// <summary>Forge's ids "(123)" and its leading "- " (ability descriptions) removed.</summary>
+        static string Clean(string s) =>
+            string.IsNullOrEmpty(s) ? s ?? "" : System.Text.RegularExpressions.Regex.Replace(
+                System.Text.RegularExpressions.Regex.Replace(s, @" \(\d+\)", ""), @"(?m)^\s*-\s+", "").Trim();
+
+        /// <summary>
+        /// Cards large: an overlapping row with hover lift, or a scrolling grid for more than 10. <paramref name="made"/>
+        /// gets each widget (index into <paramref name="cards"/>) to wire clicks and highlights.
+        /// </summary>
+        public static void Cards(RectTransform root, RectTransform col, IList<CardState> cards, IList<int> counts,
+            Action<int, CardWidget, float> made)
+        {
+            float areaH = root.rect.height * 0.5f;
+            RectTransform holder;
+            float scale;
+            if (cards.Count > 10)
+            {
+                holder = Ui.ScrollList(col, "Cards", out _);
+                Ui.Size(holder.parent.GetComponent<Image>(), -1, -1, -1, 1);
+                holder.parent.GetComponent<Image>().color = Color.clear;
+                UnityEngine.Object.DestroyImmediate(holder.GetComponent<VerticalLayoutGroup>());
+                scale = 1.5f;
+                var g = holder.gameObject.AddComponent<GridLayoutGroup>();
+                g.cellSize = new Vector2(CardWidget.BaseHeight * scale, CardWidget.BaseHeight * scale);
+                g.spacing = new Vector2(-CardWidget.BaseHeight * scale * 0.22f, 6);
+                g.childAlignment = TextAnchor.UpperCenter;
+            }
+            else
+            {
+                holder = Ui.Rect(col, "Cards");
+                Ui.Size(holder, -1, areaH, -1, 1);
+                scale = areaH * 0.9f / CardWidget.BaseHeight;
+                float cell = CardWidget.BaseHeight * scale, width = root.rect.width * 0.8f;
+                float step = Mathf.Min(cell * 0.78f, cards.Count > 1 ? (width - cell) / (cards.Count - 1) : cell);
+                Ui.HRow(holder, step - cell, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
+            }
+            for (int i = 0; i < cards.Count; i++)
+            {
+                var w = CardWidget.Create(holder, cards[i], CardHighlight.None, scale, _ => { }, _ => { },
+                    counts == null ? 1 : counts[i]);
+                w.gameObject.AddComponent<HoverLift>();
+                made(i, w, scale);
+            }
+        }
+
+        /// <summary>A muted line in the middle (e.g. "Empty.").</summary>
+        public static void Note(RectTransform col, string text)
+        {
+            var t = Ui.Text(col, text, 20, Theme.TextDim, TextAlignmentOptions.Center);
+            Ui.Size(t, -1, -1, -1, 1);
+        }
+
+        /// <summary>
+        /// A wide on/off row (settings): the label left, a switch right (gold track, knob right when on). Clicking
+        /// anywhere on the row calls <paramref name="set"/> with the new value; the caller saves it and redraws.
+        /// </summary>
+        public static void Switch(RectTransform list, string label, bool on, Action<bool> set)
+        {
+            var row = Ui.Round(Ui.Panel(list, "Option " + label, on ? new Color(0.36f, 0.27f, 0.1f, 0.95f) : new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            Ui.Size(row, -1, 52);
+            var t = Ui.Text(row.transform, label, 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            t.raycastTarget = false;
+            Ui.Stretch(t.rectTransform, 20, 0, 70, 0);
+            var track = Ui.Round(Ui.Panel(row.transform, "Switch", on ? Theme.Gold : new Color(0.2f, 0.23f, 0.29f, 1f), false));
+            track.rectTransform.anchorMin = track.rectTransform.anchorMax = track.rectTransform.pivot = new Vector2(1, 0.5f);
+            track.rectTransform.sizeDelta = new Vector2(46, 24);
+            track.rectTransform.anchoredPosition = new Vector2(-18, 0);
+            var knob = Ui.Panel(track.transform, "Knob", on ? Theme.Hex("#2A1606") : Theme.Text, false);
+            knob.sprite = Theme.Circle;
+            knob.rectTransform.anchorMin = knob.rectTransform.anchorMax = knob.rectTransform.pivot = new Vector2(on ? 1 : 0, 0.5f);
+            knob.rectTransform.sizeDelta = new Vector2(18, 18);
+            knob.rectTransform.anchoredPosition = new Vector2(on ? -3 : 3, 0);
+            Ui.Clickable(row.gameObject, () => set(!on));
+        }
+
+        /// <summary>The answer row at the bottom.</summary>
+        public static RectTransform Footer(RectTransform col)
+        {
+            var row = Ui.Rect(col, "Footer");
+            Ui.HRow(row, 16, 4, TextAnchor.MiddleCenter);
+            Ui.Size(row, -1, 76, -1, 0); // fixed height: no share of leftover space
+            return row;
+        }
+
+        /// <summary>The gold answer (one per view).</summary>
+        public static Button Primary(Transform row, string label, Action onClick)
+        {
+            var b = Ui.Primary(Ui.Button(row, label, () => onClick(), 24));
+            Ui.Size(b, 280);
+            return b;
+        }
+
+        /// <summary>A dark answer, placed before the primary one.</summary>
+        public static Button Secondary(Transform row, string label, Action onClick)
+        {
+            var b = Ui.Button(row, label, () => onClick(), 20);
+            Ui.Size(b, 240);
+            Theme.Ghost(b);
+            b.transform.SetAsFirstSibling();
+            return b;
+        }
+    }
+}

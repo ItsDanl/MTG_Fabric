@@ -58,30 +58,9 @@ namespace MTGFabric.UI
         {
             // Centre stage, like the opening-hand decision: the card it is about on the left, the question and the
             // choices in the middle, the answer buttons at the bottom.
-            var about = r.cardId.HasValue ? session.FindCard(r.cardId.Value)?.Face() : null;
-            if (about != null && !about.faceDown)
-            {
-                var holder = Ui.Rect(root, "About");
-                Ui.Anchor(holder, 0.02f, 0.2f, 0.2f, 0.8f);
-                float aboutScale = Mathf.Min(root.rect.height * 0.42f / CardWidget.BaseHeight, 2.6f);
-                var w = CardWidget.Create(holder, about, CardHighlight.None, aboutScale, _ => { }, _ => { });
-                var wr = (RectTransform)w.transform;
-                wr.anchorMin = wr.anchorMax = new Vector2(0.5f, 0.5f);
-            }
-            var col = Ui.Rect(root, "Column");
-            Ui.Anchor(col, about != null ? 0.22f : 0.08f, 0.05f, about != null ? 0.96f : 0.92f, 0.92f);
-            Ui.VCol(col, 14, 0).childAlignment = TextAnchor.UpperCenter;
-
-            string title = !string.IsNullOrEmpty(r.title) ? r.title : DefaultTitle(r.kind);
-            var titleText = Ui.Text(col, title, 34, Color.white, TextAlignmentOptions.Center);
-            titleText.fontStyle = FontStyles.Bold;
-            if (Theme.Display != null) titleText.font = Theme.Display;
-            titleText.enableAutoSizing = true; // long titles shrink, then wrap
-            titleText.fontSizeMin = 22;
-            titleText.fontSizeMax = 34;
-            titleText.overflowMode = TextOverflowModes.Overflow;
-            if (!string.IsNullOrEmpty(r.message) && r.message != r.title)
-                Ui.Text(col, Icons.Symbols(r.message), 21, Theme.TextDim, TextAlignmentOptions.Center);
+            var about = r.cardId.HasValue ? session.FindCard(r.cardId.Value) : null;
+            var col = Stage.Column(root, about);
+            Stage.Title(col, !string.IsNullOrEmpty(r.title) ? r.title : DefaultTitle(r.kind), r.message);
 
             switch (r.kind)
             {
@@ -431,41 +410,9 @@ namespace MTGFabric.UI
         /// </summary>
         void CardChoices(RectTransform col, List<RequestOption> options, Action<int, CardWidget, CardState, float> made)
         {
-            float areaH = root.rect.height * 0.5f;
-            bool grid = options.Count > 10;
-            RectTransform holder;
-            float scale;
-            if (grid)
-            {
-                holder = Ui.ScrollList(col, "Cards", out _);
-                Ui.Size(holder.parent.GetComponent<Image>(), -1, -1, -1, 1);
-                holder.parent.GetComponent<Image>().color = Color.clear;
-                Destroy(holder.GetComponent<VerticalLayoutGroup>());
-                scale = 1.5f;
-                var g = holder.gameObject.AddComponent<GridLayoutGroup>();
-                g.cellSize = new Vector2(CardWidget.BaseHeight * scale, CardWidget.BaseHeight * scale);
-                g.spacing = new Vector2(-CardWidget.BaseHeight * scale * 0.22f, 6);
-                g.childAlignment = TextAnchor.UpperCenter;
-            }
-            else
-            {
-                holder = Ui.Rect(col, "Cards");
-                Ui.Size(holder, -1, areaH, -1, 1);
-                scale = areaH * 0.9f / CardWidget.BaseHeight;
-                float cell = CardWidget.BaseHeight * scale, width = root.rect.width * 0.8f;
-                float step = Mathf.Min(cell * 0.78f, options.Count > 1 ? (width - cell) / (options.Count - 1) : cell);
-                Ui.HRow(holder, step - cell, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
-            }
-            foreach (var o in options)
-            {
-                var c = session.FindCard(o.cardId.Value) ?? new CardState { id = o.cardId.Value, name = o.label };
-                var w = CardWidget.Create(holder, c, CardHighlight.None, scale, _ => { }, _ => { });
-                w.gameObject.AddComponent<HoverLift>();
-                made(o.index, w, c, scale);
-            }
+            var cards = options.Select(o => session.FindCard(o.cardId.Value) ?? new CardState { id = o.cardId.Value, name = o.label }).ToList();
+            Stage.Cards(root, col, cards, null, (i, w, scale) => made(options[i].index, w, cards[i], scale));
         }
-
-        static void Destroy(UnityEngine.Object o) => UnityEngine.Object.DestroyImmediate(o);
 
         string OptionLabel(RequestOption o)
         {
@@ -486,21 +433,11 @@ namespace MTGFabric.UI
 
         Button AddFooter(RectTransform col, string label, Action onClick, Func<bool> valid, TMP_InputField watch = null)
         {
-            var row = Ui.Rect(col, "Footer");
-            Ui.HRow(row, 16, 4, TextAnchor.MiddleCenter);
-            Ui.Size(row, -1, 76, -1, 0); // fixed height: no share of leftover space
-            var b = Ui.Primary(Ui.Button(row, label, () => { if (valid()) onClick(); }, 24));
-            Ui.Size(b, 280);
+            var b = Stage.Primary(Stage.Footer(col), label, () => { if (valid()) onClick(); });
             if (watch != null) watch.onValueChanged.AddListener(_ => b.interactable = valid());
             return b;
         }
 
-        static void AddFooterButton(Transform row, string label, Action onClick)
-        {
-            var b = Ui.Button(row, label, () => onClick(), 20);
-            Ui.Size(b, 240);
-            Theme.Ghost(b);
-            b.transform.SetAsFirstSibling();
-        }
+        static void AddFooterButton(Transform row, string label, Action onClick) => Stage.Secondary(row, label, onClick);
     }
 }

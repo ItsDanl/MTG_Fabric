@@ -127,6 +127,10 @@ namespace MTGFabric.Game
                 case OpenViewMessage ov:
                     MyPlayerIds.Clear();
                     foreach (int id in ov.myPlayerIds) MyPlayerIds.Add(id);
+                    // The player's settings for this game (Settings page): yields, opponent speed, auto-pass.
+                    SendYieldOptions();
+                    Send(ProtocolParser.Action("setPacing", o => o["readTimeMs"] = Preferences.ReadTimeMs));
+                    SendStops(notify: false); // part of this batch's single Changed
                     break;
                 case StateMessage s:
                     State = s;
@@ -140,6 +144,17 @@ namespace MTGFabric.Game
                                 Card = item.source,
                                 Text = item.source?.name ?? FirstLine(item.text),
                             });
+                    break;
+                case LogMessage lm:
+                    // Forge's game log: lands played, combat, damage, life, cards moving, turns... (plays come from the stack).
+                    if (lm.reset) { History.RemoveAll(h => h.Kind != null); HistoryResets++; }
+                    foreach (var e in lm.entries)
+                        AddEntry(new HistoryEntry
+                        {
+                            Kind = e.kind,
+                            Text = System.Text.RegularExpressions.Regex.Replace(e.text ?? "", @" \(\d+\)", ""),
+                            Card = e.cardId.HasValue ? FindCard(e.cardId.Value)?.Face() : null,
+                        });
                     break;
                 case PromptMessage p:
                     Prompt = p;
@@ -190,9 +205,13 @@ namespace MTGFabric.Game
         void AddHistory(string line)
         {
             if (string.IsNullOrWhiteSpace(line)) return;
+            line = System.Text.RegularExpressions.Regex.Replace(line, @" \(\d+\)", ""); // Forge's card ids
             if (History.Count > 0 && History[History.Count - 1].Text == line) return; // Forge repeats messages
             AddEntry(new HistoryEntry { Text = line });
         }
+
+        /// <summary>Bumped when entries were removed (undo); the UI then redraws the history instead of appending.</summary>
+        public int HistoryResets { get; private set; }
 
         void AddEntry(HistoryEntry e)
         {
@@ -278,6 +297,43 @@ namespace MTGFabric.Game
         public bool ReorderHand(int cardId, int index) =>
             Send(ProtocolParser.Action("reorderHand", o => { o["cardId"] = cardId; o["index"] = index; }));
         public bool PassUntilEndOfTurn() => Send(ProtocolParser.Action("passUntilEndOfTurn"));
+        /// <summary>Forge's "yield until the stack resolves" (stops again if something interrupts it).</summary>
+        public bool PassUntilStackEmpty() => Send(ProtocolParser.Action("passUntilStackEmpty"));
+        /// <summary>Ends this seat's active yield (Forge's Cancel on its waiting prompt).</summary>
+        public bool CancelYield() => Send(ProtocolParser.Action("cancelYield"));
+
+        /// <summary>Forge's yield interrupts: what stops an end-of-turn / stack yield. Saved between games.</summary>
+        public sealed class YieldOptions
+        {
+            public bool attackers = true, opponentSpell = true, targeting = true, triggers, reveal, massRemoval = true;
+            public bool disableAutoYields;
+        }
+
+        public YieldOptions Yields { get; private set; } = Preferences.Yields;
+
+        public void SetYieldOptions(YieldOptions o, bool clearAutoYields = false)
+        {
+            Yields = o;
+            Preferences.Yields = o;
+            if (clearAutoYields) AutoYields.Clear();
+            SendYieldOptions(clearAutoYields);
+            Changed?.Invoke();
+        }
+
+        void SendYieldOptions(bool clearAutoYields = false)
+        {
+            var y = Yields;
+            Send(ProtocolParser.Action("setYieldOptions", o =>
+            {
+                o["interrupts"] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["attackers"] = y.attackers, ["opponentSpell"] = y.opponentSpell, ["targeting"] = y.targeting,
+                    ["triggers"] = y.triggers, ["reveal"] = y.reveal, ["massRemoval"] = y.massRemoval,
+                };
+                o["disableAutoYields"] = y.disableAutoYields;
+                if (clearAutoYields) o["clearAutoYields"] = true;
+            }));
+        }
 
         /// <summary>The auto-yield keys this player turned on (Forge keeps the real list; this is for showing it).</summary>
         public readonly Dictionary<string, string> AutoYields = new Dictionary<string, string>();
@@ -307,7 +363,7 @@ namespace MTGFabric.Game
         };
         public HashSet<string> MyTurnStops { get; } = new HashSet<string> { "MAIN1", "MAIN2" };
         public HashSet<string> OpponentTurnStops { get; } = new HashSet<string> { "END_OF_TURN" };
-        public bool AutoPass { get; private set; } = true;
+        public bool AutoPass { get; private set; } = Preferences.AutoPass;
         public bool FullControl { get; private set; }
 
         public void ToggleStop(bool myTurn, string phase)
@@ -334,13 +390,13 @@ namespace MTGFabric.Game
             Changed?.Invoke();
         }
 
-        void SendStops()
+        void SendStops(bool notify = true)
         {
             Send(FullControl
                 ? ProtocolParser.SetPhaseStops(StopPhases, StopPhases)
                 : ProtocolParser.SetPhaseStops(MyTurnStops, OpponentTurnStops));
             Send(ProtocolParser.Action("setAutoPass", o => o["enabled"] = AutoPass && !FullControl));
-            Changed?.Invoke();
+            if (notify) Changed?.Invoke();
         }
 
         /// <summary>Answers the pending request. The dialog closes right away; Forge continues with the answer.</summary>
@@ -368,6 +424,8 @@ namespace MTGFabric.Game
         public bool Mine;
         public CardState Card;  // the card that was played, for the preview
         public string Text;
+        /// <summary>Forge's log kind (TURN, COMBAT, DAMAGE...) for a game-log line; null for plays and notices.</summary>
+        public string Kind;
     }
 
     public enum CardHighlight { None, Playable, AutoTap, Selectable, Chosen }

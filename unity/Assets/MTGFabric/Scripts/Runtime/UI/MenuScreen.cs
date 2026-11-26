@@ -25,6 +25,8 @@ namespace MTGFabric.UI
         List<string> allDecks = new List<string>(); // every deck file, for the deck editor
         string myDeck;
         readonly List<string> aiDecks = new List<string>();
+        RectTransform settingsPage;
+        SettingsPage settings;
         RectTransform deckList, opponents, modeRow, countRow, difficultyRow, playPage, decksPage, tiles, importPopup;
         RawImage backdrop;
         readonly Dictionary<string, DeckModel> models = new Dictionary<string, DeckModel>();
@@ -51,6 +53,39 @@ namespace MTGFabric.UI
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
             Reload();
+            ShowPage(playPage); // a clean menu: Play page, no editor or popup left open
+        }
+
+        /// <summary>Closes the deck editor and the popups (another page or the menu itself is being shown).</summary>
+        void CloseOverlays()
+        {
+            editor?.Hide();
+            importPopup?.gameObject.SetActive(false);
+            joinPopup?.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// A menu popup in the menu's look: dimmed page, dark glass box with a gold hairline, the title in the
+        /// display face (gold capitals), an optional muted line under it. Returns the box (a column to fill).
+        /// </summary>
+        RectTransform Popup(string name, string title, string subtitle, float x0, float y0, float x1, float y1, out RectTransform popup)
+        {
+            popup = Ui.Stretch(Ui.Panel(root, name, new Color(0, 0, 0, 0.78f)).rectTransform);
+            Juice.Appear(popup.gameObject);
+            var box = Ui.Round(Ui.Panel(popup, "Box", new Color(0.05f, 0.07f, 0.1f, 0.96f))).rectTransform;
+            Ui.Anchor(box, x0, y0, x1, y1);
+            Ui.Glow(box, new Color(0, 0, 0, 0.7f), 30, new Vector2(0, -8));
+            var hairline = box.gameObject.AddComponent<Outline>();
+            hairline.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
+            hairline.effectDistance = new Vector2(1, -1);
+            Ui.VCol(box, 10, 24);
+            var t = Ui.Text(box, title.ToUpperInvariant(), 26, Theme.Gold, TextAlignmentOptions.Left);
+            if (Theme.Display != null) t.font = Theme.Display;
+            t.characterSpacing = 8;
+            t.fontStyle = FontStyles.Bold;
+            Ui.Size(t, -1, 40, -1, 0);
+            if (subtitle != null) Ui.Size(Ui.Text(box, subtitle, 15, Theme.TextDim), -1, 26, -1, 0);
+            return box;
         }
 
         public void Hide() => root.gameObject.SetActive(false);
@@ -86,6 +121,7 @@ namespace MTGFabric.UI
             NavButton(nav, "Play", Icons.CrossedSwords, () => ShowPage(playPage));
             NavButton(nav, "Decks", Icons.Cards, () => ShowPage(decksPage));
             NavButton(nav, "Join game", Icons.Player, ShowJoin);
+            NavButton(nav, "Settings", Icons.Cog, () => ShowPage(settingsPage));
 
             // Play page: deck tiles across the middle, opponents as seats, options, one big PLAY.
             playPage = Ui.Rect(root, "Play page");
@@ -137,6 +173,12 @@ namespace MTGFabric.UI
             grid.spacing = new Vector2(14, 14);
             BuildImportPopup();
             editor = new DeckEditor(root, () => ForgeServerSettings.CreateDefault(Application.dataPath), () => { Reload(); ShowPage(decksPage); });
+
+            // Settings page: sound, opponent speed, passing, window.
+            settingsPage = Ui.Rect(root, "Settings page");
+            Juice.Appear(settingsPage.gameObject, 0.985f);
+            Ui.Stretch(settingsPage, 300, 0, 20, 0);
+            settings = new SettingsPage(settingsPage);
 
             BuildJoinPopup();
             ShowPage(playPage);
@@ -319,14 +361,18 @@ namespace MTGFabric.UI
 
         void ShowPage(RectTransform page)
         {
+            CloseOverlays();
             playPage.gameObject.SetActive(page == playPage);
             decksPage.gameObject.SetActive(page == decksPage);
+            settingsPage.gameObject.SetActive(page == settingsPage);
             foreach (var kv in navButtons)
             {
-                bool on = (kv.Key == "Play" && page == playPage) || (kv.Key == "Decks" && page == decksPage);
+                bool on = (kv.Key == "Play" && page == playPage) || (kv.Key == "Decks" && page == decksPage)
+                          || (kv.Key == "Settings" && page == settingsPage);
                 kv.Value.GetComponentInChildren<TextMeshProUGUI>().color = on ? Theme.Gold : Theme.TextDim;
             }
             if (page == decksPage) RedrawTiles();
+            if (page == settingsPage) settings.Redraw();
         }
 
         /// <summary>One tile per deck: commander art, name, card count. Click to edit.</summary>
@@ -359,13 +405,8 @@ namespace MTGFabric.UI
 
         void BuildImportPopup()
         {
-            importPopup = Ui.Stretch(Ui.Panel(root, "Import popup", new Color(0, 0, 0, 0.75f)).rectTransform);
-            Juice.Appear(importPopup.gameObject);
-            var box = Ui.Round(Ui.Panel(importPopup, "Box", new Color(0.07f, 0.09f, 0.12f, 0.97f))).rectTransform;
-            Ui.Anchor(box, 0.3f, 0.12f, 0.7f, 0.88f);
-            Ui.VCol(box, 8, 16);
-            Ui.Size(Ui.Text(box, "Import from Moxfield", 22, Theme.Text), -1, 34, -1, 0);
-            Ui.Size(Ui.Text(box, "In Moxfield: Export, copy the list (any of its text exports) and paste it below.", 14, Theme.TextDim), -1, 24, -1, 0);
+            var box = Popup("Import popup", "Import from Moxfield",
+                "In Moxfield: Export, copy the list (any of its text exports) and paste it below.", 0.3f, 0.12f, 0.7f, 0.88f, out importPopup);
             importName = Input(box, "Deck name", false);
             Ui.Size(importName.GetComponent<RectTransform>(), -1, 40, -1, 0);
             importText = Input(box, "Paste the deck list here", true);
@@ -375,9 +416,11 @@ namespace MTGFabric.UI
             var row = Ui.Rect(box, "Buttons");
             Ui.Size(row, -1, 48, -1, 0);
             Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
-            Ui.Size(Ui.Button(row, "Cancel", () => importPopup.gameObject.SetActive(false), 18), 140);
-            var save = Ui.Primary(Ui.Button(row, "Import", SaveImport, 18));
-            Ui.Size(save, 140);
+            var cancelImport = Ui.Button(row, "Cancel", () => importPopup.gameObject.SetActive(false), 18);
+            Theme.Ghost(cancelImport);
+            Ui.Size(cancelImport, 160);
+            var save = Ui.Primary(Ui.Button(row, "Import", SaveImport, 20));
+            Ui.Size(save, 200);
             importPopup.gameObject.SetActive(false);
         }
 
@@ -391,7 +434,8 @@ namespace MTGFabric.UI
             return row;
         }
 
-        static void Choice(RectTransform row, string label, bool selected, Action onClick)
+        /// <summary>One segment of a choice row (the menu's chip style; also used by the Settings page).</summary>
+        internal static void Choice(RectTransform row, string label, bool selected, Action onClick)
         {
             var b = Ui.Button(row, label, () => onClick(), 16, "Button " + label);
             b.GetComponent<Image>().color = selected ? new Color(0.36f, 0.27f, 0.1f, 0.95f) : new Color(0.08f, 0.1f, 0.13f, 0.8f);
@@ -554,12 +598,8 @@ namespace MTGFabric.UI
 
         void BuildJoinPopup()
         {
-            joinPopup = Ui.Stretch(Ui.Panel(root, "Join popup", new Color(0, 0, 0, 0.75f)).rectTransform);
-            Juice.Appear(joinPopup.gameObject);
-            var box = Ui.Round(Ui.Panel(joinPopup, "Box", new Color(0.07f, 0.09f, 0.12f, 0.97f))).rectTransform;
-            Ui.Anchor(box, 0.35f, 0.3f, 0.65f, 0.72f);
-            Ui.VCol(box, 8, 16);
-            Ui.Size(Ui.Text(box, "Join a friend's game", 22, Theme.Text), -1, 34, -1, 0);
+            var box = Popup("Join popup", "Join a friend's game", "Ask the host for their address and join code.",
+                0.33f, 0.31f, 0.67f, 0.69f, out joinPopup);
             var address = Input(box, "Address (e.g. 192.168.1.20 or 192.168.1.20:7777)", false);
             var code = Input(box, "Join code", false);
             var name = Input(box, "Your name", false);
@@ -569,7 +609,9 @@ namespace MTGFabric.UI
             var row = Ui.Rect(box, "Buttons");
             Ui.Size(row, -1, 48, -1, 0);
             Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
-            Ui.Size(Ui.Button(row, "Cancel", () => joinPopup.gameObject.SetActive(false), 18), 140);
+            var cancelJoin = Ui.Button(row, "Cancel", () => joinPopup.gameObject.SetActive(false), 18);
+            Theme.Ghost(cancelJoin);
+            Ui.Size(cancelJoin, 160);
             var go = Ui.Button(row, "Join", () =>
             {
                 string host = address.text.Trim();
@@ -581,13 +623,14 @@ namespace MTGFabric.UI
                 onJoin(host, port, code.text.Trim().ToUpperInvariant(), myDeck, name.text.Trim().Length > 0 ? name.text.Trim() : "Friend");
             }, 18);
             Ui.Primary(go);
-            Ui.Size(go, 140);
+            Ui.Size(go, 200);
             joinPopup.gameObject.AddComponent<JoinPopupDeck>().Init(() => "Your deck: " + (myDeck == null ? "-" : DeckLibrary.DisplayName(myDeck)), deckHint);
             joinPopup.gameObject.SetActive(false);
         }
 
         void ShowJoin()
         {
+            CloseOverlays();
             joinPopup.gameObject.SetActive(true);
             joinPopup.SetAsLastSibling();
         }

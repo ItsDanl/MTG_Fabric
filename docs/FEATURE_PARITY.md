@@ -1,6 +1,6 @@
 # Feature parity: Forge and MTG Arena vs. MTG Fabric
 
-_Reviewed 2026-11-25; updated the same day after the first fixes._ ✅ have it · 🟡 partly · ❌ missing. "Bridge" = needs a protocol/`JsonGuiGame` change;
+_Reviewed 2026-11-25; updated 2026-11-26 (yields, game log, settings)._ ✅ have it · 🟡 partly · ❌ missing. "Bridge" = needs a protocol/`JsonGuiGame` change;
 "Client" = Unity only. Forge is the authority, so most rows only need Forge's existing mechanism exposed.
 
 ## 1. Priority, stops and passing (the user's main concern)
@@ -11,12 +11,12 @@ _Reviewed 2026-11-25; updated the same day after the first fixes._ ✅ have it �
 | Full control **while Ctrl is held** | – | ✅ hold Ctrl | ✅ (2026-11-25) | – |
 | Full control **locked on** | ✅ (no auto-pass) | ✅ Ctrl+Shift | ✅ (2026-11-25) Ctrl+Shift, "FULL CONTROL · LOCKED" over the ladder | – |
 | Pass to next stop (Space) | ✅ OK | ✅ | ✅ Space/Enter | – |
-| Pass turn, but stop if opponent acts (Enter) | ✅ end-turn yield + interrupts | ✅ | 🟡 Shift+Enter = Forge end-turn yield; interrupt settings not exposed | Bridge: set Forge's `YIELD_INTERRUPT_ON_*` prefs |
-| Pass unconditionally (Shift+Enter) | ✅ yield, interrupts off | ✅ | 🟡 same as above | see interrupts |
-| Yield until the stack is empty / resolve all | ✅ `autoPassUntilStackEmpty` | ✅ "Resolve all" | ❌ | Bridge + button on the stack |
-| Interrupt yield when an opponent casts / attacks / targets you / triggers / reveals / board wipe | ✅ six `YIELD_INTERRUPT_ON_*` options | 🟡 implicit | ❌ (Forge defaults only: spells + attackers) | Bridge action + settings page |
+| Pass turn, but stop if opponent acts (Enter) | ✅ end-turn yield + interrupts | ✅ | ✅ (2026-11-26) Shift+Enter = Forge end-turn yield; its interrupts set in Yield options / Settings | – |
+| Pass unconditionally (Shift+Enter) | ✅ yield, interrupts off | ✅ | ✅ turn every interrupt off in Yield options | – |
+| Yield until the stack is empty / resolve all | ✅ `autoPassUntilStackEmpty` | ✅ "Resolve all" | ✅ (2026-11-26) "Resolve all" above the main button (priority, 2+ items) | – |
+| Interrupt yield when an opponent casts / attacks / targets you / triggers / reveals / board wipe | ✅ six `YIELD_INTERRUPT_ON_*` options | 🟡 implicit | ✅ (2026-11-26) all six, gear › Yield options and menu › Settings (default: spells, attacks, targeting, board wipes) | – |
 | Auto-pass when you have nothing to do | ✅ `YIELD_AUTO_PASS_NO_ACTIONS` | ✅ | ✅ | – |
-| Cancel an active yield | ✅ Cancel on the lock input | ✅ | 🟡 since the mulligan fix Forge's "Waiting…" prompt enables Cancel while a yield is active; untested | Test it; `updateAutoPassPrompt` is still a no-op in the bridge |
+| Cancel an active yield | ✅ Cancel on the lock input | ✅ | ✅ (2026-11-26) the state reports the yield; a pill over the main button shows it, click to stop (tested) | – |
 
 ## 2. Triggers and repeated abilities
 | Feature | Forge | Arena | Us | Work |
@@ -24,7 +24,7 @@ _Reviewed 2026-11-25; updated the same day after the first fixes._ ✅ have it �
 | Auto-yield a specific ability ("always pass for this") | ✅ `setShouldAutoYield`, shortcut Y/N | ✅ right-click stack item | ✅ (2026-11-25) "Always pass" under the stack spotlight | – |
 | Optional trigger: always accept / always decline | ✅ `setTriggerDecision` | ✅ | ✅ (2026-11-25) "Always yes / no" under the stack spotlight (your optional triggers) | – |
 | Order simultaneous triggers | ✅ request | ✅ (auto option) | ✅ via request popup | – |
-| Disable all auto-yields / auto-triggers | ✅ | – | ❌ | Bridge, settings |
+| Disable all auto-yields / auto-triggers | ✅ | – | ✅ (2026-11-26) Yield options: ignore / forget all | – |
 
 ## 3. Actions and shortcuts
 | Feature | Forge | Arena | Us | Work |
@@ -41,7 +41,7 @@ _Reviewed 2026-11-25; updated the same day after the first fixes._ ✅ have it �
 ## 4. Information
 | Feature | Forge | Arena | Us | Work |
 |---|---|---|---|---|
-| Game log (every event, not just plays) | ✅ console | 🟡 | 🟡 history = what was played | Bridge: forward Forge's game log |
+| Game log (every event, not just plays) | ✅ console | 🟡 | ✅ (2026-11-26) Forge's log (lands, combat, damage, life, zone changes, turns) in the history column | – |
 | Targeting arrows | ✅ | ✅ | ✅ | – |
 | Combat view (who attacks whom) | ✅ | ✅ | ✅ labels + arrows | – |
 | Graveyard / exile / revealed cards of anyone | ✅ | ✅ | ✅ popups | – |

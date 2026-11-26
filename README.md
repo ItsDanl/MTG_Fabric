@@ -26,8 +26,7 @@ Unity is the screen, and Forge's open-source rules engine handles the rules, car
 - Icons: [Mana](https://github.com/andrewgioia/mana) font by Andrew Gioia (SIL OFL 1.1; symbols © Wizards of the Coast)
   [Cinzel](https://github.com/googlefonts/cinzel) and [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) (SIL OFL 1.1),
   and [RPG Awesome](https://github.com/nagoshiashumari/Rpg-Awesome) (SIL OFL 1.1; icons from game-icons.net, CC BY 3.0).
-- Sounds (CC0): [Kenney](https://kenney.nl) Casino Audio, Interface Sounds and RPG Audio; "Magic spell SFX" by JaggedStone
-  ([OpenGameArt](https://opengameart.org/content/magic-spell-sfx)). Details in `unity/Assets/MTGFabric/Resources/Audio/LICENSES.md`.
+- Sounds (CC0): [Kenney](https://kenney.nl) Casino Audio, Interface Sounds and RPG Audio. Details in `unity/Assets/MTGFabric/Resources/Audio/LICENSES.md`.
   See `unity/Assets/MTGFabric/Resources/Fonts/LICENSES.md`.
 
 ## Forge patches
