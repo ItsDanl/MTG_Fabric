@@ -1,0 +1,106 @@
+# Makes the zip you send to friends: dist\MTG-Fabric-<date>.zip
+#
+# Friends need NOTHING installed: the zip holds the game, its own Java runtime (made here with jlink) and Forge's data.
+#
+# Before running this:
+#   1. .\tools\build-bridge.ps1                (Java side)
+#   2. In Unity: menu  MTG Fabric > Build Windows   (writes unity\Builds\Windows\MTG Fabric.exe)
+# Then (PowerShell, repo root):
+#   .\tools\package-windows.ps1
+#
+# Layout of the package (the "engine" folder mirrors this repo, so the game finds everything the same way):
+#   MTG Fabric\MTG Fabric.exe ...            the Unity game
+#   MTG Fabric\engine\runtime\               Java (jlink image, ~80 MB)
+#   MTG Fabric\engine\bridge\target\         mtg-bridge.jar + lib\ (Forge and libraries)
+#   MTG Fabric\engine\bridge\test-decks\     starter decks
+#   MTG Fabric\engine\build\forge-gui\res\   Forge's data, cards packed in one zip (make-forge-runtime.ps1)
+#   MTG Fabric\engine\content\               our custom cards and boss emblems
+#   MTG Fabric\engine\package.txt            marker: "this is a packaged game"
+#   MTG Fabric\source\ and LICENSES\         GPL: Forge's licence, our Forge patches and bridge source
+param([string]$Jdk = $env:JAVA_HOME)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+$game = Join-Path $root 'unity\Builds\Windows'
+$jar = Join-Path $root 'bridge\target\mtg-bridge.jar'
+if (-not (Test-Path "$game\MTG Fabric.exe")) { throw "No Unity build. In Unity use the menu: MTG Fabric > Build Windows." }
+if (-not (Test-Path $jar)) { throw "No bridge jar. Run .\tools\build-bridge.ps1 first." }
+if (-not $Jdk -or -not (Test-Path "$Jdk\bin\jlink.exe")) { throw "jlink not found. Set JAVA_HOME to a JDK (17 or newer), or pass -Jdk <folder>." }
+
+# Warn when the Unity build is older than the newest C# file (you probably forgot to rebuild it).
+$newestCs = Get-ChildItem unity\Assets\MTGFabric -Recurse -Filter *.cs | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($newestCs.LastWriteTime -gt (Get-Item "$game\MTG Fabric.exe").LastWriteTime) {
+    Write-Warning "The Unity build is older than $($newestCs.Name). Rebuild it (MTG Fabric > Build Windows) unless you know it's fine."
+}
+
+# Cards in one zip (fast startup on friends' PCs too).
+& (Join-Path $PSScriptRoot 'make-forge-runtime.ps1')
+
+$date = Get-Date -Format 'yyyy-MM-dd'
+$dist = Join-Path $root 'dist'
+$out = Join-Path $dist 'MTG Fabric'
+$engine = Join-Path $out 'engine'
+# Only ever deletes inside dist\ (a fresh package every time).
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+New-Item -ItemType Directory -Force $engine | Out-Null
+
+function Mirror($from, $to, [string[]]$extra = @()) {
+    robocopy $from $to /MIR /NFL /NDL /NJH /NJS /NP @extra | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "Copy failed: $from (robocopy exit $LASTEXITCODE)" }
+}
+
+Write-Host "1/5 Game ..."
+Mirror $game $out @('/XD', (Join-Path $game 'MTG Fabric_BurstDebugInformation_DoNotShip'))
+
+Write-Host "2/5 Java runtime (jlink) ..."
+# java.se = every standard Java module Forge might touch (AWT image classes, XML, SQL types, scripting...);
+# jdk.unsupported for libraries that use sun.misc.Unsafe; jdk.zipfs/jdk.charsets for zip files and text encodings.
+& "$Jdk\bin\jlink.exe" --add-modules java.se,jdk.unsupported,jdk.zipfs,jdk.charsets `
+    --strip-debug --no-header-files --no-man-pages --output (Join-Path $engine 'runtime')
+if ($LASTEXITCODE -ne 0) { throw "jlink failed (exit $LASTEXITCODE). Try another JDK: -Jdk 'C:\Program Files\Eclipse Adoptium\jdk-21...'" }
+
+Write-Host "3/5 Engine: bridge, Forge data, custom cards, decks ..."
+New-Item -ItemType Directory -Force "$engine\bridge\target" | Out-Null
+Copy-Item $jar "$engine\bridge\target\"
+Mirror (Join-Path $root 'bridge\target\lib') "$engine\bridge\target\lib"
+Mirror (Join-Path $root 'build\forge-gui') "$engine\build\forge-gui"
+Mirror (Join-Path $root 'content') "$engine\content"
+Mirror (Join-Path $root 'bridge\test-decks') "$engine\bridge\test-decks" @('/XF', 'test-*')   # test-* decks are for automated tests only
+Set-Content "$engine\package.txt" "MTG Fabric package $date. The game uses this folder as its engine (see ForgeServerSettings.FindRoot)."
+
+Write-Host "4/5 Licences and source (GPL) ..."
+$lic = Join-Path $out 'LICENSES'
+New-Item -ItemType Directory -Force $lic | Out-Null
+Copy-Item (Join-Path $root 'vendor\forge\LICENSE') (Join-Path $lic 'Forge-GPL-3.0.txt')
+Copy-Item (Join-Path $root 'unity\Assets\MTGFabric\Resources\Fonts\LICENSES.md') (Join-Path $lic 'Fonts.md')
+Copy-Item (Join-Path $root 'unity\Assets\MTGFabric\Resources\Audio\LICENSES.md') (Join-Path $lic 'Sounds.md')
+$forgeCommit = (Get-Content (Join-Path $root 'vendor\forge\.git\HEAD') -Raw).Trim()
+@"
+MTG Fabric is a free, non-commercial game made for friends. It is not affiliated with Wizards of the Coast.
+Magic: The Gathering card names and text are property of Wizards of the Coast. Card images are downloaded
+from Scryfall (https://scryfall.com) on first use; none are included.
+
+Rules engine: Forge (https://github.com/Card-Forge/forge), GPL-3.0 (Forge-GPL-3.0.txt), commit $forgeCommit,
+with the small changes in ..\source\patches. Our bridge to Forge is in ..\source\bridge (also GPL-3.0).
+Java runtime in engine\runtime: OpenJDK, GPL-2.0 with the Classpath Exception (see engine\runtime\legal).
+Fonts and sounds: see Fonts.md and Sounds.md.
+"@ | Set-Content (Join-Path $lic 'NOTICE.txt')
+$src = Join-Path $out 'source'
+Mirror (Join-Path $root 'patches') "$src\patches"
+Mirror (Join-Path $root 'bridge\src') "$src\bridge\src"
+Copy-Item (Join-Path $root 'bridge\pom.xml') "$src\bridge\"
+Copy-Item (Join-Path $root 'docs\FRIENDS-README.txt') (Join-Path $out 'README.txt')
+
+Write-Host "5/5 Zipping ..."
+$zip = Join-Path $dist "MTG-Fabric-$date.zip"
+if (Test-Path $zip) { Remove-Item $zip }
+# Windows' built-in tar writes standard zip files (-a picks the format from the .zip name) and is much faster than Compress-Archive.
+Push-Location $dist
+tar.exe -a -c -f $zip 'MTG Fabric'
+$code = $LASTEXITCODE
+Pop-Location
+if ($code -ne 0) { throw "Zipping failed (exit $code)." }
+
+$mb = [math]::Round((Get-Item $zip).Length / 1MB)
+Write-Host "OK: $zip ($mb MB). Test it: unzip somewhere else, run MTG Fabric.exe, start a game."

@@ -57,6 +57,8 @@ namespace MTGFabric.Game
         public event Action AlertUser;
         /// <summary>Every message, for the debug log.</summary>
         public event Action<string> Log;
+        /// <summary>A new line of Forge's game log (not on an undo reset): lands played, cards dying, damage...</summary>
+        public event Action<HistoryEntry> GameLogAdded;
 
         public GameSession(ForgeConnection connection)
         {
@@ -152,12 +154,17 @@ namespace MTGFabric.Game
                     // Forge's game log: lands played, combat, damage, life, cards moving, turns... (plays come from the stack).
                     if (lm.reset) { History.RemoveAll(h => h.Kind != null); HistoryResets++; }
                     foreach (var e in lm.entries)
-                        AddEntry(new HistoryEntry
+                    {
+                        var entry = new HistoryEntry
                         {
                             Kind = e.kind,
                             Text = System.Text.RegularExpressions.Regex.Replace(e.text ?? "", @" \(\d+\)", ""),
                             Card = e.cardId.HasValue ? FindCard(e.cardId.Value)?.Face() : null,
-                        });
+                            CardId = e.cardId,
+                        };
+                        AddEntry(entry);
+                        if (!lm.reset) GameLogAdded?.Invoke(entry);
+                    }
                     break;
                 case PromptMessage p:
                     Prompt = p;
@@ -302,7 +309,9 @@ namespace MTGFabric.Game
         public bool Concede() => Send(ProtocolParser.Concede());
         public bool ReorderHand(int cardId, int index) =>
             Send(ProtocolParser.Action("reorderHand", o => { o["cardId"] = cardId; o["index"] = index; }));
-        public bool PassUntilEndOfTurn() => Send(ProtocolParser.Action("passUntilEndOfTurn"));
+        /// <summary>Pass to the end of the turn; it stops when your yield interrupts fire unless told to ignore them.</summary>
+        public bool PassUntilEndOfTurn(bool ignoreInterrupts = false) =>
+            Send(ProtocolParser.Action("passUntilEndOfTurn", o => { if (ignoreInterrupts) o["ignoreInterrupts"] = true; }));
         /// <summary>Sends one of the fixed emotes to every player at the table.</summary>
         public bool SendEmote(string emote) => Send(ProtocolParser.Action("emote", o => o["emote"] = emote));
         /// <summary>Forge's "yield until the stack resolves" (stops again if something interrupts it).</summary>
@@ -434,6 +443,8 @@ namespace MTGFabric.Game
         public string Text;
         /// <summary>Forge's log kind (TURN, COMBAT, DAMAGE...) for a game-log line; null for plays and notices.</summary>
         public string Kind;
+        /// <summary>The card Forge's log line is about, if any.</summary>
+        public int? CardId;
     }
 
     public enum CardHighlight { None, Playable, AutoTap, Selectable, Chosen }

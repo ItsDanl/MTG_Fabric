@@ -109,6 +109,25 @@ namespace MTGFabric.Protocol
         /// <summary>Every keyword on the card with its reminder text (Forge's), for the hover panel.</summary>
         public List<KeywordReminder> reminders;
 
+        /// <summary>The other side of a double-faced / modal / adventure / split card (null for normal cards).</summary>
+        public CardState back;
+
+        /// <summary>The same card with its other side shown first (and this side as its back); itself if it has none.</summary>
+        public CardState Flipped()
+        {
+            if (back == null) return this;
+            var front = (CardState)MemberwiseClone();
+            front.back = null;
+            var b = (CardState)back.MemberwiseClone();
+            b.id = id;
+            b.back = front;
+            b.tapped = tapped;
+            b.controllerId = controllerId;
+            b.ownerId = ownerId;
+            b.commander = commander;
+            return b;
+        }
+
         public bool HasKeyword(string k) => keywords != null && keywords.Contains(k);
 
         public bool IsCreature => power.HasValue && toughness.HasValue;
@@ -131,6 +150,8 @@ namespace MTGFabric.Protocol
     {
         public int id;
         public string text = "";
+        /// <summary>"spell", "ability" (activated) or "trigger"; null from an older bridge.</summary>
+        public string kind;
         public int sourceCardId = -1;
         public int controllerId = -1;
         public List<int> targetCardIds = new List<int>();

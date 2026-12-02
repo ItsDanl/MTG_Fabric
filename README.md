@@ -65,7 +65,7 @@ from `forge-gui`), with every screen call translated to JSON. Protocol v2 in [do
 7 boss emblems so far, all tested in 4-heroes-vs-boss fights (`experiments/TeamBattleTest.java`).
 
 ## Building and running on Windows
-See **[DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)** (Build instructions). Short version: run `.\tools\build-bridge.ps1`,
+See **[DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)** (Build instructions). Short version: run `.\tools\build-bridge.ps1` and `.\tools\make-forge-runtime.ps1`,
 then open `unity/` in Unity 6000.3 and press Play — Unity starts the Forge server by itself.
 Java tools run with `java -cp bridge/target/mtg-bridge.jar mtgbridge.<ClassName> ...`.
 

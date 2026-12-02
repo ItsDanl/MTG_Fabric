@@ -69,7 +69,8 @@ Checked against Arena's in-game features one by one; ✅ = we have it, ➕ = we 
 | Click / drag a card to play it; playable cards glow | ✅ same, also from the command zone (commander pedestal) |
 | Auto-pay, click lands to pay manually | ✅ Auto + manual; Esc cancels and untaps |
 | Targeting arrows, attack/block by click or drag | ✅ arrows; drag a creature onto a player or planeswalker to choose whom it attacks |
-| Pass / resolve / resolve all / pass turn | ✅ Space, Resolve all, Shift+Enter; ➕ a pill shows an active pass and stops it |
+| Keys (Arena: Space = pass, Enter = pass turn unless an opponent acts, Shift+Enter = pass turn even if they do, Ctrl / Ctrl+Shift = full control, Z = undo, Esc = menu) | ✅ same bindings (2026-11-26); Esc first cancels what is in progress, else opens the gear menu |
+| Pass / resolve / resolve all / pass turn | ✅ Space, Resolve all, Enter, Shift+Enter; ➕ a pill shows an active pass and stops it |
 | Phase stops, full control (Ctrl / Ctrl+Shift) | ✅ ➕ one stop per step (10 steps) for your turn and opponents' turns |
 | Auto-yield for a repeated ability | ✅ ➕ also Always yes / Always no for your optional triggers, and six interrupt options |
 | Card zoom on hover | ✅ ➕ Oracle text and every keyword explained beside it |
@@ -79,6 +80,10 @@ Checked against Arena's in-game features one by one; ✅ = we have it, ➕ = we 
 | Undo | ➕ Z undoes where the rules allow (Forge) |
 | Commander: tax, commander damage, 4 players, free first mulligan | ✅ |
 | Rules engine | Forge (every card it supports; cards without a script are reported when the deck is checked) |
+
+Arena's keys are from fan guides (no official list was found): [Beginner's guide to MTGA: hotkeys](https://sites.google.com/view/beginners-guide-to-mtga/hotkeys-and-using-the-interface),
+[Draftsim: MTG Arena keyboard shortcuts](https://draftsim.com/mtg-arena-keyboard-shortcuts/). Arena's L (show phases) is not needed: the phase
+ladder is always shown.
 
 Not like Arena on purpose: no turn timer (friends), no cosmetics or store (never any monetisation).
 Open: sideboarding between games (not used in Commander). Every decision view has been seen in a real test game

@@ -19,7 +19,9 @@ namespace MTGFabric.Cards
             var files = Directory.GetFiles(UserFolder, "*.txt").OrderBy(Path.GetFileName).ToList();
             string testDecks = repoRoot == null ? null : Path.Combine(repoRoot, "bridge", "test-decks");
             if (testDecks != null && Directory.Exists(testDecks))
-                files.AddRange(Directory.GetFiles(testDecks, "*.txt").OrderBy(Path.GetFileName));
+                // "test-*" decks only exist for the automated tests (they start games directly): not for players.
+                files.AddRange(Directory.GetFiles(testDecks, "*.txt").Where(f => !Path.GetFileName(f).StartsWith("test-"))
+                    .OrderBy(Path.GetFileName));
             return files;
         }
 

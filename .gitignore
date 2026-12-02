@@ -21,3 +21,6 @@ bridge/target/
 
 # Temporary scenes the Unity test runner leaves behind when a run is interrupted
 unity/Assets/InitTestScene*
+
+# Packages for friends (tools/package-windows.ps1)
+dist/

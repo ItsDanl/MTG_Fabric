@@ -24,8 +24,15 @@ git fetch --depth 1 origin 24b9d9660371331996bd8e8b897072e05f9962cc; git checkou
 # Java side (Forge into ~/.m2 the first time, then the bridge jar)
 .\tools\build-bridge.ps1
 
+# Forge's data with the ~34,000 card scripts packed into one zip (build\forge-gui). Unity uses it automatically;
+# without it Forge opens every card file at each start (2.5 s on a good day, 55 s to 2+ min with antivirus scanning).
+# Re-run after updating vendor/forge (it skips itself when nothing changed).
+.\tools\make-forge-runtime.ps1
+
 # Unity: one-time setup (TextMeshPro resources, main scene, player settings)
 & "D:\Unity\6000.3.2f1\Editor\Unity.exe" -batchmode -nographics -projectPath unity -executeMethod MTGFabric.EditorTools.ProjectSetup.Run
+# Zip for friends (after build-bridge and MTG Fabric > Build Windows): dist\MTG-Fabric-<date>.zip
+.\tools\package-windows.ps1
 # Then open unity/ in Unity Hub and press Play — or build the .exe:
 & "D:\Unity\6000.3.2f1\Editor\Unity.exe" -batchmode -quit -projectPath unity -executeMethod MTGFabric.EditorTools.BuildWindows.Run
 ```
@@ -179,7 +186,7 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
-- Packaging (Phase 7): install folder with a jlink runtime (tested, 82 MB) + jar + Forge res + GPL notice.
+- Packaging (Phase 7): `tools/package-windows.ps1` written (2026-11-29) — game + jlink Java + `engine/` folder laid out like the repo (found via `engine/package.txt`) + licences/source + `README.txt` (`docs/FRIENDS-README.txt`) → `dist/MTG-Fabric-<date>.zip`. Not yet run end to end on a clean PC.
 - Polish ideas from the user's research doc not done yet: MTGO-style number shortcuts, colour-blind option,
   a richer action log.
 - Campaign mode: on hold until the game plays better than Arena (user's decision).

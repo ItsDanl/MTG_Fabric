@@ -42,6 +42,9 @@ namespace MTGFabric.UI
 
         /// <summary>Extra offset of the visuals (e.g. a hovered card rising out of a row).</summary>
         public Vector2 Lift;
+        /// <summary>Where the card leans to (eased): attackers lean toward the opponent they attack.</summary>
+        public Vector2 Lean;
+        Vector2 leanNow;
 
         /// <summary>A short sideways shake (e.g. Forge refused the click).</summary>
         public void Shake() => shakeAge = 0;
@@ -115,7 +118,8 @@ namespace MTGFabric.UI
                 if (shakeAge > 0.3f) shakeAge = -1;
             }
             float bob = bobAmp > 0 ? Mathf.Sin(Time.unscaledTime * 1.8f + (card?.id ?? 0)) * bobAmp : 0;
-            motion.anchoredPosition = motionOffset + new Vector2(shake, bob) + Lift;
+            leanNow = Vector2.Lerp(leanNow, Lean, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
+            motion.anchoredPosition = motionOffset + new Vector2(shake, bob) + Lift + leanNow;
             if (!Mathf.Approximately(shownTapAngle, tapAngle))
             {
                 shownTapAngle = Mathf.Lerp(shownTapAngle, tapAngle, t);
@@ -479,6 +483,22 @@ namespace MTGFabric.UI
                 pt.textWrappingMode = TextWrappingModes.NoWrap;
                 pt.overflowMode = TextOverflowModes.Overflow;
                 pt.raycastTarget = false;
+                if (card.damage > 0)
+                {
+                    // Damage marked this turn: a red edge on the P/T box and a red "-N" beside it.
+                    o.effectColor = new Color(0.97f, 0.44f, 0.44f, 0.9f);
+                    float hurtSize = Mathf.Max(20, h * 0.13f);
+                    var hurt = Circle(badges, new Vector2(1, 0),
+                        new Vector2(-w * 0.03f - w * 0.36f - hurtSize * 0.45f, h * 0.025f + h * 0.055f), hurtSize,
+                        new Color(0.6f, 0.08f, 0.08f, 0.95f), new Color(1, 0.6f, 0.6f, 0.8f));
+                    var ht = Ui.Text(hurt, "-" + card.damage, hurtSize * 0.5f, Color.white, TextAlignmentOptions.Center);
+                    Ui.Stretch(ht.rectTransform);
+                    ht.fontStyle = FontStyles.Bold;
+                    ht.textWrappingMode = TextWrappingModes.NoWrap;
+                    ht.overflowMode = TextOverflowModes.Overflow;
+                    ht.raycastTarget = false;
+                    Tooltip.Attach(hurt.GetComponent<Image>(), "<b>" + card.damage + " damage</b>\n<color=#C9CED8>Marked on it this turn; it dies if damage reaches its toughness. Removed at the end of the turn.</color>");
+                }
             }
         }
 

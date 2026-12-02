@@ -94,4 +94,22 @@ namespace MTGFabric.UI
             if (age > 1.4f) Destroy(gameObject);
         }
     }
+    /// <summary>Keeps this rect over another one (same parent), grown by <see cref="Padding"/> on each side.</summary>
+    public sealed class FollowRect : MonoBehaviour
+    {
+        public RectTransform Target;
+        public Vector2 Padding, Offset;
+
+        void LateUpdate()
+        {
+            if (Target == null) return;
+            var rt = (RectTransform)transform;
+            rt.anchorMin = Target.anchorMin;
+            rt.anchorMax = Target.anchorMax;
+            rt.pivot = Target.pivot;
+            rt.anchoredPosition = Target.anchoredPosition + Offset;
+            rt.sizeDelta = Target.sizeDelta + Padding * 2;
+        }
+    }
+
 }

@@ -69,6 +69,8 @@ public class StateJson {
                 JsonObject s = new JsonObject();
                 s.addProperty("id", item.getId());
                 s.addProperty("text", item.getText());
+                // What kind of thing this is, so the screen can say "cast" / "activated" / "triggered".
+                s.addProperty("kind", item.isTrigger() ? "trigger" : item.isAbility() ? "ability" : "spell");
                 s.addProperty("sourceCardId", item.getSourceCard() == null ? -1 : item.getSourceCard().getId());
                 s.addProperty("controllerId", item.getActivatingPlayer() == null ? -1 : item.getActivatingPlayer().getId());
                 // For "always pass for this" / "always yes / no" (Forge's auto-yield keys).
@@ -200,6 +202,27 @@ public class StateJson {
             if (state.getType() != null && state.getType().isCreature()) {
                 o.addProperty("power", state.getPower());
                 o.addProperty("toughness", state.getToughness());
+            }
+        }
+        // The other side of a double-faced, modal, adventure or split card (what Forge calls its alternate state),
+        // so the screen can show both sides. Only for cards whose face is visible anyway.
+        if (!hidden && c.hasAlternateState()) {
+            CardStateView alt = c.getAlternateState();
+            if (alt != null && alt.getName() != null && !alt.getName().isEmpty() && !alt.getName().equals(state.getName())) {
+                JsonObject back = new JsonObject();
+                back.addProperty("id", c.getId());
+                back.addProperty("name", alt.getName());
+                back.addProperty("setCode", alt.getSetCode());
+                String backNumber = collectorNumber(alt);
+                if (backNumber != null) back.addProperty("number", backNumber);
+                back.addProperty("manaCost", alt.getManaCost() == null ? "" : alt.getManaCost().toString());
+                back.addProperty("typeLine", alt.getType() == null ? "" : alt.getType().toString());
+                back.addProperty("text", alt.getOracleText());
+                if (alt.getType() != null && alt.getType().isCreature()) {
+                    back.addProperty("power", alt.getPower());
+                    back.addProperty("toughness", alt.getToughness());
+                }
+                o.add("back", back);
             }
         }
         o.addProperty("tapped", c.isTapped());

@@ -32,6 +32,8 @@ namespace MTGFabric.Engine
         volatile ServerStatus status = ServerStatus.NotStarted;
         volatile int exitCode;
         DateTime startedAt;
+        /// <summary>Forge reads loose card files (slow); used to explain a startup timeout.</summary>
+        bool looseCardFiles;
 
         public ServerStatus Status => status;
         public int ExitCode => exitCode;
@@ -52,6 +54,7 @@ namespace MTGFabric.Engine
             if (process != null) throw new InvalidOperationException("Server already started.");
             Port = port;
             startedAt = DateTime.Now;
+            looseCardFiles = settings.UsesLooseCardFiles;
 
             var problems = settings.Validate();
             if (problems.Count > 0)
@@ -117,7 +120,11 @@ namespace MTGFabric.Engine
         {
             if (status == ServerStatus.Starting && Uptime.TotalSeconds > timeoutSeconds)
             {
-                Fail("The Forge server did not become ready within " + timeoutSeconds + " seconds.");
+                string hint = looseCardFiles
+                    ? "\nForge was still reading its ~34,000 card files. Pack them into one fast file (PowerShell, repo folder):\n" +
+                      "  .\\tools\\make-forge-runtime.ps1"
+                    : "\nSee the forge-server log in the Logs folder for the last thing Forge printed.";
+                Fail("The Forge server did not become ready within " + timeoutSeconds + " seconds." + hint);
                 Stop();
             }
         }

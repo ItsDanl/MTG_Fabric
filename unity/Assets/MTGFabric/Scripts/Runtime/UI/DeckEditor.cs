@@ -109,7 +109,7 @@ namespace MTGFabric.UI
             top.offsetMin = new Vector2(0, -68);
             top.offsetMax = Vector2.zero;
             Ui.HRow(top, 12, 12, TextAnchor.MiddleLeft);
-            var back = Ui.Button(top, "Back", () => { root.gameObject.SetActive(false); onClose(); }, 18);
+            var back = Ui.Button(top, "Back", TryClose, 18);
             Theme.Ghost(back);
             Ui.Size(back, 110);
             nameInput = MenuScreen.Input(top, "Deck name", false);
@@ -493,24 +493,51 @@ namespace MTGFabric.UI
         void Search()
         {
             string text = searchInput.text.Trim();
-            var identity = deck.Commanders.SelectMany(c => CardData.Instance.Cached(c.Name)?.color_identity ?? new List<string>()).Distinct().ToList();
-            string q = (text.Length == 0 ? "" : text + " ") + "legal:commander" +
-                       (deck.Commanders.Count > 0 ? " id<=" + (identity.Count == 0 ? "c" : string.Concat(identity)).ToLowerInvariant() : "");
+            var known = deck.Commanders.Select(c => CardData.Instance.Cached(c.Name)).ToList();
+            // Filter by colour identity only when every commander's colours are known (unknown is not colourless).
+            bool filter = deck.Commanders.Count > 0 && known.All(k => k != null);
+            var identity = known.Where(k => k != null).SelectMany(k => k.color_identity).Distinct().ToList();
+            string unfiltered = (text.Length == 0 ? "" : text + " ") + "legal:commander";
+            string colours = (identity.Count == 0 ? "c" : string.Concat(identity)).ToLowerInvariant();
+            string q = unfiltered + (filter ? " id<=" + colours : "");
             if (q == shownQuery) return; // these results are already on screen
             shownQuery = q;
             CardData.Instance.Search(q, found =>
             {
                 if (q != shownQuery) return; // a newer search replaced this one
-                Ui.Clear(results);
-                foreach (var info in found.Take(60))
+                if (found.Count > 0 || text.Length == 0 || !filter)
                 {
-                    var card = new CardState { id = -1, name = info.name, setCode = info.set, number = info.collector_number, typeLine = info.type_line, manaCost = info.mana_cost };
-                    var c = info;
-                    var w = CardWidget.Create(results, card, CardHighlight.None, 1.25f, _ => { }, _ => AddCard(c));
-                    w.gameObject.AddComponent<HoverLift>();
-                    ShowOnHover(w.gameObject, info.name, CardImages.Printing(info.set, info.collector_number));
+                    ShowResults(found, true);
+                    if (text.Length > 0) Status(found.Count == 0 ? "No cards found for \"" + text + "\"." : ""); // clear an old "outside your colours" note
+                    return;
                 }
+                // Nothing in the commander's colours: say why, and show what exists outside them (dimmed, not addable).
+                CardData.Instance.Search(unfiltered, outside =>
+                {
+                    if (q != shownQuery) return;
+                    ShowResults(outside, false);
+                    Status(outside.Count == 0
+                        ? "No cards found for \"" + text + "\"."
+                        : "<color=#E2C275>Outside your commander's colours</color> (" + colours.ToUpperInvariant() +
+                          "): these can't go in this deck. Commander decks may only use cards within the commander's colour identity.");
+                });
             });
+        }
+
+        /// <summary>Fills the results grid; cards outside the commander's colours are dimmed and can't be added.</summary>
+        void ShowResults(List<CardInfo> found, bool addable)
+        {
+            Ui.Clear(results);
+            foreach (var info in found.Take(60))
+            {
+                var card = new CardState { id = -1, name = info.name, setCode = info.set, number = info.collector_number, typeLine = info.type_line, manaCost = info.mana_cost };
+                var c = info;
+                var w = CardWidget.Create(results, card, CardHighlight.None, 1.25f, _ => { },
+                    _ => { if (addable) AddCard(c); else Status("<color=#E2C275>" + c.name + "</color> is outside your commander's colours."); });
+                w.gameObject.AddComponent<HoverLift>();
+                if (!addable) Ui.GetOrAdd<CanvasGroup>(w.gameObject).alpha = 0.45f;
+                ShowOnHover(w.gameObject, info.name, CardImages.Printing(info.set, info.collector_number));
+            }
         }
 
         /// <summary>Saves to your decks folder (a repo test deck is saved as your own copy).</summary>
@@ -528,6 +555,61 @@ namespace MTGFabric.UI
             Status("Saved.");
             UpdateValidate();
             return target;
+        }
+
+        /// <summary>Cards or name changed since the deck was opened or last saved.</summary>
+        bool Unsaved => deck != null && (deck.ToText() != baseline || nameInput.text.Trim() != (deck.Name ?? "").Trim());
+
+        RectTransform leavePopup;
+
+        /// <summary>Back: leave straight away, or first ask "Save changes?" when there are unsaved edits.</summary>
+        void TryClose()
+        {
+            if (!Unsaved) { Close(); return; }
+            if (leavePopup != null) UnityEngine.Object.Destroy(leavePopup.gameObject);
+            leavePopup = Ui.Stretch(Ui.Panel(root, "Save Changes Popup", new Color(0, 0, 0, 0.7f)).rectTransform);
+            Juice.Appear(leavePopup.gameObject);
+            var box = Ui.Round(Ui.Panel(leavePopup, "Box", new Color(0.05f, 0.07f, 0.1f, 0.97f))).rectTransform;
+            Ui.Anchor(box, 0.5f, 0.5f, 0.5f, 0.5f);
+            box.sizeDelta = new Vector2(520, 210);
+            var hairline = box.gameObject.AddComponent<Outline>();
+            hairline.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
+            hairline.effectDistance = new Vector2(1, -1);
+            var title = Ui.Text(box, "SAVE CHANGES?", 26, Theme.Gold, TextAlignmentOptions.TopLeft, "Title");
+            if (Theme.Display != null) title.font = Theme.Display;
+            title.characterSpacing = 8;
+            Ui.Anchor(title.rectTransform, 0, 1, 1, 1);
+            title.rectTransform.offsetMin = new Vector2(26, -64);
+            title.rectTransform.offsetMax = new Vector2(-26, -22);
+            string name = nameInput.text.Trim().Length > 0 ? nameInput.text.Trim() : "this deck";
+            var msg = Ui.Text(box, "You changed <b>" + name + "</b> since it was last saved.", 16, Theme.TextDim, TextAlignmentOptions.TopLeft, "Message");
+            Ui.Anchor(msg.rectTransform, 0, 1, 1, 1);
+            msg.rectTransform.offsetMin = new Vector2(26, -110);
+            msg.rectTransform.offsetMax = new Vector2(-26, -70);
+            var row = Ui.Rect(box, "Buttons");
+            Ui.Anchor(row, 0, 0, 1, 0);
+            row.offsetMin = new Vector2(26, 22);
+            row.offsetMax = new Vector2(-26, 70);
+            Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
+            void Dismiss() { if (leavePopup != null) UnityEngine.Object.Destroy(leavePopup.gameObject); leavePopup = null; }
+            var discard = Ui.Button(row, "Don't save", () => { Dismiss(); Close(); }, 17);
+            Theme.Ghost(discard);
+            Ui.Size(discard, 140, 46);
+            var cancel = Ui.Button(row, "Cancel", Dismiss, 17);
+            Theme.Ghost(cancel);
+            Ui.Size(cancel, 120, 46);
+            var save = Ui.Primary(Ui.Button(row, "Save", () =>
+            {
+                Dismiss();
+                if (Save() != null) Close(); // a failed save stays in the editor (the status line says why)
+            }, 18));
+            Ui.Size(save, 130, 46);
+        }
+
+        void Close()
+        {
+            root.gameObject.SetActive(false);
+            onClose();
         }
 
         /// <summary>Unsaved edits, or a saved deck Forge hasn't judged in this exact form.</summary>

@@ -22,12 +22,15 @@ namespace MTGFabric.UI
         readonly RectTransform root;
         readonly GameSession session;
         readonly Action<CardState> inspect;
+        /// <summary>Preview beside a row (clear of the options); null = at the pointer.</summary>
+        readonly Action<CardState, RectTransform> inspectBeside;
         int shownRequestId = -1;
 
-        public RequestDialog(Transform parent, GameSession session, Action<CardState> inspect)
+        public RequestDialog(Transform parent, GameSession session, Action<CardState> inspect, Action<CardState, RectTransform> inspectBeside = null)
         {
             this.session = session;
             this.inspect = inspect;
+            this.inspectBeside = inspectBeside;
             // Dimmed backdrop: blocks clicks on the board while Forge waits for this answer.
             var backdrop = Ui.Panel(parent, "Request Dialog", new Color(0, 0, 0, 0.78f));
             root = Stage.Layer(Ui.Stretch(backdrop.rectTransform));
@@ -625,8 +628,21 @@ namespace MTGFabric.UI
         {
             if (!o.cardId.HasValue) return;
             int id = o.cardId.Value;
-            Hover.Attach(go, () => { var c = session.FindCard(id); if (c != null) inspect(c); }, () => inspect(null));
+            Hover.Attach(go, () =>
+            {
+                var c = session.FindCard(id);
+                if (c == null) return;
+                // "Cast Esika" / "The Prismatic Bridge": the option that names the other side previews that side.
+                if (c.back != null && Names(o.label, c.back.name) && !Names(o.label, c.name)) c = c.Flipped();
+                if (inspectBeside != null) inspectBeside(c, (RectTransform)go.transform);
+                else inspect(c);
+            }, () => inspect(null));
         }
+
+        static bool Names(string label, string cardName) =>
+            !string.IsNullOrEmpty(label) && !string.IsNullOrEmpty(cardName) &&
+            label.IndexOf(cardName, StringComparison.OrdinalIgnoreCase) >= 0;
+
 
         Button AddFooter(RectTransform col, string label, Action onClick, Func<bool> valid, TMP_InputField watch = null)
         {

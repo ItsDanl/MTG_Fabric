@@ -93,7 +93,7 @@ namespace MTGFabric.App
             menu.Hide();
             lastSetup = setup;
             connectStarted = false;
-            ShowStatus("Starting the Forge rules engine...\n<size=16><color=#8A93A6>This takes a few seconds.</color></size>");
+            ShowStatus("Shuffling up and dealing...");
             try
             {
                 settings = ForgeServerSettings.CreateDefault(Application.dataPath);
@@ -261,7 +261,10 @@ namespace MTGFabric.App
                 EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>() != null) return;
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             bool enter = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
-            if (enter && shift) session.PassUntilEndOfTurn();
+            // Arena: Space = pass / OK; Enter = pass the turn but stop if an opponent acts; Shift+Enter = pass the turn
+            // even if they do. Outside priority (Keep, OK, a target) Enter confirms like Space.
+            bool priority = session.Prompt?.message?.StartsWith("Priority:") == true;
+            if (enter && priority) session.PassUntilEndOfTurn(ignoreInterrupts: shift);
             else if ((enter || Input.GetKeyDown(KeyCode.Space)) && session.Buttons.ok.enabled) session.PressOk();
             // Arena: hold Ctrl = full control while held; Ctrl+Shift = full control locked on / off.
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
@@ -290,6 +293,7 @@ namespace MTGFabric.App
             statusScreen.SetAsLastSibling();
             statusText.text = text;
             statusSpinner.gameObject.SetActive(true);
+            Ui.Anchor(statusText.rectTransform, 0.15f, 0.18f, 0.85f, 0.4f);
             Ui.Clear(statusScreen.Find("Buttons"));
         }
 
@@ -300,6 +304,7 @@ namespace MTGFabric.App
             statusScreen.SetAsLastSibling();
             statusText.text = "<b>" + title + "</b>\n\n<size=15><color=#C9CED8>" + Escape(details) + "</color></size>";
             statusSpinner.gameObject.SetActive(false);
+            Ui.Anchor(statusText.rectTransform, 0.15f, 0.18f, 0.85f, 0.74f); // room for the details where the orbit was
             var buttons = statusScreen.Find("Buttons");
             Ui.Clear(buttons);
             Ui.Size(Ui.Button(buttons, "Try again", () => StartGame(lastSetup), 18), 200);
@@ -336,13 +341,23 @@ namespace MTGFabric.App
             scaler.matchWidthOrHeight = 0.5f;
             go.AddComponent<GraphicRaycaster>();
 
-            var bg = Ui.Panel(canvas.transform, "Status", Theme.Background);
+            // Loading / status screen in the table's look: the teal surface, the title in gold, five mana symbols
+            // circling a gold ring while waiting, the message under it and a rotating tip at the bottom.
+            var bg = Ui.Panel(canvas.transform, "Status", Color.white);
+            bg.sprite = Theme.TableSurface();
             statusScreen = Ui.Stretch(bg.rectTransform);
-            statusText = Ui.Text(statusScreen, "", 26, Theme.Text, TextAlignmentOptions.Center);
-            Ui.Anchor(statusText.rectTransform, 0.15f, 0.2f, 0.85f, 0.85f);
+            var title = Ui.Text(statusScreen, "MTG FABRIC", 64, Theme.Gold, TextAlignmentOptions.Center, "Title");
+            if (Theme.Display != null) title.font = Theme.Display;
+            title.characterSpacing = 14;
+            Ui.Anchor(title.rectTransform, 0.1f, 0.78f, 0.9f, 0.9f);
+            statusText = Ui.Text(statusScreen, "", 26, Theme.Text, TextAlignmentOptions.Top);
+            Ui.Anchor(statusText.rectTransform, 0.15f, 0.18f, 0.85f, 0.4f);
             statusText.overflowMode = TextOverflowModes.Truncate;
-            statusSpinner = Ui.Spinner(statusScreen, 56);
-            statusSpinner.anchorMin = statusSpinner.anchorMax = new Vector2(0.5f, 0.68f);
+            statusSpinner = LoadingOrbit.Create(statusScreen, 150);
+            statusSpinner.anchorMin = statusSpinner.anchorMax = new Vector2(0.5f, 0.58f);
+            var tip = Ui.Text(statusScreen, "", 17, Theme.TextDim, TextAlignmentOptions.Center, "Tip");
+            Ui.Anchor(tip.rectTransform, 0.15f, 0.03f, 0.85f, 0.08f);
+            tip.gameObject.AddComponent<TipCycler>();
             var buttons = Ui.Rect(statusScreen, "Buttons");
             Ui.Anchor(buttons, 0.2f, 0.08f, 0.8f, 0.16f);
             Ui.HRow(buttons, 16, 0, TextAnchor.MiddleCenter);

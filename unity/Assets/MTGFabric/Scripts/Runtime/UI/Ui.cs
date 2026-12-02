@@ -106,6 +106,103 @@ namespace MTGFabric.UI
             return tableSurface = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
         }
 
+        static Sprite playmat;
+        static Vector2Int playmatSize;
+
+        /// <summary>
+        /// The playmat (Arena-like, midnight teal and gold): two softly lit play areas with rounded edges and a faint
+        /// gold hairline (opponents above <paramref name="seamY"/>, you between <paramref name="handTop"/> and it), a
+        /// faint ring in each, a glowing band at the seam, a darker hand strip and a vignette. Drawn once for the
+        /// screen's shape (no stretched corners). A picture in Resources/Mats/Default replaces it (custom mats later).
+        /// </summary>
+        public static Sprite Playmat(int width, int height, float seamY, float handTop)
+        {
+            var custom = Resources.Load<Texture2D>("Mats/Default");
+            if (custom != null)
+                return playmat != null && playmat.texture == custom ? playmat
+                    : playmat = Sprite.Create(custom, new Rect(0, 0, custom.width, custom.height), new Vector2(0.5f, 0.5f));
+            int w = Mathf.Clamp(width, 64, 1600), h = Mathf.Clamp(Mathf.RoundToInt(w * (float)height / Mathf.Max(1, width)), 64, 1200);
+            if (playmat != null && playmatSize == new Vector2Int(w, h)) return playmat;
+
+            Color bgCentre = Hex("#12202A"), bgEdge = Hex("#04070A"), zoneEdge = Hex("#173036"), zoneCentre = Hex("#26474D");
+            Color gold = Gold;
+            float margin = w * 0.012f, radius = h * 0.045f;
+            // Play areas in pixels (y up): x0, y0, x1, y1.
+            var zones = new[]
+            {
+                new Vector4(margin, h * (seamY + 0.018f), w - margin, h - margin),        // opponents
+                new Vector4(margin, margin, w - margin, h * (seamY - 0.018f)),             // you: down behind your hand
+            };
+            // Each area's ring sits in the middle of its battlefield (yours above the hand, not behind it).
+            var ringCentres = new[]
+            {
+                new Vector2(w / 2f, (zones[0].y + zones[0].w) / 2),
+                new Vector2(w / 2f, h * (handTop + seamY) / 2),
+            };
+            float ringRadius = h * (seamY - handTop) * 0.34f;
+            var px = new Color32[w * h];
+            var rng = new System.Random(11);
+            float seamPx = h * seamY;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    // Background: lit centre, dark edges; the hand strip a little darker still.
+                    float dx = (x - w / 2f) / (w / 2f), dy = (y - h * 0.5f) / (h / 2f);
+                    float vign = Mathf.SmoothStep(0.25f, 1.15f, Mathf.Sqrt(dx * dx * 0.7f + dy * dy));
+                    Color c = Color.Lerp(bgCentre, bgEdge, vign);
+                    if (y < h * handTop) c *= Mathf.Lerp(0.55f, 0.85f, y / (h * handTop));
+
+                    for (int zi = 0; zi < zones.Length; zi++)
+                    {
+                        var z = zones[zi];
+                        float d = RoundedBoxDistance(x, y, z, radius);
+                        float inside = Mathf.Clamp01(-d / 14f); // soft edge
+                        if (inside > 0)
+                        {
+                            // Brighter toward the middle of the area.
+                            float zx = (x - (z.x + z.z) / 2) / ((z.z - z.x) / 2), zy = (y - (z.y + z.w) / 2) / ((z.w - z.y) / 2);
+                            var fill = Color.Lerp(zoneCentre, zoneEdge, Mathf.Clamp01(Mathf.Sqrt(zx * zx * 0.6f + zy * zy)));
+                            c = Color.Lerp(c, fill, inside * 0.92f);
+                        }
+                        // Gold hairline just inside the edge.
+                        float line = 1 - Mathf.Abs(d + 5f) / 1.3f;
+                        if (line > 0) c = Color.Lerp(c, gold, line * 0.30f);
+                        // A faint ring in the middle of the area (Arena-like flourish).
+                        float cx = ringCentres[zi].x, cy = ringCentres[zi].y, r = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                        float ringR = ringRadius;
+                        float ring = 1 - Mathf.Abs(r - ringR) / 1.2f, ring2 = 1 - Mathf.Abs(r - ringR * 0.74f) / 1.0f;
+                        if (ring > 0) c = Color.Lerp(c, gold, ring * 0.07f);
+                        if (ring2 > 0) c = Color.Lerp(c, gold, ring2 * 0.045f);
+                    }
+
+                    // The seam: a soft teal glow and a thin gold line fading toward the sides.
+                    float sd = Mathf.Abs(y - seamPx);
+                    float glow = Mathf.Exp(-(sd / (h * 0.03f)) * (sd / (h * 0.03f)));
+                    c = Color.Lerp(c, Hex("#2E6A6A"), glow * 0.22f);
+                    float fade = Mathf.Pow(Mathf.Clamp01(1 - Mathf.Abs(dx)), 0.6f);
+                    if (sd < 1.4f) c = Color.Lerp(c, gold, (1 - sd / 1.4f) * 0.5f * fade);
+
+                    float grain = ((float)rng.NextDouble() - 0.5f) * 0.03f;
+                    px[y * w + x] = new Color(c.r + grain, c.g + grain, c.b + grain, 1);
+                }
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false) { wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px);
+            tex.Apply(false, true); // no longer readable: GPU only
+            if (playmat != null && playmat.texture != null && playmat.texture.name == "Playmat") UnityEngine.Object.Destroy(playmat.texture);
+            tex.name = "Playmat";
+            playmatSize = new Vector2Int(w, h);
+            return playmat = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+        }
+
+        /// <summary>Signed distance (pixels) from (x, y) to a rounded box (x0, y0, x1, y1): negative inside.</summary>
+        static float RoundedBoxDistance(float x, float y, Vector4 box, float r)
+        {
+            float cx = (box.x + box.z) / 2, cy = (box.y + box.w) / 2;
+            float qx = Mathf.Abs(x - cx) - ((box.z - box.x) / 2 - r), qy = Mathf.Abs(y - cy) - ((box.w - box.y) / 2 - r);
+            float ox = Mathf.Max(qx, 0), oy = Mathf.Max(qy, 0);
+            return Mathf.Sqrt(ox * ox + oy * oy) + Mathf.Min(Mathf.Max(qx, qy), 0) - r;
+        }
+
         /// <summary>White rounded rectangle (radius 12), 9-sliced: tint it for panels and buttons.</summary>
         public static Sprite Rounded => rounded != null ? rounded : rounded = Shape(48, 12, 1.2f, (x, y) => Color.white);
 

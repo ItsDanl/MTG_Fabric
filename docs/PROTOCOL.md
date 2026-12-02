@@ -55,7 +55,8 @@ Check `protocolVersion` and refuse to continue if it's not one you understand.
   "gameOver": false,
   "players": [ /* one per player, see below */ ],
   "stack": [                        // top of the stack first
-    {"id": 812, "text": "Kozilek, the Great Distortion - ...", "sourceCardId": 100, "controllerId": 0,
+    {"id": 812, "text": "Kozilek, the Great Distortion - ...", "kind": "spell", // "spell" | "ability" (activated) | "trigger"
+     "sourceCardId": 100, "controllerId": 0,
      "targetCardIds": [57], "targetPlayerIds": [], "targetStackIds": []}
   ],
   "combat": [                       // one entry per attacker; empty outside combat

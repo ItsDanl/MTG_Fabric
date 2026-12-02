@@ -15,6 +15,12 @@ namespace MTGFabric.UI
     public sealed class HoverPreview : MonoBehaviour
     {
         const float Delay = 0f, HeightOfScreen = 0.5f, SideWidth = 330, Gap = 14;
+        /// <summary>Smaller over the hand, so the neighbouring hand cards stay visible below it.</summary>
+        const float HandHeightOfScreen = 0.36f;
+        /// <summary>Height of the other side's picture in the text column.</summary>
+        const float BackHeight = 230;
+        /// <summary>Beside a question's option row: smaller, so it fits beside the question.</summary>
+        const float RowHeightOfScreen = 0.42f;
         RectTransform panel, side;
         RawImage image;
         TextMeshProUGUI oracle;
@@ -25,7 +31,11 @@ namespace MTGFabric.UI
         public RectTransform Anchor => panel.gameObject.activeSelf ? anchor : null;
         float showAt = -1;
         int cardId = int.MinValue;
-        bool inHand, atPointer;
+        string cardName;
+        bool inHand, atPointer, besideRow;
+        RectTransform backHolder;
+        RawImage backImage;
+        TextMeshProUGUI backText;
 
         public static HoverPreview Create(RectTransform layer)
         {
@@ -53,7 +63,16 @@ namespace MTGFabric.UI
             col.childControlHeight = true;
             col.childForceExpandHeight = false;
             hp.side.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            // The other side of a double-faced card: its picture at the top of the column, its text below the card's own.
+            hp.backHolder = Ui.Rect(hp.side, "Other Side");
+            Ui.Size(hp.backHolder, -1, BackHeight);
+            hp.backImage = Ui.Rect(hp.backHolder, "Image").gameObject.AddComponent<RawImage>();
+            hp.backImage.raycastTarget = false;
+            var bi = hp.backImage.rectTransform;
+            bi.anchorMin = bi.anchorMax = bi.pivot = new Vector2(0, 1);
+            bi.sizeDelta = new Vector2(BackHeight * CardWidget.BaseWidth / CardWidget.BaseHeight, BackHeight);
             hp.oracle = Box(hp.side, "Oracle", 17, Theme.Text);
+            hp.backText = Box(hp.side, "Other Side Text", 16, Theme.Text);
             hp.reminders = Ui.Rect(hp.side, "Keywords");
             var rcol = Ui.VCol(hp.reminders, 8, 0);
             rcol.childControlHeight = true;
@@ -86,19 +105,30 @@ namespace MTGFabric.UI
             atPointer = true;
         }
 
+        /// <summary>Preview beside a row (e.g. a question's option), clear of the row and the rows around it.</summary>
+        public void ShowBeside(CardState card, RectTransform row, string liveInfo)
+        {
+            Show(card, row, liveInfo);
+            besideRow = true;
+        }
+
         /// <summary>Shows the card next to <paramref name="near"/>; a hand card rises in place over the hand.</summary>
         public void Show(CardState card, RectTransform near, string liveInfo, bool hand = false)
         {
-            if (card == null || near == null || card.faceDown) { Hide(); return; }
+            if (card == null || near == null || card.faceDown || HandCard.Held) { Hide(); return; }
             atPointer = false;
+            besideRow = false;
             inHand = hand;
             anchor = near;
             Fill(card, liveInfo);
-            if (cardId != card.id)
+            if (cardId != card.id || cardName != card.name) // same id, other name: the same card flipped to its other side
             {
                 cardId = card.id;
+                cardName = card.name;
                 image.enabled = false;
-                CardImages.Instance.Get(card.name, card.Printing, tex => { if (cardId == card.id) { image.texture = tex; image.enabled = true; } });
+                string name = card.name;
+                CardImages.Instance.Get(name, card.Printing, tex => { if (cardName == name) { image.texture = tex; image.enabled = true; } },
+                    face: card.back != null);
                 showAt = Time.unscaledTime + (hand ? 0 : Delay);
                 group.alpha = 0;
                 panel.gameObject.SetActive(true);
@@ -118,24 +148,46 @@ namespace MTGFabric.UI
                     t.text = "<color=#F2E6C9><b>" + icon + r.title + "</b></color>\n" + Icons.Symbols(r.text);
                 }
             reminders.gameObject.SetActive(card.reminders != null && card.reminders.Count > 0);
+            var back = card.back;
+            backHolder.gameObject.SetActive(back != null);
+            backText.transform.parent.gameObject.SetActive(back != null);
+            if (back != null)
+            {
+                backImage.enabled = false;
+                string backName = back.name;
+                cardBackName = backName; // before Get: a cached picture arrives immediately
+                CardImages.Instance.Get(backName, back.Printing, tex =>
+                {
+                    if (cardBackName == backName) { backImage.texture = tex; backImage.enabled = true; }
+                }, face: true);
+                backText.text = "<color=#F2E6C9><b>" + back.name + "</b></color>" +
+                                (string.IsNullOrEmpty(back.manaCost) ? "" : "  " + Icons.ManaCost(back.manaCost)) +
+                                "\n<color=#8A93A6>" + (back.typeLine ?? "") + "</color>" +
+                                (string.IsNullOrEmpty(back.text) ? "" : "\n" + Icons.Symbols(back.text));
+            }
+            else cardBackName = null;
             info.text = liveInfo ?? "";
             info.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(liveInfo));
         }
 
+        string cardBackName;
+
         public void Hide()
         {
             cardId = int.MinValue;
+            cardName = null;
             showAt = -1;
             panel.gameObject.SetActive(false);
         }
 
         void Update()
         {
-            if (anchor == null || !anchor.gameObject.activeInHierarchy) { Hide(); return; }
+            if (anchor == null || !anchor.gameObject.activeInHierarchy || HandCard.Held) { Hide(); return; }
             if (showAt < 0 || Time.unscaledTime < showAt) return;
             if (group.alpha < 1) { group.alpha = 1; panel.SetAsLastSibling(); }
             var layer = (RectTransform)panel.parent;
-            float h = layer.rect.height * HeightOfScreen, w = h * CardWidget.BaseWidth / CardWidget.BaseHeight;
+            float h = layer.rect.height * (inHand ? HandHeightOfScreen : besideRow ? RowHeightOfScreen : HeightOfScreen);
+            float w = h * CardWidget.BaseWidth / CardWidget.BaseHeight;
             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f); // layer is centre-pivoted: local = anchored
             panel.pivot = new Vector2(0.5f, 0.5f);
             panel.sizeDelta = new Vector2(w, h);
@@ -164,8 +216,10 @@ namespace MTGFabric.UI
             bool textRight;
             if (inHand)
             {
-                // Rises from the bottom edge, centred on the hand card, over the hand.
-                centre = new Vector2(at.x, layer.rect.yMin + h / 2 + 12);
+                // Above the lifted hand card (never over the hand), so the other hand cards stay visible.
+                float k = anchor.lossyScale.y / layer.lossyScale.y;
+                float liftedTop = at.y + (HandCard.HoverLift + HandCard.HoverScale * anchor.rect.height / 2) * k;
+                centre = new Vector2(at.x, liftedTop + Gap + h / 2);
                 textRight = at.x < layer.rect.xMax - w / 2 - SideWidth - 2 * Gap;
             }
             else
@@ -182,7 +236,10 @@ namespace MTGFabric.UI
             side.anchorMin = side.anchorMax = new Vector2(textRight ? 1 : 0, 1);
             side.pivot = new Vector2(textRight ? 0 : 1, 1);
             side.sizeDelta = new Vector2(SideWidth, side.sizeDelta.y);
-            side.anchoredPosition = new Vector2(textRight ? Gap : -Gap, 0);
+            // Top-aligned with the card, but slid up if it would run off the bottom of the screen (a tall column:
+            // other side's picture + rules text + keywords, next to a card near the bottom edge).
+            float overflow = (layer.rect.yMin + 8) - (centre.y + h / 2 - side.rect.height);
+            side.anchoredPosition = new Vector2(textRight ? Gap : -Gap, Mathf.Max(0, overflow));
         }
     }
 }

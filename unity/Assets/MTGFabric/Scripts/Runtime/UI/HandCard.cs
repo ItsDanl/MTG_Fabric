@@ -11,9 +11,17 @@ namespace MTGFabric.UI
     /// Only reports intentions; Forge's next state redraws the hand.
     /// </summary>
     public sealed class HandCard : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
-        IBeginDragHandler, IDragHandler, IEndDragHandler
+        IPointerDownHandler, IPointerUpHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
-        const float HoverLift = 120f, HoverScale = 1.4f, Ease = 18f;
+        /// <summary>
+        /// A hand card is pressed or being dragged: the hover preview stays hidden so it never covers the hand
+        /// while you move a card (it comes back on the next hover).
+        /// </summary>
+        public static bool Held { get; private set; }
+
+        /// <summary>How far a hovered hand card rises and how much it grows (the preview sits above it).</summary>
+        public const float HoverLift = 120f, HoverScale = 1.4f;
+        const float Ease = 18f;
         /// <summary>How far above the hand a card must be dropped to count as "play it".</summary>
         const float PlayDistance = 60f;
 
@@ -82,6 +90,10 @@ namespace MTGFabric.UI
             }
         }
 
+        public void OnPointerDown(PointerEventData e) => Held = true;
+        public void OnPointerUp(PointerEventData e) => Held = false;
+        void OnDisable() => Held = false; // never stuck "held" if the card leaves the hand mid-press
+
         public void OnPointerEnter(PointerEventData e) => hovered = true;
         public void OnPointerExit(PointerEventData e) => hovered = false;
 
@@ -109,6 +121,7 @@ namespace MTGFabric.UI
         public void OnEndDrag(PointerEventData e)
         {
             dragPos = null;
+            Held = false;
             foreach (Transform sibling in transform.parent)
             {
                 var other = sibling.GetComponent<HandCard>();

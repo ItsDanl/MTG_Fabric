@@ -62,6 +62,22 @@ namespace MTGFabric.Cards
 
         public CardInfo Cached(string name)
         {
+            if (string.IsNullOrEmpty(name)) return null;
+            // "Front // Back" (how decks may name a double-faced card) is also known by its front face.
+            string front = Front(name);
+            if (front != name) return CachedExact(name) ?? CachedExact(front);
+            return CachedExact(name);
+        }
+
+        /// <summary>The front face of "Front // Back"; other names unchanged.</summary>
+        public static string Front(string name)
+        {
+            int split = name.IndexOf(" // ", StringComparison.Ordinal);
+            return split > 0 ? name.Substring(0, split) : name;
+        }
+
+        CardInfo CachedExact(string name)
+        {
             if (memory.TryGetValue(name, out var info)) return info;
             string path = FilePath(name);
             if (!File.Exists(path)) return null;
@@ -82,7 +98,8 @@ namespace MTGFabric.Cards
             for (int i = 0; i < missing.Count; i += 75)
             {
                 progress?.Invoke(i, missing.Count);
-                var ids = new JArray(missing.Skip(i).Take(75).Select(n => new JObject { ["name"] = n }));
+                // Scryfall's collection lookup finds double-faced cards by their front face, not by "Front // Back".
+                var ids = new JArray(missing.Skip(i).Take(75).Select(n => new JObject { ["name"] = Front(n) }));
                 var body = new JObject { ["identifiers"] = ids }.ToString(Formatting.None);
                 using (var req = new UnityWebRequest("https://api.scryfall.com/cards/collection", "POST"))
                 {
@@ -177,8 +194,18 @@ namespace MTGFabric.Cards
                 cmc = (float?)card["cmc"] ?? 0,
                 color_identity = card["color_identity"]?.ToObject<List<string>>() ?? new List<string>(),
             };
+            string json = JsonConvert.SerializeObject(info);
             memory[info.name] = info;
-            File.WriteAllText(FilePath(info.name), JsonConvert.SerializeObject(info));
+            File.WriteAllText(FilePath(info.name), json);
+            // Double-faced cards: Scryfall's name is "Front // Back", decks name only the front face
+            // ("Esika, Queen of Myrkwood"). Keep it under the front name too, or lookups by deck name miss it.
+            int split = info.name.IndexOf(" // ", StringComparison.Ordinal);
+            if (split > 0)
+            {
+                string front = info.name.Substring(0, split);
+                memory[front] = info;
+                File.WriteAllText(FilePath(front), json);
+            }
             return info;
         }
 

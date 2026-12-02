@@ -19,7 +19,7 @@ namespace MTGFabric.Cards
         static CardImages instance;
         readonly Dictionary<string, Texture2D> memory = new Dictionary<string, Texture2D>();
         readonly Dictionary<string, List<Action<Texture2D>>> waiting = new Dictionary<string, List<Action<Texture2D>>>();
-        readonly Queue<(string key, string name, string set)> queue = new Queue<(string, string, string)>();
+        readonly Queue<(string key, string name, string set, bool face)> queue = new Queue<(string, string, string, bool)>();
         readonly HashSet<string> failed = new HashSet<string>();
         string folder;
 
@@ -45,7 +45,9 @@ namespace MTGFabric.Cards
         }
 
         /// <summary>Calls <paramref name="onReady"/> with the image (now if in memory, later after loading). Never called on failure.</summary>
-        public void Get(string name, string setCode, Action<Texture2D> onReady)
+        /// <param name="face">True when <paramref name="name"/> may be one side of a double-faced card (e.g. its back,
+        /// "The Prismatic Bridge"): the card is looked up first so the picture of that side is used, not the front.</param>
+        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false)
         {
             if (string.IsNullOrEmpty(name)) return;
             string key = Key(name, setCode);
@@ -56,21 +58,21 @@ namespace MTGFabric.Cards
             {
                 waiting[key] = list = new List<Action<Texture2D>>();
                 string path = FilePath(key);
-                if (File.Exists(path)) StartCoroutine(LoadFromDisk(key, name, setCode, path));
-                else queue.Enqueue((key, name, setCode));
+                if (File.Exists(path)) StartCoroutine(LoadFromDisk(key, name, setCode, path, face));
+                else queue.Enqueue((key, name, setCode, face));
             }
             list.Add(onReady);
         }
 
         // Cached images are decoded on a background thread (decoding on the main thread froze frames).
-        IEnumerator LoadFromDisk(string key, string name, string set, string path)
+        IEnumerator LoadFromDisk(string key, string name, string set, string path, bool face)
         {
             using (var req = new UnityWebRequest(new Uri(path).AbsoluteUri, "GET", Decoder(), null))
             {
                 yield return req.SendWebRequest();
                 var tex = req.result == UnityWebRequest.Result.Success ? DownloadHandlerTexture.GetContent(req) : null;
                 if (tex != null) Ready(key, tex);
-                else queue.Enqueue((key, name, set)); // damaged cache file: download it again
+                else queue.Enqueue((key, name, set, face)); // damaged cache file: download it again
             }
         }
 
@@ -80,7 +82,7 @@ namespace MTGFabric.Cards
             while (true)
             {
                 if (queue.Count == 0) { yield return null; continue; }
-                var (key, name, set) = queue.Dequeue();
+                var (key, name, set, face) = queue.Dequeue();
                 Texture2D tex = null;
                 // Forge's set code can differ from Scryfall's (e.g. very new sets); fall back to any printing.
                 // Forge calls tokens "Plant Token" with the parent set code; Scryfall files them as "Plant" in set "t" + code.
@@ -97,6 +99,18 @@ namespace MTGFabric.Cards
                 if (setOnly != null)
                 {
                     using (var info = UnityWebRequest.Get(Url(lookup, lookupSet).Replace("format=image&version=normal", "format=json")))
+                    {
+                        info.SetRequestHeader("User-Agent", UserAgent);
+                        yield return info.SendWebRequest();
+                        yield return wait;
+                        if (info.result == UnityWebRequest.Result.Success) exact = ExactImage(info.downloadHandler.text, lookup);
+                    }
+                }
+                if (exact == null && face)
+                {
+                    // One side of a double-faced card: find the card by that side's name, then take that side's picture.
+                    string json = "https://api.scryfall.com/cards/named?format=json&exact=" + UnityWebRequest.EscapeURL(lookup);
+                    using (var info = UnityWebRequest.Get(json))
                     {
                         info.SetRequestHeader("User-Agent", UserAgent);
                         yield return info.SendWebRequest();
@@ -156,9 +170,20 @@ namespace MTGFabric.Cards
                 var card = Newtonsoft.Json.Linq.JObject.Parse(json);
                 string found = (string)card["name"] ?? "";
                 bool same = found.Equals(name, StringComparison.OrdinalIgnoreCase)
-                            || found.StartsWith(name + " //", StringComparison.OrdinalIgnoreCase);
+                            || found.StartsWith(name + " //", StringComparison.OrdinalIgnoreCase)
+                            || found.EndsWith("// " + name, StringComparison.OrdinalIgnoreCase)
+                            || found.Contains("// " + name + " //");
                 if (!same) return null;
-                return (string)card["image_uris"]?["normal"] ?? (string)card["card_faces"]?[0]?["image_uris"]?["normal"];
+                // One picture for the whole card (split, adventure, flip cards): that one.
+                string whole = (string)card["image_uris"]?["normal"];
+                if (whole != null) return whole;
+                // Double-faced: the picture of the side with this name (front if none matches).
+                var faces = card["card_faces"] as Newtonsoft.Json.Linq.JArray;
+                if (faces == null) return null;
+                foreach (var f in faces)
+                    if (string.Equals((string)f["name"], name, StringComparison.OrdinalIgnoreCase) && f["image_uris"] != null)
+                        return (string)f["image_uris"]["normal"];
+                return (string)faces[0]?["image_uris"]?["normal"];
             }
             catch (Newtonsoft.Json.JsonException) { return null; }
         }

@@ -99,10 +99,22 @@ public class JsonGuiGame extends AbstractGuiGame {
             String y = yc.autoPassUntilEndOfTurn() ? "turn" : yc.autoPassUntilStackEmpty() ? "stack"
                     : yc.getAutoPassUntilMarker() != null ? "marker" : null;
             if (y != null) state.addProperty("yield", y);
+            if (savedInterrupts != null && !yc.autoPassUntilEndOfTurn()) { // Shift+Enter's pass is over
+                savedInterrupts.forEach(yc::setPref);
+                savedInterrupts = null;
+            }
         }
         client.send(state);
         sendNewLogEntries(gv);
     }
+
+    /** Forge's yield interrupt preferences (what stops a pass). */
+    private static final ForgePreferences.FPref[] INTERRUPTS = {
+            ForgePreferences.FPref.YIELD_INTERRUPT_ON_ATTACKERS, ForgePreferences.FPref.YIELD_INTERRUPT_ON_OPPONENT_SPELL,
+            ForgePreferences.FPref.YIELD_INTERRUPT_ON_TARGETING, ForgePreferences.FPref.YIELD_INTERRUPT_ON_TRIGGERS,
+            ForgePreferences.FPref.YIELD_INTERRUPT_ON_REVEAL, ForgePreferences.FPref.YIELD_INTERRUPT_ON_MASS_REMOVAL };
+    /** The player's interrupts while a Shift+Enter pass ignores them (restored when it ends), else null. */
+    private volatile java.util.Map<ForgePreferences.FPref, String> savedInterrupts;
 
     /** Forge's game log entries already sent (the log only grows, except when undo truncates it). */
     private int logSent;
@@ -707,8 +719,24 @@ public class JsonGuiGame extends AbstractGuiGame {
                 controller.setYieldPref(ForgePreferences.FPref.YIELD_AUTO_PASS_NO_ACTIONS, value);
             }
             case "passUntilEndOfTurn" -> {
-                // Same as Forge's "End Turn" button without its undo step: yield until end of turn, then pass.
-                YieldController.endTurn(controller, findPlayer(myPlayerIds.iterator().next()));
+                // Arena's Shift+Enter: pass even if opponents act. Forge's interrupts are switched off for this pass
+                // only; sendStateNow restores them once the end-of-turn pass is over.
+                if (a.has("ignoreInterrupts") && a.get("ignoreInterrupts").getAsBoolean()
+                        && controller instanceof forge.player.PlayerControllerHuman h && savedInterrupts == null) {
+                    YieldController yc = h.getYieldController();
+                    var saved = new java.util.EnumMap<ForgePreferences.FPref, String>(ForgePreferences.FPref.class);
+                    for (ForgePreferences.FPref p : INTERRUPTS) {
+                        saved.put(p, yc.getStringPref(p));
+                        yc.setPref(p, "false");
+                    }
+                    // Same as Forge's "End Turn" button without its undo step; the yield is active before the saved
+                    // prefs are published, so a state sent in between can't restore them too early.
+                    YieldController.endTurn(controller, findPlayer(myPlayerIds.iterator().next()));
+                    savedInterrupts = saved;
+                } else {
+                    // Same as Forge's "End Turn" button without its undo step: yield until end of turn, then pass.
+                    YieldController.endTurn(controller, findPlayer(myPlayerIds.iterator().next()));
+                }
                 controller.selectButtonOk();
             }
             case "passUntilStackEmpty" -> {
