@@ -95,6 +95,7 @@ namespace MTGFabric.Protocol
         public string text;
         public int? power;
         public int? toughness;
+        public int? basePower, baseToughness; // printed values (not for tokens or "*" creatures)
         public bool tapped;
         public bool summoningSick;
         public bool token;

@@ -97,7 +97,8 @@ Popular Science's interview with Arena's developers, and complaints on Wizards' 
 
 | What | Arena | MTG Fabric | Board |
 |---|---|---|---|
-| Damage on a creature | Drawn as if its toughness were lower (it isn't, which misleads) | "−N" badge, red P/T outline; toughness stays true | ➕ 06 |
+| Damage on a creature | Drawn as if its toughness were lower (it isn't, which misleads) | "−N" badge, red P/T outline; toughness stays true (2026-12-03: it used to be lowered, like Arena) | ➕ 06 |
+| Changed power / toughness | Coloured | Green above the printed value, red below (printed values from Forge's card rules) | ✅ 02 |
 | Changed cost (tax, reductions) | New cost with a sparkle | ❓ commander tax shown on the command zone; changed costs in hand unknown | ❓ 09 |
 | "Can't be countered" / prevention | Red aura on the card | ❌ nothing | ❓ 08 |
 | Abilities on battlefield cards | Icons along the frame; "…" for more | Keyword icons + full text on hover | ✅ 10 |
@@ -105,10 +106,11 @@ Popular Science's interview with Arena's developers, and complaints on Wizards' 
 | Which lands Auto will tap | Highlighted while hovering a spell | Amber highlight (Forge's auto-tap preview) | ✅ |
 | Who is still unblocked | Hover the defending player | ⚔ N incoming on the player, all the time | ➕ 01 |
 | Piles of identical creatures | Click the number to attack / block with the whole pile; a pile can block a pile | Piles (×N); a click uses one card at a time | ❓ 11 |
-| Who blocks whom on a busy board | A frequent complaint: hard to tell, sometimes no lines at all | Arrows from each blocker | ❓ 01 |
-| Auras / equipment on a creature | Tucked under it, partly covering text (an accessibility complaint) | Tucked behind it | ❓ 02 |
+| Who blocks whom on a busy board | A frequent complaint: hard to tell, sometimes no lines at all | Creatures in combat line up across from each other (a blocker takes its attacker's slot), so the arrows are short and never cross | ➕ 01 |
+| How you block | Click your creature, then the attacker | Same (2026-12-03; Forge's own order, attacker first, silently assigned blockers to the pre-selected first attacker) | ✅ 01 |
+| Auras / equipment on a creature | Tucked under it, partly covering text (an accessibility complaint) | Tucked behind it, and a name tag per attachment across the top of the host; hover a tag for the card | ➕ 02 |
 | Why a card moved (died, exiled, bounced) | Animations and guide lines | Game log + event banners; card movement animation unclear | ❓ 03, 13 |
-| An action that isn't allowed | The card *causing* the restriction flashes red | The card you clicked shakes; the cause isn't shown | ❌ |
+| An action that isn't allowed | The card *causing* the restriction flashes red | Blocks: the attacker shakes and a note says why ("Flying: only creatures with flying or reach can block it"). Other refusals: the clicked card shakes | ✅ blocks, ❌ others |
 | Playable cards | Blue outline | Blue glow, also in the command zone | ✅ |
 | Phase stops | Click a step on the ladder | Same, 10 steps, both turns | ✅ |
 

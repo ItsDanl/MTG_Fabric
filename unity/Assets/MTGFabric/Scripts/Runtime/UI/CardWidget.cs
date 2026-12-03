@@ -395,6 +395,14 @@ namespace MTGFabric.UI
         /// <summary>Forge's label and colour per counter name (from the glossary message).</summary>
         public static Dictionary<string, CounterInfo> CounterStyles = new Dictionary<string, CounterInfo>();
 
+        /// <summary>A power or toughness value, green when above the printed one, red when below.</summary>
+        static string Changed(int? now, int? printed)
+        {
+            if (!now.HasValue) return "?";
+            if (!printed.HasValue || now == printed) return now.Value.ToString();
+            return (now > printed ? "<color=#6EE7A0>" : "<color=#F87171>") + now.Value + "</color>";
+        }
+
         /// <summary>
         /// The upright layer: counters as circles off the top-right corner (×N when more than one), keyword icons off
         /// the left edge, summoning sickness under them, P/T on a plate over the printed box. Each explains itself on hover.
@@ -469,15 +477,16 @@ namespace MTGFabric.UI
 
             if (card.IsCreature && !card.faceDown)
             {
-                // Over the printed P/T box; damage lowers the toughness shown, in red.
+                // Over the printed P/T box: the real power/toughness, green where raised and red where lowered from the
+                // printed values (Arena colours them too). Damage doesn't change toughness, so it isn't subtracted here
+                // (Arena does, which misleads); it has its own red "-N" badge beside the box.
                 var plate = Ui.Round(Ui.Panel(badges, "PT", new Color(0.04f, 0.04f, 0.05f, 0.94f), false));
                 plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = plate.rectTransform.pivot = new Vector2(1, 0);
                 plate.rectTransform.sizeDelta = new Vector2(w * 0.36f, h * 0.11f);
                 plate.rectTransform.anchoredPosition = new Vector2(-w * 0.03f, h * 0.025f);
                 var o = plate.gameObject.AddComponent<Outline>();
                 o.effectColor = new Color(1, 1, 1, 0.25f);
-                string tough = card.damage > 0 ? "<color=#F87171>" + (card.toughness - card.damage) + "</color>" : card.toughness.ToString();
-                var pt = Ui.Text(plate.transform, card.power + "/" + tough, Mathf.Max(11, h * 0.08f), Color.white, TextAlignmentOptions.Center);
+                var pt = Ui.Text(plate.transform, Changed(card.power, card.basePower) + "/" + Changed(card.toughness, card.baseToughness), Mathf.Max(11, h * 0.08f), Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(pt.rectTransform);
                 pt.fontStyle = FontStyles.Bold;
                 pt.textWrappingMode = TextWrappingModes.NoWrap;

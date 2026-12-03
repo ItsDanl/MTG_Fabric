@@ -1751,7 +1751,7 @@ namespace MTGFabric.UI
                     var w = pool.Get(attached[k].id, hostCell);
                     HandCard.Detach(w);
                     BattlefieldDrag.Detach(w);
-                    w.Bind(attached[k], session.HighlightFor(attached[k].id), scale * 0.92f);
+                    w.Bind(attached[k], session.HighlightFor(attached[k].id), scale);
                     var rt = (RectTransform)w.transform;
                     rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                     rt.sizeDelta = hostCell.sizeDelta;
@@ -1759,6 +1759,48 @@ namespace MTGFabric.UI
                     rt.SetAsFirstSibling();
                     cardAnchors[attached[k].id] = rt;
                 }
+                if (attached.Count > 0) AttachmentTags(hostCell, attached, scale);
+                else if (hostCell.Find("Attachment tags") is Transform gone) Object.Destroy(gone.gameObject); // aura left
+            }
+        }
+
+        /// <summary>
+        /// What is attached to a permanent, readable at a glance: one name tag per aura / equipment across the top of
+        /// the host (the tucked cards themselves hardly show, which is a common Arena complaint). Hover a tag for the
+        /// whole card. Tags are rebuilt with the board, as the host's own visuals are.
+        /// </summary>
+        void AttachmentTags(RectTransform hostCell, List<CardState> attached, float scale)
+        {
+            var old = hostCell.Find("Attachment tags");
+            if (old != null) Object.Destroy(old.gameObject);
+            var col = Ui.Rect(hostCell, "Attachment tags");
+            // Inside the card's own face (the cell can be wider than the card), under its name line.
+            col.anchorMin = col.anchorMax = new Vector2(0.5f, 0.5f);
+            col.pivot = new Vector2(0.5f, 1);
+            col.sizeDelta = new Vector2(CardWidget.BaseWidth * scale * 0.84f, 0);
+            col.anchoredPosition = new Vector2(0, CardWidget.BaseHeight * scale * (0.5f - 0.12f));
+            var v = Ui.VCol(col, 2 * scale, 0);
+            v.childControlHeight = true;
+            v.childForceExpandHeight = false;
+            col.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            col.SetAsLastSibling(); // over the host's art
+            float h = Mathf.Max(16, 15 * scale);
+            foreach (var a in attached)
+            {
+                var card = a;
+                var tag = Ui.Round(Ui.Panel(col, "Tag " + a.name, new Color(0.03f, 0.04f, 0.06f, 0.9f)));
+                Ui.Size(tag, -1, h);
+                var edge = Ui.Panel(tag.transform, "Colour", CardWidget.FrameColor(a), false);
+                edge.rectTransform.anchorMin = new Vector2(0, 0);
+                edge.rectTransform.anchorMax = new Vector2(0, 1);
+                edge.rectTransform.sizeDelta = new Vector2(3, 0);
+                edge.rectTransform.anchoredPosition = new Vector2(1.5f, 0);
+                var t = Ui.Text(tag.transform, a.name, h * 0.62f, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                Ui.Stretch(t.rectTransform, 7, 0, 3, 0);
+                t.textWrappingMode = TextWrappingModes.NoWrap;
+                t.overflowMode = TextOverflowModes.Ellipsis;
+                t.raycastTarget = false;
+                Hover.Attach(tag.gameObject, () => preview.ShowAtPointer(card, LiveInfo(card)), () => preview.Hide());
             }
         }
 

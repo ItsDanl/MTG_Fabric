@@ -202,6 +202,12 @@ public class StateJson {
             if (state.getType() != null && state.getType().isCreature()) {
                 o.addProperty("power", state.getPower());
                 o.addProperty("toughness", state.getToughness());
+                // Printed values, so the screen can colour changed power/toughness (up green, down red), as Arena does.
+                int[] printed = c.isToken() ? null : printedPowerToughness(state.getName());
+                if (printed != null) {
+                    o.addProperty("basePower", printed[0]);
+                    o.addProperty("baseToughness", printed[1]);
+                }
             }
         }
         // The other side of a double-faced, modal, adventure or split card (what Forge calls its alternate state),
@@ -279,6 +285,20 @@ public class StateJson {
             forge.game.keyword.Keyword.TRAMPLE, forge.game.keyword.Keyword.VIGILANCE, forge.game.keyword.Keyword.FIRST_STRIKE,
             forge.game.keyword.Keyword.DOUBLE_STRIKE, forge.game.keyword.Keyword.DEFENDER, forge.game.keyword.Keyword.INFECT,
     };
+
+    /** A creature face's printed power and toughness, or null (unknown card, or "*" like Tarmogoyf). */
+    static int[] printedPowerToughness(String name) {
+        if (name == null || name.isEmpty()) return null;
+        forge.card.CardRules rules = forge.StaticData.instance().getCommonCards().getRules(name, true);
+        if (rules == null) return null;
+        for (forge.card.ICardFace face : new forge.card.ICardFace[] {rules.getMainPart(), rules.getOtherPart()}) {
+            if (face == null || !name.equals(face.getName())) continue;
+            String p = face.getPower(), t = face.getToughness();
+            if (p == null || t == null || p.contains("*") || t.contains("*")) return null;
+            return new int[] {face.getIntPower(), face.getIntToughness()};
+        }
+        return null;
+    }
 
     /** Forge's plain-language reminder text per keyword, sent once so the client can explain keywords on hover. */
     public static JsonObject glossary() {
