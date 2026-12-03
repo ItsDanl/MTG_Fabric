@@ -1,0 +1,26 @@
+using System.IO;
+using Newtonsoft.Json;
+
+namespace MTGFabric.Campaign
+{
+    /// <summary>Saves and loads a run (the host's copy) as JSON, and turns it into the text sent to every hero.</summary>
+    public static class RunStore
+    {
+        public static string ToJson(RunState run, bool indented = false) =>
+            JsonConvert.SerializeObject(run, indented ? Formatting.Indented : Formatting.None);
+
+        public static RunState FromJson(string json) => JsonConvert.DeserializeObject<RunState>(json);
+
+        /// <summary>Writes to a temporary file first, so a crash mid-save never leaves a broken save behind.</summary>
+        public static void Save(RunState run, string path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, ToJson(run, true));
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(tmp, path);
+        }
+
+        public static RunState Load(string path) => File.Exists(path) ? FromJson(File.ReadAllText(path)) : null;
+    }
+}

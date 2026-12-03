@@ -127,12 +127,10 @@ final class DevTools {
         int players = game.getPlayers().size();
         for (int i = 0; i < players; i++) {
             String[] names = i == 0 ? new String[] {"p0", "human"} : i == 1 ? new String[] {"p1", "ai"} : new String[] {"p" + i};
-            boolean hasLibrary = lines.stream().anyMatch(l -> {
-                String k = l.split("=", 2)[0].toLowerCase();
-                for (String n : names) if (k.equals(n + "library")) return true;
-                return false;
-            });
+            boolean hasLibrary = hasKey(lines, names, "library");
             if (!hasLibrary) lines.add("p" + i + "library=" + String.join(";", java.util.Collections.nCopies(30, "Wastes")));
+            // No life line: Forge would read life as -1 and the game ends in a draw at once. Keep the current life.
+            if (!hasKey(lines, names, "life")) lines.add("p" + i + "life=" + game.getPlayers().get(i).getLife());
         }
         int highest = highestPlayer(lines);
         if (highest >= players)
@@ -140,6 +138,15 @@ final class DevTools {
         GameState state = new GameState();
         state.parse(lines);
         state.applyToGame(game);
+    }
+
+    /** Whether the board has a line like "p1life=" for this player (any of its names: p1 / ai). */
+    private static boolean hasKey(List<String> lines, String[] names, String key) {
+        return lines.stream().anyMatch(l -> {
+            String k = l.split("=", 2)[0].toLowerCase();
+            for (String n : names) if (k.equals(n + key)) return true;
+            return false;
+        });
     }
 
     private static final Pattern PLAYER_KEY = Pattern.compile("^(?:p(\\d)|(human)|(ai))", Pattern.CASE_INSENSITIVE);
