@@ -22,8 +22,8 @@ namespace MTGFabric.Campaign
         public List<string> inventory = new List<string>();
         /// <summary>Items found but not given to a hero yet.</summary>
         public List<string> teamItems = new List<string>();
-        /// <summary>map · fight · reward · won · lost</summary>
-        public string status = Status.Map;
+        /// <summary>lobby (heroes joining, picking decks) · map · fight · reward · won · lost</summary>
+        public string status = Status.Lobby;
         /// <summary>Which hero breaks tied votes; moves to the next hero after every vote.</summary>
         public int pathfinder;
         /// <summary>Votes for the next node: hero id → node id. Cleared when the team moves.</summary>
@@ -31,7 +31,7 @@ namespace MTGFabric.Campaign
 
         public static class Status
         {
-            public const string Map = "map", Fight = "fight", Reward = "reward", Won = "won", Lost = "lost";
+            public const string Lobby = "lobby", Map = "map", Fight = "fight", Reward = "reward", Won = "won", Lost = "lost";
         }
 
         public Hero Hero(string id) => heroes.FirstOrDefault(h => h.id == id);

@@ -10,7 +10,7 @@ namespace MTGFabric.Tests
         /// <summary>Two humans and one AI ally on a tiny map: start → (battle 1 | battle 2) → boss.</summary>
         static RunState Run()
         {
-            var run = new RunState();
+            var run = new RunState { status = RunState.Status.Map };
             run.heroes.Add(new Hero { id = "ana", name = "Ana" });
             run.heroes.Add(new Hero { id = "ben", name = "Ben" });
             run.heroes.Add(new Hero { id = "ai1", name = "Ally", ai = true });
