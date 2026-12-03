@@ -119,17 +119,80 @@ namespace MTGFabric.App
                 settings.Bind = "0.0.0.0";
                 settings.JoinCode = NewJoinCode();
                 joinMessage = new JObject { ["type"] = "join", ["name"] = "Host", ["code"] = settings.JoinCode };
-                waitingText = $"<b>Waiting for {setup.Friends} friend(s)</b>\n\nAddress: {LocalAddresses()}\nPort: {port}\nJoin code: <b>{settings.JoinCode}</b>" +
-                              "\n\n<size=16><color=#8A93A6>Same network: use the address above. Over the internet: forward TCP port " + port +
-                              " on your router, or use a VPN such as Tailscale and share its address.</color></size>";
+                // Ask the router to open the port (UPnP) in the background; the invite code follows when it answers.
+                hostFriends = setup.Friends;
+                hostPort = port;
+                hostJoinCode = settings.JoinCode;
+                inviteCode = null;
+                hostNet = null;
+                hostNetReady = false;
+                waitingText = HostWaitingText();
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    hostNet = PortMapper.Open(port);
+                    hostNetReady = true;
+                });
             }
             server = new ForgeServerProcess();
             server.Start(settings, port, logDirectory);
             Debug.Log($"[MTG Fabric] Forge server starting on port {port}. Log: {server.LogFilePath}");
         }
 
+        // Hosting: the router's answer, the invite code built from it, and what the waiting screen says.
+        PortMapper.Result hostNet;
+        volatile bool hostNetReady;
+        int hostFriends, hostPort;
+        string hostJoinCode, inviteCode;
+
+        string HostWaitingText()
+        {
+            string head = "<b>Waiting for " + hostFriends + (hostFriends == 1 ? " friend" : " friends") + "</b>\n\n";
+            if (inviteCode == null) return head + "<size=18><color=#8A93A6>Preparing the invite code...</color></size>";
+            string router = hostNet != null && hostNet.Problem == null
+                ? "<color=#5CC27A>Router: port " + hostPort + " open</color>"
+                : "<color=#F0A04B>" + (hostNet?.Problem ?? "") + "</color>\n<color=#8A93A6>Same network or Tailscale still works.</color>";
+            return head + "<size=40><color=#E8B85A>" + inviteCode + "</color></size>\n\n<size=16>" + router + "</size>";
+        }
+
+        /// <summary>The invite code: this PC's addresses (home network, VPN, then the public one) + port + join code.</summary>
+        string BuildInvite()
+        {
+            var addresses = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address)
+                .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a) && a.GetAddressBytes()[0] != 169)
+                .OrderBy(InviteCode.Rank)
+                .ToList();
+            if (hostNet?.External != null) addresses.Add(hostNet.External);
+            return InviteCode.Encode(addresses.Distinct().Take(InviteCode.MaxAddresses), hostPort, hostJoinCode);
+        }
+
+        /// <summary>The waiting screen; while hosting, with a button that copies the invite code.</summary>
+        void ShowWaiting()
+        {
+            ShowStatus(waitingText ?? "Connecting to Forge...");
+            if (inviteCode == null) return;
+            var buttons = statusScreen.Find("Buttons");
+            Button copy = null;
+            copy = Ui.Primary(Ui.Button(buttons, "Copy invite code", () =>
+            {
+                GUIUtility.systemCopyBuffer = inviteCode;
+                Ui.SetLabel(copy, "Copied");
+            }, 20));
+            Ui.Size(copy, 280, 56);
+        }
+
         void Update()
         {
+            if (hostNetReady)
+            {
+                hostNetReady = false;
+                try { inviteCode = BuildInvite(); }
+                catch (Exception e) { Debug.LogWarning("[MTG Fabric] Invite code: " + e.Message); }
+                waitingText = HostWaitingText();
+                if (statusScreen.gameObject.activeSelf && connectStarted && session != null && session.State == null) ShowWaiting();
+            }
             // A joined (online) game has no local server: only the connection.
             if (server != null)
             {
@@ -217,7 +280,7 @@ namespace MTGFabric.App
             lastPort = port;
             reconnectUntil = 0;
             connectStarted = true;
-            ShowStatus(waitingText ?? "Connecting to Forge...");
+            ShowWaiting();
             OpenProtocolLog();
             connection = new ForgeConnection { RawLog = WriteProtocolLog };
             session = new GameSession(connection) { JoinMessage = joinMessage };
@@ -237,7 +300,8 @@ namespace MTGFabric.App
                 ["type"] = "join", ["name"] = playerName, ["code"] = code,
                 ["deckText"] = File.ReadAllText(deckFile),
             };
-            waitingText = "Connected to " + host + ". Waiting for the host to start the game...";
+            inviteCode = null;
+            waitingText = "Waiting for the host to start the game...";
             Connect(host, port);
         }
 
@@ -247,12 +311,6 @@ namespace MTGFabric.App
             var rng = new System.Random();
             return new string(Enumerable.Range(0, 6).Select(_ => letters[rng.Next(letters.Length)]).ToArray());
         }
-
-        static string LocalAddresses() => string.Join(", ", System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
-            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-            .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
-            .Select(a => a.Address.ToString()));
 
         void HandleKeyboard()
         {
@@ -412,6 +470,12 @@ namespace MTGFabric.App
 
         void CleanUp()
         {
+            // A hosted game's router forwarding is removed again (in the background; it also expires on its own).
+            var net = hostNet;
+            int port = hostPort;
+            hostNet = null;
+            inviteCode = null;
+            if (net != null && net.Mapped) System.Threading.Tasks.Task.Run(() => PortMapper.Close(net, port));
             connection?.Dispose();
             connection = null;
             server?.Dispose();

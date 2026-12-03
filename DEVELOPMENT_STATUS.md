@@ -184,6 +184,17 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Tests: menu tour covers every page, the art picker and a new deck; emote round trip; opening hand and game-over
     screenshots; `DecisionGallery` / `DivideGallery` (explicit) photograph every kind of question.
 
+- 2026-12-02: one-code invites and a streamlined Play menu.
+  - Hosting opens the port with UPnP when the router allows it (`Engine/PortMapper.cs`; closed again when the game
+    ends) and shows one **invite code** (`Engine/InviteCode.cs`: home, VPN and internet addresses + port + join code,
+    base32 with a check byte, tests in `InviteCodeTests`). Joining tries each address in the code, home network first.
+  - Play page: VS AI / ONLINE tabs over one deck row (with **Edit** straight into the deck editor). Online = a Host
+    card (mode, friends 1–3, AI to fill seats, at most four seats) and a Join card (invite code, remembered name).
+    The old Join popup is gone.
+  - Tooltips follow the pointer (below-right, flipped at screen edges) and sit only where context isn't enough:
+    the Friends / AI labels, game modes, difficulties (lists the boss emblems), AI seat portraits.
+  - Not yet tested between two PCs; CGNAT routers still need a VPN (e.g. Tailscale) — the code then carries that address.
+
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
 - Packaging (Phase 7): `tools/package-windows.ps1` written (2026-11-29) — game + jlink Java + `engine/` folder laid out like the repo (found via `engine/package.txt`) + licences/source + `README.txt` (`docs/FRIENDS-README.txt`) → `dist/MTG-Fabric-<date>.zip`. Not yet run end to end on a clean PC.

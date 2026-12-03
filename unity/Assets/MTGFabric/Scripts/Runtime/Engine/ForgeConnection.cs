@@ -37,6 +37,9 @@ namespace MTGFabric.Engine
         /// <summary>Optional: every raw line in both directions ("&lt;" = received, "&gt;" = sent). Called from background threads.</summary>
         public Action<string> RawLog;
 
+        /// <summary>The address that answered (one of several when joining with an invite code).</summary>
+        public string ConnectedHost { get; private set; }
+
         /// <summary>Connects in the background, retrying until <paramref name="timeoutSeconds"/>. Check <see cref="Status"/>.</summary>
         /// <param name="greeting">Optional first line sent right after connecting (e.g. a rejoin message).</param>
         public void ConnectAsync(string host, int port, int timeoutSeconds = 15, string greeting = null)
@@ -51,25 +54,39 @@ namespace MTGFabric.Engine
         void ConnectAndRead(string host, int port, int timeoutSeconds)
         {
             DateTime deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
-            while (true)
+            // Several addresses (an invite code: home network, VPN, internet) are tried in turn, each briefly;
+            // the first that answers is used. A single address keeps retrying until the deadline as before.
+            string[] hosts = host.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            string lastError = "";
+            while (client == null)
             {
-                try
-                {
-                    var c = new TcpClient { NoDelay = true };
-                    c.Connect(host, port);
-                    client = c;
-                    break;
-                }
-                catch (SocketException e)
+                foreach (string h in hosts)
                 {
                     if (disposed) return;
-                    if (DateTime.UtcNow > deadline)
+                    var c = new TcpClient { NoDelay = true };
+                    try
                     {
-                        Close("Could not connect to the Forge server on " + host + ":" + port + " (" + e.Message + ")");
-                        return;
+                        var attempt = c.ConnectAsync(h.Trim(), port);
+                        if (attempt.Wait(hosts.Length > 1 ? 2500 : 15000) && c.Connected)
+                        {
+                            client = c;
+                            ConnectedHost = h.Trim();
+                            break;
+                        }
+                        lastError = "no answer";
                     }
-                    Thread.Sleep(250);
+                    catch (AggregateException e) { lastError = e.InnerException?.Message ?? e.Message; }
+                    catch (SocketException e) { lastError = e.Message; }
+                    if (client == null) c.Close();
                 }
+                if (client != null) break;
+                if (disposed) return;
+                if (DateTime.UtcNow > deadline)
+                {
+                    Close("Could not connect to the game on " + string.Join(", ", hosts) + " (port " + port + "): " + lastError);
+                    return;
+                }
+                Thread.Sleep(250);
             }
 
             NetworkStream stream = client.GetStream();

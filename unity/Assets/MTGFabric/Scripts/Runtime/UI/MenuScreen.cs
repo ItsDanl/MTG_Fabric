@@ -19,8 +19,11 @@ namespace MTGFabric.UI
         readonly string repoRoot;
         readonly Action<GameSetup> onStart;
         readonly Action<string, int, string, string, string> onJoin; // host, port, code, deck file, player name
-        int friends;
-        RectTransform friendsRow, joinPopup;
+        int friends = 1, onlineAi;
+        bool online;
+        RectTransform tabRow, aiPane, onlinePane, hostModeRow, hostFriendsRow, hostAiRow, hostDifficultyRow;
+        TMP_InputField inviteField, nameField;
+        TextMeshProUGUI joinStatus;
         List<string> decks = new List<string>();    // playable: legal (Forge-checked) or development test decks
         List<string> allDecks = new List<string>(); // every deck file, for the deck editor
         string myDeck;
@@ -61,7 +64,6 @@ namespace MTGFabric.UI
         {
             editor?.Hide();
             importPopup?.gameObject.SetActive(false);
-            joinPopup?.gameObject.SetActive(false);
         }
 
         /// <summary>
@@ -120,32 +122,60 @@ namespace MTGFabric.UI
             Ui.VCol(nav, 6, 0);
             NavButton(nav, "Play", Icons.CrossedSwords, () => ShowPage(playPage));
             NavButton(nav, "Decks", Icons.Cards, () => ShowPage(decksPage));
-            NavButton(nav, "Join game", Icons.Player, ShowJoin);
             NavButton(nav, "Settings", Icons.Cog, () => ShowPage(settingsPage));
 
-            // Play page: deck tiles across the middle, opponents as seats, options, one big PLAY.
+            // Play page: two tabs (VS AI / ONLINE) over one shared deck row; each tab has its own options and button.
             playPage = Ui.Rect(root, "Play page");
             Juice.Appear(playPage.gameObject, 0.985f);
             Ui.Stretch(playPage, 320, 0, 40, 0);
-            Heading(playPage, "CHOOSE YOUR DECK", 0.9f);
-            deckList = HScroll(playPage, "Decks", 0.5f, 0.88f);
+            tabRow = Ui.Rect(playPage, "Tabs");
+            Ui.Anchor(tabRow, 0.5f, 0.925f, 0.5f, 0.925f);
+            tabRow.sizeDelta = new Vector2(480, 52);
+            Ui.HRow(tabRow, 8, 0, TextAnchor.MiddleCenter, true);
 
-            Heading(playPage, "TABLE", 0.44f);
-            modeRow = Strip(playPage, 0.36f, 0.42f, 0, 0.5f);
-            countRow = Strip(playPage, 0.36f, 0.42f, 0.52f, 0.86f);
-            opponents = Ui.Rect(playPage, "Opponent decks");
-            Ui.Anchor(opponents, 0, 0.13f, 0.7f, 0.34f);
+            Heading(playPage, "YOUR DECK", 0.86f);
+            var edit = Ui.Button(playPage, Icons.Game(Icons.Cards) + "  Edit", () => { if (myDeck != null) editor.Open(myDeck); }, 15, "Edit deck");
+            Theme.Ghost(edit);
+            var editRt = (RectTransform)edit.transform; // sits on the heading line, right edge
+            editRt.anchorMin = editRt.anchorMax = editRt.pivot = new Vector2(1, 0.86f);
+            editRt.pivot = new Vector2(1, 0);
+            editRt.anchoredPosition = Vector2.zero;
+            editRt.sizeDelta = new Vector2(110, 34);
+            deckList = HScroll(playPage, "Decks", 0.47f, 0.85f);
+
+            // VS AI: the table you know (mode, opponents, their decks, difficulty) and PLAY.
+            aiPane = Ui.Stretch(Ui.Rect(playPage, "VS AI"));
+            Heading(aiPane, "TABLE", 0.44f);
+            modeRow = Strip(aiPane, 0.36f, 0.42f, 0, 0.5f);
+            countRow = Strip(aiPane, 0.36f, 0.42f, 0.52f, 0.86f);
+            opponents = Ui.Rect(aiPane, "Opponent decks");
+            Ui.Anchor(opponents, 0, 0.04f, 0.7f, 0.32f);
             Ui.HRow(opponents, 22, 0, TextAnchor.MiddleLeft);
-            friendsRow = Strip(playPage, 0.03f, 0.09f, 0, 0.5f);
-            difficultyRow = Strip(playPage, 0.27f, 0.33f, 0.52f, 0.86f);
+            difficultyRow = Strip(aiPane, 0.27f, 0.33f, 0.52f, 0.86f);
+            var start = Ui.Primary(Ui.Button(aiPane, "PLAY", Start, 34, "Start game"));
+            BigButton(start);
 
-            var start = Ui.Primary(Ui.Button(playPage, "PLAY", Start, 34, "Start game"));
-            var startRt = (RectTransform)start.transform;
-            startRt.anchorMin = startRt.anchorMax = startRt.pivot = new Vector2(1, 0);
-            startRt.sizeDelta = new Vector2(300, 84);
-            startRt.anchoredPosition = new Vector2(0, 40);
-            start.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
-            Ui.Glow(startRt, new Color(0, 0, 0, 0.6f), 16, new Vector2(0, -6));
+            // ONLINE: host (mode, friends, AI) on the left, join (invite code, name) on the right.
+            onlinePane = Ui.Stretch(Ui.Rect(playPage, "Online"));
+            var host = Card(onlinePane, "Host", 0, 0.485f);
+            hostModeRow = CardRow(host, 24);
+            hostFriendsRow = CardRow(host, 80);
+            hostAiRow = CardRow(host, 136);
+            hostDifficultyRow = CardRow(host, 192);
+            var hostB = Ui.Primary(Ui.Button(host, "HOST", Host, 24, "Host game"));
+            CardButton(hostB);
+            var join = Card(onlinePane, "Join", 0.515f, 1);
+            inviteField = Input(join, "Invite code", false);
+            Field(inviteField, 24);
+            nameField = Input(join, "Your name", false);
+            Field(nameField, 80);
+            nameField.text = PlayerPrefs.GetString("PlayerName", "");
+            joinStatus = Ui.Text(join, "", 15, Theme.TextDim, TextAlignmentOptions.TopLeft, "Status");
+            Ui.Anchor(joinStatus.rectTransform, 0, 1, 1, 1);
+            joinStatus.rectTransform.offsetMin = new Vector2(24, -176);
+            joinStatus.rectTransform.offsetMax = new Vector2(-24, -136);
+            var joinB = Ui.Primary(Ui.Button(join, "JOIN", Join, 24, "Join game"));
+            CardButton(joinB);
 
             // Decks page: tiles + import + new, and the editor
             decksPage = Ui.Rect(root, "Decks page");
@@ -180,7 +210,6 @@ namespace MTGFabric.UI
             Ui.Stretch(settingsPage, 300, 0, 20, 0);
             settings = new SettingsPage(settingsPage);
 
-            BuildJoinPopup();
             ShowPage(playPage);
         }
 
@@ -357,6 +386,7 @@ namespace MTGFabric.UI
             label.rectTransform.pivot = new Vector2(0.5f, 0);
             label.rectTransform.sizeDelta = new Vector2(0, 66);
             Ui.Clickable(ring.gameObject, onClick);
+            Tooltip.Attach(ring, Tip(role, "Click to change this player's deck."));
         }
 
         void ShowPage(RectTransform page)
@@ -435,9 +465,10 @@ namespace MTGFabric.UI
         }
 
         /// <summary>One segment of a choice row (the menu's chip style; also used by the Settings page).</summary>
-        internal static void Choice(RectTransform row, string label, bool selected, Action onClick)
+        internal static void Choice(RectTransform row, string label, bool selected, Action onClick, string tip = null)
         {
             var b = Ui.Button(row, label, () => onClick(), 16, "Button " + label);
+            if (tip != null) Tooltip.Attach(b.GetComponent<Image>(), tip);
             b.GetComponent<Image>().color = selected ? new Color(0.36f, 0.27f, 0.1f, 0.95f) : new Color(0.08f, 0.1f, 0.13f, 0.8f);
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             t.color = selected ? Theme.Gold : Theme.TextDim;
@@ -532,7 +563,7 @@ namespace MTGFabric.UI
                     backdrop.enabled = true;
                 });
             Ui.Clear(modeRow);
-            Choice(modeRow, "Commander", !overlord, () => { overlord = false; SetOpponents(Math.Max(1, aiDecks.Count)); });
+            Choice(modeRow, "Commander", !overlord, () => { overlord = false; SetOpponents(Math.Max(1, aiDecks.Count)); }, TipCommander);
             Choice(modeRow, "Eldrazi Overlord", overlord, () =>
             {
                 overlord = true;
@@ -540,7 +571,7 @@ namespace MTGFabric.UI
                 string boss = decks.FirstOrDefault(d => DeckLibrary.DisplayName(d) == "eldrazi-overlord");
                 if (boss != null && aiDecks.Count > 0) aiDecks[0] = boss;
                 Redraw();
-            });
+            }, TipOverlord);
             Ui.Clear(countRow);
             for (int n = 1; n <= 3; n++)
             {
@@ -548,21 +579,50 @@ namespace MTGFabric.UI
                 string label = overlord ? (n - 1) + (n == 2 ? " ally" : " allies") : n + (n == 1 ? " opponent" : " opponents");
                 Choice(countRow, label, aiDecks.Count == n, () => SetOpponents(count));
             }
-            Ui.Clear(friendsRow);
-            var friendsLabel = Ui.Text(friendsRow, Icons.Game(Icons.Player) + "  FRIENDS ONLINE", 13, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
-            friendsLabel.characterSpacing = 6;
-            Ui.Size(friendsLabel, 190, -1, 0);
-            for (int n = 0; n <= 3; n++)
+            // Tabs.
+            Ui.Clear(tabRow);
+            Tab(tabRow, "VS AI", !online, () => { online = false; Redraw(); }, null);
+            Tab(tabRow, "ONLINE", online, () => { online = true; Redraw(); }, null);
+            aiPane.gameObject.SetActive(!online);
+            onlinePane.gameObject.SetActive(online);
+
+            // Host: mode, friends (1-3), AI players (as many as the table has room for: 4 seats).
+            // Four seats at most. In Overlord the boss takes one, so AI here are your allies.
+            friends = Math.Min(friends, overlord ? 2 : 3);
+            int maxAi = (overlord ? 2 : 3) - friends;
+            onlineAi = Math.Max(0, Math.Min(onlineAi, maxAi));
+            Ui.Clear(hostModeRow);
+            Choice(hostModeRow, "Commander", !overlord, () => { overlord = false; Redraw(); }, TipCommander);
+            Choice(hostModeRow, "Eldrazi Overlord", overlord, () => { overlord = true; Redraw(); }, TipOverlord);
+            Ui.Clear(hostFriendsRow);
+            RowLabel(hostFriendsRow, "Friends", Tip("Friends", "People joining with your invite code. Each brings their own deck."));
+            for (int n = 1; n <= (overlord ? 2 : 3); n++)
             {
                 int count = n;
-                Choice(friendsRow, n.ToString(), friends == n, () => { friends = count; Redraw(); });
+                Choice(hostFriendsRow, n.ToString(), friends == n, () => { friends = count; Redraw(); });
+            }
+            Ui.Clear(hostAiRow);
+            RowLabel(hostAiRow, "AI", overlord
+                ? Tip("AI allies", "Computer players on your team. The Overlord is added on top.")
+                : Tip("AI players", "Computer players filling the other seats. They use decks from your list."));
+            for (int n = 0; n <= maxAi; n++)
+            {
+                int count = n;
+                Choice(hostAiRow, n.ToString(), onlineAi == n, () => { onlineAi = count; Redraw(); });
+            }
+            Ui.Clear(hostDifficultyRow);
+            hostDifficultyRow.gameObject.SetActive(overlord);
+            foreach (string d in GameSetup.OverlordDifficulties.Keys)
+            {
+                string level = d;
+                Choice(hostDifficultyRow, level, difficulty == level, () => { difficulty = level; Redraw(); }, TipDifficulty(level));
             }
             Ui.Clear(difficultyRow);
             difficultyRow.gameObject.SetActive(overlord);
             foreach (string d in GameSetup.OverlordDifficulties.Keys)
             {
                 string level = d;
-                Choice(difficultyRow, level, difficulty == level, () => { difficulty = level; Redraw(); });
+                Choice(difficultyRow, level, difficulty == level, () => { difficulty = level; Redraw(); }, TipDifficulty(level));
             }
             Ui.Clear(opponents);
             for (int i = 0; i < aiDecks.Count; i++)
@@ -596,60 +656,128 @@ namespace MTGFabric.UI
             editor.Open(path, check: true, note: guessed ? "Commander: " + parsed.Commanders[0].Name + " (first card). Change it with the crowns." : null);
         }
 
-        void BuildJoinPopup()
-        {
-            var box = Popup("Join popup", "Join a friend's game", "Ask the host for their address and join code.",
-                0.33f, 0.31f, 0.67f, 0.69f, out joinPopup);
-            var address = Input(box, "Address (e.g. 192.168.1.20 or 192.168.1.20:7777)", false);
-            var code = Input(box, "Join code", false);
-            var name = Input(box, "Your name", false);
-            foreach (var f in new[] { address, code, name }) Ui.Size(f.GetComponent<RectTransform>(), -1, 42, -1, 0);
-            var deckHint = Ui.Text(box, "", 15, Theme.TextDim);
-            Ui.Size(deckHint, -1, 24, -1, 0);
-            var row = Ui.Rect(box, "Buttons");
-            Ui.Size(row, -1, 48, -1, 0);
-            Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
-            var cancelJoin = Ui.Button(row, "Cancel", () => joinPopup.gameObject.SetActive(false), 18);
-            Theme.Ghost(cancelJoin);
-            Ui.Size(cancelJoin, 160);
-            var go = Ui.Button(row, "Join", () =>
-            {
-                string host = address.text.Trim();
-                int port = ForgeServerSettings.HostPort;
-                int colon = host.LastIndexOf(':');
-                if (colon > 0 && int.TryParse(host.Substring(colon + 1), out int p)) { port = p; host = host.Substring(0, colon); }
-                if (host.Length == 0 || myDeck == null) return;
-                joinPopup.gameObject.SetActive(false);
-                onJoin(host, port, code.text.Trim().ToUpperInvariant(), myDeck, name.text.Trim().Length > 0 ? name.text.Trim() : "Friend");
-            }, 18);
-            Ui.Primary(go);
-            Ui.Size(go, 200);
-            joinPopup.gameObject.AddComponent<JoinPopupDeck>().Init(() => "Your deck: " + (myDeck == null ? "-" : DeckLibrary.DisplayName(myDeck)), deckHint);
-            joinPopup.gameObject.SetActive(false);
-        }
-
-        void ShowJoin()
-        {
-            CloseOverlays();
-            joinPopup.gameObject.SetActive(true);
-            joinPopup.SetAsLastSibling();
-        }
-
-        /// <summary>Keeps the "Your deck" line in the join popup current while it is open.</summary>
-        sealed class JoinPopupDeck : MonoBehaviour
-        {
-            Func<string> text;
-            TextMeshProUGUI label;
-            public void Init(Func<string> text, TextMeshProUGUI label) { this.text = text; this.label = label; }
-            void OnEnable() { if (label != null) label.text = text(); }
-        }
-
         void Start()
         {
             if (myDeck == null || aiDecks.Any(d => d == null)) return;
             onStart(overlord
-                ? GameSetup.Overlord(myDeck, aiDecks.Skip(1), aiDecks[0], difficulty, friends)
-                : GameSetup.Commander(myDeck, aiDecks, friends));
+                ? GameSetup.Overlord(myDeck, aiDecks.Skip(1), aiDecks[0], difficulty)
+                : GameSetup.Commander(myDeck, aiDecks));
+        }
+
+        /// <summary>Hosts an online game: you, your friends (their decks come with them) and AI players.</summary>
+        void Host()
+        {
+            if (myDeck == null) return;
+            var ai = Enumerable.Range(1, onlineAi).Select(Pick).Where(d => d != null).ToList();
+            if (overlord)
+            {
+                string boss = decks.FirstOrDefault(d => DeckLibrary.DisplayName(d) == "eldrazi-overlord") ?? Pick(1);
+                onStart(GameSetup.Overlord(myDeck, ai, boss, difficulty, friends));
+            }
+            else onStart(GameSetup.Commander(myDeck, ai, friends));
+        }
+
+        /// <summary>Joins with the invite code: every address in it is tried, best first.</summary>
+        void Join()
+        {
+            if (myDeck == null) return;
+            var decoded = InviteCode.Decode(inviteField.text, out string error);
+            if (decoded == null || decoded.Addresses.Count == 0)
+            {
+                joinStatus.text = "<color=#F87171>" + (error ?? "The invite code has no address.") + "</color>";
+                return;
+            }
+            joinStatus.text = "";
+            string name = nameField.text.Trim().Length > 0 ? nameField.text.Trim() : "Friend";
+            PlayerPrefs.SetString("PlayerName", name);
+            string hosts = string.Join(",", decoded.Addresses.OrderBy(InviteCode.Rank).Select(a => a.ToString()));
+            onJoin(hosts, decoded.Port, decoded.JoinCode, myDeck, name);
+        }
+
+        // ---- Play page pieces ----
+
+        /// <summary>Tooltip text: a bold name, then one short line on what it does.</summary>
+        static string Tip(string title, string body) => "<b>" + title + "</b>\n<color=#C9CED8>" + body + "</color>";
+
+        static readonly string TipCommander = Tip("Commander", "Free-for-all. Last player standing wins.");
+        static readonly string TipOverlord = Tip("Eldrazi Overlord", "Co-op: your team shares one turn and fights a boss deck.");
+
+        /// <summary>What a difficulty actually changes: the boss emblems it starts with.</summary>
+        static string TipDifficulty(string level)
+        {
+            var emblems = GameSetup.OverlordDifficulties.TryGetValue(level, out var e) ? e : new string[0];
+            return Tip(level, emblems.Length == 0
+                ? "The Overlord starts with no emblems."
+                : "The Overlord starts with: " + string.Join(", ", emblems.Select(x => x.Replace("Boss Emblem - ", ""))) + ".");
+        }
+
+        /// <summary>A big tab (VS AI / ONLINE): gold when selected.</summary>
+        static void Tab(RectTransform row, string label, bool selected, Action onClick, string tip)
+        {
+            Choice(row, label, selected, onClick, tip);
+            var t = row.GetChild(row.childCount - 1).GetComponentInChildren<TextMeshProUGUI>();
+            t.fontSize = 20;
+            t.characterSpacing = 10;
+            if (Theme.Display != null) t.font = Theme.Display;
+        }
+
+        /// <summary>The page's main button, bottom right.</summary>
+        static void BigButton(Button b)
+        {
+            var rt = (RectTransform)b.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0);
+            rt.sizeDelta = new Vector2(300, 84);
+            rt.anchoredPosition = new Vector2(0, 40);
+            b.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
+            Ui.Glow(rt, new Color(0, 0, 0, 0.6f), 16, new Vector2(0, -6));
+        }
+
+        /// <summary>A dark glass card (host / join) across part of the lower page; its button names it.</summary>
+        static RectTransform Card(RectTransform page, string title, float x0, float x1)
+        {
+            var card = Ui.Round(Ui.Panel(page, title, new Color(0.03f, 0.04f, 0.06f, 0.72f))).rectTransform;
+            Ui.Anchor(card, x0, 0.04f, x1, 0.44f);
+            var edge = card.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.25f);
+            return card;
+        }
+
+        /// <summary>A row of choices inside a card, <paramref name="top"/> px below its top.</summary>
+        static RectTransform CardRow(RectTransform card, float top)
+        {
+            var row = Ui.Rect(card, "Row");
+            Ui.Anchor(row, 0, 1, 1, 1);
+            row.offsetMin = new Vector2(24, -top - 44);
+            row.offsetMax = new Vector2(-24, -top);
+            Ui.HRow(row, 6, 0, TextAnchor.MiddleLeft, true);
+            return row;
+        }
+
+        static void RowLabel(RectTransform row, string text, string tip)
+        {
+            var t = Ui.Text(row, text, 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Label");
+            Tooltip.Attach(t, tip);
+            Ui.Size(t, 80, -1, 0);
+        }
+
+        static void Field(TMP_InputField field, float top)
+        {
+            var rt = (RectTransform)field.transform;
+            Ui.Anchor(rt, 0, 1, 1, 1);
+            rt.offsetMin = new Vector2(24, -top - 44);
+            rt.offsetMax = new Vector2(-24, -top);
+            field.textComponent.fontSize = 18;
+            ((TextMeshProUGUI)field.placeholder).fontSize = 18;
+        }
+
+        /// <summary>A card's main button, bottom right inside it.</summary>
+        static void CardButton(Button b)
+        {
+            var rt = (RectTransform)b.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0);
+            rt.sizeDelta = new Vector2(220, 64);
+            rt.anchoredPosition = new Vector2(-24, 24);
+            b.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 12;
         }
     }
 }

@@ -6,8 +6,8 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// Hover text for a small element (a counter, a keyword icon): a dark box above the pointer, drawn over
-    /// everything. Clicks pass through to whatever is underneath (the card).
+    /// Hover text for a small element (a counter, a keyword icon, a menu label): a dark box that follows the
+    /// pointer, below and to the right of it like a system tooltip, drawn over everything. Clicks pass through.
     /// </summary>
     public sealed class Tooltip : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
@@ -37,7 +37,7 @@ namespace MTGFabric.UI
                 c.sortingOrder = 200;
                 var outline = box.gameObject.AddComponent<Outline>();
                 outline.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.5f);
-                box.pivot = new Vector2(0.5f, 0);
+                box.pivot = new Vector2(0, 1);
                 label = Ui.Text(box, "", 16, Theme.Text, TextAlignmentOptions.TopLeft);
                 Ui.Stretch(label.rectTransform, 12, 8, 12, 8);
                 label.raycastTarget = false;
@@ -47,15 +47,28 @@ namespace MTGFabric.UI
             float width = Mathf.Min(340, label.GetPreferredValues(Text, 340, 0).x + 2);
             float height = label.GetPreferredValues(Text, width, 0).y;
             box.sizeDelta = new Vector2(width + 24, height + 16);
-            var layer = (RectTransform)box.parent;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, e.position, null, out var at);
-            float halfW = box.sizeDelta.x / 2;
-            at.x = Mathf.Clamp(at.x, layer.rect.xMin + halfW + 8, layer.rect.xMax - halfW - 8);
-            at.y = Mathf.Min(at.y + 18, layer.rect.yMax - box.sizeDelta.y - 8);
             box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
-            box.anchoredPosition = at;
+            Follow(e.position);
             box.gameObject.SetActive(true);
             box.SetAsLastSibling();
+        }
+
+        void Update()
+        {
+            if (shownFor == this && box != null && box.gameObject.activeSelf) Follow(Input.mousePosition);
+        }
+
+        /// <summary>Puts the box just below-right of the pointer (clear of the cursor), flipped at the screen edges.</summary>
+        static void Follow(Vector2 screen)
+        {
+            var layer = (RectTransform)box.parent;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, screen, null, out var at);
+            var size = box.sizeDelta;
+            var r = layer.rect;
+            float x = at.x + 16, y = at.y - 26; // past the cursor arrow
+            if (x + size.x > r.xMax - 8) x = at.x - 12 - size.x;
+            if (y - size.y < r.yMin + 8) y = at.y + 12 + size.y;
+            box.anchoredPosition = new Vector2(Mathf.Max(r.xMin + 8, x), Mathf.Min(r.yMax - 8, y));
         }
 
         public void OnPointerExit(PointerEventData e) => Hide(this);
