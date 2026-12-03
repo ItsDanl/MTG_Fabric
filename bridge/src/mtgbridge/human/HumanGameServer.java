@@ -223,7 +223,21 @@ public class HumanGameServer {
         }
 
         // 5) Start the match through Forge's HostedMatch (wires PlayerControllerHuman to our screens)
+        DevTools.enabled = setup.dev && bind == null; // never on a game other computers can join
         HostedMatch match = GuiBase.getInterface().hostMatch();
+        if (DevTools.enabled && setup.board != null) {
+            // Test table: Forge's start-of-game hook (as its puzzles do) puts the board in place when the first turn
+            // begins, on the game thread, after the opening hands.
+            String boardText = java.nio.file.Files.readString(java.nio.file.Path.of(setup.board));
+            match.setStartGameHook(() -> {
+                try {
+                    DevTools.loadBoard(match.getGame(), boardText);
+                    System.out.println("Board placed: " + setup.board);
+                } catch (Exception e) {
+                    System.out.println("Board could not be placed: " + e.getMessage());
+                }
+            });
+        }
         match.startMatch(setup.rules(), setup.variants(), players, guis, null);
         acceptRejoins(server, clients, hellos);
 

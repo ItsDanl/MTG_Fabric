@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using MTGFabric.Game;
 using System.Collections.Generic;
 using System.Linq;
 using MTGFabric.Cards;
@@ -20,7 +22,9 @@ namespace MTGFabric.UI
         readonly Action<GameSetup> onStart;
         readonly Action<string, int, string, string, string> onJoin; // host, port, code, deck file, player name
         int friends = 1, onlineAi;
-        bool online;
+        bool online, testing;
+        RectTransform testPane, boardList;
+        string board; // Test table: the chosen board file (null = an empty table)
         RectTransform tabRow, aiPane, onlinePane, hostModeRow, hostFriendsRow, hostAiRow, hostDifficultyRow;
         TMP_InputField inviteField, nameField;
         TextMeshProUGUI joinStatus;
@@ -177,6 +181,15 @@ namespace MTGFabric.UI
             var joinB = Ui.Primary(Ui.Button(join, "JOIN", Join, 24, "Join game"));
             CardButton(joinB);
 
+            // TEST (Developer mode): pick a saved board (content/devtests) and start a table with the tools on.
+            testPane = Ui.Stretch(Ui.Rect(playPage, "Test table"));
+            var boards = Card(testPane, "Boards", 0, 0.7f);
+            boardList = Ui.ScrollList(boards, "Board list", out _);
+            Ui.Stretch((RectTransform)boardList.parent, 16, 16, 16, 16);
+            boardList.parent.GetComponent<Image>().color = Color.clear;
+            var test = Ui.Primary(Ui.Button(testPane, "TEST", StartTest, 34, "Start test table"));
+            BigButton(test);
+
             // Decks page: tiles + import + new, and the editor
             decksPage = Ui.Rect(root, "Decks page");
             Juice.Appear(decksPage.gameObject, 0.985f);
@@ -209,6 +222,7 @@ namespace MTGFabric.UI
             Juice.Appear(settingsPage.gameObject, 0.985f);
             Ui.Stretch(settingsPage, 300, 0, 20, 0);
             settings = new SettingsPage(settingsPage);
+            settings.DevModeChanged += Redraw;
 
             ShowPage(playPage);
         }
@@ -581,10 +595,15 @@ namespace MTGFabric.UI
             }
             // Tabs.
             Ui.Clear(tabRow);
-            Tab(tabRow, "VS AI", !online, () => { online = false; Redraw(); }, null);
-            Tab(tabRow, "ONLINE", online, () => { online = true; Redraw(); }, null);
-            aiPane.gameObject.SetActive(!online);
-            onlinePane.gameObject.SetActive(online);
+            if (!Preferences.DevMode) testing = false;
+            Tab(tabRow, "VS AI", !online && !testing, () => { online = false; testing = false; Redraw(); }, null);
+            Tab(tabRow, "ONLINE", online && !testing, () => { online = true; testing = false; Redraw(); }, null);
+            if (Preferences.DevMode) Tab(tabRow, "TEST", testing, () => { testing = true; Redraw(); }, null);
+            tabRow.sizeDelta = new Vector2(Preferences.DevMode ? 640 : 480, 52);
+            aiPane.gameObject.SetActive(!online && !testing);
+            onlinePane.gameObject.SetActive(online && !testing);
+            testPane.gameObject.SetActive(testing);
+            if (testing) DrawBoards();
 
             // Host: mode, friends (1-3), AI players (as many as the table has room for: 4 seats).
             // Four seats at most. In Overlord the boss takes one, so AI here are your allies.
@@ -662,6 +681,55 @@ namespace MTGFabric.UI
             onStart(overlord
                 ? GameSetup.Overlord(myDeck, aiDecks.Skip(1), aiDecks[0], difficulty)
                 : GameSetup.Commander(myDeck, aiDecks));
+        }
+
+        /// <summary>Test table: you and one AI with developer tools on, from the chosen board (or an empty table).</summary>
+        void StartTest()
+        {
+            if (myDeck == null) return;
+            onStart(GameSetup.TestTable(myDeck, Pick(1), board));
+        }
+
+        /// <summary>The saved boards: content/devtests/*.txt, then your own saves (devtests/saved), newest first.</summary>
+        void DrawBoards()
+        {
+            Ui.Clear(boardList);
+            BoardRow(null, "Empty table", "Your deck against one AI. Add cards with the tools (F2).");
+            string folder = Path.Combine(repoRoot, "content", "devtests");
+            var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.txt").OrderBy(f => f).ToList() : new List<string>();
+            string saved = Path.Combine(folder, "saved");
+            if (Directory.Exists(saved)) files.AddRange(Directory.GetFiles(saved, "*.txt").OrderByDescending(f => f));
+            foreach (string f in files)
+            {
+                BoardInfo(f, out string name, out string about);
+                BoardRow(f, name, about);
+            }
+        }
+
+        void BoardRow(string file, string name, string about)
+        {
+            bool selected = board == file;
+            var b = Ui.Button(boardList, "", () => { board = file; DrawBoards(); }, 16, "Board " + name);
+            b.GetComponent<Image>().color = selected ? new Color(0.36f, 0.27f, 0.1f, 0.95f) : new Color(0.08f, 0.1f, 0.13f, 0.6f);
+            var t = b.GetComponentInChildren<TextMeshProUGUI>();
+            t.text = "<b>" + name + "</b>" + (string.IsNullOrEmpty(about) ? "" : "\n<size=14><color=#9AA3B5>" + about + "</color></size>");
+            t.color = selected ? Theme.Gold : Theme.Text;
+            t.alignment = TextAlignmentOptions.MidlineLeft;
+            t.rectTransform.offsetMin = new Vector2(16, 0);
+            Ui.Size(b, -1, string.IsNullOrEmpty(about) ? 44 : 60);
+        }
+
+        /// <summary>Name: / Description: from the board's [metadata] block; the file name otherwise.</summary>
+        static void BoardInfo(string file, out string name, out string about)
+        {
+            name = Path.GetFileNameWithoutExtension(file).Replace('-', ' ');
+            about = "";
+            foreach (string line in File.ReadLines(file))
+            {
+                if (line.StartsWith("[state]", StringComparison.OrdinalIgnoreCase)) break;
+                if (line.StartsWith("Name:")) name = line.Substring(5).Trim();
+                else if (line.StartsWith("Description:")) about = line.Substring(12).Trim();
+            }
         }
 
         /// <summary>Hosts an online game: you, your friends (their decks come with them) and AI players.</summary>

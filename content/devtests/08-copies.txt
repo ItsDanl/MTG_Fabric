@@ -1,0 +1,11 @@
+[metadata]
+Name:Copied spells
+Description:Bolt the Angel, then copy it with Reverberate or Dualcaster Mage. Do copies read as copies on the stack?
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+p0hand=Lightning Bolt;Reverberate;Dualcaster Mage;Fork
+p0battlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1battlefield=Plains;Plains;Plains;Serra Angel;Mother of Runes
+p1hand=Swords to Plowshares

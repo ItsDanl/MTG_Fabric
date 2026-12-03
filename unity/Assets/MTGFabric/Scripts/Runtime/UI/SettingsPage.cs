@@ -15,6 +15,9 @@ namespace MTGFabric.UI
     {
         readonly RectTransform page, list;
 
+        /// <summary>Developer mode was switched (the menu shows or hides the Test table).</summary>
+        public event System.Action DevModeChanged;
+
         public SettingsPage(RectTransform page)
         {
             this.page = page;
@@ -65,6 +68,10 @@ namespace MTGFabric.UI
             Section("DISPLAY");
             Segments("Window", new[] { "Window", "Full screen" }, Preferences.Fullscreen ? 1 : 0,
                 i => Preferences.Fullscreen = i == 1);
+
+            Section("DEVELOPER");
+            Stage.Switch(list, "Developer mode (Test table on the Play page)", Preferences.DevMode,
+                x => { Preferences.DevMode = x; Redraw(); DevModeChanged?.Invoke(); });
         }
 
         static int VolumeIndex(float v) => v <= 0 ? 0 : v < 0.25f ? 1 : v < 0.5f ? 2 : 3;

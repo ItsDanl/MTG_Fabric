@@ -1,0 +1,10 @@
+[metadata]
+Name:X spells
+Description:Fireball, Hydroid Krasis and Walking Ballista with eight lands. Is choosing X clear, and the cost shown right?
+[state]
+turn=6
+activeplayer=p0
+activephase=MAIN1
+p0hand=Fireball;Hydroid Krasis;Walking Ballista;Banefire
+p0battlefield=Mountain;Mountain;Mountain;Mountain;Forest;Forest;Island;Island
+p1battlefield=Plains;Plains;Serra Angel;Baneslayer Angel

@@ -34,6 +34,13 @@ namespace MTGFabric.Game
             set => PlayerPrefs.SetInt("autoPass", value ? 1 : 0);
         }
 
+        /// <summary>Developer mode: shows the Test table (any board, any card) on the Play page.</summary>
+        public static bool DevMode
+        {
+            get => PlayerPrefs.GetInt("devMode", Application.isEditor ? 1 : 0) == 1;
+            set => PlayerPrefs.SetInt("devMode", value ? 1 : 0);
+        }
+
         /// <summary>Full screen or a window.</summary>
         public static bool Fullscreen
         {

@@ -283,6 +283,15 @@ An invalid or missing answer falls back to the default / minimum.
 | `cancelYield` | | End the active yield (Forge's Cancel on its waiting prompt) |
 | `setYieldOptions` | `interrupts:{attackers,opponentSpell,targeting,triggers,reveal,massRemoval}` (booleans, any subset), `disableAutoYields?`, `clearAutoYields?` | Forge's yield interrupt preferences for this seat, and its auto-yield lists |
 | `autoYield` | `stackId`, `mode` | Forge desktop's stack menu for that ability: `yield` = always pass for it; `yes` / `no` = your optional trigger is always accepted / declined (and passed); `off` = ask again |
+| `dev` | `op` + its fields (below) | **Test table only** (game config `"dev": true`, local games): Forge's developer tools. Refused in any other game. |
+
+`dev` ops: `addCard` (`name`, `playerId`, `zone`: Hand / Battlefield / Graveyard / Exile / Library (top), `count` 1-30,
+`tapped`, `sick`; straight onto the battlefield, no "enters" triggers) · `setLife` (`playerId`, `life`) · `mana`
+(`playerId`: seven of each colour and seven colourless) · `untapAll` · `saveBoard` (answered with
+`{"type":"devBoard","text":"..."}`, Forge's game-state text) · `loadBoard` (`text` or `file`; Forge only applies a board
+safely at the start of a turn, so the Test table restarts the game instead).
+A game config may also name a `board` file: it is put in place by Forge's start-of-game hook, after the opening hands
+(format: `content/devtests/README.md`).
 
 ## Threading note (server side)
 Actions are executed on their own thread. Forge may ask a question (request) *during* an action, and the reader thread

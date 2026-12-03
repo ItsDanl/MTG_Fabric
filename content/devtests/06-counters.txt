@@ -1,0 +1,11 @@
+[metadata]
+Name:Counters everywhere
+Description:+1/+1 and -1/-1 counters, a planeswalker's loyalty, poison on the opponent, damage marked. Does each number read at a glance?
+[state]
+turn=5
+activeplayer=p0
+activephase=MAIN1
+p1counters=POISON=4
+p0hand=Hardened Scales;Travel Preparations
+p0battlefield=Plains;Island;Swamp;Mountain;Forest;Forest;Forest;Grizzly Bears|Counters:P1P1=3;Centaur Courser|Counters:M1M1=2;Liliana of the Veil|Counters:LOYALTY=4;Walking Ballista|Counters:P1P1=2
+p1battlefield=Swamp;Swamp;Swamp;Swamp;Serra Angel|Damage:2;Phyrexian Crusader;Glistener Elf

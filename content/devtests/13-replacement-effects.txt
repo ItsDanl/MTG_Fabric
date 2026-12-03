@@ -1,0 +1,10 @@
+[metadata]
+Name:Replacement effects
+Description:Rest in Peace is out: kill a creature with Murder. Does the card visibly go to exile, and is it clear why?
+[state]
+turn=5
+activeplayer=p0
+activephase=MAIN1
+p0hand=Murder;Wrath of God
+p0battlefield=Swamp;Swamp;Swamp;Plains;Plains;Plains;Rest in Peace;Grizzly Bears
+p1battlefield=Forest;Forest;Forest;Colossal Dreadmaw;Gravedigger;Kitchen Finks

@@ -1,0 +1,11 @@
+[metadata]
+Name:Modes and choices
+Description:Kolaghan's Command, Cryptic Command and Abzan Charm. Are the modes easy to read and pick?
+[state]
+turn=5
+activeplayer=p0
+activephase=MAIN1
+p0hand=Kolaghan's Command;Cryptic Command;Abzan Charm;Mystic Confluence
+p0battlefield=Plains;Island;Swamp;Mountain;Forest;Island;Island;Island;Mountain;Mountain;Swamp;Plains;Forest
+p1battlefield=Plains;Plains;Plains;Serra Angel;Sol Ring;Grizzly Bears
+p1hand=Shock;Shock;Shock

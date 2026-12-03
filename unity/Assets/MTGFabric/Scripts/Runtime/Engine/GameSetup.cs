@@ -14,6 +14,10 @@ namespace MTGFabric.Engine
         public string mode = "Commander";
         public string turns = "normal";     // normal | shared (Two-Headed Giant) | coop (shared turns, individual life)
         public List<Seat> seats = new List<Seat>();
+        /// <summary>Test table: developer tools on in the server (never for online games).</summary>
+        public bool dev;
+        /// <summary>Test table: a board file (Forge game-state text) put in place once the hands are kept.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string board;
 
         public sealed class Seat
         {
@@ -61,6 +65,19 @@ namespace MTGFabric.Engine
                 deck = bossDeck, team = 2, life = 30 * heroes, name = "Eldrazi Overlord",
                 emblems = OverlordDifficulties.TryGetValue(difficulty, out var e) ? e.ToList() : new List<string>(),
             });
+            return s;
+        }
+
+        /// <summary>
+        /// Test table: you and one AI, developer tools on, optionally starting from a saved board
+        /// (<c>content/devtests/*.txt</c>). The AI's deck only matters when the board doesn't replace its cards.
+        /// </summary>
+        public static GameSetup TestTable(string myDeck, string aiDeck, string boardFile)
+        {
+            var s = Commander(myDeck, new[] { aiDeck });
+            s.dev = true;
+            s.board = boardFile;
+            s.seats[1].name = "Test opponent";
             return s;
         }
 

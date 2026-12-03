@@ -1,0 +1,11 @@
+[metadata]
+Name:Commander leaves
+Description:Exile your own commander, send it to the command zone, recast it with tax. Is the tax and commander damage clear?
+[state]
+turn=6
+activeplayer=p0
+activephase=MAIN1
+p1life=31
+p0hand=Swords to Plowshares;Path to Exile
+p0battlefield=Plains;Plains;Plains;Plains;Forest;Forest;Island;Swamp;Swamp;Atraxa, Praetors' Voice|IsCommander
+p1battlefield=Mountain;Mountain;Mountain;Krenko, Mob Boss|IsCommander

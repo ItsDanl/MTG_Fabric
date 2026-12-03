@@ -1,0 +1,12 @@
+[metadata]
+Name:Big block
+Description:Five attackers into your four blockers and a token pile. Can you tell who blocks whom?
+[state]
+turn=3
+activeplayer=p1
+activephase=COMBAT_DECLARE_BLOCKERS
+p0life=40
+p1life=40
+p0hand=Lightning Bolt;Giant Growth
+p0battlefield=Forest;Forest;Forest;Mountain;Mountain;Grizzly Bears;Centaur Courser;Llanowar Elves;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling
+p1battlefield=Plains|Tapped;Plains|Tapped;Plains;Plains;Serra Angel|Attacking;Savannah Lions|Attacking;Glorious Anthem;Benalish Marshal|Attacking;White Knight|Attacking;Elite Vanguard|Attacking

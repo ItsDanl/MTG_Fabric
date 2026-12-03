@@ -1,0 +1,10 @@
+[metadata]
+Name:Double-faced cards
+Description:A flipped Delver, a transformed werewolf and modal cards in hand. Can you always see the other side?
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+p0hand=Esika, God of the Tree;Malakir Rebirth;Delver of Secrets
+p0battlefield=Plains;Island;Swamp;Mountain;Forest;Island;Forest;Delver of Secrets|Transformed;Huntmaster of the Fells|Transformed;Westvale Abbey
+p1battlefield=Swamp;Swamp;Swamp;Swamp;Bloodline Keeper

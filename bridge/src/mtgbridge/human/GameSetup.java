@@ -44,6 +44,10 @@ public final class GameSetup {
     public String mode = "Commander";
     public String turns = "normal";
     public List<Seat> seats = new ArrayList<>();
+    /** Test table: developer tools on (add cards, set life, ...). Never set for online games. */
+    public boolean dev;
+    /** Test table: a board file (Forge game-state text) put in place once the opening hands are kept. */
+    public String board;
 
     public static GameSetup fromJson(File file) throws Exception {
         try (Reader r = new FileReader(file, StandardCharsets.UTF_8)) {

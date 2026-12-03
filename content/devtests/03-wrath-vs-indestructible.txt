@@ -1,0 +1,12 @@
+[metadata]
+Name:Wrath vs indestructible
+Description:Cast Wrath of God. The indestructible, regenerating and token creatures should each end up in the right place.
+[state]
+turn=5
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0hand=Wrath of God
+p0battlefield=Plains;Plains;Plains;Plains;Darksteel Myr;Serra Angel;T:w_1_1_soldier
+p1battlefield=Forest;Forest;Forest;Forest;River Boa;Ulamog's Crusher;T:c_0_1_eldrazi_spawn_sac;T:c_0_1_eldrazi_spawn_sac;T:c_0_1_eldrazi_spawn_sac

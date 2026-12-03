@@ -59,6 +59,8 @@ namespace MTGFabric.Game
         public event Action<string> Log;
         /// <summary>A new line of Forge's game log (not on an undo reset): lands played, cards dying, damage...</summary>
         public event Action<HistoryEntry> GameLogAdded;
+        /// <summary>Test table: the board Forge saved (game-state text).</summary>
+        public event Action<string> DevBoard;
 
         public GameSession(ForgeConnection connection)
         {
@@ -194,6 +196,9 @@ namespace MTGFabric.Game
                             break;
                     }
                     break;
+                case DevBoardMessage db:
+                    DevBoard?.Invoke(db.text);
+                    break;
                 case EmoteMessage em:
                     if (!MuteEmotes || MyPlayerIds.Contains(em.playerId)) Emote?.Invoke(em.playerId, em.emote);
                     break;
@@ -318,6 +323,13 @@ namespace MTGFabric.Game
         public bool PassUntilStackEmpty() => Send(ProtocolParser.Action("passUntilStackEmpty"));
         /// <summary>Ends this seat's active yield (Forge's Cancel on its waiting prompt).</summary>
         public bool CancelYield() => Send(ProtocolParser.Action("cancelYield"));
+
+        /// <summary>
+        /// Test table developer tool (the server only accepts these in a Test table game): addCard, setLife, mana,
+        /// untapAll, loadBoard, saveBoard. <paramref name="args"/> fills in the rest (name, zone, playerId, ...).
+        /// </summary>
+        public bool Dev(string op, Action<Newtonsoft.Json.Linq.JObject> args = null) =>
+            Send(ProtocolParser.Action("dev", o => { o["op"] = op; args?.Invoke(o); }));
 
         /// <summary>Forge's yield interrupts: what stops an end-of-turn / stack yield. Saved between games.</summary>
         public sealed class YieldOptions

@@ -286,6 +286,9 @@ namespace MTGFabric.App
             session = new GameSession(connection) { JoinMessage = joinMessage };
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
             table = new TableScreen(canvas.transform, session, ShowMenu, () => StartGame(lastSetup));
+            if (lastSetup?.dev == true && host == "127.0.0.1")
+                table.EnableDevTools(lastSetup.board,
+                    Path.Combine(ForgeServerSettings.FindRoot(Application.dataPath), "content", "devtests", "saved"));
             statusScreen.SetAsLastSibling();
             connection.ConnectAsync(host, port, host == "127.0.0.1" ? 15 : 30);
         }
@@ -293,6 +296,7 @@ namespace MTGFabric.App
         /// <summary>Joins a friend's hosted game: no local server; my deck travels with the join message.</summary>
         public void JoinGame(string host, int port, string code, string deckFile, string playerName)
         {
+            lastSetup = null; // not a local game: no Test table tools
             CleanUp();
             menu.Hide();
             joinMessage = new JObject
@@ -314,7 +318,9 @@ namespace MTGFabric.App
 
         void HandleKeyboard()
         {
-            if (table == null || table.RequestOpen) return;
+            if (table == null) return;
+            if (Input.GetKeyDown(KeyCode.F2)) table.ToggleDevTools(); // works while typing in its search box too
+            if (table.RequestOpen) return;
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null &&
                 EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>() != null) return;
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);

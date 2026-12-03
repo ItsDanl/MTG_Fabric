@@ -88,3 +88,32 @@ ladder is always shown.
 Not like Arena on purpose: no turn timer (friends), no cosmetics or store (never any monetisation).
 Open: sideboarding between games (not used in Commander). Every decision view has been seen in a real test game
 (`DecisionGallery`, `DivideGallery`: Rolling Thunder X=6 split between a player and a creature).
+
+## Board readability: Arena vs MTG Fabric (2026-12-03)
+How the board *reads*, checked with the Test table boards in `content/devtests/` (number in the last column).
+Arena's behaviour comes from MTG Arena Zone's "Playing a Match" guide, Hipsters of the Coast's in-match screen guide,
+Popular Science's interview with Arena's developers, and complaints on Wizards' feedback forum (links at the end).
+✅ = as good · ➕ = better · ❌ = worse or missing · ❓ = to check on the board.
+
+| What | Arena | MTG Fabric | Board |
+|---|---|---|---|
+| Damage on a creature | Drawn as if its toughness were lower (it isn't, which misleads) | "−N" badge, red P/T outline; toughness stays true | ➕ 06 |
+| Changed cost (tax, reductions) | New cost with a sparkle | ❓ commander tax shown on the command zone; changed costs in hand unknown | ❓ 09 |
+| "Can't be countered" / prevention | Red aura on the card | ❌ nothing | ❓ 08 |
+| Abilities on battlefield cards | Icons along the frame; "…" for more | Keyword icons + full text on hover | ✅ 10 |
+| The stack | Right side; hover for targets; a huge stack opens in the middle | Spotlight with kind (cast / activated / triggered), source line highlighted, target arrows | ❓ 04 |
+| Which lands Auto will tap | Highlighted while hovering a spell | Amber highlight (Forge's auto-tap preview) | ✅ |
+| Who is still unblocked | Hover the defending player | ⚔ N incoming on the player, all the time | ➕ 01 |
+| Piles of identical creatures | Click the number to attack / block with the whole pile; a pile can block a pile | Piles (×N); a click uses one card at a time | ❓ 11 |
+| Who blocks whom on a busy board | A frequent complaint: hard to tell, sometimes no lines at all | Arrows from each blocker | ❓ 01 |
+| Auras / equipment on a creature | Tucked under it, partly covering text (an accessibility complaint) | Tucked behind it | ❓ 02 |
+| Why a card moved (died, exiled, bounced) | Animations and guide lines | Game log + event banners; card movement animation unclear | ❓ 03, 13 |
+| An action that isn't allowed | The card *causing* the restriction flashes red | The card you clicked shakes; the cause isn't shown | ❌ |
+| Playable cards | Blue outline | Blue glow, also in the command zone | ✅ |
+| Phase stops | Click a step on the ladder | Same, 10 steps, both turns | ✅ |
+
+Sources: [MTG Arena Zone: Playing a Match](https://mtgazone.com/playing-a-match/) ·
+[Hipsters of the Coast: the in-match screen](https://www.hipstersofthecoast.com/2018/03/how-to-play-mtg-arena-the-in-match-screen/) ·
+[Popular Science: how Arena digitized Magic](https://www.popsci.com/section/hobbies-projects/magic/) ·
+[Feedback: "make it more clear what is blocked"](https://feedback.wizards.com/forums/918667-mtg-arena-bugs-product-suggestions/suggestions/45967579-suggestion-make-it-more-clear-what-is-blocked) ·
+[Feedback: "Barriers to Play" (overlapping cards, text size)](https://feedback.wizards.com/forums/918667-mtg-arena-bugs-product-suggestions/suggestions/47762843-barriers-to-play)

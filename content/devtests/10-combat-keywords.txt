@@ -1,0 +1,11 @@
+[metadata]
+Name:Combat keywords
+Description:Attack with deathtouch, lifelink, first strike, double strike and trample into big blockers. Is every damage number and life change clear?
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0hand=Giant Growth
+p0battlefield=Forest;Forest;Forest;Plains;Plains;Swamp;Vampire Nighthawk;Boros Swiftblade;Ghalta, Primal Hunger;White Knight;Typhoid Rats
+p1battlefield=Forest;Forest;Forest;Forest;Colossal Dreadmaw;Grizzly Bears;Wall of Wood;Serra Angel;Llanowar Elves

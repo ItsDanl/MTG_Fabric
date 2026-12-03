@@ -1,0 +1,10 @@
+[metadata]
+Name:Token flood
+Description:Twenty Saprolings and a pile of Zombies. Can you attack and block with whole piles, and count them?
+[state]
+turn=6
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0battlefield=Forest;Forest;Forest;Forest;Sporemound;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling;T:g_1_1_saproling
+p1battlefield=Swamp;Swamp;Swamp;Swamp;Grave Titan;T:b_2_2_zombie;T:b_2_2_zombie;T:b_2_2_zombie;T:b_2_2_zombie;T:b_2_2_zombie;T:b_2_2_zombie;T:b_2_2_zombie;T:b_2_2_zombie

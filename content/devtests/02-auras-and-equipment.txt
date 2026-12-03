@@ -1,0 +1,12 @@
+[metadata]
+Name:Auras and equipment
+Description:One creature carrying two auras and an equipment, one enemy creature with Pacifism. Can you read them all?
+[state]
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0hand=Disenchant;Shock
+p0battlefield=Plains;Plains;Plains;Mountain;Mountain;Mountain;Silvercoat Lion|Id:1;Rancor|AttachedTo:1;Ethereal Armor|AttachedTo:1;Bonesplitter|AttachedTo:1;Runeclaw Bear
+p1battlefield=Swamp;Swamp;Swamp;Swamp;Vampire Nighthawk|Id:2;Pacifism|AttachedTo:2|Owner:p0;Gravedigger

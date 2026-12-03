@@ -528,6 +528,7 @@ namespace MTGFabric.UI
         public void Tick()
         {
             flash.enabled = Time.time < flashUntil;
+            CheckBlock();
             UpdatePlaymat();
             // Every frame (a question opens after the table's redraw): a view over a card being previewed drops the
             // preview, which belongs to the table underneath. A preview placed at the pointer (dialog rows) stays.
@@ -880,7 +881,7 @@ namespace MTGFabric.UI
                 PlaceBadge(panel);
                 // Two rows, mirroring yours: creatures and other permanents in front (by the middle of the table),
                 // lands behind them (under the badge), identical lands piled (xN). An empty row gives its space away.
-                var front = Piles(p.battlefield.Where(c => !c.IsLand && !Tucked(c))).ToList();
+                var front = CombatOrder(Piles(p.battlefield.Where(c => !c.IsLand && !Tucked(c)))).ToList();
                 var lands = LandPiles(p.battlefield.Where(c => c.IsLand && !Tucked(c)));
                 float split = front.Count == 0 ? 0.04f : lands.Count == 0 ? 0.96f : 0.58f;
                 panel.Grid.anchorMax = new Vector2(1, split);
@@ -1162,6 +1163,14 @@ namespace MTGFabric.UI
         }
 
         /// <summary>The "How to play" page (Help button, F1).</summary>
+        DevPanel devPanel;
+
+        /// <summary>Test table: the developer tools panel (F2). Only for local games started from the Test table.</summary>
+        public void EnableDevTools(string boardFile, string saveFolder) =>
+            devPanel = new DevPanel(root, session, boardFile, saveFolder, () => onRematch());
+
+        public void ToggleDevTools() => devPanel?.Toggle();
+
         public void ToggleHelp()
         {
             if (help == null) help = new HelpOverlay(root);
@@ -1207,7 +1216,7 @@ namespace MTGFabric.UI
                 }
             }
 
-            var creatures = Piles(me.battlefield.Where(c => !c.IsLand && !Tucked(c))).ToList();
+            var creatures = CombatOrder(Piles(me.battlefield.Where(c => !c.IsLand && !Tucked(c)))).ToList();
             // Your two rows share the board by what is there (an empty row gives its space away), as the opponents' do.
             int myLandCount = me.battlefield.Count(c => c.IsLand && !Tucked(c));
             float mySplit = creatures.Count == 0 ? 0.96f : myLandCount == 0 ? 0.04f : 0.4f;
@@ -1218,7 +1227,8 @@ namespace MTGFabric.UI
             {
                 var mine = pool.Get(group[0].id, myBattlefieldMain);
                 HandCard.Detach(mine);
-                mine.Bind(group[0], session.HighlightFor(group[0].id), mainScale * 0.96f, group.Count, session.CombatNote(group[0].id));
+                var lit = group[0].id == pendingBlocker ? CardHighlight.Chosen : session.HighlightFor(group[0].id);
+                mine.Bind(group[0], lit, mainScale * 0.96f, group.Count, session.CombatNote(group[0].id));
                 mine.Lean = AttackLean(group[0].id, mainScale, true);
                 Anchor(group, mine);
                 int id = group[0].id;
@@ -1455,6 +1465,40 @@ namespace MTGFabric.UI
                     Hover.Attach(row.gameObject, () => Inspect(src), () => Inspect(null));
                 }
             }
+        }
+
+        /// <summary>
+        /// During combat, creatures that fight come first in their row, in the same order on both sides: attackers in
+        /// attack order, and each blocker in its attacker's place. Block arrows then run side by side instead of
+        /// crossing (on a busy board "who blocks whom" is otherwise hard to read, in Arena too). Others keep their order.
+        /// </summary>
+        IEnumerable<List<CardState>> CombatOrder(IEnumerable<List<CardState>> piles)
+        {
+            var combat = session.State?.combat;
+            var list = piles.ToList();
+            if (combat == null || combat.Count == 0) return list;
+            int Rank(List<CardState> pile)
+            {
+                int id = pile[0].id;
+                for (int i = 0; i < combat.Count; i++)
+                    if (combat[i].attackerId == id || combat[i].blockerIds.Contains(id)) return i;
+                return int.MaxValue;
+            }
+            // The attackers' row: attackers first, in attack order (OrderBy is stable, so the rest keep their order).
+            if (list.Any(pile => combat.Any(e => e.attackerId == pile[0].id))) return list.OrderBy(Rank).ToList();
+            // A blockers' row: slot k sits across from attacker k. Each slot gets that attacker's blockers, or else one
+            // of the creatures not in combat as a filler, so a blocker lands roughly under its attacker.
+            var fillers = new Queue<List<CardState>>(list.Where(pile => Rank(pile) == int.MaxValue));
+            var row = new List<List<CardState>>();
+            for (int k = 0; k < combat.Count; k++)
+            {
+                var blocks = list.Where(pile => Rank(pile) == k).ToList();
+                if (blocks.Count > 0) row.AddRange(blocks);
+                else if (fillers.Count > 0 && list.Any(pile => { int r = Rank(pile); return r > k && r != int.MaxValue; }))
+                    row.Add(fillers.Dequeue()); // only while blockers further right still need their slot
+            }
+            row.AddRange(fillers);
+            return row;
         }
 
         /// <summary>Groups identical tokens/cards (same name, state, counters) into piles, e.g. "Eldrazi Spawn ×5".</summary>
@@ -2085,7 +2129,79 @@ namespace MTGFabric.UI
                 castingZone = zone;
                 castingFrom = cardAnchors.TryGetValue(c.id, out var at) && at != null ? at.position : (Vector3?)null;
             }
+            if (BlockClick(c)) return;
             session.ClickCard(c.id);
+        }
+
+        int pendingBlocker = -1;      // Arena-style blocking: the creature you clicked, waiting for an attacker
+        string pendingBlockerPrompt;  // ...for this prompt only
+
+        /// <summary>
+        /// Blocking the Arena way: click your creature, then the attacker it blocks. Forge's own order is the other way
+        /// (it keeps one attacker selected, starting with the first, and each creature you click blocks that one), so a
+        /// blocker clicked first went to whichever attacker happened to be selected. We hold your creature until you
+        /// pick its attacker, then send Forge attacker + blocker (as dragging does). Returns true when handled here.
+        /// </summary>
+        bool BlockClick(CardState c)
+        {
+            string prompt = session.Prompt?.message ?? "";
+            if (!prompt.StartsWith("Select creatures to block")) { pendingBlocker = -1; return false; }
+            if (pendingBlockerPrompt != prompt) { pendingBlocker = -1; pendingBlockerPrompt = prompt; }
+            var combat = session.State?.combat;
+            bool isAttacker = combat != null && combat.Any(e => e.attackerId == c.id);
+            bool isBlocking = combat != null && combat.Any(e => e.blockerIds.Contains(c.id));
+            if (isAttacker)
+            {
+                if (pendingBlocker < 0) return false; // Forge: select this attacker for the next blockers
+                session.ClickCard(c.id);
+                session.ClickCard(pendingBlocker);
+                blockCheck = (c.id, pendingBlocker, Time.unscaledTime);
+                pendingBlocker = -1;
+                Refresh();
+                return true;
+            }
+            if (isBlocking || MyZoneOf(c.id) != "battlefield" || !c.IsCreature) return false; // Forge: unblock, or not ours
+            pendingBlocker = pendingBlocker == c.id ? -1 : c.id; // a second click puts it down again
+            Sfx.Play("click");
+            Refresh();
+            return true;
+        }
+
+        (int attacker, int blocker, float at)? blockCheck;
+
+        /// <summary>
+        /// Forge refuses an illegal block without a word. Shortly after a block was sent, if the blocker isn't on that
+        /// attacker, the attacker shakes (it is what stops the block, as Arena flashes the cause) and a note says why.
+        /// </summary>
+        void CheckBlock()
+        {
+            if (blockCheck == null || Time.unscaledTime - blockCheck.Value.at < 0.6f) return;
+            var (attackerId, blockerId, _) = blockCheck.Value;
+            blockCheck = null;
+            var entry = session.State?.combat?.FirstOrDefault(e => e.attackerId == attackerId);
+            if (entry == null || entry.blockerIds.Contains(blockerId)) return;
+            var attacker = session.FindCard(attackerId);
+            var blocker = session.FindCard(blockerId);
+            if (attacker == null || blocker == null) return;
+            Sfx.Play("error");
+            pool.Find(attackerId)?.Shake();
+            ShowNotice(new NoticeMessage { type = "error", title = blocker.name + " can't block " + attacker.name, message = BlockReason(attacker, blocker) });
+        }
+
+        /// <summary>The likely reason, read from the two cards (Forge doesn't say). Empty when it isn't obvious.</summary>
+        static string BlockReason(CardState attacker, CardState blocker)
+        {
+            if (blocker.tapped) return "It's tapped.";
+            if (attacker.HasKeyword("Flying") && !blocker.HasKeyword("Flying") && !blocker.HasKeyword("Reach"))
+                return "Flying: only creatures with flying or reach can block it.";
+            if (attacker.HasKeyword("Horsemanship")) return "Horsemanship: only creatures with horsemanship can block it.";
+            if (attacker.HasKeyword("Shadow")) return "Shadow: only creatures with shadow can block it.";
+            string text = attacker.text ?? "";
+            if (text.Contains("Protection from") || text.Contains("protection from"))
+                return "Protection: it can't be blocked by creatures it has protection from.";
+            if (text.Contains("can't be blocked")) return "Its text says it can't be blocked (by this creature).";
+            if ((blocker.text ?? "").Contains("can't block")) return blocker.name + "'s text says it can't block.";
+            return "";
         }
 
         CardState casting;     // the card we last played from hand or command zone, until Forge puts it somewhere

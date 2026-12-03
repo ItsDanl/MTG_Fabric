@@ -803,6 +803,13 @@ public class JsonGuiGame extends AbstractGuiGame {
                 stopsOnMyTurn = phases(a.getAsJsonArray("myTurn"));
                 stopsOnOthersTurns = phases(a.getAsJsonArray("othersTurns"));
             }
+            case "dev" -> {
+                // Test table only (DevTools.enabled). Runs on its own thread like every action; Forge applies it.
+                String r = DevTools.handle(controller instanceof forge.player.PlayerControllerHuman h ? h.getGame() : null, a);
+                if (r != null && r.startsWith("@")) client.send(com.google.gson.JsonParser.parseString(r.substring(1)).getAsJsonObject());
+                else if (r != null) simple("error", r, "Developer tools");
+                sendStateNow();
+            }
             default -> simple("error", "Unknown action: " + action, "Bad action");
         }
     }

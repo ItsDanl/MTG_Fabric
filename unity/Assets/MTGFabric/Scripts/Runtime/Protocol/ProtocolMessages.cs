@@ -317,6 +317,12 @@ namespace MTGFabric.Protocol
         public List<string> problems = new List<string>();
     }
 
+    /// <summary>Test table: the current board as Forge game-state text (answer to the "saveBoard" developer tool).</summary>
+    public sealed class DevBoardMessage : ServerMessage
+    {
+        public string text = "";
+    }
+
     /// <summary>A message type this client doesn't know yet. Kept (not dropped) so it shows up in the log.</summary>
     public sealed class UnknownMessage : ServerMessage { }
 }

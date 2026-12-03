@@ -1,0 +1,11 @@
+[metadata]
+Name:Trigger pile
+Description:Cast Grizzly Bears: Soul Warden, Essence Warden and Ajani's Pridemate all trigger. Is each trigger clear, and can you order them?
+[state]
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0hand=Grizzly Bears;Giant Growth
+p0battlefield=Forest;Forest;Forest;Plains;Plains;Soul Warden;Essence Warden;Ajani's Pridemate
+p1battlefield=Swamp;Swamp;Swamp;Blood Artist;Zulaport Cutthroat
+p1hand=Murder
