@@ -2,11 +2,11 @@
 #
 # Friends need NOTHING installed: the zip holds the game, its own Java runtime (made here with jlink) and Forge's data.
 #
-# Before running this:
+# Easiest: in Unity, menu  MTG Fabric > Make zip for friends  (does all of the below and opens the folder).
+# By hand:
 #   1. .\tools\build-bridge.ps1                (Java side)
 #   2. In Unity: menu  MTG Fabric > Build Windows   (writes unity\Builds\Windows\MTG Fabric.exe)
-# Then (PowerShell, repo root):
-#   .\tools\package-windows.ps1
+#   3. (PowerShell, repo root)  .\tools\package-windows.ps1
 #
 # Layout of the package (the "engine" folder mirrors this repo, so the game finds everything the same way):
 #   MTG Fabric\MTG Fabric.exe ...            the Unity game
@@ -26,6 +26,11 @@ $game = Join-Path $root 'unity\Builds\Windows'
 $jar = Join-Path $root 'bridge\target\mtg-bridge.jar'
 if (-not (Test-Path "$game\MTG Fabric.exe")) { throw "No Unity build. In Unity use the menu: MTG Fabric > Build Windows." }
 if (-not (Test-Path $jar)) { throw "No bridge jar. Run .\tools\build-bridge.ps1 first." }
+if (-not $Jdk -or -not (Test-Path "$Jdk\bin\jlink.exe")) {
+    # No JAVA_HOME (e.g. started from Unity): use the JDK that "java" on the PATH belongs to.
+    $java = Get-Command java.exe -ErrorAction SilentlyContinue
+    if ($java) { $Jdk = Split-Path -Parent (Split-Path -Parent $java.Source) }
+}
 if (-not $Jdk -or -not (Test-Path "$Jdk\bin\jlink.exe")) { throw "jlink not found. Set JAVA_HOME to a JDK (17 or newer), or pass -Jdk <folder>." }
 
 # Warn when the Unity build is older than the newest C# file (you probably forgot to rebuild it).

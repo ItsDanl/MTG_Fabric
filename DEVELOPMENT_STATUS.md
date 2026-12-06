@@ -32,7 +32,8 @@ git fetch --depth 1 origin 24b9d9660371331996bd8e8b897072e05f9962cc; git checkou
 
 # Unity: one-time setup (TextMeshPro resources, main scene, player settings)
 & "D:\Unity\6000.3.2f1\Editor\Unity.exe" -batchmode -nographics -projectPath unity -executeMethod MTGFabric.EditorTools.ProjectSetup.Run
-# Zip for friends (after build-bridge and MTG Fabric > Build Windows): dist\MTG-Fabric-<date>.zip
+# Zip for friends: in Unity, MTG Fabric > Make zip for friends (game build + bridge + package, opens dist\).
+# By hand (after build-bridge and MTG Fabric > Build Windows): dist\MTG-Fabric-<date>.zip
 .\tools\package-windows.ps1
 # Then open unity/ in Unity Hub and press Play — or build the .exe:
 & "D:\Unity\6000.3.2f1\Editor\Unity.exe" -batchmode -quit -projectPath unity -executeMethod MTGFabric.EditorTools.BuildWindows.Run
