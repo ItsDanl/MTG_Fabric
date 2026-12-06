@@ -65,10 +65,13 @@ namespace MTGFabric.UI
             drt.anchoredPosition = new Vector2(-16, -16);
             Tooltip.Attach(deckButton.GetComponent<Image>(), "<b>Your deck</b>");
             session.Changed += Redraw;
+            Cards.PreferredPrintings.Changed += ArtChanged;
             Redraw();
         }
 
         public void Hide() => root.gameObject.SetActive(false);
+
+        void ArtChanged(string cardName) { if (root.gameObject.activeInHierarchy) Redraw(); }
 
         public void Show()
         {
@@ -82,12 +85,15 @@ namespace MTGFabric.UI
         public void Destroy()
         {
             session.Changed -= Redraw;
+            Cards.PreferredPrintings.Changed -= ArtChanged;
             UnityEngine.Object.Destroy(root.gameObject);
         }
 
         /// <summary>Called every frame: the invite code arrives late (the router answers in the background).</summary>
         public void Tick()
         {
+            if (deckOpen && root.gameObject.activeInHierarchy) DeckKeys();
+            else if (hoveredShopCard != null && Input.GetKeyDown(KeyCode.P) && !PrintingPicker.IsOpen) PrintingPicker.Show(root.parent, hoveredShopCard);
             // Only the lobby shows the invite: elsewhere this would rebuild the screen every frame
             // (restarting every appear animation, so the reward cards never became visible).
             if (session.IsHost && session.Run?.status == RunState.Status.Lobby && inviteCode() != shownInvite) Redraw();
@@ -533,13 +539,14 @@ namespace MTGFabric.UI
                     var frame = CardFrame(shelf, name, grid.cellSize.x);
                     var card = CardStateFor(name);
                     var rt = frame.rectTransform;
-                    Hover.Attach(frame.gameObject, () => preview.Show(card, rt, null), () => preview.Hide());
+                    Hover.Attach(frame.gameObject, () => { Sfx.Play("hover"); hoveredShopCard = name; preview.Show(card, rt, null); },
+                        () => { preview.Hide(); if (hoveredShopCard == name) hoveredShopCard = null; });
                     if (sold)
                     {
                         Ui.GetOrAdd<CanvasGroup>(frame.gameObject).alpha = 0.25f;
                         continue;
                     }
-                    if (afford) Ui.Clickable(frame.gameObject, () => { preview.Hide(); session.Buy(name); });
+                    if (afford) Ui.Clickable(frame.gameObject, () => { preview.Hide(); Sfx.Play("confirm"); session.Buy(name); });
                     else Ui.GetOrAdd<CanvasGroup>(frame.gameObject).alpha = 0.5f;
                 }
             }
@@ -662,64 +669,309 @@ namespace MTGFabric.UI
 
         // ---- Deck building ----
 
-        /// <summary>Two lists: my deck (click a card: back to the team) and the team's cards (click: into my deck).</summary>
+        // ---- Deck building (EDHPlay-style) ----
+
+        string teamFilter = "";
+        string hoveredShopCard; // shop / treasure card under the pointer (P picks its art)
+        string hoveredCard;      // the card under the pointer (big preview, keys act on it)
+        bool hoveredInDeck;
+        RawImage bigArt;
+        TextMeshProUGUI bigText;
+        TMP_InputField filterInput;
+        ScrollRect deckScrollRect;
+        readonly HashSet<string> ensured = new HashSet<string>();
+
+        /// <summary>
+        /// The deck editor, EDHPlay's way: the hovered card big on the left (with the deck's numbers under it), your
+        /// deck in the middle as card pictures grouped by type (count on each section, ×N on a card, the stats panel
+        /// at the end), the team's cards on the right with a filter. Click a card to move one copy across.
+        /// Keys over a card: + / − one copy in / out, P its art. / filters, Tab jumps to the stats, Esc closes.
+        /// </summary>
         void DrawDeck(RunState run)
         {
             if (preview == null) preview = HoverPreview.Create(root);
             var me = run.Hero(session.MyHeroId);
             int limit = CampaignRules.DeckLimit(me);
-            var t = Ui.Text(body, "Deck", 40, Theme.Gold, TextAlignmentOptions.TopLeft);
-            if (Theme.Display != null) t.font = Theme.Display;
-            Ui.Anchor(t.rectTransform, 0, 0.9f, 0.5f, 1);
-            var close = Ui.Primary(Ui.Button(body, "DONE", () => { deckOpen = false; Redraw(); }, 20, "Close deck"));
-            var crt = (RectTransform)close.transform;
-            crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 1);
-            crt.sizeDelta = new Vector2(160, 52);
+            var data = Cards.CardData.Instance;
 
-            Cards.CardData.Instance.Ensure(me.deck.Concat(run.inventory), null); // rules for the hover preview
-            var problems = CampaignRules.DeckProblems(me);
-            string count = $"YOUR DECK  <color={(problems.Count > 0 ? "#E5A04D" : "#E8B85A")}>{me.deck.Count}/{(me.deck.Count < CampaignRules.BaseDeckLimit ? CampaignRules.BaseDeckLimit : limit)}</color>";
-            deckScroll = CardList(run, 0, 0.49f, count, me.deck, false, deckScroll, true);
-            string full = me.deck.Count >= limit && run.inventory.Count > 0 ? "   <color=#8A93A6>deck full</color>" : "";
-            teamScroll = CardList(run, 0.51f, 1, $"TEAM CARDS  <color=#8A93A6>{run.inventory.Count}</color>{full}", run.inventory, true,
-                teamScroll, me.deck.Count < limit);
-        }
-
-        /// <summary>One column of cards grouped by name ("2× Swamp"); returns the scroll position to keep.</summary>
-        float CardList(RunState run, float x0, float x1, string title, List<string> cards, bool toDeck, float scrollPos, bool canMove)
-        {
-            var head = Ui.Text(body, title, 15, Theme.TextDim, TextAlignmentOptions.BottomLeft);
-            head.characterSpacing = 6;
-            Ui.Anchor(head.rectTransform, x0, 0.8f, x1, 0.85f);
-            var content = Ui.ScrollList(body, title, out var scroll);
-            Ui.Anchor((RectTransform)content.parent, x0, 0, x1, 0.79f);
-            content.parent.GetComponent<Image>().color = new Color(0.03f, 0.04f, 0.06f, 0.6f);
-            if (cards.Count == 0)
+            // Facts for every card (types, curve, rules): fetched once, then the editor redraws with them.
+            var names = me.deck.Concat(run.inventory).Distinct().Where(n => !ensured.Contains(n)).ToList();
+            if (names.Count > 0)
             {
-                var empty = Ui.Text(content, "Empty", 16, Theme.TextDim);
+                foreach (string n in names) ensured.Add(n);
+                data.Ensure(names, () => { if (deckOpen) Redraw(); });
+            }
+
+            // Left: the big card, then the numbers.
+            var left = Ui.Rect(body, "Preview");
+            Ui.Anchor(left, 0, 0, 0.2f, 1);
+            var frame = Ui.Round(Ui.Panel(left, "Big card", new Color(0.05f, 0.07f, 0.1f, 0.9f), false));
+            var frt = frame.rectTransform;
+            frt.anchorMin = new Vector2(0, 1);
+            frt.anchorMax = new Vector2(1, 1);
+            frt.pivot = new Vector2(0.5f, 1);
+            Canvas.ForceUpdateCanvases();
+            float bigW = left.rect.width;
+            frt.sizeDelta = new Vector2(0, bigW * 349f / 250f);
+            bigText = Ui.Text(frame.transform, "", 18, Theme.Text, TextAlignmentOptions.TopLeft);
+            Ui.Stretch(bigText.rectTransform, 14, 12, 14, 12);
+            bigText.enableAutoSizing = true;
+            bigText.fontSizeMin = 9;
+            bigText.fontSizeMax = 18;
+            bigArt = Ui.Rect(frame.transform, "Art").gameObject.AddComponent<RawImage>();
+            Ui.Stretch(bigArt.rectTransform, 3, 3, 3, 3);
+            bigArt.raycastTarget = false;
+            ShowBig(hoveredCard ?? me.deck.FirstOrDefault());
+
+            var stats = Cards.DeckStats.Of(me.deck, data.Cached);
+            var problems = CampaignRules.DeckProblems(me);
+            string countColour = problems.Count > 0 ? "#E5A04D" : "#E8B85A";
+            int need = me.deck.Count < CampaignRules.BaseDeckLimit ? CampaignRules.BaseDeckLimit : limit;
+            var summary = Ui.Text(left,
+                $"<size=30><color={countColour}>{me.deck.Count}</color><color=#8A93A6>/{need}</color></size>  cards\n" +
+                $"<color=#8A93A6>Avg mana value</color>  {stats.averageMv:0.00}\n" +
+                $"<color=#8A93A6>Lands</color>  {stats.lands}    <color=#8A93A6>Spells</color>  {stats.spells}\n" +
+                string.Concat("WUBRG".Where(stats.pips.ContainsKey).Select(c => Icons.ManaCost("{" + c + "}") + " " + stats.pips[c] + "   ")),
+                18, Theme.Text, TextAlignmentOptions.TopLeft);
+            Ui.Anchor(summary.rectTransform, 0, 0, 1, 1);
+            summary.rectTransform.offsetMax = new Vector2(0, -(bigW * 349f / 250f + 16));
+            summary.lineSpacing = 10;
+
+            // Top bar over the middle and right: titles, filter, Done.
+            var done = Ui.Primary(Ui.Button(body, "DONE", () => { deckOpen = false; hoveredCard = null; Redraw(); }, 20, "Close deck"));
+            var drt = (RectTransform)done.transform;
+            drt.anchorMin = drt.anchorMax = drt.pivot = new Vector2(1, 1);
+            drt.sizeDelta = new Vector2(150, 46);
+            var keys = Ui.Text(body, "?", 18, Theme.TextDim, TextAlignmentOptions.Center);
+            var krt = keys.rectTransform;
+            krt.anchorMin = krt.anchorMax = krt.pivot = new Vector2(1, 1);
+            krt.sizeDelta = new Vector2(40, 46);
+            krt.anchoredPosition = new Vector2(-160, 0);
+            Tooltip.Attach(keys, "<b>Shortcuts</b>\n<color=#C9CED8>Click  move one copy\n+ / −  one copy in / out\nP  card art\n/  filter team cards\nTab  deck stats\nEsc  done</color>");
+
+            var deckHead = Ui.Text(body, $"YOUR DECK  <color={countColour}>{me.deck.Count}/{need}</color>" + (problems.Count > 0 ? "   <color=#E5A04D>" + problems[0] + "</color>" : ""),
+                15, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+            deckHead.characterSpacing = 6;
+            Ui.Anchor(deckHead.rectTransform, 0.22f, 0.93f, 0.66f, 0.99f);
+            var teamHead = Ui.Text(body, $"TEAM CARDS  <color=#8A93A6>{run.inventory.Count}</color>" + (me.deck.Count >= limit && run.inventory.Count > 0 ? "   <color=#8A93A6>deck full</color>" : ""),
+                15, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+            teamHead.characterSpacing = 6;
+            Ui.Anchor(teamHead.rectTransform, 0.68f, 0.93f, 0.85f, 0.99f);
+
+            // Middle: the deck by type, then its stats.
+            var deckContent = Ui.ScrollList(body, "Deck", out deckScrollRect);
+            var deckView = (RectTransform)deckContent.parent;
+            Ui.Anchor(deckView, 0.22f, 0, 0.66f, 0.92f);
+            deckView.GetComponent<Image>().color = new Color(0.03f, 0.04f, 0.06f, 0.55f);
+            deckContent.GetComponent<VerticalLayoutGroup>().spacing = 6;
+            deckContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(10, 10, 8, 16);
+            Canvas.ForceUpdateCanvases();
+            float deckWidth = deckView.rect.width - 20;
+            Sections(deckContent, me.deck, deckWidth, 6, inDeck: true, canMove: true);
+            StatsPanel(deckContent, stats, deckWidth);
+            Keep(deckScrollRect, () => deckScroll, v => deckScroll = v);
+
+            // Right: the team's cards, filtered.
+            filterInput = MenuScreen.Input(body, "Filter: name, type or text", false);
+            var fr = (RectTransform)filterInput.transform;
+            Ui.Anchor(fr, 0.68f, 0.86f, 1, 0.92f);
+            fr.offsetMin = new Vector2(0, 2);
+            filterInput.text = teamFilter;
+            filterInput.onValueChanged.AddListener(v => { teamFilter = v; RedrawTeamSoon(); });
+            var teamContent = Ui.ScrollList(body, "Team", out var teamScrollRect);
+            var teamView = (RectTransform)teamContent.parent;
+            Ui.Anchor(teamView, 0.68f, 0, 1, 0.85f);
+            teamView.GetComponent<Image>().color = new Color(0.03f, 0.04f, 0.06f, 0.55f);
+            teamContent.GetComponent<VerticalLayoutGroup>().spacing = 6;
+            teamContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(10, 10, 8, 16);
+            Canvas.ForceUpdateCanvases();
+            var team = run.inventory.Where(n => Matches(n, teamFilter)).ToList();
+            if (run.inventory.Count == 0 || team.Count == 0)
+            {
+                var empty = Ui.Text(teamContent, run.inventory.Count == 0 ? "Empty" : "No match", 16, Theme.TextDim);
                 Ui.Size(empty, -1, 40);
             }
-            foreach (var g in cards.GroupBy(c => c).OrderBy(g => g.Key))
+            Sections(teamContent, team, teamView.rect.width - 20, 3, inDeck: false, canMove: me.deck.Count < limit);
+            Keep(teamScrollRect, () => teamScroll, v => teamScroll = v);
+        }
+
+        /// <summary>Cards grouped by type: a header per section ("CREATURE 14"), then the pictures, ×N on repeats.</summary>
+        void Sections(RectTransform content, List<string> cards, float width, int columns, bool inDeck, bool canMove)
+        {
+            var data = Cards.CardData.Instance;
+            float gap = 8, cellW = (width - gap * (columns - 1)) / columns, cellH = cellW * 349f / 250f;
+            var groups = cards.GroupBy(n => Cards.DeckStats.Group(data.Cached(n)))
+                .OrderBy(g => Array.IndexOf(Cards.DeckStats.Groups, g.Key));
+            foreach (var group in groups)
             {
-                string name = g.Key;
-                var row = Ui.Button(content, (g.Count() > 1 ? $"<color=#8A93A6>{g.Count()}×</color> " : "") + name +
-                    (canMove ? "  <color=#8A93A6>" + (toDeck ? "← take" : "return →") + "</color>" : ""),
-                    () => { preview.Hide(); session.MoveCard(name, toDeck); }, 16, "Card " + name);
-                var label = row.GetComponentInChildren<TextMeshProUGUI>();
-                label.alignment = TextAlignmentOptions.MidlineLeft;
-                label.margin = new Vector4(12, 0, 12, 0);
-                row.GetComponent<Image>().color = new Color(0.06f, 0.08f, 0.11f, 0.9f);
-                row.interactable = canMove;
-                Ui.Size(row, -1, 34);
-                var card = CardStateFor(name);
-                var rt = (RectTransform)row.transform;
-                Hover.Attach(row.gameObject, () => preview.ShowAtPointer(card, null), () => preview.Hide());
+                var head = Ui.Text(content, group.Key.ToUpperInvariant() + "  <color=#8A93A6>" + group.Count() + "</color>", 14, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+                head.characterSpacing = 6;
+                Ui.Size(head, -1, 30);
+                var gridRt = Ui.Rect(content, group.Key);
+                var grid = gridRt.gameObject.AddComponent<GridLayoutGroup>();
+                grid.cellSize = new Vector2(cellW, cellH);
+                grid.spacing = new Vector2(gap, gap);
+                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                grid.constraintCount = columns;
+                foreach (var copies in group.GroupBy(n => n).OrderBy(g => data.Cached(g.Key)?.cmc ?? 99).ThenBy(g => g.Key))
+                {
+                    string name = copies.Key;
+                    var tile = CardFrame(gridRt, name, cellW);
+                    if (copies.Count() > 1)
+                    {
+                        var badge = Ui.Round(Ui.Panel(tile.transform, "Count", new Color(0.04f, 0.05f, 0.07f, 0.92f), false));
+                        var brt = badge.rectTransform;
+                        brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(1, 1);
+                        brt.sizeDelta = new Vector2(38, 24);
+                        brt.anchoredPosition = new Vector2(-6, -6);
+                        var bt = Ui.Text(badge.transform, "×" + copies.Count(), 15, Theme.Gold, TextAlignmentOptions.Center);
+                        Ui.Stretch(bt.rectTransform);
+                        bt.fontStyle = FontStyles.Bold;
+                    }
+                    Hover.Attach(tile.gameObject, () => { hoveredCard = name; hoveredInDeck = inDeck; Sfx.Play("hover"); ShowBig(name); },
+                        () => { if (hoveredCard == name) hoveredCard = null; });
+                    Juice.HoverGrow(tile.gameObject, 1.04f);
+                    if (canMove) Ui.Clickable(tile.gameObject, () => Move(name, !inDeck));
+                    else Ui.GetOrAdd<CanvasGroup>(tile.gameObject).alpha = 0.6f;
+                }
             }
+        }
+
+        /// <summary>EDHPlay's stats panel, at the end of the deck: curve, types, what the cards do, colours, keywords.</summary>
+        void StatsPanel(RectTransform content, Cards.DeckStats st, float width)
+        {
+            var head = Ui.Text(content, "DECK STATS" + (st.unknown > 0 ? $"  <color=#6B7280>{st.unknown} cards loading</color>" : ""), 14, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+            head.characterSpacing = 6;
+            Ui.Size(head, -1, 40);
+            var panel = Ui.Round(Ui.Panel(content, "Stats", new Color(0.05f, 0.07f, 0.1f, 0.9f), false));
+            Ui.Size(panel, -1, 420);
+            var prt = panel.rectTransform;
+
+            // Mana curve: bars with their counts on top.
+            var curve = Ui.Rect(prt, "Curve");
+            Ui.Anchor(curve, 0.03f, 0.55f, 0.6f, 0.95f);
+            var ct = Ui.Text(curve, "MANA CURVE", 12, Theme.TextDim, TextAlignmentOptions.TopLeft);
+            ct.characterSpacing = 6;
+            Ui.Stretch(ct.rectTransform);
+            int max = Mathf.Max(1, st.curve.Max());
+            for (int i = 0; i < 8; i++)
+            {
+                float x0 = i / 8f, x1 = (i + 0.72f) / 8f, h = 0.62f * st.curve[i] / max;
+                var bar = Ui.Panel(curve, "Bar " + i, Theme.Hex("#2E8CA0"), false);
+                Ui.Anchor(bar.rectTransform, x0, 0.14f, x1, 0.14f + Mathf.Max(0.005f, h));
+                var n = Ui.Text(curve, st.curve[i].ToString(), 13, Theme.Text, TextAlignmentOptions.Bottom);
+                Ui.Anchor(n.rectTransform, x0 - 0.02f, 0.14f + h, x1 + 0.02f, 0.3f + h);
+                var l = Ui.Text(curve, i == 7 ? "7+" : i.ToString(), 12, Theme.TextDim, TextAlignmentOptions.Top);
+                Ui.Anchor(l.rectTransform, x0 - 0.02f, 0, x1 + 0.02f, 0.13f);
+            }
+
+            // Colour pips.
+            var colours = Ui.Rect(prt, "Colours");
+            Ui.Anchor(colours, 0.64f, 0.55f, 0.97f, 0.95f);
+            int pipTotal = Mathf.Max(1, st.pips.Values.Sum());
+            Bars(colours, "COLOUR PIPS", "WUBRG".Where(st.pips.ContainsKey).Select(c => (Icons.ManaCost("{" + c + "}"), st.pips[c])).ToList(), pipTotal);
+
+            var types = Ui.Rect(prt, "Types");
+            Ui.Anchor(types, 0.03f, 0.04f, 0.33f, 0.5f);
+            Bars(types, "CARD TYPES", st.types, Mathf.Max(1, st.cards));
+            var functions = Ui.Rect(prt, "Functions");
+            Ui.Anchor(functions, 0.36f, 0.04f, 0.66f, 0.5f);
+            Bars(functions, "FUNCTIONS", st.functions, Mathf.Max(1, st.cards / 2));
+            var keywords = Ui.Rect(prt, "Keywords");
+            Ui.Anchor(keywords, 0.69f, 0.04f, 0.97f, 0.5f);
+            var kt = Ui.Text(keywords, "TOP KEYWORDS\n\n<size=15><color=#E6E9EF>" +
+                string.Join("\n", st.keywords.Select(k => k.name + "  <color=#8A93A6>" + k.count + "</color>")) + "</color></size>", 12, Theme.TextDim, TextAlignmentOptions.TopLeft);
+            kt.characterSpacing = 4;
+            Ui.Stretch(kt.rectTransform);
+        }
+
+        /// <summary>A titled list of horizontal bars ("Creature ▬▬▬▬ 14").</summary>
+        static void Bars(RectTransform parent, string title, List<(string name, int count)> rows, int scale)
+        {
+            var t = Ui.Text(parent, title, 12, Theme.TextDim, TextAlignmentOptions.TopLeft);
+            t.characterSpacing = 6;
+            Ui.Stretch(t.rectTransform);
+            float rowH = Mathf.Min(0.11f, 0.85f / Mathf.Max(1, rows.Count));
+            for (int i = 0; i < rows.Count; i++)
+            {
+                float y1 = 0.86f - i * rowH, y0 = y1 - rowH * 0.8f;
+                var label = Ui.Text(parent, rows[i].name, 14, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                Ui.Anchor(label.rectTransform, 0, y0, 0.42f, y1);
+                var track = Ui.Panel(parent, "Track", new Color(1, 1, 1, 0.06f), false);
+                Ui.Anchor(track.rectTransform, 0.44f, y0 + rowH * 0.3f, 0.86f, y1 - rowH * 0.3f);
+                var fill = Ui.Panel(track.transform, "Fill", Theme.Hex("#2E8CA0"), false);
+                Ui.Anchor(fill.rectTransform, 0, 0, Mathf.Clamp01((float)rows[i].count / scale), 1);
+                var n = Ui.Text(parent, rows[i].count.ToString(), 14, Theme.Text, TextAlignmentOptions.MidlineRight);
+                Ui.Anchor(n.rectTransform, 0.86f, y0, 1, y1);
+            }
+        }
+
+        void ShowBig(string name)
+        {
+            if (bigArt == null) return;
+            bigArt.enabled = false;
+            bigText.text = name == null ? "" : FaceText(name);
+            if (name == null) return;
+            Cards.CardImages.Instance.Get(name, null, tex =>
+            {
+                if (bigArt == null || hoveredCard != null && hoveredCard != name) return;
+                bigArt.texture = tex;
+                bigArt.enabled = true;
+            });
+        }
+
+        static bool Matches(string name, string filter)
+        {
+            if (string.IsNullOrWhiteSpace(filter)) return true;
+            var c = Cards.CardData.Instance.Cached(name);
+            string hay = name + " " + c?.type_line + " " + c?.oracle_text;
+            return filter.Split(' ').Where(w => w.Length > 0).All(w => hay.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        void Move(string name, bool toDeck)
+        {
+            preview?.Hide();
+            Sfx.Play(toDeck ? "play" : "draw");
+            session.MoveCard(name, toDeck);
+        }
+
+        float filterRedrawAt = -1;
+        void RedrawTeamSoon() => filterRedrawAt = Time.unscaledTime + 0.25f; // typing: redraw once it pauses
+
+        /// <summary>Restores a list's scroll position after a redraw and remembers it as you scroll.</summary>
+        static void Keep(ScrollRect scroll, Func<float> get, Action<float> set)
+        {
             Canvas.ForceUpdateCanvases();
-            scroll.verticalNormalizedPosition = scrollPos;
-            float pos = scrollPos;
-            scroll.onValueChanged.AddListener(v => { if (toDeck) teamScroll = v.y; else deckScroll = v.y; });
-            return pos;
+            scroll.verticalNormalizedPosition = get();
+            scroll.onValueChanged.AddListener(v => set(v.y));
+        }
+
+        /// <summary>The deck editor's keys (from <see cref="Tick"/>).</summary>
+        void DeckKeys()
+        {
+            if (filterRedrawAt > 0 && Time.unscaledTime >= filterRedrawAt)
+            {
+                filterRedrawAt = -1;
+                bool focused = filterInput != null && filterInput.isFocused;
+                Redraw();
+                if (focused && filterInput != null) { filterInput.ActivateInputField(); filterInput.caretPosition = filterInput.text.Length; }
+            }
+            if (PrintingPicker.IsOpen) return;
+            if (filterInput != null && filterInput.isFocused)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) filterInput.DeactivateInputField();
+                return;
+            }
+            var run = session.Run;
+            if (Input.GetKeyDown(KeyCode.Escape)) { deckOpen = false; hoveredCard = null; Redraw(); return; }
+            if (Input.GetKeyDown(KeyCode.Slash) && filterInput != null) { filterInput.ActivateInputField(); return; }
+            if (Input.GetKeyDown(KeyCode.Tab) && deckScrollRect != null) { deckScroll = 0; deckScrollRect.verticalNormalizedPosition = 0; return; }
+            if (hoveredCard == null) return;
+            if (Input.GetKeyDown(KeyCode.P)) { PrintingPicker.Show(root.parent, hoveredCard); return; }
+            bool plus = Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.Plus) || Input.GetKeyDown(KeyCode.KeypadPlus);
+            bool minus = Input.GetKeyDown(KeyCode.Minus) || Input.GetKeyDown(KeyCode.KeypadMinus);
+            if (plus && run.inventory.Contains(hoveredCard)) Move(hoveredCard, true);
+            else if (minus && run.Hero(session.MyHeroId)?.deck.Contains(hoveredCard) == true) Move(hoveredCard, false);
         }
 
         // ---- The end of the run ----
@@ -1008,7 +1260,7 @@ namespace MTGFabric.UI
                 }
                 var info = EncounterCard.Info(e, text);
                 var cardRt = card;
-                Hover.Attach(card.gameObject, () => preview.ShowDetails(info, cardRt), () => preview.Hide());
+                Hover.Attach(card.gameObject, () => { Sfx.Play("hover"); preview.ShowDetails(info, cardRt); }, () => preview.Hide());
                 if (canVote)
                 {
                     int id = e.id;

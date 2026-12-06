@@ -22,6 +22,7 @@ namespace MTGFabric.UI
             (Icons.Shield, "Block", "Creatures that can block carry a shield: drag one onto an attacker (or click the blocker, then the attacker)."),
             (Icons.Sun, "Stops (when you get to act)", "The ladder in the middle is the turn. Click the top half of a step to stop there on opponents' turns, the bottom half for your own turns. A dot shows where you stop."),
             (Icons.Hourglass, "Pass", "Space: pass / OK (the big button). Enter: pass the turn, stopping if an opponent acts; Shift+Enter: pass the turn even if they do. With 2+ spells on the stack, Resolve all passes until it is empty. While passing, a pill above the button says so: click it to stop."),
+            (Icons.Cards, "Card art", "P while pointing at a card: pick the printing you want to see. It's used everywhere from then on (only on your screen)."),
             (Icons.Crown, "Full control", "Hold Ctrl: you get every chance to act while held. Ctrl+Shift: full control stays on until you press it again."),
             (Icons.Target, "Undo and cancel", "Z: undo (where the rules allow it). Esc: cancel what you started or close a popup; otherwise it opens the gear menu."),
             (Icons.Tombstone, "Graveyard, exile, library", "Click the chips next to a player to see their graveyard or exile. Searches and \"look at the top\" open as a picker."),

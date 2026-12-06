@@ -47,6 +47,10 @@ namespace MTGFabric.UI
             Segments("Sound effects", new[] { "Off", "Low", "Medium", "High" }, VolumeIndex(Preferences.Volume),
                 i => { Preferences.Volume = new[] { 0f, 0.18f, 0.35f, 0.6f }[i]; Sfx.Play("click"); });
 
+            Section("SOUNDS");
+            SoundTools();
+            foreach (var e in Sfx.Events) SoundRow(e.id, e.name, e.when);
+
             Section("OPPONENTS");
             Segments("Pause after each opponent action", Preferences.SpeedNames, Preferences.OpponentSpeed,
                 i => Preferences.OpponentSpeed = i);
@@ -72,6 +76,52 @@ namespace MTGFabric.UI
             Section("DEVELOPER");
             Stage.Switch(list, "Developer mode (Test table on the Play page)", Preferences.DevMode,
                 x => { Preferences.DevMode = x; Redraw(); DevModeChanged?.Invoke(); });
+        }
+
+        bool listening;
+
+        /// <summary>Open the folder for your own sounds, and reload them after adding files.</summary>
+        void SoundTools()
+        {
+            if (!listening) { Sfx.Reloaded += Redraw; listening = true; }
+            var row = Ui.Round(Ui.Panel(list, "Sound tools", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            Ui.Size(row, -1, 60);
+            var t = Ui.Text(row.transform, "Your sounds <color=#8A93A6>mp3 · ogg · wav</color>", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            t.raycastTarget = false;
+            Ui.Anchor(t.rectTransform, 0, 0, 0.5f, 1);
+            t.rectTransform.offsetMin = new Vector2(20, 0);
+            var buttons = Ui.Rect(row.transform, "Buttons");
+            Ui.Anchor(buttons, 0.5f, 0, 1, 1);
+            buttons.offsetMin = new Vector2(0, 9);
+            buttons.offsetMax = new Vector2(-12, -9);
+            Ui.HRow(buttons, 6, 0, TextAnchor.MiddleRight, true);
+            MenuScreen.Choice(buttons, "Open folder", false, Sfx.OpenFolder, Sfx.UserFolder);
+            MenuScreen.Choice(buttons, "Reload", false, Sfx.Reload);
+        }
+
+        /// <summary>One event: its name and when it plays, whose sound it uses, and a play button.</summary>
+        void SoundRow(string id, string name, string when)
+        {
+            var row = Ui.Round(Ui.Panel(list, "Sound " + id, new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            Ui.Size(row, -1, 52);
+            var t = Ui.Text(row.transform, name + "  <size=15><color=#8A93A6>" + when + "</color></size>", 19, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            t.raycastTarget = false;
+            Ui.Anchor(t.rectTransform, 0, 0, 0.72f, 1);
+            t.rectTransform.offsetMin = new Vector2(20, 0);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+            int mine = Sfx.CustomCount(id), stock = Sfx.BuiltInCount(id);
+            string source = mine > 0 ? $"<color=#E8B85A>Yours · {mine}</color>" : stock > 0 ? "Built-in" : "<color=#6B7280>None</color>";
+            var src = Ui.Text(row.transform, source, 15, Theme.TextDim, TextAlignmentOptions.MidlineRight);
+            src.raycastTarget = false;
+            Ui.Anchor(src.rectTransform, 0.6f, 0, 0.86f, 1);
+            var play = Ui.Button(row.transform, "Play", () => Sfx.Play(id, 0), 16, "Play " + id);
+            Theme.Ghost(play);
+            var prt = (RectTransform)play.transform;
+            Ui.Anchor(prt, 0.88f, 0, 1, 1);
+            prt.offsetMin = new Vector2(4, 8);
+            prt.offsetMax = new Vector2(-12, -8);
+            play.interactable = mine + stock > 0;
         }
 
         static int VolumeIndex(float v) => v <= 0 ? 0 : v < 0.25f ? 1 : v < 0.5f ? 2 : 3;

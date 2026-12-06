@@ -329,9 +329,12 @@ namespace MTGFabric.App
         {
             if (table == null) return;
             if (Input.GetKeyDown(KeyCode.F2)) table.ToggleDevTools(); // works while typing in its search box too
+            if (PrintingPicker.IsOpen) return; // it handles Esc itself
             if (table.RequestOpen) return;
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null &&
                 EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>() != null) return;
+            // P over a card: choose the art you want to see for it (saved, used everywhere).
+            if (Input.GetKeyDown(KeyCode.P) && table.HoveredCardName != null) { PrintingPicker.Show(canvas.transform, table.HoveredCardName); return; }
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             bool enter = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
             // Arena: Space = pass / OK; Enter = pass the turn but stop if an opponent acts; Shift+Enter = pass the turn

@@ -168,7 +168,10 @@ public class JsonGuiGame extends AbstractGuiGame {
     @Override public void updateManaPool(Iterable<PlayerView> manaPoolUpdate) { queueState(); }
     @Override public void updateStack() { queueState(); }
     @Override public void refreshField() { queueState(); }
-    @Override public void showCombat() { queueState(); }
+    // Combat changes (attackers, then blocks) go out at once, not coalesced: when the AI declares blocks and damage
+    // follows within the 40 ms window, the blocks would otherwise never reach the screen (the client animates who
+    // hits whom from them).
+    @Override public void showCombat() { sendStateNow(); }
     @Override public void showManaPool(PlayerView player) { queueState(); }
     @Override public void hideManaPool(PlayerView player) { queueState(); }
 

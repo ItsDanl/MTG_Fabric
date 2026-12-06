@@ -61,7 +61,10 @@ namespace MTGFabric.UI
             strikeTo = towards;
             strikeDelay = delay;
             strikeAge = 0;
+            strikeSounds = 0;
         }
+
+        int strikeSounds; // 1 = swing played, 2 = hit played
 
         /// <summary>Length of a <see cref="Strike"/> (without its delay); the hit lands at <see cref="StrikeHit"/>.</summary>
         public const float StrikeLength = 0.62f, StrikeHit = 0.3f;
@@ -74,6 +77,8 @@ namespace MTGFabric.UI
             if (t <= 0) return Vector2.zero;
             if (t >= StrikeLength) { strikeAge = -1; return Vector2.zero; }
             float k;
+            if (t >= 0.14f && strikeSounds == 0) { strikeSounds = 1; Sfx.Play("swing"); }
+            if (t >= StrikeHit && strikeSounds == 1) { strikeSounds = 2; Sfx.Play("hit"); }
             if (t < 0.14f) k = -0.12f * Mathf.Sin(t / 0.14f * Mathf.PI * 0.5f);           // wind-up: draw back
             else if (t < StrikeHit) { float u = (t - 0.14f) / (StrikeHit - 0.14f); k = Mathf.Lerp(-0.12f, 1f, u * u); } // lunge (accelerating)
             else { float u = (t - StrikeHit) / (StrikeLength - StrikeHit); k = 1 - (1 - Mathf.Pow(1 - u, 3)); } // recoil home
@@ -115,7 +120,7 @@ namespace MTGFabric.UI
         {
             card = c;
             name = "Card " + c.id;
-            string key = string.Join("|", c.name, c.setCode, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
+            string key = string.Join("|", c.name, c.setCode, Cards.PreferredPrintings.Version, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
                 c.keywords == null ? "" : string.Join(",", c.keywords),
                 c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, highlight == CardHighlight.Selectable || highlight == CardHighlight.Playable ? SelectableIcon : null);
             bool wasTapped = tapAngle != 0;

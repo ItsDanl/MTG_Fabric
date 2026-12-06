@@ -461,7 +461,7 @@ namespace MTGFabric.UI
                     {
                         if (loading != null) UnityEngine.Object.Destroy(loading.gameObject);
                         if (img != null) { img.texture = tex; img.enabled = true; }
-                    });
+                    }, exact: true);
                     if (current) Ui.Glow(frame.rectTransform, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.9f), 10).sprite = Theme.Soft;
                     var label = Ui.Text(cell, p.set.ToUpperInvariant() + " · " + p.collector_number, 13, current ? Theme.Gold : Theme.TextDim, TextAlignmentOptions.Center);
                     label.rectTransform.anchorMin = new Vector2(0, 0);

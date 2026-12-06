@@ -5,30 +5,174 @@ using UnityEngine;
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// Short sound effects: CC0 recordings in <c>Resources/Audio/&lt;name&gt;/</c> (a random take each time, so repeats
-    /// don't sound mechanical; licences in its LICENSES.md). A name without recordings is silent. Quiet by design.
+    /// Sound effects by event ("hover", "hit"...). Each event plays a random clip from its set: your own files first
+    /// (the <see cref="UserFolder"/>: drop .mp3 / .ogg / .wav files into the event's folder), else the built-in clips
+    /// (Resources/Audio/&lt;event&gt;). Settings › Sounds lists every event, plays it, and opens the folder.
     /// </summary>
     public static class Sfx
     {
         static AudioSource source;
-        static readonly Dictionary<string, AudioClip[]> recorded = new Dictionary<string, AudioClip[]>();
+        static readonly Dictionary<string, AudioClip[]> builtIn = new Dictionary<string, AudioClip[]>();
+        static readonly Dictionary<string, AudioClip[]> custom = new Dictionary<string, AudioClip[]>();
+        static readonly Dictionary<string, float> lastPlayed = new Dictionary<string, float>();
         public static float Volume = 0.35f;
 
-        /// <summary>Per-sound loudness relative to <see cref="Volume"/> (UI clicks stay in the background).</summary>
-        static float Gain(string name) => name == "click" ? 0.6f : 1f;
+        /// <summary>Every event the game plays, in the order Settings shows them: id, name, when it plays, loudness.</summary>
+        public static readonly (string id, string name, string when, float gain)[] Events =
+        {
+            ("hover", "Hover", "Pointer over a card", 0.35f),
+            ("click", "Click", "Buttons", 0.6f),
+            ("select", "Select", "Choosing a card, target, attacker or blocker", 0.7f),
+            ("open", "Open", "A choice or popup appears", 0.6f),
+            ("draw", "Draw", "Drawing and dealing cards", 1f),
+            ("play", "Play", "A card lands on the table; a vote", 1f),
+            ("spell", "Cast", "A spell goes on the stack; the chosen encounter", 1f),
+            ("tap", "Tap", "Tapping a permanent", 1f),
+            ("swing", "Swing", "A creature lunges in combat", 0.8f),
+            ("hit", "Hit", "A swing connects", 0.9f),
+            ("damage", "Damage", "Life or a creature takes damage", 1f),
+            ("confirm", "Confirm", "A purchase or a done choice", 0.7f),
+            ("error", "Error", "Something can't be done", 0.8f),
+            ("win", "Victory", "Winning a game", 1f),
+            ("lose", "Defeat", "Losing a game", 1f),
+        };
 
-        public static void Play(string name)
+        /// <summary>Where your own sounds go: "Sounds" next to the game (in the editor: next to the Unity project).</summary>
+        public static string UserFolder => System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Sounds"));
+
+        static readonly string[] Extensions = { ".mp3", ".ogg", ".wav" };
+
+        static float Gain(string name)
+        {
+            foreach (var e in Events) if (e.id == name) return e.gain;
+            return 1f;
+        }
+
+        public static void Play(string name, float pitchJitter = 0.04f)
         {
             if (Volume <= 0) return;
+            // The same sound many times in one moment (hovering along the hand, a board of hits) plays once.
+            float now = Time.unscaledTime;
+            if (lastPlayed.TryGetValue(name, out float last) && now - last < 0.045f) return;
+            lastPlayed[name] = now;
             if (source == null)
             {
                 var go = new GameObject("Sfx");
                 Object.DontDestroyOnLoad(go);
                 source = go.AddComponent<AudioSource>();
                 if (Object.FindAnyObjectByType<AudioListener>() == null) go.AddComponent<AudioListener>();
+                Reload();
             }
-            if (!recorded.TryGetValue(name, out var takes)) recorded[name] = takes = Resources.LoadAll<AudioClip>("Audio/" + name);
-            if (takes.Length > 0) source.PlayOneShot(takes[Random.Range(0, takes.Length)], Volume * Gain(name));
+            var takes = Clips(name);
+            if (takes.Length == 0) return;
+            source.pitch = 1f + Random.Range(-pitchJitter, pitchJitter); // a little variety between plays
+            source.PlayOneShot(takes[Random.Range(0, takes.Length)], Volume * Gain(name));
+        }
+
+        /// <summary>The clips an event plays now: yours if you added any, else the built-in ones.</summary>
+        public static AudioClip[] Clips(string name)
+        {
+            if (custom.TryGetValue(name, out var mine) && mine.Length > 0) return mine;
+            if (!builtIn.TryGetValue(name, out var takes)) builtIn[name] = takes = Resources.LoadAll<AudioClip>("Audio/" + name);
+            return takes;
+        }
+
+        /// <summary>How many of your own files an event has (Settings shows "Yours" or "Built-in").</summary>
+        public static int CustomCount(string name) => custom.TryGetValue(name, out var c) ? c.Length : 0;
+        public static int BuiltInCount(string name)
+        {
+            if (!builtIn.TryGetValue(name, out var takes)) builtIn[name] = takes = Resources.LoadAll<AudioClip>("Audio/" + name);
+            return takes.Length;
+        }
+
+        /// <summary>Called when your sounds finished (re)loading.</summary>
+        public static event System.Action Reloaded;
+
+        /// <summary>
+        /// Makes the folder (one subfolder per event, and a README), then loads every sound file in it, in the
+        /// background. A file directly in the folder named after an event ("hit.mp3", "hit 2.mp3") counts too.
+        /// </summary>
+        public static void Reload()
+        {
+            string root = UserFolder;
+            try
+            {
+                System.IO.Directory.CreateDirectory(root);
+                foreach (var e in Events) System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, e.id));
+                string readme = System.IO.Path.Combine(root, "README.txt");
+                if (!System.IO.File.Exists(readme))
+                    System.IO.File.WriteAllText(readme,
+                        "MTG Fabric sounds\r\n\r\nDrop .mp3, .ogg or .wav files into a folder to replace that sound.\r\n" +
+                        "Several files in one folder: the game picks one at random each time.\r\n" +
+                        "Then press Reload in Settings > Sounds (or restart the game). Empty folder = the built-in sound.\r\n\r\n" +
+                        string.Join("\r\n", System.Linq.Enumerable.Select(Events, e => e.id.PadRight(8) + e.when)));
+            }
+            catch (System.Exception ex) { Debug.LogWarning("[MTG Fabric] Sounds folder: " + ex.Message); return; }
+            Loader.Run(root);
+        }
+
+        /// <summary>Loads the files with UnityWebRequest (mp3 / ogg / wav) on a hidden object.</summary>
+        sealed class Loader : MonoBehaviour
+        {
+            static Loader instance;
+
+            public static void Run(string root)
+            {
+                if (instance == null)
+                {
+                    var go = new GameObject("Sfx Loader");
+                    Object.DontDestroyOnLoad(go);
+                    instance = go.AddComponent<Loader>();
+                }
+                instance.StopAllCoroutines();
+                instance.StartCoroutine(instance.Load(root));
+            }
+
+            System.Collections.IEnumerator Load(string root)
+            {
+                var found = new Dictionary<string, List<AudioClip>>();
+                foreach (var e in Events)
+                {
+                    var files = new List<string>();
+                    string dir = System.IO.Path.Combine(root, e.id);
+                    if (System.IO.Directory.Exists(dir)) files.AddRange(System.IO.Directory.GetFiles(dir));
+                    foreach (string f in System.IO.Directory.GetFiles(root))
+                    {
+                        string stem = System.IO.Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
+                        if (stem == e.id || stem.StartsWith(e.id + " ") || stem.StartsWith(e.id + "_") || stem.StartsWith(e.id + "-")) files.Add(f);
+                    }
+                    var clips = new List<AudioClip>();
+                    foreach (string f in files)
+                    {
+                        string ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
+                        if (System.Array.IndexOf(Extensions, ext) < 0) continue;
+                        var type = ext == ".mp3" ? AudioType.MPEG : ext == ".ogg" ? AudioType.OGGVORBIS : AudioType.WAV;
+                        using (var req = UnityEngine.Networking.UnityWebRequestMultimedia.GetAudioClip(new System.Uri(f).AbsoluteUri, type))
+                        {
+                            ((UnityEngine.Networking.DownloadHandlerAudioClip)req.downloadHandler).streamAudio = false;
+                            yield return req.SendWebRequest();
+                            if (req.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
+                            {
+                                Debug.LogWarning("[MTG Fabric] Sound " + f + ": " + req.error);
+                                continue;
+                            }
+                            var clip = UnityEngine.Networking.DownloadHandlerAudioClip.GetContent(req);
+                            if (clip != null) { clip.name = System.IO.Path.GetFileName(f); clips.Add(clip); }
+                        }
+                    }
+                    found[e.id] = clips;
+                }
+                custom.Clear();
+                foreach (var kv in found) custom[kv.Key] = kv.Value.ToArray();
+                Reloaded?.Invoke();
+            }
+        }
+
+        /// <summary>Opens your sounds folder in Explorer (Finder on a Mac).</summary>
+        public static void OpenFolder()
+        {
+            System.IO.Directory.CreateDirectory(UserFolder);
+            Application.OpenURL(new System.Uri(UserFolder).AbsoluteUri);
         }
     }
 

@@ -72,6 +72,8 @@ Mirror (Join-Path $root 'bridge\target\lib') "$engine\bridge\target\lib"
 Mirror (Join-Path $root 'build\forge-gui') "$engine\build\forge-gui"
 Mirror (Join-Path $root 'content') "$engine\content"
 Mirror (Join-Path $root 'bridge\test-decks') "$engine\bridge\test-decks" @('/XF', 'test-*')   # test-* decks are for automated tests only
+# Your own sounds (Settings > Sounds > Open folder, in the editor that is unity\Sounds): friends get them too.
+if (Test-Path (Join-Path $root 'unity\Sounds')) { Mirror (Join-Path $root 'unity\Sounds') (Join-Path $out 'Sounds') }
 Set-Content "$engine\package.txt" "MTG Fabric package $date. The game uses this folder as its engine (see ForgeServerSettings.FindRoot)."
 
 Write-Host "4/5 Licences and source (GPL) ..."

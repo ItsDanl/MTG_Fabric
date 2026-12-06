@@ -400,6 +400,7 @@ namespace MTGFabric.UI
             preview = HoverPreview.Create(root);
             CardWidget.HoverStarted += ShowPreview;
             CardWidget.HoverEnded += HidePreview;
+            Cards.PreferredPrintings.Changed += ArtChanged;
         }
 
         // Layout fractions of the screen height: the hand below HandTop, the seam (phase strip) at SeamY.
@@ -1199,6 +1200,10 @@ namespace MTGFabric.UI
 
         static bool IsDamageStep(string phase) => phase == "COMBAT_DAMAGE" || phase == "COMBAT_FIRST_STRIKE_DAMAGE";
 
+        /// <summary>Combat is behind us this turn (end of combat, second main, end step, cleanup).</summary>
+        static bool PastCombat(string phase) =>
+            phase == "COMBAT_END" || phase == "MAIN2" || phase == "END_OF_TURN" || phase == "CLEANUP";
+
         /// <summary>
         /// Before combat damage is applied: every attacker swings at what it hits (its first blocker, else the
         /// player or planeswalker it attacks), one after another, and blockers swing back. The damage state is applied
@@ -1208,15 +1213,27 @@ namespace MTGFabric.UI
         {
             // Forge often sends no state for the damage step itself (nobody stops there): the next state can already
             // be after combat. So: the last state with a combat, followed by the damage step or by no combat at all.
+            // Never while attackers are still being declared ("Clear attackers" empties the combat too), and only
+            // when the next state is damage or past combat.
             if (current == null || current.combat.Count == 0) return 0;
             bool damage = IsDamageStep(next.phase) && current.phase != next.phase;
-            if (!damage && next.combat.Count > 0) return 0;
+            bool over = next.combat.Count == 0 && (next.turn != current.turn || PastCombat(next.phase));
+            if (!damage && !over) return 0;
+            // Blocks are known from the declare-blockers step on. Earlier (the defender's blocks were never shown),
+            // an attacker only swings at a player who actually lost life: a wrong arrow is worse than none.
+            bool blocksKnown = current.phase != "COMBAT_DECLARE_ATTACKERS" && current.phase != "COMBAT_BEGIN";
             string sig = current.turn + ":" + string.Join(",", current.combat.Select(c => c.attackerId));
             if (sig == lastSwing) return 0; // first strike, then regular damage: one swing per combat
             lastSwing = sig;
             int i = 0;
             foreach (var a in current.combat)
             {
+                if (!blocksKnown && a.blockerIds.Count == 0)
+                {
+                    var before = current.players.FirstOrDefault(p => p.id == a.defenderId);
+                    var afterP = next.players.FirstOrDefault(p => p.id == a.defenderId);
+                    if (!a.defenderIsPlayer || before == null || afterP == null || afterP.life >= before.life) continue;
+                }
                 var attacker = Get(cardAnchors, a.attackerId);
                 RectTransform target = a.blockerIds.Count > 0 ? Get(cardAnchors, a.blockerIds[0])
                     : a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : Get(cardAnchors, a.defenderId);
@@ -1317,8 +1334,13 @@ namespace MTGFabric.UI
             }
         }
 
+        /// <summary>The card under the pointer (P picks its art), or null.</summary>
+        public string HoveredCardName { get; private set; }
+
         void ShowPreview(CardWidget w)
         {
+            Sfx.Play("hover");
+            HoveredCardName = w.Card != null && !w.Card.faceDown ? w.Card.name : null;
             // Under an open view (a question, a pick, a page) only that view's cards preview: a hand card the pointer
             // still rests on must not cover the question it just opened.
             var top = TopView();
@@ -1336,13 +1358,20 @@ namespace MTGFabric.UI
             if (decision != null && decision.gameObject.activeSelf) return decision;
             return null;
         }
-        void HidePreview(CardWidget w) => preview.Hide();
+        void HidePreview(CardWidget w)
+        {
+            preview.Hide();
+            if (w != null && w.Card != null && w.Card.name == HoveredCardName) HoveredCardName = null;
+        }
+
+        void ArtChanged(string cardName) => Refresh(); // widgets redraw (their key includes the art version)
 
         /// <summary>The game's screen is going away: stop listening to the card-wide events.</summary>
         public void Dispose()
         {
             CardWidget.HoverStarted -= ShowPreview;
             CardWidget.HoverEnded -= HidePreview;
+            Cards.PreferredPrintings.Changed -= ArtChanged;
         }
 
         /// <summary>The "How to play" page (Help button, F1).</summary>
@@ -2358,6 +2387,7 @@ namespace MTGFabric.UI
             // Team games (Campaign): my team won when every seat of the other teams lost.
             var mine = over.seats.FirstOrDefault(x => session.Me != null && x.name == session.Me.name);
             if (mine != null && mine.team > 0) won = over.seats.Where(x => x.team != mine.team).All(x => x.lost);
+            if (!over.draw) Sfx.Play(won ? "win" : "lose");
             var title = Ui.Text(gameOverPanel, over.draw ? "Draw" : won ? "Victory" : "Defeat", 96,
                 won ? new Color(0.98f, 0.82f, 0.4f) : over.draw ? Color.white : new Color(0.85f, 0.35f, 0.38f), TextAlignmentOptions.Center);
             title.fontStyle = FontStyles.Bold;
@@ -2415,6 +2445,7 @@ namespace MTGFabric.UI
                 pool.Find(c.id)?.Shake();
                 return;
             }
+            if (zone != "hand" && zone != "command") Sfx.Play("select"); // a target, attacker, blocker, ability...
             session.ClickCard(c.id);
         }
 
@@ -2440,6 +2471,7 @@ namespace MTGFabric.UI
                 if (pendingBlocker < 0) return false; // Forge: select this attacker for the next blockers
                 session.ClickCard(c.id);
                 session.ClickCard(pendingBlocker);
+                Sfx.Play("select");
                 blockCheck = (c.id, pendingBlocker, Time.unscaledTime);
                 pendingBlocker = -1;
                 Refresh();
@@ -2453,12 +2485,12 @@ namespace MTGFabric.UI
                 // attacker is the selected one, so select that attacker first.
                 Unblock(c.id);
                 pendingBlocker = c.id;
-                Sfx.Play("click");
+                Sfx.Play("select");
                 Refresh();
                 return true;
             }
             pendingBlocker = pendingBlocker == c.id ? -1 : c.id; // a second click puts it down again
-            Sfx.Play("click");
+            Sfx.Play("select");
             Refresh();
             return true;
         }

@@ -55,6 +55,7 @@ namespace MTGFabric.UI
             shownRequestId = r.requestId;
             Ui.Clear(root);
             root.gameObject.SetActive(true);
+            Sfx.Play("open");
             Build(r);
         }
 

@@ -48,9 +48,11 @@ namespace MTGFabric.Cards
         /// <param name="face">True when <paramref name="name"/> may be one side of a double-faced card (e.g. its back,
         /// "The Prismatic Bridge"): the card is looked up first so the picture of that side is used, not the front.</param>
         /// <param name="art">The art alone (Scryfall's art crop), not the whole card: encounter cards frame it themselves.</param>
-        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false)
+        /// <param name="exact">This printing, even if you prefer another (the printing pickers).</param>
+        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false, bool exact = false)
         {
             if (string.IsNullOrEmpty(name)) return;
+            if (!art && !exact) setCode = PreferredPrintings.Get(name) ?? setCode; // the art you picked (P) wins everywhere
             string key = Key(name, setCode) + (art ? ArtSuffix : "");
             if (memory.TryGetValue(key, out var tex)) { onReady(tex); return; }
             if (failed.Contains(key)) return;
