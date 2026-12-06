@@ -2124,6 +2124,9 @@ namespace MTGFabric.UI
             Ui.Size(okB, 340);
         }
 
+        /// <summary>Campaign fights: the game-over screen offers only Continue (back to the run's map).</summary>
+        public System.Action Continue;
+
         void RefreshGameOver()
         {
             var over = session.GameOver;
@@ -2131,19 +2134,27 @@ namespace MTGFabric.UI
             gameOverPanel = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Game Over", new Color(0, 0, 0, 0.7f)).rectTransform));
             Juice.Appear(gameOverPanel.gameObject, 0.9f);
             bool won = !over.draw && session.Me != null && over.winner == session.Me.name;
+            // Team games (Campaign): my team won when every seat of the other teams lost.
+            var mine = over.seats.FirstOrDefault(x => session.Me != null && x.name == session.Me.name);
+            if (mine != null && mine.team > 0) won = over.seats.Where(x => x.team != mine.team).All(x => x.lost);
             var title = Ui.Text(gameOverPanel, over.draw ? "Draw" : won ? "Victory" : "Defeat", 96,
                 won ? new Color(0.98f, 0.82f, 0.4f) : over.draw ? Color.white : new Color(0.85f, 0.35f, 0.38f), TextAlignmentOptions.Center);
             title.fontStyle = FontStyles.Bold;
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 10;
             Ui.Anchor(title.rectTransform, 0.1f, 0.5f, 0.9f, 0.75f);
-            var sub = Ui.Text(gameOverPanel, (over.draw ? "" : Short(over.winner) + " won") + " after " + over.turns + " turns", 26, Theme.TextDim, TextAlignmentOptions.Center);
+            var sub = Ui.Text(gameOverPanel, Continue != null ? "" : (over.draw ? "" : Short(over.winner) + " won") + " after " + over.turns + " turns", 26, Theme.TextDim, TextAlignmentOptions.Center);
             Ui.Anchor(sub.rectTransform, 0.1f, 0.42f, 0.9f, 0.5f);
             var row = Ui.Rect(gameOverPanel, "Buttons");
             Ui.Anchor(row, 0.35f, 0.26f, 0.65f, 0.35f);
             Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter, true);
-            Theme.Ghost(Ui.Button(row, "Menu", () => onMenu(), 24, "Game Over Menu"));
-            Ui.Primary(Ui.Button(row, "Rematch", () => onRematch(), 24, "Rematch"));
+            if (Continue != null)
+                Ui.Primary(Ui.Button(row, "Continue", () => Continue(), 24, "Continue")); // Campaign: back to the map
+            else
+            {
+                Theme.Ghost(Ui.Button(row, "Menu", () => onMenu(), 24, "Game Over Menu"));
+                Ui.Primary(Ui.Button(row, "Rematch", () => onRematch(), 24, "Rematch"));
+            }
             Sfx.Play(won ? "spell" : "damage");
         }
 

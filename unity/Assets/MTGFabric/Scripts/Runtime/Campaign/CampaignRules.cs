@@ -47,6 +47,22 @@ namespace MTGFabric.Campaign
             run.status = run.Current?.kind == MapNode.Kinds.Boss ? RunState.Status.Won : RunState.Status.Reward;
         }
 
+        /// <summary>Gold for winning a fight of this kind.</summary>
+        public static int GoldFor(string kind, Random rng) =>
+            kind == MapNode.Kinds.Boss ? 100 : kind == MapNode.Kinds.Elite ? 35 + rng.Next(16) : 12 + rng.Next(9);
+
+        /// <summary>A hero takes one of their offered cards into the team inventory (null = skip).
+        /// When no human hero has a choice left, the team goes back to the map.</summary>
+        public static bool PickReward(RunState run, string heroId, string card)
+        {
+            if (run.status != RunState.Status.Reward || !run.rewards.TryGetValue(heroId, out var options)) return false;
+            if (card != null && !options.Contains(card)) return false;
+            if (card != null) run.inventory.Add(card);
+            run.rewards.Remove(heroId);
+            if (run.rewards.Count == 0) run.status = RunState.Status.Map;
+            return true;
+        }
+
         /// <summary>Heals a hero (never above max HP).</summary>
         public static void Heal(Hero h, int amount) => h.hp = Math.Min(h.maxHp, h.hp + Math.Max(0, amount));
 

@@ -116,7 +116,16 @@ namespace MTGFabric.App
             joinMessage = null;
             waitingText = null;
             int port = FreePort();
-            if (setup != null && setup.Friends > 0)
+            if (setup != null && setup.HostPort > 0)
+            {
+                // Campaign fight: the lobby already opened the router and tells friends where to join.
+                port = setup.HostPort;
+                settings.Bind = "0.0.0.0";
+                settings.JoinCode = setup.JoinCode;
+                joinMessage = new JObject { ["type"] = "join", ["name"] = "Host", ["code"] = settings.JoinCode, ["claim"] = setup.HostClaim };
+                waitingText = "Waiting for the team...";
+            }
+            else if (setup != null && setup.Friends > 0)
             {
                 // Hosting: listen on the network with a join code, on a port friends can be told about.
                 port = ForgeServerSettings.HostPort;
@@ -283,6 +292,7 @@ namespace MTGFabric.App
             session = new GameSession(connection) { JoinMessage = joinMessage };
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
             table = new TableScreen(canvas.transform, session, ShowMenu, () => StartGame(lastSetup));
+            if (campaign != null) table.Continue = ReturnToCampaign; // a campaign fight: back to the map after it
             if (lastSetup?.dev == true && host == "127.0.0.1")
                 table.EnableDevTools(lastSetup.board,
                     Path.Combine(ForgeServerSettings.FindRoot(Application.dataPath), "content", "devtests", "saved"));
@@ -291,16 +301,18 @@ namespace MTGFabric.App
         }
 
         /// <summary>Joins a friend's hosted game: no local server; my deck travels with the join message.</summary>
-        public void JoinGame(string host, int port, string code, string deckFile, string playerName)
+        public void JoinGame(string host, int port, string code, string deckFile, string playerName) =>
+            JoinGame(host, port, code, deckFile, playerName, null);
+
+        /// <param name="claim">Campaign: my hero id (the host's game already has my deck).</param>
+        public void JoinGame(string host, int port, string code, string deckFile, string playerName, string claim)
         {
             lastSetup = null; // not a local game: no Test table tools
             CleanUp();
             menu.Hide();
-            joinMessage = new JObject
-            {
-                ["type"] = "join", ["name"] = playerName, ["code"] = code,
-                ["deckText"] = File.ReadAllText(deckFile),
-            };
+            joinMessage = new JObject { ["type"] = "join", ["name"] = playerName, ["code"] = code };
+            if (deckFile != null) joinMessage["deckText"] = File.ReadAllText(deckFile);
+            if (claim != null) joinMessage["claim"] = claim;
             inviteCode = null;
             waitingText = "Waiting for the host to start the game...";
             Connect(host, port);
@@ -503,6 +515,8 @@ namespace MTGFabric.App
                 return;
             }
             host.Run.joinCode = campaignCode;
+            // Reward choices come from Scryfall (Standard cards); names only, the run stores names.
+            host.FindCards = (query, done) => Cards.CardData.Instance.Search(query, found => done(found.Select(c => Cards.CardData.Front(c.name)).ToList()));
             campaign = host;
             menu.Hide();
             campaignInvite = null;
@@ -525,6 +539,13 @@ namespace MTGFabric.App
             string heroId = PlayerPrefs.GetString("campaign.hero." + code, "");
             var client = new Campaign.CampaignClient(hosts, port, code, name, heroId.Length > 0 ? heroId : null);
             client.Changed += () => { if (client.MyHeroId != null) PlayerPrefs.SetString("campaign.hero." + code, client.MyHeroId); };
+            // The host started a fight: join it with my hero's seat (the fight runs on the host's computer).
+            client.FightCall += (fightPort, fightCode) =>
+            {
+                campaignScreen?.Hide();
+                var me = client.Run.Hero(client.MyHeroId);
+                JoinGame(client.HostAddress ?? hosts.Split(',')[0], fightPort, fightCode, null, me?.name ?? name, client.MyHeroId);
+            };
             campaign = client;
             menu.Hide();
             campaignScreen = new CampaignScreen(canvas.transform, campaign, ContentRoot, () => null, LeaveCampaign);
@@ -541,6 +562,47 @@ namespace MTGFabric.App
             }
             campaign.Pump();
             campaignScreen?.Tick();
+            if (campaign is Campaign.CampaignHost host) HostFights(host);
+        }
+
+        int fightNode = -1;          // the node whose fight the host started
+        bool fightReported;
+
+        /// <summary>
+        /// Host: when the team stands on a fight node, start Forge for it (every hero seated, friends told where to
+        /// join); when the game ends, hand the result (final life per hero) to the run.
+        /// </summary>
+        void HostFights(Campaign.CampaignHost host)
+        {
+            var run = host.Run;
+            if (run.status == Campaign.RunState.Status.Fight && fightNode != run.position)
+            {
+                fightNode = run.position;
+                fightReported = false;
+                var setup = Campaign.CampaignFight.Build(run, ContentRoot, Path.Combine(Application.persistentDataPath, "Campaign", "decks"));
+                setup.HostPort = LobbyPort + 1;
+                setup.HostClaim = host.MyHeroId;
+                setup.JoinCode = campaignCode;
+                campaignScreen.Hide();
+                StartGame(setup);
+                host.AnnounceFight(setup.HostPort, campaignCode);
+            }
+            var over = session?.GameOver;
+            if (over != null && !fightReported && fightNode == run.position)
+            {
+                fightReported = true;
+                var heroes = over.seats.Where(x => x.claim != null).ToList();
+                bool won = !over.draw && over.seats.Where(x => x.team != 1).All(x => x.lost);
+                host.FightOver(won, heroes.ToDictionary(x => x.claim, x => x.lost ? 0 : x.life));
+            }
+        }
+
+        /// <summary>After a fight: the table closes and the run's screen comes back.</summary>
+        void ReturnToCampaign()
+        {
+            CleanUp();
+            statusScreen.gameObject.SetActive(false);
+            campaignScreen?.Show();
         }
 
         void LeaveCampaign()
@@ -551,6 +613,7 @@ namespace MTGFabric.App
 
         void CloseCampaign()
         {
+            fightNode = -1;
             campaignScreen?.Destroy();
             campaignScreen = null;
             campaign?.Dispose();

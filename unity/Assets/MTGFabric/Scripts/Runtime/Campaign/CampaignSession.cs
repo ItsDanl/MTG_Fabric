@@ -23,6 +23,8 @@ namespace MTGFabric.Campaign
         void Vote(int nodeId);
         /// <summary>Lobby: a new name for my hero (the host may also rename AI allies).</summary>
         void Rename(string heroId, string name);
+        /// <summary>After a won fight: take one offered card into the team inventory (null = skip).</summary>
+        void PickReward(string card);
     }
 
     /// <summary>
@@ -30,8 +32,8 @@ namespace MTGFabric.Campaign
     /// every choice through <see cref="CampaignRules"/>, saves, and sends the whole run to everyone after each change.
     ///
     /// Lobby messages (JSON lines):
-    ///   friend → host: hello {name, code, heroId?} · starter {deck} · name {name} · vote {node}
-    ///   host → friend: welcome {heroId} · run {run} · error {message}
+    ///   friend → host: hello {name, code, heroId?} · starter {deck} · name {name} · vote {node} · pick {card?}
+    ///   host → friend: welcome {heroId} · run {run} · fight {port, code} · error {message}
     /// </summary>
     public sealed class CampaignHost : ICampaignSession
     {
@@ -89,6 +91,7 @@ namespace MTGFabric.Campaign
                     {
                         case "starter": changed |= SetStarter(kv.Key, (string)m["deck"]); break;
                         case "name": changed |= SetName(kv.Key, (string)m["name"]); break;
+                        case "pick": changed |= CampaignRules.PickReward(Run, kv.Key, (string)m["card"]); break;
                         case "vote": changed |= CastVote(kv.Key, (int)m["node"]); break;
                     }
                 }
@@ -191,6 +194,7 @@ namespace MTGFabric.Campaign
             var starters = DeckFile.Starters(contentRoot);
             foreach (var h in Run.heroes) h.deck = DeckFile.ReadMain(starters[h.starterDeck]);
             Run.map = MapGenerator.Generate(Run.seed);
+            Enemies.Assign(Run.map, Enemies.Load(contentRoot), Run.seed);
             Run.status = RunState.Status.Map;
             Publish();
             return true;
@@ -204,6 +208,74 @@ namespace MTGFabric.Campaign
             foreach (var link in links.Values) link.Send(msg);
             Changed?.Invoke();
         }
+
+        /// <summary>Tells every friend's game to join the fight the host just started.</summary>
+        public void AnnounceFight(int port, string code)
+        {
+            string msg = new JObject { ["type"] = "fight", ["port"] = port, ["code"] = code, ["node"] = Run.position }
+                .ToString(Newtonsoft.Json.Formatting.None);
+            foreach (var link in links.Values) link.Send(msg);
+        }
+
+        /// <summary>The fight ended: HP carried over (or the run is lost), then everyone sees the result.</summary>
+        public void FightOver(bool won, IDictionary<string, int> finalLife)
+        {
+            if (Run.status != RunState.Status.Fight) return;
+            var node = Run.Current;
+            CampaignRules.ApplyFightResult(Run, won, finalLife);
+            if (Run.status == RunState.Status.Reward) OfferRewards(node);
+            Publish();
+        }
+
+        /// <summary>
+        /// Finds card choices (set by the app: a Scryfall search). Gets a query and calls back with card names.
+        /// </summary>
+        public Action<string, Action<List<string>>> FindCards;
+
+        /// <summary>
+        /// Rewards for a won fight: gold for the team, and three Standard cards for each human hero in their deck's
+        /// colours (rare or mythic from elites and bosses). AI allies don't pick.
+        /// </summary>
+        void OfferRewards(MapNode node)
+        {
+            var rng = new Random(Run.seed ^ (node?.id ?? 0) * 7919);
+            Run.lastGold = CampaignRules.GoldFor(node?.kind, rng);
+            Run.gold += Run.lastGold;
+            Run.rewards.Clear();
+            bool rare = node != null && (node.kind == MapNode.Kinds.Elite || node.kind == MapNode.Kinds.Boss);
+            foreach (var h in Run.heroes.Where(x => !x.ai))
+            {
+                string heroId = h.id;
+                Run.rewards[heroId] = new List<string>(); // being found
+                string colours = StarterColours(h.starterDeck);
+                string query = "f:standard -t:basic id<=" + (colours.Length > 0 ? colours.ToLowerInvariant() : "c") +
+                               (rare ? " (r:rare or r:mythic)" : " (r:common or r:uncommon)");
+                if (FindCards == null) { Run.rewards.Remove(heroId); continue; }
+                FindCards(query, found =>
+                {
+                    if (!Run.rewards.TryGetValue(heroId, out var list) || list.Count > 0) return;
+                    list.AddRange(found.Distinct().OrderBy(_ => rng.Next()).Take(3));
+                    if (list.Count == 0) Run.rewards.Remove(heroId); // nothing found: nothing to pick
+                    if (Run.rewards.Count == 0) Run.status = RunState.Status.Map;
+                    Publish();
+                });
+            }
+            if (Run.rewards.Count == 0) Run.status = RunState.Status.Map;
+        }
+
+        /// <summary>"Adventure - Low Golgari" → "BG" (the starter's colours).</summary>
+        public static string StarterColours(string starter)
+        {
+            switch (DeckFile.ShortName(starter))
+            {
+                case "White": return "W"; case "Blue": return "U"; case "Black": return "B"; case "Red": return "R"; case "Green": return "G";
+                case "Azorius": return "WU"; case "Dimir": return "UB"; case "Rakdos": return "BR"; case "Gruul": return "RG"; case "Selesnya": return "GW";
+                case "Orzhov": return "WB"; case "Izzet": return "UR"; case "Golgari": return "BG"; case "Boros": return "RW"; case "Simic": return "GU";
+                default: return "";
+            }
+        }
+
+        public void PickReward(string card) { if (CampaignRules.PickReward(Run, MyHeroId, card)) Publish(); }
 
         /// <summary>Which friends are connected right now (for the lobby screen).</summary>
         public bool IsConnected(string heroId) => heroId == MyHeroId || (links.TryGetValue(heroId, out var l) && l.Open);
@@ -227,6 +299,10 @@ namespace MTGFabric.Campaign
         public bool IsHost => false;
         public string Problem { get; private set; } = "Connecting...";
         public event Action Changed;
+        /// <summary>The host started a fight: join it (port, join code).</summary>
+        public event Action<int, string> FightCall;
+        /// <summary>The host's address that answered (the fight is on the same computer).</summary>
+        public string HostAddress => link?.Remote?.Split(':')[0];
 
         readonly string hosts, code, name;
         readonly int port;
@@ -278,6 +354,7 @@ namespace MTGFabric.Campaign
                         case "welcome": MyHeroId = (string)m["heroId"]; break;
                         case "run": Run = m["run"].ToObject<RunState>(); break;
                         case "error": Problem = (string)m["message"]; refused = true; break;
+                        case "fight": FightCall?.Invoke((int)m["port"], (string)m["code"]); break;
                     }
                     Changed?.Invoke();
                 }
@@ -301,6 +378,8 @@ namespace MTGFabric.Campaign
         {
             if (heroId == MyHeroId) Send(new JObject { ["type"] = "name", ["name"] = name });
         }
+
+        public void PickReward(string card) => Send(new JObject { ["type"] = "pick", ["card"] = card });
 
         public void Dispose() => link?.Dispose();
     }

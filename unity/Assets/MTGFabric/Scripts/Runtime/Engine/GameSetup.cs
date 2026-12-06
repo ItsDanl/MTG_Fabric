@@ -27,7 +27,16 @@ namespace MTGFabric.Engine
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? life;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string name;
             public List<string> emblems = new List<string>();
+            /// <summary>Campaign: the hero id whose game takes this seat.</summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string claim;
         }
+
+        /// <summary>Hosting on a given port (Campaign fights: the lobby port + 1). 0 = the usual way.</summary>
+        [JsonIgnore] public int HostPort;
+        /// <summary>Campaign: the host's own hero id (its game claims that seat).</summary>
+        [JsonIgnore] public string HostClaim;
+        /// <summary>Campaign: the join code friends use for this fight.</summary>
+        [JsonIgnore] public string JoinCode;
 
         /// <summary>Overlord difficulty → boss emblems (content/custom_cards). Proposal; the final sets are a design choice.</summary>
         public static readonly Dictionary<string, string[]> OverlordDifficulties = new Dictionary<string, string[]>

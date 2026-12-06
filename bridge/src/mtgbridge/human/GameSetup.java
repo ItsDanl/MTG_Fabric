@@ -39,6 +39,7 @@ public final class GameSetup {
         public Integer life;      // null = the format's default (Commander: 40)
         public String name;       // null = "Player N" / "AI N"
         public List<String> emblems = new ArrayList<>(); // card names put into the command zone (boss emblems)
+        public String claim;      // Campaign: the hero id whose game takes this seat (its join sends the same id)
     }
 
     public String mode = "Commander";
@@ -74,12 +75,17 @@ public final class GameSetup {
         return (int) seats.stream().filter(x -> x.human).count();
     }
 
+    /** Campaign: 40-card decks without a commander (Constructed rules), heroes vs one enemy. */
+    public boolean isCampaign() { return "Campaign".equals(mode); }
+
+    private GameType baseType() { return isCampaign() ? GameType.Constructed : GameType.Commander; }
+
     public EnumSet<GameType> variants() {
-        return turns.equals("shared") ? EnumSet.of(GameType.Commander, GameType.TwoHeadedGiant) : EnumSet.of(GameType.Commander);
+        return turns.equals("shared") ? EnumSet.of(baseType(), GameType.TwoHeadedGiant) : EnumSet.of(baseType());
     }
 
     public GameRules rules() {
-        GameRules rules = new GameRules(GameType.Commander);
+        GameRules rules = new GameRules(baseType());
         rules.setAppliedVariants(variants());
         // Forge's "AI can't play these cards well" list: a deck-building hint, not a question for every game start.
         rules.setWarnAboutAICards(false);
@@ -89,7 +95,7 @@ public final class GameSetup {
 
     /** A Commander seat with this seat's life, team and emblems. Same calls as Forge's Adventure mode. */
     public RegisteredPlayer register(Seat seat, Deck deck) {
-        RegisteredPlayer rp = RegisteredPlayer.forCommander(deck);
+        RegisteredPlayer rp = isCampaign() ? new RegisteredPlayer(deck) : RegisteredPlayer.forCommander(deck);
         if (seat.life != null) rp.setStartingLife(seat.life);
         if (seat.team > 0) rp.setTeamNumber(seat.team);
         List<IPaperCard> emblems = new ArrayList<>();

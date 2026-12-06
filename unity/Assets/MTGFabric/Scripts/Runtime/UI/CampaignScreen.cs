@@ -54,6 +54,15 @@ namespace MTGFabric.UI
             Redraw();
         }
 
+        public void Hide() => root.gameObject.SetActive(false);
+
+        public void Show()
+        {
+            root.gameObject.SetActive(true);
+            root.SetAsLastSibling();
+            Redraw();
+        }
+
         public void Destroy()
         {
             session.Changed -= Redraw;
@@ -75,6 +84,7 @@ namespace MTGFabric.UI
             switch (run.status)
             {
                 case RunState.Status.Lobby: DrawLobby(run); break;
+                case RunState.Status.Reward: DrawReward(run); break;
                 case RunState.Status.Won: Centre("<size=64><color=#E8B85A>Victory</color></size>", Theme.Text, 24); break;
                 case RunState.Status.Lost: Centre("<size=64><color=#E5484D>Defeat</color></size>", Theme.Text, 24); break;
                 default: DrawMap(run); break;
@@ -147,6 +157,17 @@ namespace MTGFabric.UI
                 else if (session is CampaignHost host && !host.IsConnected(h.id) && !h.ai)
                     Tooltip.Attach(pill, "<b>Disconnected</b>");
             }
+            if (run.status != RunState.Status.Lobby)
+            {
+                // The team's purse and card pool.
+                var purse = Ui.Round(Ui.Panel(heroBar, "Team", new Color(0.04f, 0.05f, 0.07f, 0.85f)));
+                Ui.Size(purse, 150, 56);
+                var t = Ui.Text(purse.transform, "<color=#E8B85A>" + run.gold + "</color> gold\n<size=14><color=#8A93A6>" +
+                    run.inventory.Count + (run.inventory.Count == 1 ? " card" : " cards") + "</color></size>", 20, Theme.Text, TextAlignmentOptions.Center);
+                Ui.Stretch(t.rectTransform);
+                if (run.inventory.Count > 0)
+                    Tooltip.Attach(purse, "<b>Team cards</b>\n<color=#C9CED8>" + string.Join("\n", run.inventory.GroupBy(c => c).Select(g => (g.Count() > 1 ? g.Count() + " × " : "") + g.Key)) + "</color>");
+            }
         }
 
         // ---- Lobby ----
@@ -187,6 +208,9 @@ namespace MTGFabric.UI
             }
 
             // Starter decks: a grid; mine in gold, the others' picks marked with their name.
+            var heading = Ui.Text(body, "STARTING DECK", 15, Theme.TextDim, TextAlignmentOptions.Bottom, "Heading");
+            heading.characterSpacing = 10;
+            Ui.Anchor(heading.rectTransform, 0, 0.8f, 1, 0.86f);
             var grid = Ui.Rect(body, "Starters");
             Ui.Anchor(grid, 0.08f, 0.2f, 0.92f, 0.8f);
             var g = grid.gameObject.AddComponent<GridLayoutGroup>();
@@ -206,6 +230,7 @@ namespace MTGFabric.UI
                 label.text = pips + "\n<b>" + shortName + "</b>" + (takers.Count > 0 ? "\n<size=13><color=#9AA3B5>" + string.Join(", ", takers) + "</color></size>" : "");
                 label.color = mine ? Theme.Gold : Theme.Text;
                 label.alignment = TextAlignmentOptions.Center;
+                Tooltip.Attach(b.GetComponent<Image>(), StarterInfo(s));
             }
 
             var bottom = Ui.Rect(body, "Bottom");
@@ -237,6 +262,73 @@ namespace MTGFabric.UI
                 if (host.Unready.Any())
                     Tooltip.Attach(start.GetComponent<Image>(), "<b>Waiting for a deck pick</b>\n<color=#C9CED8>" + string.Join(", ", host.Unready.Select(h => h.name)) + "</color>");
             }
+        }
+
+        static readonly Dictionary<char, string> ColourNames = new Dictionary<char, string>
+            { ['W'] = "White", ['U'] = "Blue", ['B'] = "Black", ['R'] = "Red", ['G'] = "Green" };
+        readonly Dictionary<string, string> starterInfo = new Dictionary<string, string>();
+
+        /// <summary>Hover text for a starter deck: its colours in words and a few of its key cards.</summary>
+        string StarterInfo(string starter)
+        {
+            if (starterInfo.TryGetValue(starter, out string cached)) return cached;
+            string shortName = DeckFile.ShortName(starter);
+            string colours = GuildColours.TryGetValue(shortName, out var c) ? string.Join("-", c.Select(ch => ColourNames[ch])) : shortName;
+            string cards = "";
+            if (DeckFile.Starters(contentRoot).TryGetValue(starter, out string file))
+                cards = string.Join("\n", DeckFile.KeyCards(DeckFile.ReadMain(file), 5));
+            return starterInfo[starter] = "<b>" + colours + "</b>" + (cards.Length > 0 ? "\n<color=#C9CED8>" + cards + "</color>" : "");
+        }
+
+        // ---- Rewards ----
+
+        /// <summary>After a won fight: gold, then my three card choices (click one, or skip); then who's still choosing.</summary>
+        void DrawReward(RunState run)
+        {
+            var gold = Ui.Text(body, "<color=#E8B85A>+" + run.lastGold + "</color> gold", 28, Theme.Text, TextAlignmentOptions.Center);
+            Ui.Anchor(gold.rectTransform, 0, 0.86f, 1, 0.96f);
+            if (Theme.Display != null) gold.font = Theme.Display;
+
+            if (!run.rewards.TryGetValue(session.MyHeroId, out var options))
+            {
+                var waiting = run.rewards.Keys.Select(id => run.Hero(id)?.name).Where(n => n != null).ToList();
+                Centre("<size=20><color=#8A93A6>" + string.Join(", ", waiting) + "</color></size>", Theme.TextDim, 20);
+                return;
+            }
+            if (options.Count == 0) { Ui.Spinner(body, 48); return; } // choices still being found
+
+            var row = Ui.Rect(body, "Choices");
+            Ui.Anchor(row, 0.1f, 0.2f, 0.9f, 0.82f);
+            var h = Ui.HRow(row, 40, 0, TextAnchor.MiddleCenter);
+            h.childControlHeight = false;
+            foreach (string card in options)
+            {
+                string name = card;
+                var frame = Ui.Round(Ui.Panel(row, "Choice " + name, new Color(0.05f, 0.07f, 0.1f, 0.9f)));
+                Ui.Size(frame, 250, 349);
+                frame.rectTransform.sizeDelta = new Vector2(250, 349);
+                var art = new GameObject("Card", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+                art.transform.SetParent(frame.transform, false);
+                Ui.Stretch(art.rectTransform, 4, 4, 4, 4);
+                art.color = new Color(1, 1, 1, 0);
+                var label = Ui.Text(frame.transform, name, 18, Theme.Text, TextAlignmentOptions.Center);
+                Ui.Stretch(label.rectTransform, 10, 10, 10, 10);
+                Cards.CardImages.Instance.Get(name, null, tex =>
+                {
+                    if (art == null) return;
+                    art.texture = tex;
+                    art.color = Color.white;
+                    label.enabled = false;
+                });
+                Ui.Clickable(frame.gameObject, () => session.PickReward(name));
+                Juice.Appear(frame.gameObject, 0.92f);
+            }
+            var skip = Ui.Button(body, "Skip", () => session.PickReward(null), 20, "Skip reward");
+            Theme.Ghost(skip);
+            var srt = (RectTransform)skip.transform;
+            srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(0.5f, 0);
+            srt.sizeDelta = new Vector2(180, 52);
+            srt.anchoredPosition = new Vector2(0, 30);
         }
 
         // ---- Map ----

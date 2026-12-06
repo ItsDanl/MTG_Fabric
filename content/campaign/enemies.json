@@ -1,0 +1,4608 @@
+[
+ {
+  "name": "Abyssal Baron",
+  "decks": [
+   "decks/standard_demon_swamp.dck"
+  ],
+  "life": 30,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Adept Black Wizard",
+  "decks": [
+   "decks/standard_blackwizard_medium_demonicpact.dck",
+   "decks/standard_blackwizard_medium_fear.dck",
+   "decks/standard_blackwizard_medium_goblins.dck",
+   "decks/standard_blackwizard_easy_artifact.dck",
+   "decks/standard_blackwizard_easy_badmoon.dck",
+   "decks/standard_blackwizard_easy_mill.dck"
+  ],
+  "life": 15,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Adept Blue Wizard",
+  "decks": [
+   "decks/standard_bluewizard_medium_donate.dck",
+   "decks/standard_bluewizard_medium_dragons.dck",
+   "decks/standard_bluewizard_easy_artifact.dck",
+   "decks/standard_bluewizard_easy_control.dck",
+   "decks/standard_bluewizard_easy_thassa.dck",
+   "decks/standard_bluewizard_medium_midrange.dck",
+   "decks/standard_bluewizard_medium_mill.dck"
+  ],
+  "life": 15,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.6
+ },
+ {
+  "name": "Adept Green Wizard",
+  "decks": [
+   "decks/standard_greenwizard_medium_cheatramp.dck",
+   "decks/standard_greenwizard_medium_nissa.dck",
+   "decks/standard_greenwizard_medium_snakes.dck",
+   "decks/standard_greenwizard_medium_trample.dck"
+  ],
+  "life": 15,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Adept Red Wizard",
+  "decks": [
+   "decks/standard_redwizard_medium_artifact.dck",
+   "decks/standard_redwizard_medium_giant.dck",
+   "decks/standard_redwizard_medium_circleofflame.dck",
+   "decks/standard_redwizard_medium_ralburn.dck",
+   "decks/standard_redwizard_medium_hasteburn.dck",
+   "decks/standard_redwizard_easy_burn.dck",
+   "decks/standard_redwizard_easy_dragons.dck",
+   "decks/standard_redwizard_easy_gauntletofmight.dck"
+  ],
+  "life": 15,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Adept White Wizard",
+  "decks": [
+   "decks/standard_whitewizard_medium_aggro.dck",
+   "decks/standard_whitewizard_medium_basri.dck",
+   "decks/standard_whitewizard_medium_control.dck",
+   "decks/standard_whitewizard_medium_knight.dck"
+  ],
+  "life": 15,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Adult Green Dragon",
+  "decks": [
+   "decks/standard_greendragon.dck"
+  ],
+  "life": 25,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Adventurer",
+  "decks": [
+   "decks/standard_adventurer.dck"
+  ],
+  "life": 13,
+  "colors": "UW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.6
+ },
+ {
+  "name": "Aerie Guard",
+  "decks": [
+   "decks/standard_aerie_guard.dck"
+  ],
+  "life": 18,
+  "colors": "WU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1.5
+ },
+ {
+  "name": "Aether Channeler",
+  "decks": [
+   "decks/standard_aether_channeler.dck"
+  ],
+  "life": 15,
+  "colors": "WU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Akroma",
+  "decks": [
+   "decks/boss_akroma.dck"
+  ],
+  "life": 40,
+  "colors": "W",
+  "boss": true,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Amonkhet Minotaur Warrior",
+  "decks": [
+   "decks/standard_amonkhet_minotaur.dck"
+  ],
+  "life": 16,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Amphin Warrior",
+  "decks": [
+   "decks/standard_amphin_warrior.dck"
+  ],
+  "life": 20,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Ancient Demon",
+  "decks": [
+   "decks/standard_demon5.dck"
+  ],
+  "life": 18,
+  "colors": "UB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Ancient Silver Dragon",
+  "decks": [
+   "decks/miniboss_bluedragon.dck"
+  ],
+  "life": 18,
+  "colors": "U",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 2
+ },
+ {
+  "name": "Ancient Vampire",
+  "decks": [
+   "decks/standard_ancientvampire.dck"
+  ],
+  "life": 25,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Angel Overseer",
+  "decks": [
+   "decks/standard_azoriusangel.dck"
+  ],
+  "life": 18,
+  "colors": "uw",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Angel Warrior",
+  "decks": [
+   "decks/standard_angelwarrior.dck"
+  ],
+  "life": 20,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Apprentice Black Wizard",
+  "decks": [
+   "decks/standard_blackwizard_easy_bog.dck",
+   "decks/standard_blackwizard_easy_humans.dck",
+   "decks/standard_blackwizard_easy_pile.dck",
+   "decks/standard_blackwizard_easy_thrull.dck"
+  ],
+  "life": 15,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Apprentice Blue Wizard",
+  "decks": [
+   "decks/standard_bluewizard_apprentice_1.dck",
+   "decks/standard_bluewizard_apprentice_2.dck",
+   "decks/standard_bluewizard_apprentice_3.dck"
+  ],
+  "life": 10,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Apprentice Green Wizard",
+  "decks": [
+   "decks/standard_greenwizard_easy_elf.dck",
+   "decks/standard_greenwizard_easy_enchantment.dck",
+   "decks/standard_greenwizard_easy_vanilla.dck"
+  ],
+  "life": 10,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Apprentice Red Wizard",
+  "decks": [
+   "decks/standard_redwizard_easy_1.dck",
+   "decks/standard_redwizard_easy_2.dck",
+   "decks/standard_redwizard_apprentice_1.dck",
+   "decks/standard_redwizard_easy_3.dck"
+  ],
+  "life": 10,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Apprentice White Wizard",
+  "decks": [
+   "decks/standard_whitewizard_easy_ajani.dck",
+   "decks/standard_whitewizard_easy_wanderer.dck",
+   "decks/standard_whitewizard_easy_angelhuman.dck"
+  ],
+  "life": 10,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Arcane Golem",
+  "decks": [
+   "decks/standard_jodah.dck"
+  ],
+  "life": 25,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Archaeologist",
+  "decks": [
+   "decks/standard_archaeologist.dck"
+  ],
+  "life": 20,
+  "colors": "UW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Archer",
+  "decks": [
+   "decks/standard_human_archer.dck"
+  ],
+  "life": 11,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Archer Elite",
+  "decks": [
+   "decks/standard_archerelite.dck"
+  ],
+  "life": 25,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Archfiend",
+  "decks": [
+   "decks/standard_demon_landdestruction.dck"
+  ],
+  "life": 30,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Archivist",
+  "decks": [
+   "decks/standard_archivist.dck"
+  ],
+  "life": 20,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Archmage",
+  "decks": [
+   "decks/standard_archmage.dck"
+  ],
+  "life": 20,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Armadillo",
+  "decks": [
+   "decks/standard_armadillo.dck"
+  ],
+  "life": 20,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Armored Knight",
+  "decks": [
+   "decks/standard_armored_knight.dck"
+  ],
+  "life": 25,
+  "colors": "WR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Artifact Warrior",
+  "decks": [
+   "decks/standard_artifactwarrior.dck"
+  ],
+  "life": 18,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Ashmouth Devil",
+  "decks": [
+   "decks/standard_ashmouth_devil.dck"
+  ],
+  "life": 18,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Auramancer",
+  "decks": [
+   "decks/standard_enchantress.dck"
+  ],
+  "life": 20,
+  "colors": "UW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Axgard Dwarf",
+  "decks": [
+   "decks/standard_axgard_dwarf.dck"
+  ],
+  "life": 13,
+  "colors": "RW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Badger",
+  "decks": [
+   "decks/standard_badger.dck"
+  ],
+  "life": 20,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bandit",
+  "decks": [
+   "decks/standard_bandit.dck"
+  ],
+  "life": 13,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bandit Archer",
+  "decks": [
+   "decks/standard_banditarcher_blink.dck",
+   "decks/standard_banditarcher_damage.dck"
+  ],
+  "life": 15,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bandit Leader",
+  "decks": [
+   "decks/standard_banditleader_bolas.dck",
+   "decks/standard_banditleader_hellbent.dck",
+   "decks/standard_banditleader_rakdos.dck"
+  ],
+  "life": 25,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bandit Scoundrel",
+  "decks": [
+   "decks/standard_bandit_monor.dck",
+   "decks/standard_bandit_mutate.dck",
+   "decks/standard_bandit_zoo.dck"
+  ],
+  "life": 13,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bandit Slingshot",
+  "decks": [
+   "decks/standard_banditslingshot_flyers.dck"
+  ],
+  "life": 20,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bandit Trapmaster",
+  "decks": [
+   "decks/standard_bandittrapper_hazezon.dck"
+  ],
+  "life": 20,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Barbarian",
+  "decks": [
+   "decks/standard_barbarian.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bat",
+  "decks": [
+   "decks/standard_bat.dck"
+  ],
+  "life": 14,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Beastmaster",
+  "decks": [
+   "decks/standard_beastmaster.dck"
+  ],
+  "life": 15,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Beholder",
+  "decks": [
+   "decks/standard_beholder.dck"
+  ],
+  "life": 15,
+  "colors": "BRU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Black Golem",
+  "decks": [
+   "decks/standard_blackconstruct.dck"
+  ],
+  "life": 18,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Bloodgift Demon",
+  "decks": [
+   "decks/standard_demonwander.dck"
+  ],
+  "life": 18,
+  "colors": "brw",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bloodied Skeleton",
+  "decks": [
+   "decks/standard_bloodiedskeleton.dck"
+  ],
+  "life": 12,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Blue Golem",
+  "decks": [
+   "decks/standard_blue_golem.dck"
+  ],
+  "life": 18,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Blue Prototype",
+  "decks": [
+   "decks/standard_prototype_blue.dck"
+  ],
+  "life": 18,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Boar",
+  "decks": [
+   "decks/standard_boar_gruul.dck",
+   "decks/standard_boar_monogreenlifegain.dck"
+  ],
+  "life": 13,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.4
+ },
+ {
+  "name": "Bog Witch",
+  "decks": [
+   "decks/standard_witch.dck"
+  ],
+  "life": 16,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Boggart",
+  "decks": [
+   "decks/standard_eyeblight.dck"
+  ],
+  "life": 12,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bone Dragon",
+  "decks": [
+   "decks/standard_bonedragon.dck"
+  ],
+  "life": 25,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Bone Golem",
+  "decks": [
+   "decks/standard_bonegolem.dck"
+  ],
+  "life": 20,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Brain Mole",
+  "decks": [
+   "decks/standard_millwizard.dck"
+  ],
+  "life": 20,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Bull",
+  "decks": [
+   "decks/standard_bull.dck"
+  ],
+  "life": 13,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Camel",
+  "decks": [
+   "decks/standard_camel.dck"
+  ],
+  "life": 14,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Caracal",
+  "decks": [
+   "decks/standard_caracal.dck"
+  ],
+  "life": 16,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Cathar",
+  "decks": [
+   "decks/standard_cathar.dck"
+  ],
+  "life": 13,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Cave Spider",
+  "decks": [
+   "decks/standard_cave_spider.dck"
+  ],
+  "life": 18,
+  "colors": "RGB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Centaur Warrior",
+  "decks": [
+   "decks/standard_centaur_warrior.dck"
+  ],
+  "life": 16,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Cephalid",
+  "decks": [
+   "decks/standard_cephalid.dck"
+  ],
+  "life": 25,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Cerodon",
+  "decks": [
+   "decks/standard_cerodon.dck"
+  ],
+  "life": 30,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Challenger 20",
+  "decks": [
+   "decks/standard_challenger_20_allied_fires.dck",
+   "decks/standard_challenger_20_cavalcade_charge.dck",
+   "decks/standard_challenger_20_final_adventure.dck",
+   "decks/standard_challenger_20_flash_of_ferocity.dck"
+  ],
+  "life": 22,
+  "colors": "UBRWG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 3
+ },
+ {
+  "name": "Challenger 21",
+  "decks": [
+   "decks/standard_challenger_21_azorius_control.dck",
+   "decks/standard_challenger_21_dimir_rogue.dck",
+   "decks/standard_challenger_21_mono-green_stompy.dck",
+   "decks/standard_challenger_21_mono-red_aggro.dck"
+  ],
+  "life": 22,
+  "colors": "UBRWG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 3
+ },
+ {
+  "name": "Challenger 22",
+  "decks": [
+   "decks/standard_challenger_22_dimir_control.dck",
+   "decks/standard_challenger_22_gruul_stompy.dck",
+   "decks/standard_challenger_22_mono_white_aggro.dck",
+   "decks/standard_challenger_22_rakdos_vampires.dck"
+  ],
+  "life": 22,
+  "colors": "UBRWG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 3
+ },
+ {
+  "name": "Chandra",
+  "decks": [
+   "decks/miniboss_Fire of Kaladesh.dck"
+  ],
+  "life": 70,
+  "colors": "R",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Chandra's Acolyte",
+  "decks": [
+   "decks/standard_chandra1.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Chandra's Firestarter",
+  "decks": [
+   "decks/standard_chandra2.dck"
+  ],
+  "life": 25,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Chandra's Hellhound",
+  "decks": [
+   "decks/standard_hellhound2.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Chandra's Immolator",
+  "decks": [
+   "decks/standard_chandra3.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Chandra's Lavamancer",
+  "decks": [
+   "decks/standard_chandra4.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Chandra's Pyromancer",
+  "decks": [
+   "decks/standard_chandra5.dck"
+  ],
+  "life": 25,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Chandra's Scorcher",
+  "decks": [
+   "decks/standard_chandra6.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Chicken",
+  "decks": [
+   "decks/standard_chicken.dck"
+  ],
+  "life": 12,
+  "colors": "WG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Chimera",
+  "decks": [
+   "decks/standard_chimera.dck"
+  ],
+  "life": 25,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Cloaker",
+  "decks": [
+   "decks/standard_cloaker.dck"
+  ],
+  "life": 13,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Cloud Giant",
+  "decks": [
+   "decks/standard_cloudgiant.dck"
+  ],
+  "life": 25,
+  "colors": "WUG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Cloud Guardian",
+  "decks": [
+   "decks/standard_cloudguard.dck"
+  ],
+  "life": 25,
+  "colors": "WU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Conjurer",
+  "decks": [
+   "decks/miniboss_conjure.dck"
+  ],
+  "life": 35,
+  "colors": "UB",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Construct",
+  "decks": [
+   "decks/standard_artificer.dck",
+   "decks/standard_rustic_construct.dck"
+  ],
+  "life": 14,
+  "colors": "RU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Copper Host Brutalizer",
+  "decks": [
+   "decks/miniboss_copperhostbrutalizer.dck"
+  ],
+  "life": 19,
+  "colors": "GB",
+  "boss": false,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Corrupted Blue Wizard",
+  "decks": [
+   "decks/standard_bluewiz_corrupted.dck"
+  ],
+  "life": 15,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Corrupted Cleric",
+  "decks": [
+   "decks/standard_corruptedcleric.dck"
+  ],
+  "life": 15,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.6
+ },
+ {
+  "name": "Corrupted Green Wizard",
+  "decks": [
+   "decks/standard_greenmage_corrupted.dck"
+  ],
+  "life": 15,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Corrupted Red Wizard",
+  "decks": [
+   "decks/standard_redwiz_corrupted.dck"
+  ],
+  "life": 15,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Cosmic Horror",
+  "decks": [
+   "decks/standard_cosmic_horror.dck"
+  ],
+  "life": 30,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Crab",
+  "decks": [
+   "decks/standard_giant_crab.dck"
+  ],
+  "life": 11,
+  "colors": "UB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Criosphinx",
+  "decks": [
+   "decks/standard_sphinx amonkhet.dck"
+  ],
+  "life": 19,
+  "colors": "WU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Crocodile",
+  "decks": [
+   "decks/standard_crocodile.dck"
+  ],
+  "life": 19,
+  "colors": "WU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Curselord",
+  "decks": [
+   "decks/standard_curselord.dck"
+  ],
+  "life": 20,
+  "colors": "RBU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Cyclops",
+  "decks": [
+   "decks/standard_cyclops.dck"
+  ],
+  "life": 12,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dark Enchanter",
+  "decks": [
+   "decks/miniboss_darkenchanter.dck"
+  ],
+  "life": 35,
+  "colors": "GB",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dark Knight",
+  "decks": [
+   "decks/standard_death_knight.dck"
+  ],
+  "life": 15,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dark Spirit",
+  "decks": [
+   "decks/standard_dark_spirit.dck"
+  ],
+  "life": 15,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dawnhart Witch",
+  "decks": [
+   "decks/standard_dawnhart_witch.dck"
+  ],
+  "life": 13,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Death Knight",
+  "decks": [
+   "decks/standard_death_knight.dck"
+  ],
+  "life": 15,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Demon",
+  "decks": [
+   "decks/standard_demonshard.dck",
+   "decks/standard_demonblackred.dck",
+   "decks/standard_demonmonoblack.dck"
+  ],
+  "life": 18,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Demon of Tibalt",
+  "decks": [
+   "decks/standard_tibalt_demon.dck"
+  ],
+  "life": 30,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Demoncaller",
+  "decks": [
+   "decks/standard_demoncaller.dck"
+  ],
+  "life": 20,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Devil of Tibalt",
+  "decks": [
+   "decks/standard_tibalt_devil.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dimir Faerie",
+  "decks": [
+   "decks/standard_dimir_faerie.dck"
+  ],
+  "life": 17,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dinosaur",
+  "decks": [
+   "decks/standard_dinosaur_w_r.dck"
+  ],
+  "life": 19,
+  "colors": "RW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dinosaur Elite",
+  "decks": [
+   "decks/standard_dinosaurelite.dck"
+  ],
+  "life": 30,
+  "colors": "GRW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Disciple of Teferi",
+  "decks": [
+   "decks/standard_disciple_of_teferi.dck"
+  ],
+  "life": 12,
+  "colors": "WUR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dog",
+  "decks": [
+   "decks/standard_dog.dck",
+   "decks/standard_dog_w_beginner.dck"
+  ],
+  "life": 12,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Doppelganger",
+  "decks": [
+   "decks/standard_mimic.dck"
+  ],
+  "life": 20,
+  "colors": "C",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dragon",
+  "decks": [
+   "decks/standard_dragon.dck"
+  ],
+  "life": 19,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dragonfly",
+  "decks": [
+   "decks/standard_insect.dck"
+  ],
+  "life": 14,
+  "colors": "WBG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Drake",
+  "decks": [
+   "decks/standard_drake_ur_beginner.dck",
+   "decks/standard_drake_ur_mid.dck",
+   "decks/standard_drake_ur_unfair.dck"
+  ],
+  "life": 20,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dross Grimnarch",
+  "decks": [
+   "decks/standard_drossgrimnarch.dck"
+  ],
+  "life": 19,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dwarf Demolisher",
+  "decks": [
+   "decks/standard_dwarfdemolisher.dck"
+  ],
+  "life": 13,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dwarf Mercenary",
+  "decks": [
+   "decks/standard_dwarfmercenary.dck"
+  ],
+  "life": 13,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dwarf Pilot",
+  "decks": [
+   "decks/standard_dwarfpilot.dck"
+  ],
+  "life": 13,
+  "colors": "RW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Dwarf Warlord",
+  "decks": [
+   "decks/standard_dwarf_whitecastle.dck"
+  ],
+  "life": 20,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Earth Elemental",
+  "decks": [
+   "decks/standard_earth_elemental.dck"
+  ],
+  "life": 16,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Efreet",
+  "decks": [
+   "decks/standard_efreet.dck"
+  ],
+  "life": 18,
+  "colors": "RU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Eldraine Faerie",
+  "decks": [
+   "decks/standard_eldraine_faerie.dck"
+  ],
+  "life": 8,
+  "colors": "GU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Eldraine Knight",
+  "decks": [
+   "decks/standard_eldraine_knight.dck"
+  ],
+  "life": 14,
+  "colors": "RW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Eldrazi",
+  "decks": [
+   "decks/standard_eldrazi.dck"
+  ],
+  "life": 19,
+  "colors": "BGU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Eldrazi Devastator",
+  "decks": [
+   "decks/standard_eldrazilarge.dck"
+  ],
+  "life": 30,
+  "colors": "BGU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Eldrazi Floater",
+  "decks": [
+   "decks/standard_eldrazilarge.dck"
+  ],
+  "life": 40,
+  "colors": "BGU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Elemental",
+  "decks": [
+   "decks/standard_elemental_air.dck"
+  ],
+  "life": 16,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Elesh Norn",
+  "decks": [
+   "decks/miniboss_copperhostbrutalizer.dck"
+  ],
+  "life": 80,
+  "colors": "W",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.5
+ },
+ {
+  "name": "Elf Vagabond",
+  "decks": [
+   "decks/standard_elfvagabond.dck"
+  ],
+  "life": 12,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Elk",
+  "decks": [
+   "decks/standard_elk.dck"
+  ],
+  "life": 13,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Emrakul",
+  "decks": [
+   "decks/boss_emrakul.dck"
+  ],
+  "life": 100,
+  "colors": "C",
+  "boss": true,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Esper Artificer",
+  "decks": [
+   "decks/standard_esper_artificer.dck"
+  ],
+  "life": 25,
+  "colors": "UB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Evil Wall",
+  "decks": [
+   "decks/standard_hiddenwall.dck"
+  ],
+  "life": 20,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Eye",
+  "decks": [
+   "decks/standard_eye.dck"
+  ],
+  "life": 25,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Faerie Dragon",
+  "decks": [
+   "decks/standard_faeriedragon.dck"
+  ],
+  "life": 17,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Falcon",
+  "decks": [
+   "decks/standard_falcon_w.dck"
+  ],
+  "life": 11,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Falcon-headed Aven Warrior",
+  "decks": [
+   "decks/standard_amonkhet_aven_w.dck"
+  ],
+  "life": 16,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Fallen Angel",
+  "decks": [
+   "decks/standard_fallen_angel.dck"
+  ],
+  "life": 20,
+  "colors": "BW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "False Knight",
+  "decks": [
+   "decks/standard_death_knight.dck"
+  ],
+  "life": 18,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "False Monk",
+  "decks": [
+   "decks/standard_cultist.dck"
+  ],
+  "life": 15,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Farmer",
+  "decks": [
+   "decks/standard_farmer.dck"
+  ],
+  "life": 13,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Fire Dragon",
+  "decks": [
+   "decks/standard_firedragon.dck"
+  ],
+  "life": 18,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Fire Elemental",
+  "decks": [
+   "decks/standard_fire_elemental.dck"
+  ],
+  "life": 16,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Fire Giant",
+  "decks": [
+   "decks/standard_firegiant.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Flame Elemental",
+  "decks": [
+   "decks/standard_flame_elemental.dck"
+  ],
+  "life": 17,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Flesh Abomination",
+  "decks": [
+   "decks/standard_flesh_horror.dck"
+  ],
+  "life": 30,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Flying Witch",
+  "decks": [
+   "decks/standard_witch.dck"
+  ],
+  "life": 13,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Fog Trap",
+  "decks": [
+   "decks/standard_turbofog.dck"
+  ],
+  "life": 18,
+  "colors": "WG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Forest Giant",
+  "decks": [
+   "decks/standard_foresttitan.dck"
+  ],
+  "life": 25,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Fox",
+  "decks": [
+   "decks/standard_fox_greenwhite.dck"
+  ],
+  "life": 10,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Froghemoth",
+  "decks": [
+   "decks/standard_froghemoth.dck"
+  ],
+  "life": 25,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Frost Titan",
+  "decks": [
+   "decks/standard_frost_titan.dck"
+  ],
+  "life": 18,
+  "colors": "WU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Furnace Tormentor",
+  "decks": [
+   "decks/standard_furnacetormentor.dck"
+  ],
+  "life": 19,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Gargoyle 2",
+  "decks": [
+   "decks/standard_gargoyle.dck"
+  ],
+  "life": 16,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.6
+ },
+ {
+  "name": "Garruk",
+  "decks": [
+   "decks/miniboss_garruk.dck"
+  ],
+  "life": 25,
+  "colors": "GB",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 1
+ },
+ {
+  "name": "Geist",
+  "decks": [
+   "decks/standard_ghost_blue.dck"
+  ],
+  "life": 15,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Geistmage",
+  "decks": [
+   "decks/standard_geistmage.dck"
+  ],
+  "life": 20,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Geonid Death-Cap",
+  "decks": [
+   "decks/standard_geonid.dck"
+  ],
+  "life": 10,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Ghalta",
+  "decks": [
+   "decks/boss_ghalta.dck"
+  ],
+  "life": 40,
+  "colors": "G",
+  "boss": true,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Ghoul",
+  "decks": [
+   "decks/standard_ghoul.dck"
+  ],
+  "life": 13,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Ghoul Gravecaller",
+  "decks": [
+   "decks/standard_ghoulgravecrawler.dck"
+  ],
+  "life": 20,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Giant Cyclops",
+  "decks": [
+   "decks/standard_luckyminotaur.dck"
+  ],
+  "life": 30,
+  "colors": "UR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Giant Fly",
+  "decks": [
+   "decks/standard_insect.dck"
+  ],
+  "life": 14,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Giant Panda",
+  "decks": [
+   "decks/standard_giantpanda.dck"
+  ],
+  "life": 16,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Giant Spider",
+  "decks": [
+   "decks/standard_spider_token.dck"
+  ],
+  "life": 15,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Gitaxian Scientist",
+  "decks": [
+   "decks/standard_gitaxianscientist.dck"
+  ],
+  "life": 19,
+  "colors": "UG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Gladiator",
+  "decks": [
+   "decks/standard_gladiator.dck"
+  ],
+  "life": 18,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Goblin",
+  "decks": [
+   "decks/standard_goblin_warrior_easy.dck"
+  ],
+  "life": 13,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Goblin Artificer",
+  "decks": [
+   "decks/standard_goblin_artificer.dck"
+  ],
+  "life": 15,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Goblin Chief",
+  "decks": [
+   "decks/standard_goblin_chief_medium.dck"
+  ],
+  "life": 15,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Goblin Fanatic",
+  "decks": [
+   "decks/standard_goblin_fanatic.dck"
+  ],
+  "life": 15,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Goblin King",
+  "decks": [
+   "decks/standard_goblinking.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Goblin Rager",
+  "decks": [
+   "decks/standard_goblinrager.dck"
+  ],
+  "life": 12,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Goblin Stalker",
+  "decks": [
+   "decks/standard_evilgoblin.dck"
+  ],
+  "life": 15,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Golem",
+  "decks": [
+   "decks/standard_rustic_golem.dck"
+  ],
+  "life": 13,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Golem Sentinel",
+  "decks": [
+   "decks/standard_golem_sentinel.dck",
+   "decks/standard_golem_sentinel_2.dck",
+   "decks/standard_golem_sentinel_3.dck"
+  ],
+  "life": 20,
+  "colors": "C",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Golgari Elf",
+  "decks": [
+   "decks/standard_elf_golgari.dck"
+  ],
+  "life": 20,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Golgari Fungus",
+  "decks": [
+   "decks/standard_fungus_golgari.dck"
+  ],
+  "life": 16,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Golgari Treefolk",
+  "decks": [
+   "decks/standard_treefolk_golgari.dck"
+  ],
+  "life": 25,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Gorgon",
+  "decks": [
+   "decks/standard_gorgon.dck"
+  ],
+  "life": 14,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Gorgon 2",
+  "decks": [
+   "decks/standard_gorgon_2.dck"
+  ],
+  "life": 14,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Gorilla",
+  "decks": [
+   "decks/standard_gorilla.dck"
+  ],
+  "life": 20,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Grave Titan",
+  "decks": [
+   "decks/standard_gravetitan.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Graven Revenant",
+  "decks": [
+   "decks/standard_giralfgisa.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Greater Sandwurm",
+  "decks": [
+   "decks/standard_sandwurm.dck"
+  ],
+  "life": 12,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Greater Zombie",
+  "decks": [
+   "decks/standard_zombie_greater.dck"
+  ],
+  "life": 25,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Green Golem",
+  "decks": [
+   "decks/standard_greengolem.dck"
+  ],
+  "life": 18,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Green Prototype",
+  "decks": [
+   "decks/standard_prototype_green.dck"
+  ],
+  "life": 18,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Griselbrand",
+  "decks": [
+   "decks/boss_griselbrand.dck"
+  ],
+  "life": 40,
+  "colors": "B",
+  "boss": true,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Grolnok",
+  "decks": [
+   "decks/miniboss_frogboss.dck"
+  ],
+  "life": 50,
+  "colors": "BGU",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Guardian Angel",
+  "decks": [
+   "decks/miniboss_angel_rainbow_encounter.dck"
+  ],
+  "life": 50,
+  "colors": "WUBRG",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Harpy",
+  "decks": [
+   "decks/standard_harpy.dck"
+  ],
+  "life": 13,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Harpy 2",
+  "decks": [
+   "decks/standard_harpy_2.dck"
+  ],
+  "life": 13,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Heart-Piercer Manticore",
+  "decks": [
+   "decks/standard_manticore.dck"
+  ],
+  "life": 20,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Hedgehog",
+  "decks": [
+   "decks/standard_hedgehog.dck"
+  ],
+  "life": 20,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Hellhound",
+  "decks": [
+   "decks/standard_hellhound.dck"
+  ],
+  "life": 17,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Hellion",
+  "decks": [
+   "decks/standard_hellion.dck"
+  ],
+  "life": 15,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Hermit Crab",
+  "decks": [
+   "decks/standard_hermitcrab.dck"
+  ],
+  "life": 20,
+  "colors": "UG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Hidden Bush",
+  "decks": [
+   "decks/standard_plant.dck"
+  ],
+  "life": 20,
+  "colors": "GU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "High Cultist",
+  "decks": [
+   "decks/standard_cultist.dck"
+  ],
+  "life": 30,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Hippo",
+  "decks": [
+   "decks/standard_hippo.dck"
+  ],
+  "life": 20,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Holy Apparition",
+  "decks": [
+   "decks/standard_seraphim.dck"
+  ],
+  "life": 25,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Holy Paladin",
+  "decks": [
+   "decks/standard_holypaladin.dck"
+  ],
+  "life": 25,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Homarid",
+  "decks": [
+   "decks/standard_homarid.dck"
+  ],
+  "life": 20,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Horror",
+  "decks": [
+   "decks/standard_horror.dck"
+  ],
+  "life": 17,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Horror of Tibalt",
+  "decks": [
+   "decks/standard_tibalt_horror.dck"
+  ],
+  "life": 17,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Horse",
+  "decks": [
+   "decks/standard_horse.dck"
+  ],
+  "life": 14,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Horseman",
+  "decks": [
+   "decks/standard_horsemanship.dck"
+  ],
+  "life": 14,
+  "colors": "UW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Hulking Brute",
+  "decks": [
+   "decks/standard_hulkingbrute.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Human Bard",
+  "decks": [
+   "decks/standard_humanbard.dck"
+  ],
+  "life": 25,
+  "colors": "RW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Human Captain",
+  "decks": [
+   "decks/standard_humanelite.dck"
+  ],
+  "life": 20,
+  "colors": "UW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Human Looter",
+  "decks": [
+   "decks/standard_peasantrole.dck"
+  ],
+  "life": 15,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Human Mercenary",
+  "decks": [
+   "decks/standard_humanmercenary.dck"
+  ],
+  "life": 13,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Ibis",
+  "decks": [
+   "decks/standard_bird_gu.dck"
+  ],
+  "life": 11,
+  "colors": "GU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Ibis-headed Aven Warrior",
+  "decks": [
+   "decks/standard_amonkhet_aven_u.dck"
+  ],
+  "life": 16,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Ice Elemental",
+  "decks": [
+   "decks/standard_ice_elemental.dck"
+  ],
+  "life": 19,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Illusionist",
+  "decks": [
+   "decks/standard_illusion.dck"
+  ],
+  "life": 12,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Immersturm Demon",
+  "decks": [
+   "decks/standard_immersturm_demon.dck"
+  ],
+  "life": 17,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Jace",
+  "decks": [
+   "decks/miniboss_jace.dck"
+  ],
+  "life": 40,
+  "colors": "UW",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Jellyfish",
+  "decks": [
+   "decks/standard_jellyfish.dck"
+  ],
+  "life": 12,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Jin-Gitaxias",
+  "decks": [
+   "decks/miniboss_copperhostbrutalizer.dck"
+  ],
+  "life": 80,
+  "colors": "W",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.5
+ },
+ {
+  "name": "Juggernaut",
+  "decks": [
+   "decks/standard_juggernaut.dck"
+  ],
+  "life": 20,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kavu",
+  "decks": [
+   "decks/standard_kavu.dck",
+   "decks/standard_kavu_domain.dck"
+  ],
+  "life": 20,
+  "colors": "RGW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Khan",
+  "decks": [
+   "decks/standard_mardu.dck"
+  ],
+  "life": 14,
+  "colors": "BRW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Khenra Warrior",
+  "decks": [
+   "decks/standard_jackal.dck"
+  ],
+  "life": 11,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kiora",
+  "decks": [
+   "decks/miniboss_kiora.dck"
+  ],
+  "life": 40,
+  "colors": "UG",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Knight Mercenary",
+  "decks": [
+   "decks/standard_knightmercenary.dck"
+  ],
+  "life": 13,
+  "colors": "UW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kobold Dragoncaller",
+  "decks": [
+   "decks/standard_kobolddragoncaller.dck"
+  ],
+  "life": 12,
+  "colors": "RB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kobold Pyromancer",
+  "decks": [
+   "decks/standard_pyromancer.dck"
+  ],
+  "life": 20,
+  "colors": "RB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kobold Shaman",
+  "decks": [
+   "decks/standard_roshnakhtheroic.dck"
+  ],
+  "life": 12,
+  "colors": "RB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kobold Slinger",
+  "decks": [
+   "decks/standard_kobold.dck"
+  ],
+  "life": 12,
+  "colors": "RB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kobold Trapmaster",
+  "decks": [
+   "decks/standard_koboldtrapmaster.dck"
+  ],
+  "life": 12,
+  "colors": "RB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kobold Warrior",
+  "decks": [
+   "decks/standard_kobold.dck"
+  ],
+  "life": 12,
+  "colors": "RB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kobold Worker",
+  "decks": [
+   "decks/standard_koboldworker.dck"
+  ],
+  "life": 12,
+  "colors": "RB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kor Warrior",
+  "decks": [
+   "decks/standard_kor_warrior.dck"
+  ],
+  "life": 15,
+  "colors": "RW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Kozilek",
+  "decks": [
+   "decks/miniboss_copperhostbrutalizer.dck"
+  ],
+  "life": 80,
+  "colors": "W",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.5
+ },
+ {
+  "name": "Ladybug",
+  "decks": [
+   "decks/standard_ladybug.dck"
+  ],
+  "life": 14,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Lathliss",
+  "decks": [
+   "decks/boss_lathliss.dck"
+  ],
+  "life": 40,
+  "colors": "R",
+  "boss": true,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Leonin Warrior",
+  "decks": [
+   "decks/standard_leoninwarrior.dck"
+  ],
+  "life": 15,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Leonin Weaponmaster",
+  "decks": [
+   "decks/standard_leoninswordsmith.dck"
+  ],
+  "life": 15,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Lich",
+  "decks": [
+   "decks/standard_lich.dck"
+  ],
+  "life": 17,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Lightning Elemental",
+  "decks": [
+   "decks/standard_lightning_elemental.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Liliana",
+  "decks": [
+   "decks/miniboss_liliana_zombies.dck"
+  ],
+  "life": 70,
+  "colors": "B",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Liliana's Alchemist",
+  "decks": [
+   "decks/standard_dimir_ninja.dck"
+  ],
+  "life": 25,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Liliana's Herbalist",
+  "decks": [
+   "decks/standard_lilianas_herbalist.dck"
+  ],
+  "life": 25,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Lion",
+  "decks": [
+   "decks/standard_lion.dck"
+  ],
+  "life": 12,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Loamspeaker",
+  "decks": [
+   "decks/standard_loamspeaker.dck"
+  ],
+  "life": 20,
+  "colors": "GU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Lord Pestilence",
+  "decks": [
+   "decks/standard_trap.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Lorthos",
+  "decks": [
+   "decks/boss_lorthos.dck"
+  ],
+  "life": 40,
+  "colors": "U",
+  "boss": true,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Maelstrom Angel",
+  "decks": [
+   "decks/standard_maelstromangel.dck"
+  ],
+  "life": 20,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Mageripper",
+  "decks": [
+   "decks/standard_mageripper.dck"
+  ],
+  "life": 15,
+  "colors": "GUR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Magma Elemental",
+  "decks": [
+   "decks/standard_magma_elemental.dck"
+  ],
+  "life": 25,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Magma Fire Elemental",
+  "decks": [
+   "decks/standard_magma_elemental.dck"
+  ],
+  "life": 15,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.5
+ },
+ {
+  "name": "Master Black Wizard",
+  "decks": [
+   "decks/standard_blackwizard_hard_gravepact.dck",
+   "decks/standard_blackwizard_hard_knight.dck",
+   "decks/standard_blackwizard_hard_liliana.dck",
+   "decks/standard_blackwizard_hard_sacrifice.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Master Blue Wizard",
+  "decks": [
+   "decks/standard_bluewizard_hard_control.dck",
+   "decks/standard_bluewizard_hard_tempo.dck",
+   "decks/standard_bluewizard_hard_artifact.dck",
+   "decks/standard_bluewizard_hard_bounce.dck"
+  ],
+  "life": 20,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Master Green Wizard",
+  "decks": [
+   "decks/standard_greenwizard_hard_ramp.dck",
+   "decks/standard_greenwizard_hard_rampbis.dck",
+   "decks/standard_greenwizard_hard_sapproling.dck"
+  ],
+  "life": 20,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Master Red Wizard",
+  "decks": [
+   "decks/standard_redwizard_hard_burn.dck",
+   "decks/standard_redwizard_hard_dragons.dck",
+   "decks/standard_redwizard_hard_fight.dck",
+   "decks/standard_redwizard_hard_lavaaxe.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Master White Wizard",
+  "decks": [
+   "decks/standard_whitewizard_hard_humility.dck",
+   "decks/standard_whitewizard_hard_hatebears.dck",
+   "decks/standard_whitewizard_hard_humansoldier.dck",
+   "decks/standard_whitewizard_hard_armaggedon.dck",
+   "decks/standard_whitewizard_hard_enchantments.dck"
+  ],
+  "life": 20,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Merfolk Elite",
+  "decks": [
+   "decks/standard_merfolk_elite.dck"
+  ],
+  "life": 25,
+  "colors": "UGW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Merfolk Fighter",
+  "decks": [
+   "decks/standard_merfolk_lords.dck"
+  ],
+  "life": 20,
+  "colors": "GU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Merfolk Lord",
+  "decks": [
+   "decks/standard_merfolk_lord2.dck"
+  ],
+  "life": 20,
+  "colors": "GU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.25
+ },
+ {
+  "name": "Merfolk Soldier",
+  "decks": [
+   "decks/standard_merfolk_v_goblins.dck"
+  ],
+  "life": 13,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Metallic Sliver",
+  "decks": [
+   "decks/standard_sliver_metallicsliver.dck"
+  ],
+  "life": 30,
+  "colors": "BUR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Mighty Djinn",
+  "decks": [
+   "decks/standard_mighty_djinn.dck"
+  ],
+  "life": 25,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Mimic",
+  "decks": [
+   "decks/standard_mimic.dck"
+  ],
+  "life": 12,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Mindclaw Shaman",
+  "decks": [
+   "decks/standard_mindclaw_shaman.dck"
+  ],
+  "life": 19,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Minor Demon",
+  "decks": [
+   "decks/standard_demon4.dck"
+  ],
+  "life": 18,
+  "colors": "b",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Minotaur",
+  "decks": [
+   "decks/standard_minotaurblackredmadness.dck",
+   "decks/standard_minotaurmid.dck",
+   "decks/standard_minotaurmonored.dck"
+  ],
+  "life": 16,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Minotaur Flayer",
+  "decks": [
+   "decks/standard_minotaur.dck"
+  ],
+  "life": 16,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Minotaur Warcaller",
+  "decks": [
+   "decks/standard_minotaur_monored_castle.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Monkey",
+  "decks": [
+   "decks/standard_ragavan.dck"
+  ],
+  "life": 20,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Mountain Ogre",
+  "decks": [
+   "decks/standard_ogre_large.dck"
+  ],
+  "life": 19,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Mummy",
+  "decks": [
+   "decks/standard_mummy.dck"
+  ],
+  "life": 11,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Myr Superion",
+  "decks": [
+   "decks/miniboss_myr_superion.dck"
+  ],
+  "life": 25,
+  "colors": "C",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.5
+ },
+ {
+  "name": "Naga Warrior",
+  "decks": [
+   "decks/standard_nagawarrior.dck"
+  ],
+  "life": 16,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Nahiri",
+  "decks": [
+   "decks/miniboss_nahiri.dck"
+  ],
+  "life": 40,
+  "colors": "RW",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Naked Mole Rat",
+  "decks": [
+   "decks/standard_shrinemole.dck"
+  ],
+  "life": 20,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Nantuko Guard",
+  "decks": [
+   "decks/standard_nantuko_morpher.dck"
+  ],
+  "life": 25,
+  "colors": "BGU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Necrogoyf",
+  "decks": [
+   "decks/standard_necrogoyf.dck"
+  ],
+  "life": 16,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Necromancer",
+  "decks": [
+   "decks/standard_reanimator.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Nezumi Leader",
+  "decks": [
+   "decks/standard_rat_leader.dck"
+  ],
+  "life": 30,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Nezumi Ninja",
+  "decks": [
+   "decks/standard_humanoidrat.dck"
+  ],
+  "life": 15,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Nightmare",
+  "decks": [
+   "decks/standard_nightmare.dck"
+  ],
+  "life": 30,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Nissa",
+  "decks": [
+   "decks/miniboss_copperhostbrutalizer.dck"
+  ],
+  "life": 80,
+  "colors": "W",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.5
+ },
+ {
+  "name": "Octopus",
+  "decks": [
+   "decks/standard_octopus.dck"
+  ],
+  "life": 13,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Ooze",
+  "decks": [
+   "decks/standard_ooze_greenblackred.dck",
+   "decks/standard_ooze_monogreen.dck",
+   "decks/standard_ooze_greenblue.dck"
+  ],
+  "life": 12,
+  "colors": "UG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Ooze Boss",
+  "decks": [
+   "decks/miniboss_ooze_boss.dck"
+  ],
+  "life": 35,
+  "colors": "GB",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Orc Brute",
+  "decks": [
+   "decks/standard_orc_brute.dck"
+  ],
+  "life": 18,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Orc Hunter",
+  "decks": [
+   "decks/standard_orc_hunter.dck"
+  ],
+  "life": 18,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Orc Warrior",
+  "decks": [
+   "decks/standard_orc_warrior.dck"
+  ],
+  "life": 18,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Orthodoxy Angel",
+  "decks": [
+   "decks/standard_phyrexianangel.dck"
+  ],
+  "life": 19,
+  "colors": "WG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Orzhov Cleric",
+  "decks": [
+   "decks/standard_cleric_orzhov.dck"
+  ],
+  "life": 20,
+  "colors": "WB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Owl",
+  "decks": [
+   "decks/standard_owl.dck"
+  ],
+  "life": 13,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Parrot",
+  "decks": [
+   "decks/standard_parrot.dck"
+  ],
+  "life": 12,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Penguin",
+  "decks": [
+   "decks/standard_penguin.dck"
+  ],
+  "life": 16,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Penguin Elite",
+  "decks": [
+   "decks/standard_penguinelite.dck"
+  ],
+  "life": 20,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Pharaoh",
+  "decks": [
+   "decks/standard_pharaoh.dck"
+  ],
+  "life": 25,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Phoenix",
+  "decks": [
+   "decks/standard_phoenix.dck"
+  ],
+  "life": 20,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Pirate",
+  "decks": [
+   "decks/standard_pirate.dck"
+  ],
+  "life": 16,
+  "colors": "UR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Pirate 2",
+  "decks": [
+   "decks/standard_pirate2.dck"
+  ],
+  "life": 16,
+  "colors": "BRU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Pirate 3",
+  "decks": [
+   "decks/standard_pirate3.dck"
+  ],
+  "life": 16,
+  "colors": "BRU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Pirate Captain",
+  "decks": [
+   "decks/standard_pirate_captain.dck"
+  ],
+  "life": 25,
+  "colors": "URB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Pirate Captain 2",
+  "decks": [
+   "decks/standard_pirate_captain_2.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Plague Rat Swarm",
+  "decks": [
+   "decks/standard_rat_poisonrat.dck"
+  ],
+  "life": 14,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Plant",
+  "decks": [
+   "decks/standard_plant.dck"
+  ],
+  "life": 15,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Poisonous Snake",
+  "decks": [
+   "decks/standard_poisonoussnake.dck"
+  ],
+  "life": 15,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Polar Bear",
+  "decks": [
+   "decks/standard_polarbear.dck"
+  ],
+  "life": 16,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Porcupine",
+  "decks": [
+   "decks/standard_porcupine.dck"
+  ],
+  "life": 20,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Priest Fanatic",
+  "decks": [
+   "decks/standard_fanaticpriest.dck"
+  ],
+  "life": 15,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Pyromancer",
+  "decks": [
+   "decks/standard_pyromancer.dck"
+  ],
+  "life": 18,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Raccoon",
+  "decks": [
+   "decks/standard_enchantment_aggro.dck"
+  ],
+  "life": 20,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Rakdos Devil",
+  "decks": [
+   "decks/standard_rakdos_devil.dck"
+  ],
+  "life": 11,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Rakdos Wizard",
+  "decks": [
+   "decks/standard_rakdos_vamps.dck"
+  ],
+  "life": 25,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Raptor",
+  "decks": [
+   "decks/standard_dinosaur_rw_enrage.dck"
+  ],
+  "life": 20,
+  "colors": "RW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Raven",
+  "decks": [
+   "decks/standard_raven.dck"
+  ],
+  "life": 12,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Reassembling Skeleton",
+  "decks": [
+   "decks/standard_reassemblingskeleton.dck"
+  ],
+  "life": 11,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Recruiter Sliver",
+  "decks": [
+   "decks/standard_sliver_recruitersliver.dck"
+  ],
+  "life": 30,
+  "colors": "BUR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Rhino",
+  "decks": [
+   "decks/standard_rhino.dck"
+  ],
+  "life": 16,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Royal King",
+  "decks": [
+   "decks/standard_whiteking.dck"
+  ],
+  "life": 25,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Royal Sentinel",
+  "decks": [
+   "decks/standard_trap.dck"
+  ],
+  "life": 20,
+  "colors": "UB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Runelord",
+  "decks": [
+   "decks/standard_runelord.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Sand Ghoul",
+  "decks": [
+   "decks/standard_sandghoul.dck"
+  ],
+  "life": 20,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Sand Golem",
+  "decks": [
+   "decks/standard_sandgolem.dck"
+  ],
+  "life": 12,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Satyr",
+  "decks": [
+   "decks/standard_satyr.dck"
+  ],
+  "life": 12,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Satyr Grove Guardian",
+  "decks": [
+   "decks/standard_satyr_hard.dck"
+  ],
+  "life": 15,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Scarab",
+  "decks": [
+   "decks/standard_scarab.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Scarecrow",
+  "decks": [
+   "decks/standard_scarecrow.dck"
+  ],
+  "life": 13,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Scarecrow Captain",
+  "decks": [
+   "decks/miniboss_scarecrowcaptain.dck"
+  ],
+  "life": 40,
+  "colors": "WUBRG",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Scorpion",
+  "decks": [
+   "decks/standard_scorpion.dck"
+  ],
+  "life": 11,
+  "colors": "",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Scourgemaster",
+  "decks": [
+   "decks/standard_demon_hellbent.dck",
+   "decks/standard_demon_humansac.dck"
+  ],
+  "life": 30,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Sea Monster",
+  "decks": [
+   "decks/standard_sea_monster.dck"
+  ],
+  "life": 19,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Shade",
+  "decks": [
+   "decks/standard_shade.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Shaman of Zedruu",
+  "decks": [
+   "decks/standard_shamanelite.dck"
+  ],
+  "life": 20,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Simic Wizard",
+  "decks": [
+   "decks/standard_simicwizard_intruderalarm.dck",
+   "decks/standard_simicwizard_evolve.dck"
+  ],
+  "life": 20,
+  "colors": "UG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Skeleton",
+  "decks": [
+   "decks/standard_skeleton.dck"
+  ],
+  "life": 11,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Skeleton Champion",
+  "decks": [
+   "decks/standard_skeleton_champion.dck"
+  ],
+  "life": 25,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Skeleton Soldier",
+  "decks": [
+   "decks/standard_skeleton_2.dck"
+  ],
+  "life": 11,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Slimefoot",
+  "decks": [
+   "decks/miniboss_slimefoot.dck"
+  ],
+  "life": 40,
+  "colors": "BG",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Slivdrazi Experiment",
+  "decks": [
+   "decks/standard_sliver_slivdrazi.dck"
+  ],
+  "life": 30,
+  "colors": "BUR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Sliver Queen",
+  "decks": [
+   "decks/miniboss_sliver_queen.dck"
+  ],
+  "life": 50,
+  "colors": "BGRUW",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0
+ },
+ {
+  "name": "Sliver_Black",
+  "decks": [
+   "decks/standard_sliver_black.dck"
+  ],
+  "life": 20,
+  "colors": "BUR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Sliver_Blue",
+  "decks": [
+   "decks/standard_sliver_blue.dck"
+  ],
+  "life": 20,
+  "colors": "UWB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Sliver_Green",
+  "decks": [
+   "decks/standard_sliver_green.dck"
+  ],
+  "life": 20,
+  "colors": "GWRBU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Sliver_Red",
+  "decks": [
+   "decks/standard_sliver_red.dck"
+  ],
+  "life": 20,
+  "colors": "RBG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Sliver_White",
+  "decks": [
+   "decks/standard_sliver_white.dck"
+  ],
+  "life": 20,
+  "colors": "WGU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Slobad",
+  "decks": [
+   "decks/miniboss_slobad.dck"
+  ],
+  "life": 40,
+  "colors": "R",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Snail",
+  "decks": [
+   "decks/standard_slug.dck"
+  ],
+  "life": 12,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Snow Wizard",
+  "decks": [
+   "decks/standard_simicwizard_snow.dck"
+  ],
+  "life": 20,
+  "colors": "UG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 1
+ },
+ {
+  "name": "Sorin",
+  "decks": [
+   "decks/miniboss_sorin.dck"
+  ],
+  "life": 55,
+  "colors": "GB",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 1
+ },
+ {
+  "name": "Sphinx",
+  "decks": [
+   "decks/standard_sphinx amonkhet.dck"
+  ],
+  "life": 19,
+  "colors": "WU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Spiked Ravager",
+  "decks": [
+   "decks/standard_demon_demonicpact.dck"
+  ],
+  "life": 30,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Spirit",
+  "decks": [
+   "decks/standard_spirit.dck"
+  ],
+  "life": 20,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Squirrel",
+  "decks": [
+   "decks/standard_squirrel.dck"
+  ],
+  "life": 15,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Stegosaurus",
+  "decks": [
+   "decks/standard_dinosaur_gruul_etali.dck"
+  ],
+  "life": 12,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Storm Titan",
+  "decks": [
+   "decks/standard_stormtitan.dck"
+  ],
+  "life": 25,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Stray Cat",
+  "decks": [
+   "decks/standard_cat_greenblack.dck",
+   "decks/standard_straycat.dck",
+   "decks/standard_cat_greenwhite.dck",
+   "decks/standard_cat_greenwhite2.dck"
+  ],
+  "life": 10,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Sun Giant",
+  "decks": [
+   "decks/standard_sun titan.dck"
+  ],
+  "life": 20,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Sunmare",
+  "decks": [
+   "decks/standard_horse.dck"
+  ],
+  "life": 14,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Supreme Elemental",
+  "decks": [
+   "decks/standard_supremeelemental.dck"
+  ],
+  "life": 18,
+  "colors": "WUBRG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Swamp Troll",
+  "decks": [
+   "decks/standard_swamptroll.dck"
+  ],
+  "life": 35,
+  "colors": "GB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Symbiote",
+  "decks": [
+   "decks/standard_symbiote.dck"
+  ],
+  "life": 11,
+  "colors": "BUG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Tarkir Djinn",
+  "decks": [
+   "decks/standard_djinn_tarkir.dck"
+  ],
+  "life": 18,
+  "colors": "RU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Teferi",
+  "decks": [
+   "decks/miniboss_teferi_boss.dck"
+  ],
+  "life": 40,
+  "colors": "WU",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.8
+ },
+ {
+  "name": "The Cheff",
+  "decks": [
+   "decks/miniboss_thecheff.dck"
+  ],
+  "life": 50,
+  "colors": "GBR",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "The Hydra of Shandalaar",
+  "decks": [
+   "decks/miniboss_hydraboss.dck"
+  ],
+  "life": 30,
+  "colors": "G",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Tibalt",
+  "decks": [
+   "decks/miniboss_tibalt.dck"
+  ],
+  "life": 40,
+  "colors": "R",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Tiger",
+  "decks": [
+   "decks/standard_tiger.dck"
+  ],
+  "life": 14,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Tomb Guardian",
+  "decks": [
+   "decks/standard_tombguardian.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Torturer",
+  "decks": [
+   "decks/miniboss_torturer.dck"
+  ],
+  "life": 30,
+  "colors": "B",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Treefolk Elite",
+  "decks": [
+   "decks/standard_treefolkelite.dck"
+  ],
+  "life": 25,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Treefolk Guardian",
+  "decks": [
+   "decks/standard_treefolk.dck"
+  ],
+  "life": 17,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Triceratops",
+  "decks": [
+   "decks/standard_dinosaur_gw_ramp.dck"
+  ],
+  "life": 20,
+  "colors": "GW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Undead Goblin",
+  "decks": [
+   "decks/standard_monobgoblins.dck"
+  ],
+  "life": 20,
+  "colors": "RB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Undead Roamer",
+  "decks": [
+   "decks/standard_undeadroamer.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Undead Shuffler",
+  "decks": [
+   "decks/standard_undeadshuffler.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Unholy Knight",
+  "decks": [
+   "decks/standard_unholyknight.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Unholy Skull",
+  "decks": [
+   "decks/standard_unholyskull.dck"
+  ],
+  "life": 20,
+  "colors": "BU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Unraveling Crawler",
+  "decks": [
+   "decks/standard_unravelingcrawler.dck"
+  ],
+  "life": 20,
+  "colors": "GB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Urabrask",
+  "decks": [
+   "decks/miniboss_copperhostbrutalizer.dck"
+  ],
+  "life": 80,
+  "colors": "W",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.5
+ },
+ {
+  "name": "Valyx Feaster of Torment",
+  "decks": [
+   "decks/miniboss_valyx.dck"
+  ],
+  "life": 80,
+  "colors": "B",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Vampire",
+  "decks": [
+   "decks/standard_vampire.dck"
+  ],
+  "life": 17,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Vampire Lord",
+  "decks": [
+   "decks/standard_vampire_blood_token_fly.dck"
+  ],
+  "life": 18,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Viashino",
+  "decks": [
+   "decks/standard_viashino.dck"
+  ],
+  "life": 11,
+  "colors": "BGR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Viper",
+  "decks": [
+   "decks/standard_snake.dck"
+  ],
+  "life": 15,
+  "colors": "BG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Volcano Dragon",
+  "decks": [
+   "decks/standard_junddragon.dck"
+  ],
+  "life": 25,
+  "colors": "R",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.3
+ },
+ {
+  "name": "Volcano Elemental",
+  "decks": [
+   "decks/standard_br_elemental.dck"
+  ],
+  "life": 25,
+  "colors": "BR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Vorinclex",
+  "decks": [
+   "decks/miniboss_copperhostbrutalizer.dck"
+  ],
+  "life": 80,
+  "colors": "W",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.5
+ },
+ {
+  "name": "Vulture",
+  "decks": [
+   "decks/standard_vulture.dck"
+  ],
+  "life": 11,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Walking Brain",
+  "decks": [
+   "decks/standard_walkingbrain.dck"
+  ],
+  "life": 16,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Walter, the Stray Camel",
+  "decks": [
+   "decks/miniboss_walter.dck"
+  ],
+  "life": 35,
+  "colors": "W",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Wandering Giant",
+  "decks": [
+   "decks/standard_wanderinggiant.dck"
+  ],
+  "life": 15,
+  "colors": "RW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 2
+ },
+ {
+  "name": "Wandering Treefolk",
+  "decks": [
+   "decks/standard_wanderingtreefolk.dck"
+  ],
+  "life": 12,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Warrior",
+  "decks": [
+   "decks/standard_human_warrior_amonkhet.dck"
+  ],
+  "life": 18,
+  "colors": "RGW",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Wasp",
+  "decks": [
+   "decks/standard_wasp.dck"
+  ],
+  "life": 14,
+  "colors": "GRB",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Water Elemental",
+  "decks": [
+   "decks/standard_water_elemental.dck"
+  ],
+  "life": 12,
+  "colors": "U",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Weak Demon",
+  "decks": [
+   "decks/standard_weakdemon.dck"
+  ],
+  "life": 12,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Werebear",
+  "decks": [
+   "decks/standard_bearboss.dck"
+  ],
+  "life": 36,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Werewolf",
+  "decks": [
+   "decks/standard_werewolf.dck"
+  ],
+  "life": 16,
+  "colors": "GR",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "White Dwarf",
+  "decks": [
+   "decks/standard_white_dwarf.dck"
+  ],
+  "life": 13,
+  "colors": "W",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Wild Rat",
+  "decks": [
+   "decks/standard_infectrat.dck",
+   "decks/standard_ratswarm.dck"
+  ],
+  "life": 13,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.6
+ },
+ {
+  "name": "Wild-Magic Sorcerer",
+  "decks": [
+   "decks/standard_wild-magic_sorcerer.dck"
+  ],
+  "life": 15,
+  "colors": "RG",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Witch",
+  "decks": [
+   "decks/standard_witch.dck"
+  ],
+  "life": 20,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Wolf",
+  "decks": [
+   "decks/standard_wolfboss.dck"
+  ],
+  "life": 20,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Worm",
+  "decks": [
+   "decks/standard_worm.dck"
+  ],
+  "life": 12,
+  "colors": "G",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.2
+ },
+ {
+  "name": "Wounded Sliver",
+  "decks": [
+   "decks/boss_sliver_shandalar.dck"
+  ],
+  "life": 28,
+  "colors": "GRW",
+  "boss": true,
+  "miniboss": false,
+  "difficulty": 0
+ },
+ {
+  "name": "Wraith",
+  "decks": [
+   "decks/standard_wraithswampwalk.dck"
+  ],
+  "life": 13,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Xira",
+  "decks": [
+   "decks/miniboss_xira.dck"
+  ],
+  "life": 35,
+  "colors": "BGR",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.8
+ },
+ {
+  "name": "Yeti",
+  "decks": [
+   "decks/standard_yeti.dck"
+  ],
+  "life": 16,
+  "colors": "GRU",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Zedruu",
+  "decks": [
+   "decks/miniboss_zedruubis.dck"
+  ],
+  "life": 40,
+  "colors": "WUBR",
+  "boss": true,
+  "miniboss": true,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Zombie",
+  "decks": [
+   "decks/standard_zombie_black_easy.dck"
+  ],
+  "life": 12,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Zombie Lord",
+  "decks": [
+   "decks/standard_zombie_black_medium.dck"
+  ],
+  "life": 18,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ },
+ {
+  "name": "Zombie Master",
+  "decks": [
+   "decks/standard_zombie_black_hard.dck"
+  ],
+  "life": 25,
+  "colors": "B",
+  "boss": false,
+  "miniboss": false,
+  "difficulty": 0.1
+ }
+]

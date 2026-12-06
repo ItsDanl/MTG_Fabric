@@ -35,6 +35,16 @@ namespace MTGFabric.Campaign
                 : new Dictionary<string, string>();
         }
 
+        static readonly System.Collections.Generic.HashSet<string> Basics = new System.Collections.Generic.HashSet<string>
+            { "Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes" };
+
+        /// <summary>
+        /// The cards that give a deck its character, for a quick preview: non-basic cards it has only one copy of
+        /// (in these starters, the rares and stars), then the rest.
+        /// </summary>
+        public static List<string> KeyCards(List<string> deck, int count) =>
+            deck.Where(c => !Basics.Contains(c)).GroupBy(c => c).OrderBy(g => g.Count()).Select(g => g.Key).Take(count).ToList();
+
         /// <summary>"Adventure - Low Golgari" → "Golgari".</summary>
         public static string ShortName(string starter) =>
             starter == null ? "" : starter.Replace("Adventure - Low ", "").Trim();

@@ -67,11 +67,12 @@ public class HumanGameServer {
                     String line = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream(), java.nio.charset.StandardCharsets.UTF_8)).readLine();
                     s.setSoTimeout(0);
                     JsonObject m = line == null ? null : com.google.gson.JsonParser.parseString(line).getAsJsonObject();
-                    int seat = m != null && m.has("seat") ? m.get("seat").getAsInt() : -1;
-                    boolean ok = m != null && "rejoin".equals(m.has("type") ? m.get("type").getAsString() : "")
-                            && seat >= 1 && seat <= clients.size() && m.has("token")
-                            && clients.get(seat - 1).token.equals(m.get("token").getAsString());
-                    if (ok) {
+                    // The token (from this seat's hello) says which seat it is.
+                    int seat = -1;
+                    if (m != null && "rejoin".equals(m.has("type") ? m.get("type").getAsString() : "") && m.has("token"))
+                        for (int k = 0; k < clients.size(); k++)
+                            if (clients.get(k).token.equals(m.get("token").getAsString())) seat = k + 1;
+                    if (seat > 0) {
                         clients.get(seat - 1).attach(s, hellos.get(seat - 1));
                     } else {
                         s.getOutputStream().write("{\"type\":\"error\",\"title\":\"Game in progress\",\"message\":\"This game has started; only its players can rejoin.\"}\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -135,6 +136,9 @@ public class HumanGameServer {
         // Stays open for the whole game: screens that drop can rejoin their seat (see acceptRejoins).
         ServerSocket server = new ServerSocket(port, humans, address);
         List<JsonObject> hellos = new ArrayList<>();
+        Map<GameSetup.Seat, ClientConnection> bySeat = new LinkedHashMap<>();
+        Map<GameSetup.Seat, JsonObject> helloBySeat = new LinkedHashMap<>();
+        boolean claims = humanSeats.stream().anyMatch(x -> x.claim != null);
         {
             System.out.println("READY - waiting for " + humans + " player screen(s) on " + address.getHostAddress() + ":" + port + " ...");
             for (int i = 0; i < humans; i++) {
@@ -148,16 +152,21 @@ public class HumanGameServer {
                 hello.addProperty("token", c.token); // proves it's this seat when rejoining
                 c.send(hello);
                 c.send(mtgbridge.StateJson.glossary());
-                GameSetup.Seat seat = humanSeats.get(i);
-                if (code != null || seat.deck == null) {
+                // Seats fill in connection order, unless the join claims one (Campaign: each hero's own seat).
+                GameSetup.Seat seat = humanSeats.stream().filter(x -> !bySeat.containsKey(x)).findFirst().orElse(null);
+                if (code != null || seat.deck == null || claims) {
                     // Remote seats send {"type":"join","name":..,"deckText":..,"code":..}; a wrong code is turned away.
                     JsonObject join = c.joined.get(120, java.util.concurrent.TimeUnit.SECONDS);
                     String sent = join == null || !join.has("code") ? null : join.get("code").getAsString();
-                    if (join == null || (code != null && !code.equalsIgnoreCase(sent)) || (seat.deck == null && !join.has("deckText"))) {
+                    if (join != null && claims) {
+                        String claim = join.has("claim") ? join.get("claim").getAsString() : "";
+                        seat = humanSeats.stream().filter(x -> claim.equals(x.claim) && !bySeat.containsKey(x)).findFirst().orElse(null);
+                    }
+                    if (join == null || seat == null || (code != null && !code.equalsIgnoreCase(sent)) || (seat.deck == null && !join.has("deckText"))) {
                         JsonObject err = new JsonObject();
                         err.addProperty("type", "error");
                         err.addProperty("title", "Could not join");
-                        err.addProperty("message", join == null ? "No join message." : "Wrong join code or no deck.");
+                        err.addProperty("message", join == null ? "No join message." : seat == null ? "That seat isn't in this game." : "Wrong join code or no deck.");
                         c.send(err);
                         s.close();
                         i--; // the seat is still free
@@ -165,11 +174,13 @@ public class HumanGameServer {
                     }
                     joins.put(seat, join);
                 }
-                clients.add(c);
-                hellos.add(hello);
+                bySeat.put(seat, c);
+                helloBySeat.put(seat, hello);
                 System.out.println("Player screen " + (i + 1) + " connected");
             }
         }
+
+        for (GameSetup.Seat seat : humanSeats) { clients.add(bySeat.get(seat)); hellos.add(helloBySeat.get(seat)); }
 
         // 3) Decks: from files, or from the remote player's join message. Forge reports unknown cards.
         List<Deck> decks = new ArrayList<>();
@@ -178,7 +189,7 @@ public class HumanGameServer {
             JsonObject join = joins.get(seat);
             List<String> problems = new ArrayList<>();
             Deck d = seat.deck != null
-                    ? DeckText.read(new File(seat.deck), problems)
+                    ? DeckText.read(new File(seat.deck), problems, !setup.isCampaign())
                     : DeckText.read(join.has("name") ? join.get("name").getAsString() : "Remote deck",
                                     List.of(join.get("deckText").getAsString().split("\\r?\\n")), problems);
             for (String p : problems) System.out.println("Deck '" + (seat.deck != null ? seat.deck : "remote") + "': " + p);
@@ -261,6 +272,21 @@ public class HumanGameServer {
         over.addProperty("draw", game.getOutcome().isDraw());
         over.addProperty("winner", winner);
         over.addProperty("turns", game.getPhaseHandler().getTurn());
+        // Every seat's end: final life and whether it lost (Campaign carries hero HP from fight to fight).
+        com.google.gson.JsonArray seatResults = new com.google.gson.JsonArray();
+        List<forge.game.player.Player> registered = new ArrayList<>(game.getRegisteredPlayers());
+        for (int k = 0; k < setup.seats.size() && k < registered.size(); k++) {
+            GameSetup.Seat seat = setup.seats.get(k);
+            forge.game.player.Player p = registered.get(k);
+            JsonObject r = new JsonObject();
+            if (seat.claim != null) r.addProperty("claim", seat.claim);
+            r.addProperty("name", p.getName());
+            r.addProperty("team", seat.team);
+            r.addProperty("life", p.getLife());
+            r.addProperty("lost", p.hasLost());
+            seatResults.add(r);
+        }
+        over.add("seats", seatResults);
         for (ClientConnection c : clients) c.send(over);
         Thread.sleep(500);
         System.exit(0);

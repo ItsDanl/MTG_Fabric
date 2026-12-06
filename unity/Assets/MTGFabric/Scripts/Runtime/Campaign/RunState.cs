@@ -30,6 +30,11 @@ namespace MTGFabric.Campaign
         public int pathfinder;
         /// <summary>Votes for the next node: hero id → node id. Cleared when the team moves.</summary>
         public Dictionary<string, int> votes = new Dictionary<string, int>();
+        /// <summary>After a won fight: each human hero's card choices (pick one into the inventory, or skip).
+        /// A hero who has chosen is no longer listed; an empty list = choices still being found.</summary>
+        public Dictionary<string, List<string>> rewards = new Dictionary<string, List<string>>();
+        /// <summary>Gold the last fight gave (shown with the rewards).</summary>
+        public int lastGold;
 
         public static class Status
         {

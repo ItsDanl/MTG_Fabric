@@ -195,6 +195,28 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
     the Friends / AI labels, game modes, difficulties (lists the boss emblems), AI seat portraits.
   - Not yet tested between two PCs; CGNAT routers still need a VPN (e.g. Tailscale) — the code then carries that address.
 
+- 2026-12-03/05: **Test table** (Settings › Developer mode, Play › TEST): saved boards in `content/devtests/`
+  (Forge game-state format, placed by Forge's start-of-game hook), dev tools on F2 (any card to any zone, life,
+  mana, untap, reset, save). MTG Fabric › Build Java bridge rebuilds the Java side from Unity. Readability fixes
+  found with it: combat lines up blockers across from their attacker; Arena-style blocking (your creature, then
+  the attacker); illegal blocks say why; aura/equipment name tags; P/T coloured against printed values; damage no
+  longer lowers the toughness shown. Comparison table: `docs/FEATURE_PARITY.md`.
+- 2026-12-03/05: **Campaign mode** (menu › Campaign), multiplayer first.
+  - `Campaign/`: `RunState` (map, heroes, HP, gold, team inventory, votes, rewards), `CampaignRules` (revive at 1,
+    cap at max HP, votes with ties to the Pathfinder, deck-size items, rewards), `RunStore` (save),
+    `MapGenerator` (12 rows + boss, seeded), `Enemies` (Forge Adventure's 411 enemies in
+    `content/campaign/`, from `tools/import-campaign-content.py`), `CampaignFight` (a fight node → game setup).
+  - Lobby: the host's game is the authority between fights (`CampaignHost`, port 7777); friends join with the
+    invite code (`CampaignClient`) and rejoin their hero after a drop. Names, starter decks (Forge's 15 starters,
+    `content/campaign/starters`), AI allies (default 0), Start.
+  - Fights: the host starts Forge on port 7778 with mode "Campaign" (Constructed rules, shared turns + individual
+    life); every hero's game claims its own seat by hero id; `gameOver` reports each seat's final life; HP carries
+    over; elites get one boss emblem, the boss two. Rewards: gold + pick 1 of 3 Standard cards (Scryfall) into the
+    team inventory.
+  - Not yet tested end to end (written 2026-12-05 while Unity was closed): compile, the fight start/join, rewards.
+  - Next: deck building from the inventory, campfire/treasure/shop/event nodes, acts 2-3, balance runs.
+- Icons: game icons are tagged with their own font (`Icons.Game`); some codes exist in the mana font too.
+
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
 - Packaging (Phase 7): `tools/package-windows.ps1` written (2026-11-29) — game + jlink Java + `engine/` folder laid out like the repo (found via `engine/package.txt`) + licences/source + `README.txt` (`docs/FRIENDS-README.txt`) → `dist/MTG-Fabric-<date>.zip`. Not yet run end to end on a clean PC.

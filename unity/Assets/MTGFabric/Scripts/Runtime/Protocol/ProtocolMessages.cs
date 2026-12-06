@@ -283,6 +283,17 @@ namespace MTGFabric.Protocol
         public bool draw;
         public string winner = "";
         public int turns;
+        /// <summary>Every seat's end, in seat order (Campaign: final life carries over as HP).</summary>
+        public List<SeatResult> seats = new List<SeatResult>();
+    }
+
+    public sealed class SeatResult
+    {
+        public string claim;
+        public string name = "";
+        public int team;
+        public int life;
+        public bool lost;
     }
 
     /// <summary>Forge's plain-language reminder text per keyword (sent once after hello).</summary>

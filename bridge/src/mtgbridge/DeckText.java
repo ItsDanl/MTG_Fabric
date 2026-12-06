@@ -42,11 +42,28 @@ public class DeckText {
 
     /** Reads the deck; problems for the player (unknown cards, unreadable lines) are added to {@code problems}. */
     public static Deck read(File file, List<String> problems) throws Exception {
-        return read(file.getName().replaceFirst("\\.txt$", ""), Files.readAllLines(file.toPath()), problems);
+        return read(file, problems, true);
+    }
+
+    /**
+     * Reads a deck file: Forge's own .dck format (campaign enemies and starter decks) or a text list.
+     * {@code needsCommander} = false for Campaign fights (40-card decks, no commander).
+     */
+    public static Deck read(File file, List<String> problems, boolean needsCommander) throws Exception {
+        if (file.getName().toLowerCase().endsWith(".dck")) {
+            Deck d = forge.deck.io.DeckSerializer.fromFile(file);
+            if (d == null) problems.add("Not a readable Forge deck: " + file.getName());
+            return d;
+        }
+        return read(file.getName().replaceFirst("\\.txt$", ""), Files.readAllLines(file.toPath()), problems, needsCommander);
+    }
+
+    public static Deck read(String name, List<String> lines, List<String> problems) {
+        return read(name, lines, problems, true);
     }
 
     /** Reads a deck from its text lines (e.g. sent by a remote player). Returns null if it can't be played. */
-    public static Deck read(String name, List<String> lines, List<String> problems) {
+    public static Deck read(String name, List<String> lines, List<String> problems, boolean needsCommander) {
         Deck deck = new Deck(name);
         DeckSection section = DeckSection.Main;
         List<String> unknown = new ArrayList<>();
@@ -83,6 +100,10 @@ public class DeckText {
         }
 
         if (!unknown.isEmpty()) problems.add("Cards not found (left out): " + String.join(", ", unknown));
+        if (!needsCommander) {
+            System.out.println("Deck '" + name + "' loaded: " + total + " cards");
+            return deck;
+        }
         if (deck.getCommanders().isEmpty()) {
             problems.add("No Commander section - a Commander game needs one.");
             return null;
