@@ -133,9 +133,72 @@ namespace MTGFabric.UI
             return corners[1].y - corners[0].y;
         }
 
+        RectTransform faceHolder;
+        /// <summary>Only the text column, right beside a card that is already big on screen (an encounter card).</summary>
+        bool detailsOnly;
+
+        /// <summary>
+        /// The text column only (rules, keyword boxes), beside <paramref name="near"/>: for a card already shown big
+        /// enough to read, where a second picture of it would only repeat it.
+        /// </summary>
+        public void ShowDetails(CardState info, RectTransform near)
+        {
+            if (info == null || near == null || HandCard.Held) { Hide(); return; }
+            atPointer = besideRow = inHand = false;
+            anchor = near;
+            Fill(info, null);
+            if (detailsOnly && cardId == info.id && cardName == info.name) return;
+            cardId = info.id;
+            cardName = info.name;
+            detailsOnly = true;
+            image.enabled = false;
+            shadow.gameObject.SetActive(false);
+            if (faceHolder != null) faceHolder.gameObject.SetActive(false);
+            showAt = Time.unscaledTime;
+            group.alpha = 0;
+            panel.gameObject.SetActive(true);
+        }
+
+        /// <summary>
+        /// Preview for a card we draw ourselves (an encounter card): <paramref name="buildFace"/> draws its face at the
+        /// preview's size (holder, width); the text column beside it shows <paramref name="info"/> like any card's.
+        /// </summary>
+        public void ShowCustom(CardState info, System.Action<RectTransform, float> buildFace, RectTransform near)
+        {
+            if (info == null || near == null || buildFace == null || HandCard.Held) { Hide(); return; }
+            atPointer = false;
+            besideRow = false;
+            inHand = false;
+            anchor = near;
+            Fill(info, null);
+            if (!detailsOnly && cardId == info.id && cardName == info.name) return;
+            NotDetails();
+            cardId = info.id;
+            cardName = info.name;
+            image.enabled = false;
+            if (faceHolder == null)
+            {
+                faceHolder = Ui.Rect(panel, "Face");
+                faceHolder.SetSiblingIndex(image.transform.GetSiblingIndex() + 1);
+            }
+            Ui.Clear(faceHolder);
+            Ui.Stretch(faceHolder);
+            faceHolder.gameObject.SetActive(true);
+            var layer = (RectTransform)panel.parent;
+            float h = layer.rect.height * HeightOfScreen;
+            buildFace(faceHolder, h * CardWidget.BaseWidth / CardWidget.BaseHeight);
+            foreach (var g in faceHolder.GetComponentsInChildren<UnityEngine.UI.Graphic>(true)) g.raycastTarget = false;
+            showAt = Time.unscaledTime;
+            group.alpha = 0;
+            panel.gameObject.SetActive(true);
+        }
+
         void ShowCore(CardState card, RectTransform near, string liveInfo, bool hand)
         {
             if (card == null || near == null || card.faceDown || HandCard.Held) { Hide(); return; }
+            if (faceHolder != null && faceHolder.gameObject.activeSelf && (cardId != card.id || cardName != card.name))
+                faceHolder.gameObject.SetActive(false); // a real card after an encounter card
+            if (detailsOnly) { NotDetails(); cardId = int.MinValue; }
             atPointer = false;
             besideRow = false;
             inHand = hand;
@@ -192,8 +255,16 @@ namespace MTGFabric.UI
 
         string cardBackName;
 
+        void NotDetails()
+        {
+            detailsOnly = false;
+            shadow.gameObject.SetActive(true);
+        }
+
         public void Hide()
         {
+            if (faceHolder != null) faceHolder.gameObject.SetActive(false);
+            if (detailsOnly) NotDetails();
             cardId = int.MinValue;
             cardName = null;
             showAt = -1;
@@ -234,6 +305,23 @@ namespace MTGFabric.UI
 
             Vector2 centre;
             bool textRight;
+            if (detailsOnly)
+            {
+                // The panel sits exactly over the card on screen; the text column goes on its open side.
+                at = layer.InverseTransformPoint(anchor.TransformPoint(anchor.rect.center));
+                float kx = anchor.lossyScale.x / layer.lossyScale.x, ky = anchor.lossyScale.y / layer.lossyScale.y;
+                w = anchor.rect.width * kx;
+                h = anchor.rect.height * ky;
+                panel.sizeDelta = new Vector2(w, h);
+                textRight = at.x + w / 2 + Gap + SideWidth < layer.rect.xMax - 8;
+                panel.anchoredPosition = at;
+                side.anchorMin = side.anchorMax = new Vector2(textRight ? 1 : 0, 1);
+                side.pivot = new Vector2(textRight ? 0 : 1, 1);
+                side.sizeDelta = new Vector2(SideWidth, side.sizeDelta.y);
+                float drop = (layer.rect.yMin + 8) - (at.y + h / 2 - side.rect.height);
+                side.anchoredPosition = new Vector2(textRight ? Gap : -Gap, Mathf.Max(0, drop));
+                return;
+            }
             if (inHand)
             {
                 // Above the lifted hand card (never over the hand), so the other hand cards stay visible.

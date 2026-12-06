@@ -75,6 +75,13 @@ namespace MTGFabric.UI
 
         void OnDisable() => Hide(this);
 
+        /// <summary>Hides the tooltip whatever it belongs to (a screen redrawn under the pointer).</summary>
+        public static void HideAll()
+        {
+            if (box != null) box.gameObject.SetActive(false);
+            shownFor = null;
+        }
+
         static void Hide(Tooltip from)
         {
             if (box != null && shownFor == from) box.gameObject.SetActive(false);

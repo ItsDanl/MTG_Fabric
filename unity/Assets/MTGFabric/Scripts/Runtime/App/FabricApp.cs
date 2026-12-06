@@ -569,13 +569,14 @@ namespace MTGFabric.App
         bool fightReported;
 
         /// <summary>
-        /// Host: when the team stands on a fight node, start Forge for it (every hero seated, friends told where to
+        /// Host: when the team chose a fight card, start Forge for it (every hero seated, friends told where to
         /// join); when the game ends, hand the result (final life per hero) to the run.
         /// </summary>
         void HostFights(Campaign.CampaignHost host)
         {
             var run = host.Run;
-            if (run.status == Campaign.RunState.Status.Fight && fightNode != run.position)
+            // (After the chosen card has been shown: the reveal on the campaign screen runs out first.)
+            if (run.status == Campaign.RunState.Status.Fight && fightNode != run.position && !(campaignScreen?.Busy ?? false))
             {
                 fightNode = run.position;
                 fightReported = false;

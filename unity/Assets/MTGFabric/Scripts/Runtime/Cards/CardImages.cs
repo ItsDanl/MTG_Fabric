@@ -47,10 +47,11 @@ namespace MTGFabric.Cards
         /// <summary>Calls <paramref name="onReady"/> with the image (now if in memory, later after loading). Never called on failure.</summary>
         /// <param name="face">True when <paramref name="name"/> may be one side of a double-faced card (e.g. its back,
         /// "The Prismatic Bridge"): the card is looked up first so the picture of that side is used, not the front.</param>
-        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false)
+        /// <param name="art">The art alone (Scryfall's art crop), not the whole card: encounter cards frame it themselves.</param>
+        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false)
         {
             if (string.IsNullOrEmpty(name)) return;
-            string key = Key(name, setCode);
+            string key = Key(name, setCode) + (art ? ArtSuffix : "");
             if (memory.TryGetValue(key, out var tex)) { onReady(tex); return; }
             if (failed.Contains(key)) return;
 
@@ -58,8 +59,8 @@ namespace MTGFabric.Cards
             {
                 waiting[key] = list = new List<Action<Texture2D>>();
                 string path = FilePath(key);
-                if (File.Exists(path)) StartCoroutine(LoadFromDisk(key, name, setCode, path, face));
-                else queue.Enqueue((key, name, setCode, face));
+                if (File.Exists(path)) StartCoroutine(LoadFromDisk(key, name, art ? ArtSuffix : setCode, path, face));
+                else queue.Enqueue((key, name, art ? ArtSuffix : setCode, face));
             }
             list.Add(onReady);
         }
@@ -85,6 +86,28 @@ namespace MTGFabric.Cards
                 var (key, name, set, face) = queue.Dequeue();
                 Texture2D tex = null;
                 bool busy = false;
+                if (set == ArtSuffix)
+                {
+                    // Art crop of any printing (encounter cards): one request, no printing lookups.
+                    string artUrl = "https://api.scryfall.com/cards/named?format=image&version=art_crop&exact=" + UnityWebRequest.EscapeURL(name);
+                    using (var req = new UnityWebRequest(artUrl, "GET", Decoder(), null))
+                    {
+                        req.SetRequestHeader("User-Agent", UserAgent);
+                        req.SetRequestHeader("Accept", "image/*");
+                        yield return req.SendWebRequest();
+                        yield return wait;
+                        if (req.result == UnityWebRequest.Result.Success)
+                        {
+                            tex = DownloadHandlerTexture.GetContent(req);
+                            if (tex != null) File.WriteAllBytes(FilePath(key), req.downloadHandler.data);
+                        }
+                        else if (req.responseCode == 429) busy = true;
+                    }
+                    if (busy) { queue.Enqueue((key, name, set, face)); yield return new WaitForSecondsRealtime(2f); continue; }
+                    if (tex == null) { failed.Add(key); waiting.Remove(key); continue; }
+                    Ready(key, tex);
+                    continue;
+                }
                 // Forge's set code can differ from Scryfall's (e.g. very new sets); fall back to any printing.
                 // Forge calls tokens "Plant Token" with the parent set code; Scryfall files them as "Plant" in set "t" + code.
                 string lookup = name, lookupSet = set;
@@ -211,6 +234,9 @@ namespace MTGFabric.Cards
             if (!string.IsNullOrEmpty(set)) url += "&set=" + UnityWebRequest.EscapeURL(set.ToLowerInvariant());
             return url;
         }
+
+        /// <summary>Marks an art-crop request (in the queue's set slot, and on the cache key).</summary>
+        const string ArtSuffix = "#art";
 
         static string Key(string name, string set) => (set ?? "any").ToLowerInvariant() + "_" + name;
 

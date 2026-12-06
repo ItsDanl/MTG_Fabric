@@ -7,17 +7,16 @@ namespace MTGFabric.Tests
 {
     public class CampaignRulesTests
     {
-        /// <summary>Two humans and one AI ally on a tiny map: start → (battle 1 | battle 2) → boss.</summary>
+        /// <summary>Two humans and one AI ally voting on a hand of two cards: a battle (1) or a campfire (2).</summary>
         static RunState Run()
         {
             var run = new RunState { status = RunState.Status.Map };
             run.heroes.Add(new Hero { id = "ana", name = "Ana" });
             run.heroes.Add(new Hero { id = "ben", name = "Ben" });
             run.heroes.Add(new Hero { id = "ai1", name = "Ally", ai = true });
-            run.map.rows = 2;
-            run.map.nodes.Add(new MapNode { id = 1, row = 0, col = 0, kind = MapNode.Kinds.Battle, next = { 3 } });
-            run.map.nodes.Add(new MapNode { id = 2, row = 0, col = 1, kind = MapNode.Kinds.Campfire, next = { 3 } });
-            run.map.nodes.Add(new MapNode { id = 3, row = 1, col = 0, kind = MapNode.Kinds.Boss });
+            run.hand.Add(new Encounter { id = 1, kind = Encounter.Kinds.Battle, enemy = "Goblin" });
+            run.hand.Add(new Encounter { id = 2, kind = Encounter.Kinds.Campfire });
+            run.nextId = 3;
             return run;
         }
 
@@ -32,8 +31,8 @@ namespace MTGFabric.Tests
             Assert.AreEqual(1, run.Hero("ben").hp, "a hero who fell revives at 1 HP");
             Assert.AreEqual(6, run.Hero("ai1").hp);
             Assert.AreEqual(RunState.Status.Room, run.status, "a won fight ends in the shop");
-            Assert.AreEqual(MapNode.Kinds.Shop, run.room);
-            Assert.IsTrue(run.Current.visited);
+            Assert.AreEqual(Encounter.Kinds.Shop, run.room);
+            CollectionAssert.Contains(run.met, "Goblin", "a beaten enemy is never dealt again");
         }
 
         [Test]
@@ -45,8 +44,8 @@ namespace MTGFabric.Tests
             Assert.AreEqual(RunState.Status.Lost, lost.status);
 
             var won = Run();
+            won.hand[0].kind = Encounter.Kinds.Boss;
             CampaignRules.MoveTo(won, 1);
-            CampaignRules.MoveTo(won, 3);
             CampaignRules.ApplyFightResult(won, true, new Dictionary<string, int> { ["ana"] = 2 });
             Assert.AreEqual(RunState.Status.Won, won.status);
         }
@@ -62,8 +61,10 @@ namespace MTGFabric.Tests
         public void VotesNeedEveryHumanAndTiesGoToThePathfinder()
         {
             var run = Run();
-            Assert.IsFalse(CampaignRules.Vote(run, "ana", 3), "the boss isn't reachable yet");
-            Assert.IsTrue(CampaignRules.Vote(run, "ana", 1));
+            Assert.IsFalse(CampaignRules.Vote(run, "ana", 3), "not a card in the hand");
+            Assert.IsFalse(CampaignRules.Vote(run, "ai1", 1), "AI allies don't vote");
+            Assert.IsTrue(CampaignRules.Vote(run, "ana", 2));
+            Assert.IsTrue(CampaignRules.Vote(run, "ana", 1), "a vote can change until everyone has voted");
             Assert.IsNull(CampaignRules.VoteResult(run), "Ben hasn't voted (the AI ally doesn't vote)");
             Assert.IsTrue(CampaignRules.Vote(run, "ben", 2));
             run.pathfinder = 1; // Ben breaks the tie
@@ -71,8 +72,52 @@ namespace MTGFabric.Tests
             CampaignRules.MoveTo(run, 2);
             Assert.AreEqual(0, run.votes.Count);
             Assert.AreEqual(0, run.pathfinder, "the Pathfinder role moves on");
-            Assert.AreEqual(RunState.Status.Map, run.status, "a campfire is not a fight");
-            CollectionAssert.AreEqual(new[] { 3 }, run.NextNodes.Select(n => n.id).ToArray());
+            Assert.AreEqual(RunState.Status.Map, run.status, "a campfire is not a fight (the host opens it)");
+            Assert.AreEqual(2, run.Current.id);
+            Assert.AreEqual(1, run.floor);
+            Assert.IsEmpty(run.hand, "the next hand is dealt fresh");
+            CollectionAssert.AreEqual(new[] { 2 }, run.path.Select(e => e.id).ToArray());
+        }
+
+        [Test]
+        public void TiesGoToTheLeftmostCardWhenThePathfinderDidntPickATiedOne()
+        {
+            var run = Run();
+            run.heroes.Add(new Hero { id = "cy", name = "Cy" });
+            run.hand.Add(new Encounter { id = 3, kind = Encounter.Kinds.Event, eventId = "glade" });
+            run.pathfinder = 2; // Cy
+            CampaignRules.Vote(run, "ana", 2);
+            CampaignRules.Vote(run, "ben", 1);
+            CampaignRules.Vote(run, "cy", 3);
+            Assert.AreEqual(3, CampaignRules.VoteResult(run), "a three-way tie: the Pathfinder's card");
+            run.votes["cy"] = 1;
+            Assert.AreEqual(1, CampaignRules.VoteResult(run), "two votes beat one");
+        }
+
+        [Test]
+        public void AnElitePassedByHuntsTheTeam()
+        {
+            var run = Run();
+            run.hand.Add(new Encounter { id = 3, kind = Encounter.Kinds.Elite, enemy = "Ogre" });
+            CampaignRules.MoveTo(run, 2);
+            Assert.IsNotNull(run.hunter);
+            Assert.AreEqual("Ogre", run.hunter.enemy);
+            Assert.IsTrue(run.hunter.hunting);
+            var again = Run();
+            again.hand.Add(new Encounter { id = 3, kind = Encounter.Kinds.Elite, enemy = "Ogre" });
+            CampaignRules.MoveTo(again, 3);
+            Assert.IsNull(again.hunter, "a fought elite hunts nobody");
+        }
+
+        [Test]
+        public void GoldAndEnemyLifeGrowWithTheTeam()
+        {
+            Assert.AreEqual((30, 40), Balance.GoldRange(Encounter.Kinds.Battle, 1));
+            Assert.Greater(Balance.GoldRange(Encounter.Kinds.Battle, 4).min, Balance.GoldRange(Encounter.Kinds.Battle, 2).max);
+            Assert.AreEqual(14, Balance.EnemyLife(14, Encounter.Kinds.Battle, 1, 1));
+            Assert.AreEqual(8, Balance.EnemyLife(3, Encounter.Kinds.Battle, 1, 1), "Forge's tiny enemies get a floor");
+            Assert.AreEqual(50, Balance.EnemyLife(100, Encounter.Kinds.Boss, 12, 1), "and huge ones a ceiling");
+            Assert.AreEqual(140, Balance.EnemyLife(100, Encounter.Kinds.Boss, 12, 4));
         }
 
         [Test]
@@ -94,7 +139,8 @@ namespace MTGFabric.Tests
             Assert.AreEqual(3, back.heroes.Count);
             Assert.AreEqual(1, back.votes["ana"]);
             Assert.AreEqual("Llanowar Elves", back.inventory[0]);
-            CollectionAssert.AreEqual(new[] { 3 }, back.map.Node(1).next);
+            Assert.AreEqual(2, back.hand.Count);
+            Assert.AreEqual("Goblin", back.Card(1).enemy);
         }
     }
 }

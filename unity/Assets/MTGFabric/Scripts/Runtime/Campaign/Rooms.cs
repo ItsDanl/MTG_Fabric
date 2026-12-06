@@ -21,6 +21,7 @@ namespace MTGFabric.Campaign
     {
         public const int RestHeal = 4, TrainMaxHp = 1;
         public const int ShopCardPrice = 12, ShopHealPrice = 10, ShopHeal = 3, ShopShelf = 24, ShopItems = 3;
+        public const int HoardGold = 25, HoardCurse = 4, ArmoryCost = 2, WellPrice = 15, SeerPrice = 10;
 
         /// <summary>A reroll costs more each time in the same shop: 10, 15, 20, ...</summary>
         public static int RerollCost(RunState run) => 10 + 5 * run.rerolls;
@@ -40,6 +41,12 @@ namespace MTGFabric.Campaign
             new RoomOption("hermit.tea", "Share their tea", "Heal 5 HP."),
             new RoomOption("hermit.lesson", "Ask for a lesson", "+1 max HP."),
             new RoomOption("gambler.bet", "Bet 20 gold", "Half the time it comes back doubled."),
+            new RoomOption("hoard.take", "Fill your pockets", $"+{HoardGold} gold for the team. The next enemy starts with +{HoardCurse} life."),
+            new RoomOption("armory.take", "Take the gear", $"A random piece of equipment for you. Lose {ArmoryCost} HP (never below 1)."),
+            new RoomOption("well.wish", "Make a wish", $"Toss in {WellPrice} gold: +1 max HP."),
+            new RoomOption("sparring.fight", "Step into the ring", "Lose 3 HP (never below 1). +2 max HP."),
+            new RoomOption("sparring.watch", "Watch and learn", "Heal 2 HP."),
+            new RoomOption("seer.read", "Have your fortune read", $"Pay {SeerPrice} gold: the next road shows one more card."),
         }.ToDictionary(o => o.id);
 
         /// <summary>Events: a title, what happens, and the choices (every event can be walked away from).</summary>
@@ -50,11 +57,16 @@ namespace MTGFabric.Campaign
                 ["altar"] = ("Blood Altar", "Coins glint in a basin by an old altar. It wants something back.", new[] { "altar.offer", "leave" }),
                 ["hermit"] = ("The Hermit", "An old mage waves you over to their fire.", new[] { "hermit.tea", "hermit.lesson" }),
                 ["gambler"] = ("The Gambler", "A goblin shakes a cup of dice. \"Double or nothing?\"", new[] { "gambler.bet", "leave" }),
+                ["hoard"] = ("Cursed Hoard", "A dragon's gold, unguarded. Too easy.", new[] { "hoard.take", "leave" }),
+                ["armory"] = ("Abandoned Armory", "Rusted racks, and one piece still worth wearing. Something bites.", new[] { "armory.take", "leave" }),
+                ["well"] = ("Wishing Well", "Coins glitter at the bottom. Some wishes come true.", new[] { "well.wish", "leave" }),
+                ["sparring"] = ("Sparring Ring", "Veterans trade blows for practice. They don't hold back.", new[] { "sparring.fight", "sparring.watch" }),
+                ["seer"] = ("The Seer", "\"I see many roads ahead of you. For a price, I'll show you another.\"", new[] { "seer.read", "leave" }),
             };
 
         public static RoomOption Option(string id) => Catalogue.TryGetValue(id, out var o) ? o : new RoomOption(id, id, "");
 
-        /// <summary>The team arrived at a campfire, shop or event: give every human hero their choices.</summary>
+        /// <summary>The team arrived at a campfire or event: give every human hero their choices.</summary>
         public static void Enter(RunState run, Random rng)
         {
             var node = run.Current;
@@ -65,16 +77,17 @@ namespace MTGFabric.Campaign
             string[] options;
             switch (node?.kind)
             {
-                case MapNode.Kinds.Campfire:
+                case Encounter.Kinds.Campfire:
                     options = new[] { "rest", "train" };
                     foreach (var ai in run.heroes.Where(h => h.ai)) CampaignRules.Heal(ai, RestHeal);
                     break;
-                case MapNode.Kinds.Shop: // old saves had shop nodes
-                    OpenShop(run);
-                    return;
-                case MapNode.Kinds.Event:
-                    var ids = Events.Keys.OrderBy(k => k).ToList();
-                    run.eventId = ids[rng.Next(ids.Count)];
+                case Encounter.Kinds.Event:
+                    if (node.eventId == null || !Events.ContainsKey(node.eventId))
+                    {
+                        var ids = Events.Keys.OrderBy(k => k).ToList();
+                        node.eventId = ids[rng.Next(ids.Count)];
+                    }
+                    run.eventId = node.eventId;
                     options = Events[run.eventId].options;
                     break;
                 default:
@@ -93,7 +106,7 @@ namespace MTGFabric.Campaign
             run.choices.Clear();
             run.rewards.Clear();
             run.eventId = null;
-            run.room = MapNode.Kinds.Shop;
+            run.room = Encounter.Kinds.Shop;
             run.shopCards.Clear();
             run.shopItems.Clear();
             run.rerolls = 0;
@@ -101,10 +114,24 @@ namespace MTGFabric.Campaign
             run.status = RunState.Status.Room;
         }
 
-        public static bool IsShop(RunState run) => run.status == RunState.Status.Room && run.room == MapNode.Kinds.Shop;
+        public static bool IsShop(RunState run) => run.status == RunState.Status.Room && run.room == Encounter.Kinds.Shop;
+
+        /// <summary>Whether a hero could pick this option right now (gold, HP...): the button is greyed out if not.</summary>
+        public static bool CanChoose(RunState run, Hero hero, string optionId)
+        {
+            switch (optionId)
+            {
+                case "heal": return run.gold >= ShopHealPrice && hero != null && hero.hp < hero.maxHp;
+                case "reroll": return run.gold >= RerollCost(run) && run.shopCards.Count > 0;
+                case "gambler.bet": return run.gold >= 20;
+                case "well.wish": return run.gold >= WellPrice;
+                case "seer.read": return run.gold >= SeerPrice && run.foresight == 0;
+                default: return true;
+            }
+        }
 
         /// <summary>A hero picks an option. Everything but the shop's healer and reroll finishes their visit.</summary>
-        public static bool Choose(RunState run, string heroId, string optionId, Random rng)
+        public static bool Choose(RunState run, string heroId, string optionId, Random rng, IList<Item> items = null, string contentRoot = null)
         {
             var hero = run.Hero(heroId);
             if (run.status != RunState.Status.Room || hero == null || !run.choices.TryGetValue(heroId, out var options) ||
@@ -133,6 +160,28 @@ namespace MTGFabric.Campaign
                 case "gambler.bet":
                     if (run.gold < 20) return false;
                     run.gold += rng.Next(2) == 0 ? 20 : -20;
+                    break;
+                case "hoard.take": run.gold += HoardGold; run.curse += HoardCurse; break;
+                case "armory.take":
+                {
+                    var worn = new HashSet<string>(hero.items);
+                    var pool = (items ?? new List<Item>()).Where(i => !i.Stacks && !worn.Contains(i.name) && i.price <= 120).ToList();
+                    if (pool.Count == 0) return false;
+                    Items.Equip(hero, pool[rng.Next(pool.Count)], contentRoot);
+                    hero.hp = Math.Max(1, hero.hp - ArmoryCost);
+                    break;
+                }
+                case "well.wish":
+                    if (run.gold < WellPrice) return false;
+                    run.gold -= WellPrice;
+                    CampaignRules.RaiseMaxHp(hero, 1);
+                    break;
+                case "sparring.fight": hero.hp = Math.Max(1, hero.hp - 3); CampaignRules.RaiseMaxHp(hero, 2); break;
+                case "sparring.watch": CampaignRules.Heal(hero, 2); break;
+                case "seer.read":
+                    if (run.gold < SeerPrice || run.foresight > 0) return false;
+                    run.gold -= SeerPrice;
+                    run.foresight = 1;
                     break;
             }
             Done(run, heroId);
@@ -173,7 +222,6 @@ namespace MTGFabric.Campaign
         {
             run.choices.Remove(heroId);
             if (run.choices.Count > 0) return;
-            if (run.Current != null) run.Current.visited = true;
             run.rewards.Clear();
             run.shopCards.Clear();
             run.shopItems.Clear();

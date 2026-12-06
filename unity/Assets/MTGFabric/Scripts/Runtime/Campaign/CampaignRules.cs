@@ -33,6 +33,7 @@ namespace MTGFabric.Campaign
         /// </summary>
         public static void ApplyFightResult(RunState run, bool teamWon, IDictionary<string, int> finalLife)
         {
+            run.curse = 0; // the Cursed Hoard's extra life lasted one fight
             if (!teamWon)
             {
                 run.status = RunState.Status.Lost;
@@ -43,14 +44,13 @@ namespace MTGFabric.Campaign
                 if (!finalLife.TryGetValue(h.id, out int life)) continue;
                 h.hp = life <= 0 ? 1 : Math.Min(life, h.maxHp);
             }
-            if (run.Current != null) run.Current.visited = true;
-            if (run.Current?.kind == MapNode.Kinds.Boss) run.status = RunState.Status.Won;
+            if (run.Current?.enemy != null && !run.met.Contains(run.Current.enemy)) run.met.Add(run.Current.enemy);
+            if (run.Current?.kind == Encounter.Kinds.Boss) run.status = RunState.Status.Won;
             else Rooms.OpenShop(run); // every won fight ends in the shop
         }
 
-        /// <summary>Gold for winning a fight of this kind.</summary>
-        public static int GoldFor(string kind, Random rng) =>
-            kind == MapNode.Kinds.Boss ? 100 : kind == MapNode.Kinds.Elite ? 55 + rng.Next(16) : 30 + rng.Next(11);
+        /// <summary>Gold for winning a fight of this kind (scaled to the team, see <see cref="Balance"/>).</summary>
+        public static int GoldFor(string kind, int heroes, Random rng) => Balance.Gold(kind, heroes, rng);
 
         /// <summary>Treasure: a hero takes one of their offered cards into the team inventory (null = skip).
         /// When no human hero has a choice left, the team goes back to the map.</summary>
@@ -74,44 +74,61 @@ namespace MTGFabric.Campaign
             h.hp += amount;
         }
 
-        /// <summary>Records a hero's vote for a next node (only nodes the team can move to count).</summary>
-        public static bool Vote(RunState run, string heroId, int nodeId)
+        /// <summary>Records a hero's vote for one of the encounter cards in the hand (a hero can change it until everyone
+        /// has voted). A hero whose deck isn't legal can't vote (the vote screen says so).</summary>
+        public static bool Vote(RunState run, string heroId, int cardId)
         {
             var hero = run.Hero(heroId);
-            if (run.status != RunState.Status.Map || hero == null) return false;
-            if (!run.NextNodes.Any(n => n.id == nodeId)) return false;
-            if (hero.deck.Count > 0 && DeckProblems(hero).Count > 0) return false; // fix the deck first (the map says so)
-            run.votes[heroId] = nodeId;
+            if (run.status != RunState.Status.Map || hero == null || hero.ai) return false;
+            if (run.Card(cardId) == null) return false;
+            if (hero.deck.Count > 0 && DeckProblems(hero).Count > 0) return false;
+            run.votes[heroId] = cardId;
             return true;
         }
 
         /// <summary>
-        /// The node the votes pick: most votes wins; a tie goes to the Pathfinder's choice when it is one of the tied
-        /// nodes, else the leftmost tied node. AI allies don't vote. Null until every human hero has voted.
+        /// The card the votes pick: most votes wins; a tie goes to the Pathfinder's choice when it is one of the tied
+        /// cards, else the leftmost tied card. AI allies don't vote. Null until every human hero has voted.
         /// </summary>
         public static int? VoteResult(RunState run)
         {
             var humans = run.heroes.Where(h => !h.ai).ToList();
             if (humans.Count == 0 || humans.Any(h => !run.votes.ContainsKey(h.id))) return null;
-            var counts = humans.GroupBy(h => run.votes[h.id]).Select(g => (node: g.Key, n: g.Count())).ToList();
+            var counts = humans.GroupBy(h => run.votes[h.id]).Select(g => (card: g.Key, n: g.Count())).ToList();
             int best = counts.Max(c => c.n);
-            var tied = counts.Where(c => c.n == best).Select(c => c.node).ToList();
+            var tied = counts.Where(c => c.n == best).Select(c => c.card).ToList();
             if (tied.Count == 1) return tied[0];
-            var pathfinder = humans[run.pathfinder % humans.Count];
-            int pick = run.votes[pathfinder.id];
-            if (tied.Contains(pick)) return pick;
-            return tied.OrderBy(id => run.map.Node(id)?.col ?? id).First();
+            var pathfinder = Pathfinder(run);
+            if (pathfinder != null && run.votes.TryGetValue(pathfinder.id, out int pick) && tied.Contains(pick)) return pick;
+            return tied.OrderBy(id => run.hand.FindIndex(e => e.id == id)).First();
         }
 
-        /// <summary>Moves the team to the node (after the vote): clears the votes and passes the Pathfinder role on.</summary>
-        public static void MoveTo(RunState run, int nodeId)
+        /// <summary>The human hero who breaks tied votes this floor (the role moves on every floor).</summary>
+        public static Hero Pathfinder(RunState run)
         {
-            run.position = nodeId;
+            var humans = run.heroes.Where(h => !h.ai).ToList();
+            return humans.Count == 0 ? null : humans[run.pathfinder % humans.Count];
+        }
+
+        /// <summary>
+        /// The team takes the chosen card: it becomes the current encounter and joins the path; an elite left in the
+        /// hand starts hunting the team (it comes back next floor); the floor counts up; votes clear and the Pathfinder
+        /// role passes on. Fights start (status fight); the host opens anything else (rooms, treasure).
+        /// </summary>
+        public static void MoveTo(RunState run, int cardId)
+        {
+            var card = run.Card(cardId);
+            if (card == null) return;
+            run.hunter = run.hand.FirstOrDefault(e => e.kind == Encounter.Kinds.Elite && e.id != cardId);
+            if (run.hunter != null) run.hunter.hunting = true;
+            run.current = card;
+            run.path.Add(card);
+            run.hand = new List<Encounter>();
+            run.floor++;
             run.votes.Clear();
             int humans = run.heroes.Count(h => !h.ai);
             if (humans > 0) run.pathfinder = (run.pathfinder + 1) % humans;
-            var node = run.Current;
-            run.status = node != null && node.IsFight ? RunState.Status.Fight : RunState.Status.Map;
+            run.status = card.IsFight ? RunState.Status.Fight : RunState.Status.Map;
         }
 
         /// <summary>Deck building is open between fights (not in the lobby, a fight, or after the run).</summary>

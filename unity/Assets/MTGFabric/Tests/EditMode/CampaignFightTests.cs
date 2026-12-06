@@ -8,23 +8,48 @@ namespace MTGFabric.Tests
 {
     public class CampaignFightTests
     {
-        static string ContentRoot => Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "content"));
+        internal static string ContentRoot
+        {
+            get
+            {
+                // Outside Unity (a plain .NET test run) Application.dataPath isn't there: MTGFABRIC_CONTENT points at content/.
+                try { return Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "content")); }
+                catch (System.Exception) { return System.Environment.GetEnvironmentVariable("MTGFABRIC_CONTENT"); }
+            }
+        }
 
         [Test]
-        public void EveryFightNodeGetsAnEnemyOfItsTier()
+        public void EveryFightCardGetsAnEnemyOfItsTier()
         {
             var roster = Enemies.Load(ContentRoot);
             Assert.Greater(roster.Count, 100, "content/campaign/enemies.json (tools/import-campaign-content.py)");
-            var map = MapGenerator.Generate(7);
-            Enemies.Assign(map, roster, 7);
-            foreach (var n in map.nodes.Where(n => n.IsFight))
+            for (int seed = 1; seed <= 20; seed++)
             {
-                var e = roster.First(x => x.name == n.enemy);
-                Assert.IsTrue(e.decks.All(d => File.Exists(Path.Combine(ContentRoot, "campaign", d))), e.name + ": deck missing");
-                if (n.kind == MapNode.Kinds.Boss) Assert.IsTrue(e.boss, n.enemy + " should be a boss");
-                if (n.kind == MapNode.Kinds.Battle && n.row < 4) Assert.LessOrEqual(e.life, 15, n.enemy + " is too tough this early");
+                var run = new RunState { seed = seed, status = RunState.Status.Map };
+                run.heroes.Add(new Hero { id = "ana" });
+                for (run.floor = 0; run.floor <= Balance.Floors; run.floor++)
+                {
+                    EncounterDeck.Deal(run, roster, ContentRoot);
+                    foreach (var n in run.hand.Where(n => n.IsFight))
+                    {
+                        var e = roster.First(x => x.name == n.enemy);
+                        Assert.IsTrue(File.Exists(Path.Combine(ContentRoot, "campaign", n.deck)), e.name + ": deck missing");
+                        Assert.AreEqual(Balance.Emblems(n.kind), n.emblems.Count);
+                        Assert.Greater(n.life, 0);
+                        if (n.kind == Encounter.Kinds.Boss) Assert.IsTrue(e.boss, n.enemy + " should be a boss");
+                        if (n.kind == Encounter.Kinds.Battle && run.floor < 4) Assert.LessOrEqual(e.life, 15, n.enemy + " is too tough this early");
+                    }
+                    Assert.IsTrue(run.hand.Where(n => !n.IsFight).All(n => n.enemy == null));
+                    Assert.IsTrue(run.hand.All(n => n.art != null), "every card has art: " + string.Join(", ", run.hand.Where(n => n.art == null).Select(n => n.kind)));
+                }
             }
-            Assert.IsTrue(map.nodes.Where(n => !n.IsFight).All(n => n.enemy == null));
+        }
+
+        [Test]
+        public void EmblemsHaveRulesText()
+        {
+            foreach (string emblem in CampaignFight.Emblems)
+                Assert.IsNotEmpty(CampaignFight.EmblemText(ContentRoot, emblem), emblem);
         }
 
         [Test]
@@ -33,9 +58,9 @@ namespace MTGFabric.Tests
             var run = new RunState { seed = 3, status = RunState.Status.Map };
             run.heroes.Add(new Hero { id = "ana", name = "Ana", hp = 0, deck = Enumerable.Repeat("Forest", 40).ToList() });
             run.heroes.Add(new Hero { id = "bot", name = "Bot", ai = true, hp = 7, deck = Enumerable.Repeat("Swamp", 40).ToList() });
-            run.map = MapGenerator.Generate(3);
-            Enemies.Assign(run.map, Enemies.Load(ContentRoot), 3);
-            CampaignRules.MoveTo(run, run.map.nodes.First(n => n.row == 0).id);
+            EncounterDeck.Deal(run, Enemies.Load(ContentRoot), ContentRoot);
+            CampaignRules.MoveTo(run, run.hand[0].id);
+            run.curse = 4;
             var setup = CampaignFight.Build(run, ContentRoot, Path.Combine(Path.GetTempPath(), "mtgfabric-test-decks"));
             Assert.AreEqual("Campaign", setup.mode);
             Assert.AreEqual("coop", setup.turns);
@@ -49,6 +74,8 @@ namespace MTGFabric.Tests
             var enemy = setup.seats[2];
             Assert.AreEqual(2, enemy.team);
             Assert.AreEqual(run.Current.enemy, enemy.name);
+            Assert.AreEqual(run.Current.life + 4, enemy.life, "the card's life, plus the Cursed Hoard");
+            StringAssert.EndsWith(run.Current.deck.Replace('/', Path.DirectorySeparatorChar), enemy.deck, "the deck the card was dealt with");
             Assert.IsEmpty(enemy.emblems, "plain battles have no emblems");
         }
 

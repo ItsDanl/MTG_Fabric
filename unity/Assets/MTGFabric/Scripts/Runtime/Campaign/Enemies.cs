@@ -33,39 +33,9 @@ namespace MTGFabric.Campaign
         }
 
         public static Enemy Find(string contentRoot, string name) => Load(contentRoot).FirstOrDefault(e => e.name == name);
-
-        /// <summary>
-        /// Gives every fight node an enemy, no repeats in a run: early battles easy (life ≤ 15), later battles
-        /// tougher (≤ 30), elites from Forge's mini-bosses (or ≤ 45 life), the boss from Forge's bosses.
-        /// </summary>
-        public static void Assign(RunMap map, List<Enemy> roster, int seed)
-        {
-            if (roster == null || roster.Count == 0) return;
-            var rng = new Random(seed ^ 0x5eed);
-            var used = new HashSet<string>();
-            Enemy Pick(Func<Enemy, bool> fits)
-            {
-                var options = roster.Where(e => fits(e) && !used.Contains(e.name)).ToList();
-                if (options.Count == 0) options = roster.Where(fits).ToList();
-                if (options.Count == 0) options = roster;
-                var e = options[rng.Next(options.Count)];
-                used.Add(e.name);
-                return e;
-            }
-            foreach (var n in map.nodes.OrderBy(n => n.row))
-            {
-                if (n.kind == MapNode.Kinds.Battle)
-                    n.enemy = n.row < 4 ? Pick(e => !e.boss && !e.miniboss && e.life <= 15).name
-                                        : Pick(e => !e.boss && !e.miniboss && e.life > 12 && e.life <= 30).name;
-                else if (n.kind == MapNode.Kinds.Elite)
-                    n.enemy = Pick(e => !e.boss && (e.miniboss || (e.life > 25 && e.life <= 45))).name;
-                else if (n.kind == MapNode.Kinds.Boss)
-                    n.enemy = Pick(e => e.boss && e.life >= 30).name;
-            }
-        }
     }
 
-    /// <summary>Turns a fight node into a game for Forge: every hero vs the node's enemy.</summary>
+    /// <summary>Turns a fight card into a game for Forge: every hero vs the card's enemy.</summary>
     public static class CampaignFight
     {
         /// <summary>Boss emblems (content/custom_cards) an elite gets one of, and a boss two.</summary>
@@ -74,6 +44,30 @@ namespace MTGFabric.Campaign
             "Boss Emblem - Spirit Ward", "Boss Emblem - Blood Harvest", "Boss Emblem - Swarm Strength",
             "Boss Emblem - Vengeful Overlord", "Boss Emblem - War Drums",
         };
+
+        static Dictionary<string, string> emblemText;
+
+        /// <summary>A boss emblem's rules text (the Oracle line of its script in content/custom_cards), or "".</summary>
+        public static string EmblemText(string contentRoot, string name)
+        {
+            if (emblemText == null)
+            {
+                emblemText = new Dictionary<string, string>();
+                string folder = contentRoot == null ? null : Path.Combine(contentRoot, "custom_cards");
+                if (folder != null && Directory.Exists(folder))
+                    foreach (string file in Directory.GetFiles(folder, "*.txt"))
+                    {
+                        string n = null, oracle = null;
+                        foreach (string line in File.ReadLines(file))
+                        {
+                            if (line.StartsWith("Name:")) n = line.Substring(5).Trim();
+                            else if (line.StartsWith("Oracle:")) oracle = line.Substring(7).Trim().Replace("\\n", "\n");
+                        }
+                        if (n != null) emblemText[n] = oracle ?? "";
+                    }
+            }
+            return name != null && emblemText.TryGetValue(name, out string t) ? t : "";
+        }
 
         /// <summary>
         /// The fight's game: heroes (team 1, life = their HP, their current deck, each seat claimed by its hero),
@@ -98,16 +92,18 @@ namespace MTGFabric.Campaign
                     emblems = gear.SelectMany(i => i.command).ToList(),
                 });
             }
-            int heroes = run.heroes.Count;
-            // The enemy's life grows with the team (Forge's numbers are for one adventurer).
-            int life = (int)Math.Round(enemy.life * (1 + 0.5 * (heroes - 1)));
+            // The card already says the enemy's life (scaled to the team) and its emblems: the fight keeps its word.
+            int life = node.life > 0 ? node.life : Balance.EnemyLife(enemy.life, node.kind, node.floor, run.heroes.Count);
+            life += Math.Max(0, run.curse); // the Cursed Hoard
+            string deck = node.deck ?? enemy.decks[rng.Next(enemy.decks.Count)];
             var seat = new GameSetup.Seat
             {
-                deck = Path.Combine(contentRoot, "campaign", enemy.decks[rng.Next(enemy.decks.Count)]),
+                deck = Path.Combine(contentRoot, "campaign", deck),
                 team = 2, life = life, name = enemy.name,
             };
-            int emblems = node.kind == MapNode.Kinds.Boss ? 2 : node.kind == MapNode.Kinds.Elite ? 1 : 0;
-            seat.emblems = Emblems.OrderBy(_ => rng.Next()).Take(emblems).ToList();
+            seat.emblems = node.emblems != null && node.emblems.Count > 0
+                ? node.emblems.ToList()
+                : Emblems.OrderBy(_ => rng.Next()).Take(Balance.Emblems(node.kind)).ToList();
             setup.seats.Add(seat);
             return setup;
         }

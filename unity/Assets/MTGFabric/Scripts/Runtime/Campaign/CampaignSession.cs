@@ -76,7 +76,8 @@ namespace MTGFabric.Campaign
 
         public void Pump()
         {
-            bool changed = false;
+            // A new floor, or a run saved before encounter cards: deal (Publish does).
+            bool changed = Run.status == RunState.Status.Map && Run.hand.Count == 0 && Run.heroes.Count > 0;
             RefillOffers();
             while (listener.NewLinks.TryDequeue(out var link)) pending.Add(link);
             foreach (var link in pending.ToList())
@@ -165,33 +166,45 @@ namespace MTGFabric.Campaign
             return true;
         }
 
-        bool CastVote(string heroId, int node)
+        bool CastVote(string heroId, int card)
         {
-            if (!CampaignRules.Vote(Run, heroId, node)) return false;
+            if (!CampaignRules.Vote(Run, heroId, card)) return false;
             int? pick = CampaignRules.VoteResult(Run);
             if (pick.HasValue)
             {
                 CampaignRules.MoveTo(Run, pick.Value);
+                if (Run.Current?.kind == Encounter.Kinds.Mystery)
+                {
+                    EncounterDeck.Reveal(Run, Run.Current, Enemies.Load(contentRoot), contentRoot);
+                    if (Run.Current.IsFight) Run.status = RunState.Status.Fight; // an ambush
+                }
                 EnterNode();
             }
             return true;
         }
 
+        /// <summary>The team is choosing and has no cards yet (a new floor, a new run, an old save): deal them.</summary>
+        void EnsureHand()
+        {
+            if (Run.status != RunState.Status.Map || Run.hand.Count > 0 || Run.heroes.Count == 0) return;
+            EncounterDeck.Deal(Run, Enemies.Load(contentRoot), contentRoot);
+        }
+
         readonly Random rng = new Random();
 
         /// <summary>
-        /// The team arrived somewhere that isn't a fight. Treasure: gold and a rare card each (the reward screen).
+        /// The team took a card that isn't a fight. Treasure: gold and a rare card each (the reward screen).
         /// Campfire, shop, event: every hero's choices (<see cref="Rooms"/>); the shop also gets cards for sale.
         /// </summary>
         void EnterNode()
         {
             var node = Run.Current;
             if (node == null || node.IsFight) return;
-            if (node.kind == MapNode.Kinds.Treasure)
+            if (node.kind == Encounter.Kinds.Treasure)
             {
-                node.visited = true;
                 Run.status = RunState.Status.Reward;
-                Run.lastGold = 20 + rng.Next(11);
+                var (lo, hi) = Balance.TreasureGold(Run.heroes.Count);
+                Run.lastGold = lo + rng.Next(hi - lo + 1);
                 Run.gold += Run.lastGold;
                 Run.rewards.Clear();
                 OfferCards();
@@ -203,7 +216,7 @@ namespace MTGFabric.Campaign
 
         bool Choose(string heroId, string option)
         {
-            if (!Rooms.Choose(Run, heroId, option, rng)) return false;
+            if (!Rooms.Choose(Run, heroId, option, rng, Items.Load(contentRoot), contentRoot)) return false;
             if (option == "reroll") StockShop();
             return true;
         }
@@ -217,7 +230,7 @@ namespace MTGFabric.Campaign
             if (!Rooms.IsShop(Run)) return;
             if (Run.shopItems.Count == 0) Rooms.StockItems(Run, Items.Load(contentRoot), rng);
             if (Run.shopCards.Count > 0 || FindCards == null) return;
-            bool elite = Run.Current?.kind == MapNode.Kinds.Elite;
+            bool elite = Run.Current?.kind == Encounter.Kinds.Elite;
             string query = "f:standard -t:basic" + (elite ? " (r:uncommon or r:rare or r:mythic)" : "");
             int position = Run.position, rerolls = Run.rerolls;
             FindCards(query, found =>
@@ -257,15 +270,15 @@ namespace MTGFabric.Campaign
         /// <summary>Who still has to pick a starter deck (the run can't start until everyone has one).</summary>
         public IEnumerable<Hero> Unready => Run.heroes.Where(h => string.IsNullOrEmpty(h.starterDeck));
 
-        /// <summary>Lobby → map: the act's map is made and every hero's deck is their starter deck.</summary>
+        /// <summary>Lobby → the first vote: every hero's deck is their starter deck, and the first hand is dealt.</summary>
         public bool StartRun()
         {
             if (Run.status != RunState.Status.Lobby || Unready.Any()) return false;
             var starters = DeckFile.Starters(contentRoot);
             foreach (var h in Run.heroes) h.deck = DeckFile.ReadMain(starters[h.starterDeck]);
-            Run.map = MapGenerator.Generate(Run.seed);
-            Enemies.Assign(Run.map, Enemies.Load(contentRoot), Run.seed);
+            Run.floor = 0;
             Run.status = RunState.Status.Map;
+            EnsureHand();
             Publish();
             return true;
         }
@@ -273,6 +286,7 @@ namespace MTGFabric.Campaign
         /// <summary>Saves, sends the run to every friend, and tells this game's screens.</summary>
         void Publish()
         {
+            EnsureHand();
             if (savePath != null) RunStore.Save(Run, savePath);
             string msg = new JObject { ["type"] = "run", ["run"] = JObject.Parse(RunStore.ToJson(Run)) }.ToString(Newtonsoft.Json.Formatting.None);
             foreach (var link in links.Values) link.Send(msg);
@@ -295,7 +309,7 @@ namespace MTGFabric.Campaign
             CampaignRules.ApplyFightResult(Run, won, finalLife);
             if (Rooms.IsShop(Run))
             {
-                Run.lastGold = CampaignRules.GoldFor(node?.kind, rng);
+                Run.lastGold = CampaignRules.GoldFor(node?.kind, Run.heroes.Count, rng);
                 Run.gold += Run.lastGold;
                 StockShop();
             }

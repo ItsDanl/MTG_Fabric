@@ -10,14 +10,34 @@ namespace MTGFabric.Campaign
     /// </summary>
     public sealed class RunState
     {
-        public int version = 1;
+        public int version = 2;
         public int seed;
         /// <summary>The run's join code: kept so a resumed run takes the same invite code, and friends their seats.</summary>
         public string joinCode;
         public int act = 1;
-        public RunMap map = new RunMap();
-        /// <summary>The node the team stands on; -1 = before the first row.</summary>
-        public int position = -1;
+        /// <summary>Floors cleared this act (0 = the first choice). At <see cref="Balance.Floors"/> the boss is dealt.</summary>
+        public int floor;
+        /// <summary>What each floor deals (planned at the start, shown on the journey track): "fight" = choose your foe
+        /// (only fights), "road" = choose your road (mixed). See <see cref="EncounterDeck.Plan"/>.</summary>
+        public List<string> schedule = new List<string>();
+        /// <summary>The encounter cards the team is voting on (empty while the host deals).</summary>
+        public List<Encounter> hand = new List<Encounter>();
+        /// <summary>The encounter being played (or last played); null before the first vote.</summary>
+        public Encounter current;
+        /// <summary>Every encounter the team chose, in order (the journey track at the bottom of the vote screen).</summary>
+        public List<Encounter> path = new List<Encounter>();
+        /// <summary>An elite the team passed on: it comes back in the next hand ("hunting you").</summary>
+        public Encounter hunter;
+        /// <summary>Next id for a dealt encounter card (ids never repeat in a run).</summary>
+        public int nextId = 1;
+        /// <summary>Enemies already fought this run (never dealt again).</summary>
+        public List<string> met = new List<string>();
+        /// <summary>The Seer's reading: the next hand has one card more.</summary>
+        public int foresight;
+        /// <summary>The Cursed Hoard: the next enemy starts with this much more life.</summary>
+        public int curse;
+        /// <summary>The id of <see cref="current"/>, or -1 (the fight in progress is told apart by it).</summary>
+        [Newtonsoft.Json.JsonIgnore] public int position => current?.id ?? -1;
         public List<Hero> heroes = new List<Hero>();
         public int gold;
         /// <summary>Team card pool: one entry per copy. Heroes build their decks from it (plus their starter deck).</summary>
@@ -28,7 +48,7 @@ namespace MTGFabric.Campaign
         public string status = Status.Lobby;
         /// <summary>Which hero breaks tied votes; moves to the next hero after every vote.</summary>
         public int pathfinder;
-        /// <summary>Votes for the next node: hero id → node id. Cleared when the team moves.</summary>
+        /// <summary>Votes on the hand: hero id → encounter id. Cleared when the team moves on.</summary>
         public Dictionary<string, int> votes = new Dictionary<string, int>();
         /// <summary>After a won fight: each human hero's card choices (pick one into the inventory, or skip).
         /// A hero who has chosen is no longer listed; an empty list = choices still being found.</summary>
@@ -55,11 +75,8 @@ namespace MTGFabric.Campaign
         }
 
         public Hero Hero(string id) => heroes.FirstOrDefault(h => h.id == id);
-        public MapNode Current => map.Node(position);
-
-        /// <summary>The nodes the team can move to next: the first row at the start, else the current node's links.</summary>
-        public IEnumerable<MapNode> NextNodes =>
-            position < 0 ? map.nodes.Where(n => n.row == 0) : map.nodes.Where(n => Current != null && Current.next.Contains(n.id));
+        [Newtonsoft.Json.JsonIgnore] public Encounter Current => current;
+        public Encounter Card(int id) => hand.FirstOrDefault(e => e.id == id);
     }
 
     /// <summary>One player in the run (a friend, the host, or an AI ally).</summary>
@@ -77,34 +94,5 @@ namespace MTGFabric.Campaign
         public List<string> items = new List<string>();
 
         public bool Dead => hp <= 0;
-    }
-
-    /// <summary>The branching path of one act. Rows go from 0 (start) up to the boss.</summary>
-    public sealed class RunMap
-    {
-        public List<MapNode> nodes = new List<MapNode>();
-        public int rows;
-
-        public MapNode Node(int id) => id < 0 ? null : nodes.FirstOrDefault(n => n.id == id);
-    }
-
-    public sealed class MapNode
-    {
-        public int id, row, col;
-        /// <summary>battle · elite · boss · treasure · campfire · shop · event</summary>
-        public string kind;
-        /// <summary>Nodes in the next row reachable from here.</summary>
-        public List<int> next = new List<int>();
-        /// <summary>Fights: the enemy (a name from content/campaign/enemies.json).</summary>
-        public string enemy;
-        public bool visited;
-
-        public static class Kinds
-        {
-            public const string Battle = "battle", Elite = "elite", Boss = "boss", Treasure = "treasure",
-                Campfire = "campfire", Shop = "shop", Event = "event";
-        }
-
-        public bool IsFight => kind == Kinds.Battle || kind == Kinds.Elite || kind == Kinds.Boss;
     }
 }
