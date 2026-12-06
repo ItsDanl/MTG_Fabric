@@ -205,6 +205,7 @@ namespace MTGFabric.Campaign
                 Run.status = RunState.Status.Reward;
                 var (lo, hi) = Balance.TreasureGold(Run.heroes.Count);
                 Run.lastGold = lo + rng.Next(hi - lo + 1);
+                Run.stats.goldEarned += Run.lastGold;
                 Run.gold += Run.lastGold;
                 Run.rewards.Clear();
                 OfferCards();
@@ -310,6 +311,7 @@ namespace MTGFabric.Campaign
             if (Rooms.IsShop(Run))
             {
                 Run.lastGold = CampaignRules.GoldFor(node?.kind, Run.heroes.Count, rng);
+                Run.stats.goldEarned += Run.lastGold;
                 Run.gold += Run.lastGold;
                 StockShop();
             }

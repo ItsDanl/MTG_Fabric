@@ -388,6 +388,8 @@ namespace MTGFabric.Campaign
 
         public static EncounterText For(Encounter e, int heroes, Func<string, string> emblemText = null, int curse = 0)
         {
+            // Card text, not commentary: the facts that differ between cards (gold, emblems, choices), nothing the
+            // screen or the type line already says.
             var t = new EncounterText();
             string kindName = KindNames.TryGetValue(e.kind, out var k) ? k : e.kind;
             t.type = "Encounter — " + kindName;
@@ -399,59 +401,51 @@ namespace MTGFabric.Campaign
                     t.title = e.enemy ?? kindName;
                     t.life = e.life + Math.Max(0, curse);
                     t.cost = string.Concat((e.colors ?? "").Select(c => "{" + c + "}"));
-                    if (e.kind == Encounter.Kinds.Boss)
-                        t.rules = "The end of the act. It fights with <b>two boss emblems</b>.\n<b>Victory:</b> the run is won.";
-                    else
-                        t.rules = (e.kind == Encounter.Kinds.Elite ? "A stronger foe with a <b>boss emblem</b>.\n" : "") +
-                                  $"<b>Victory:</b> {Range(Balance.GoldRange(e.kind, heroes))} gold, then the shop" +
-                                  (e.kind == Encounter.Kinds.Elite ? " (more rares)." : ".");
-                    // The rules box says what makes this foe different: its emblems (elite, boss), else what it plays.
+                    var lines = new List<string>();
+                    if (e.kind != Encounter.Kinds.Boss) lines.Add($"<b>{Range(Balance.GoldRange(e.kind, heroes))} gold</b>");
                     foreach (string em in e.emblems)
                     {
                         string et = emblemText?.Invoke(em);
-                        t.rules += "\n<b>" + em.Replace("Boss Emblem - ", "") + ":</b> " + (string.IsNullOrEmpty(et) ? "boss emblem." : et);
+                        lines.Add("<b>" + em.Replace("Boss Emblem - ", "") + ":</b> " + (string.IsNullOrEmpty(et) ? "boss emblem" : et));
                     }
-                    if (e.emblems.Count == 0 && e.keyCards.Count > 0 && t.flavor == null)
-                        t.flavor = "Plays " + string.Join(", ", e.keyCards.Take(3)) + "…";
-                    if (curse > 0) t.notes.Add(("Cursed Hoard", $"+{curse} life: the gold you took has a price."));
-                    if (e.hunting) t.rules += "\n<i>It's hunting you: pass it by and it comes back.</i>";
-                    else if (e.kind == Encounter.Kinds.Elite) t.flavor = "Pass it by and it hunts you.";
+                    t.rules = string.Join("\n", lines);
+                    if (e.emblems.Count == 0 && e.keyCards.Count > 0)
+                        t.flavor = string.Join(", ", e.keyCards.Take(3)) + "…";
+                    if (curse > 0) t.notes.Add(("Cursed Hoard", $"+{curse} life"));
+                    if (e.hunting) t.notes.Add(("Hunting", "Skipped last floor. It comes back until you fight it."));
                     foreach (string em in e.emblems)
                         t.notes.Add((em.Replace("Boss Emblem - ", "") + " <size=80%><color=#8A93A6>boss emblem</color></size>",
                             emblemText?.Invoke(em) ?? ""));
                     if (e.keyCards.Count > 0) t.notes.Add(("Their deck", string.Join(", ", e.keyCards) + "…"));
-                    t.notes.Add(("Life", $"{e.life} <color=#8A93A6>({Balance.LifeTier(e.kind, e.floor).min}+ for one hero, more for a bigger team)</color>"));
                     break;
                 case Encounter.Kinds.Treasure:
                     t.title = "Hidden Cache";
-                    t.rules = $"<b>{Range(Balance.TreasureGold(heroes))} gold</b> for the team.\nEach hero takes <b>1 of 3 rare cards</b> in their colours.";
-                    t.flavor = "No fight, no risk.";
+                    t.rules = $"<b>{Range(Balance.TreasureGold(heroes))} gold</b>\nEach hero picks 1 of 3 rares";
                     break;
                 case Encounter.Kinds.Campfire:
                     t.title = "Campfire";
-                    t.rules = $"Each hero chooses:\n• <b>Rest</b>: heal {Rooms.RestHeal} HP.\n• <b>Train</b>: +{Rooms.TrainMaxHp} max HP.";
-                    t.flavor = "A safe place to catch your breath.";
+                    t.rules = $"<b>Rest:</b> heal {Rooms.RestHeal} HP\n<b>Train:</b> +{Rooms.TrainMaxHp} max HP";
                     break;
                 case Encounter.Kinds.Mystery:
                     t.title = "Uncharted Path";
-                    t.rules = "Nobody knows what waits down this road.\nMost likely an event or a treasure… sometimes an ambush.";
+                    t.rules = "Unknown";
                     t.notes.Add(("Odds", "Event 45% · Treasure 20% · Campfire 10% · Battle 17% · Elite 8%"));
                     break;
                 case Encounter.Kinds.Event:
                     if (e.eventId != null && Rooms.Events.TryGetValue(e.eventId, out var ev))
                     {
                         t.title = ev.title;
-                        t.flavor = ev.text;
-                        t.rules = "Each hero chooses:\n" + string.Join("\n", ev.options.Select(o => "• <b>" + Rooms.Option(o).title + "</b>: " + Rooms.Option(o).about));
+                        t.rules = string.Join("\n", ev.options.Where(o => o != "leave")
+                            .Select(o => "<b>" + Rooms.Option(o).title + ":</b> " + Rooms.Option(o).about));
                     }
-                    else { t.title = "Event"; t.rules = "Something unexpected."; }
+                    else { t.title = "Event"; t.rules = ""; }
                     break;
                 default:
                     t.title = kindName;
                     t.rules = "";
                     break;
             }
-            if (e.revealed) t.notes.Insert(0, ("Uncharted Path", "This road was a mystery. It turned out to be this."));
+            if (e.revealed) t.notes.Insert(0, ("Uncharted Path", "Revealed"));
             return t;
         }
     }

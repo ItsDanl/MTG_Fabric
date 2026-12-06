@@ -95,6 +95,11 @@ namespace MTGFabric.Game
         /// <summary>Without team data (older server), everyone else counts as an opponent.</summary>
         public bool IsOpponent(PlayerState p) => Me == null || Me.opponentIds.Count == 0 || Me.opponentIds.Contains(p.id);
 
+        /// <summary>The table's pacing (see <see cref="Pump"/>); null = apply everything at once.</summary>
+        public IPacing Pace;
+        float holdUntil;
+        ServerMessage leadPlayedFor;
+
         /// <summary>Drains everything the network thread received. Main thread only.</summary>
         public void Pump()
         {
@@ -105,10 +110,26 @@ namespace MTGFabric.Game
                 Log?.Invoke(diag);
                 changed = true;
             }
-            while (connection.Incoming.TryDequeue(out ServerMessage msg))
+            // Pacing: the table can hold the next messages for a moment so a big moment reads (attackers swinging in,
+            // combat damage landing) instead of everything arriving in one frame. Holds never drop a message.
+            float now = Pace != null ? UnityEngine.Time.unscaledTime : 0;
+            while (now >= holdUntil && connection.Incoming.TryPeek(out ServerMessage next))
             {
+                if (next is StateMessage upcoming && Pace != null && !ReferenceEquals(next, leadPlayedFor))
+                {
+                    float lead = Pace.Before(State, upcoming);
+                    leadPlayedFor = next;
+                    if (lead > 0) { holdUntil = now + lead; break; } // the screen plays its wind-up first
+                }
+                if (!connection.Incoming.TryDequeue(out ServerMessage msg)) break;
+                var before = State;
                 Apply(msg);
                 changed = true;
+                if (msg is StateMessage applied && Pace != null)
+                {
+                    float hold = Pace.After(before, applied);
+                    if (hold > 0) { holdUntil = now + hold; break; }
+                }
             }
             if (connection.Status == ConnectionStatus.Closed && FatalError == null && GameOver == null)
             {
@@ -460,4 +481,15 @@ namespace MTGFabric.Game
     }
 
     public enum CardHighlight { None, Playable, AutoTap, Selectable, Chosen }
+
+    /// <summary>
+    /// Lets the table slow the game down at big moments. <see cref="Before"/> sees the state about to be applied (the
+    /// table can start an animation on the board as it still is) and returns how long to wait before applying it;
+    /// <see cref="After"/> returns how long to wait after it before applying anything else.
+    /// </summary>
+    public interface IPacing
+    {
+        float Before(StateMessage current, StateMessage next);
+        float After(StateMessage before, StateMessage now);
+    }
 }

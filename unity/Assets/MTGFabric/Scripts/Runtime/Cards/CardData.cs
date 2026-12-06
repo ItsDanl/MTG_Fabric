@@ -15,6 +15,10 @@ namespace MTGFabric.Cards
     public sealed class CardInfo
     {
         public string name, type_line, mana_cost, set, collector_number;
+        /// <summary>Rules text and stats (for a card's text face while its picture loads). Double-faced: the front's.</summary>
+        public string oracle_text, power, toughness, loyalty;
+        /// <summary>Cache version: 2 = has rules text (older cache files are fetched again).</summary>
+        public int v;
         public float cmc;
         public List<string> color_identity = new List<string>();
 
@@ -94,7 +98,7 @@ namespace MTGFabric.Cards
 
         IEnumerator EnsureRoutine(List<string> names, Action done, Action<int, int> progress)
         {
-            var missing = names.Where(n => Cached(n) == null).ToList();
+            var missing = names.Where(n => Cached(n) == null || Cached(n).v < 2).ToList();
             for (int i = 0; i < missing.Count; i += 75)
             {
                 progress?.Invoke(i, missing.Count);
@@ -189,6 +193,11 @@ namespace MTGFabric.Cards
                 name = (string)card["name"],
                 type_line = (string)card["type_line"],
                 mana_cost = (string)card["mana_cost"] ?? (string)card["card_faces"]?[0]?["mana_cost"],
+                oracle_text = (string)card["oracle_text"] ?? (string)card["card_faces"]?[0]?["oracle_text"],
+                power = (string)card["power"] ?? (string)card["card_faces"]?[0]?["power"],
+                toughness = (string)card["toughness"] ?? (string)card["card_faces"]?[0]?["toughness"],
+                loyalty = (string)card["loyalty"] ?? (string)card["card_faces"]?[0]?["loyalty"],
+                v = 2,
                 set = (string)card["set"],
                 collector_number = (string)card["collector_number"],
                 cmc = (float?)card["cmc"] ?? 0,

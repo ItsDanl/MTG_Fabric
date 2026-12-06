@@ -34,8 +34,25 @@ namespace MTGFabric.Campaign
         public static void ApplyFightResult(RunState run, bool teamWon, IDictionary<string, int> finalLife)
         {
             run.curse = 0; // the Cursed Hoard's extra life lasted one fight
+            var record = new FightRecord
+            {
+                floor = run.path.Count, encounterId = run.Current?.id ?? -1, enemy = run.Current?.enemy, kind = run.Current?.kind, won = teamWon,
+            };
+            foreach (var h in run.heroes)
+            {
+                record.lifeBefore[h.id] = StartingLife(h);
+                int after = finalLife.TryGetValue(h.id, out int l) ? l : (teamWon ? h.hp : 0);
+                record.lifeAfter[h.id] = after;
+                var st = run.stats.Of(h.id);
+                st.damageTaken += Math.Max(0, StartingLife(h) - Math.Max(0, after));
+                if (after <= 0) st.fallen++;
+                st.lowestHp = Math.Min(st.lowestHp, Math.Max(0, after));
+            }
+            run.stats.fights.Add(record);
             if (!teamWon)
             {
+                foreach (var h in run.heroes)
+                    if (finalLife.TryGetValue(h.id, out int l)) h.hp = Math.Max(0, Math.Min(l, h.maxHp)); // as the run ended
                 run.status = RunState.Status.Lost;
                 return;
             }
@@ -58,7 +75,7 @@ namespace MTGFabric.Campaign
         {
             if (run.status != RunState.Status.Reward || !run.rewards.TryGetValue(heroId, out var options)) return false;
             if (card != null && !options.Contains(card)) return false;
-            if (card != null) run.inventory.Add(card);
+            if (card != null) { run.inventory.Add(card); run.stats.Of(heroId).cardsPicked++; }
             run.rewards.Remove(heroId);
             if (run.rewards.Count == 0) run.status = RunState.Status.Map;
             return true;
@@ -66,6 +83,14 @@ namespace MTGFabric.Campaign
 
         /// <summary>Heals a hero (never above max HP).</summary>
         public static void Heal(Hero h, int amount) => h.hp = Math.Min(h.maxHp, h.hp + Math.Max(0, amount));
+
+        /// <summary>Heals and counts it for the end screen.</summary>
+        public static void Heal(RunState run, Hero h, int amount)
+        {
+            int before = h.hp;
+            Heal(h, amount);
+            run.stats.Of(h.id).healed += h.hp - before;
+        }
 
         /// <summary>Raises max HP; current HP goes up by the same amount.</summary>
         public static void RaiseMaxHp(Hero h, int amount)
@@ -119,6 +144,12 @@ namespace MTGFabric.Campaign
         {
             var card = run.Card(cardId);
             if (card == null) return;
+            foreach (var v in run.votes)
+            {
+                var st = run.stats.Of(v.Key);
+                st.votesCast++;
+                if (v.Value == cardId) st.votesWon++;
+            }
             run.hunter = run.hand.FirstOrDefault(e => e.kind == Encounter.Kinds.Elite && e.id != cardId);
             if (run.hunter != null) run.hunter.hunting = true;
             run.current = card;

@@ -49,6 +49,37 @@ namespace MTGFabric.UI
         /// <summary>A short sideways shake (e.g. Forge refused the click).</summary>
         public void Shake() => shakeAge = 0;
 
+        Vector2 strikeTo;
+        float strikeAge = -1, strikeDelay;
+
+        /// <summary>
+        /// A combat swing: after <paramref name="delay"/>, the card draws back a little, lunges toward
+        /// <paramref name="towards"/> (an offset in its own space) and settles back.
+        /// </summary>
+        public void Strike(Vector2 towards, float delay)
+        {
+            strikeTo = towards;
+            strikeDelay = delay;
+            strikeAge = 0;
+        }
+
+        /// <summary>Length of a <see cref="Strike"/> (without its delay); the hit lands at <see cref="StrikeHit"/>.</summary>
+        public const float StrikeLength = 0.62f, StrikeHit = 0.3f;
+
+        Vector2 StrikeOffset()
+        {
+            if (strikeAge < 0) return Vector2.zero;
+            strikeAge += Time.unscaledDeltaTime;
+            float t = strikeAge - strikeDelay;
+            if (t <= 0) return Vector2.zero;
+            if (t >= StrikeLength) { strikeAge = -1; return Vector2.zero; }
+            float k;
+            if (t < 0.14f) k = -0.12f * Mathf.Sin(t / 0.14f * Mathf.PI * 0.5f);           // wind-up: draw back
+            else if (t < StrikeHit) { float u = (t - 0.14f) / (StrikeHit - 0.14f); k = Mathf.Lerp(-0.12f, 1f, u * u); } // lunge (accelerating)
+            else { float u = (t - StrikeHit) / (StrikeLength - StrikeHit); k = 1 - (1 - Mathf.Pow(1 - u, 3)); } // recoil home
+            return strikeTo * k;
+        }
+
         /// <summary>The layer that moves the card's visuals (for animations and hand poses).</summary>
         public RectTransform Motion => motion;
 
@@ -119,7 +150,7 @@ namespace MTGFabric.UI
             }
             float bob = bobAmp > 0 ? Mathf.Sin(Time.unscaledTime * 1.8f + (card?.id ?? 0)) * bobAmp : 0;
             leanNow = Vector2.Lerp(leanNow, Lean, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
-            motion.anchoredPosition = motionOffset + new Vector2(shake, bob) + Lift + leanNow;
+            motion.anchoredPosition = motionOffset + new Vector2(shake, bob) + Lift + leanNow + StrikeOffset();
             if (!Mathf.Approximately(shownTapAngle, tapAngle))
             {
                 shownTapAngle = Mathf.Lerp(shownTapAngle, tapAngle, t);
@@ -186,6 +217,27 @@ namespace MTGFabric.UI
                 type.rectTransform.anchorMin = new Vector2(0, 0.42f);
                 type.rectTransform.anchorMax = new Vector2(1, 0.58f);
 
+                // What it does (rules text, power/toughness), so a card reads before its picture arrives.
+                if (!string.IsNullOrEmpty(card.text))
+                {
+                    var rules = Ui.Text(inner.transform, Icons.Symbols(card.text), fs * 0.72f, Theme.Text, TextAlignmentOptions.TopLeft, "Rules");
+                    rules.rectTransform.anchorMin = new Vector2(0, 0.06f);
+                    rules.rectTransform.anchorMax = new Vector2(1, 0.42f);
+                    rules.rectTransform.offsetMin = new Vector2(4, 0);
+                    rules.rectTransform.offsetMax = new Vector2(-4, 0);
+                    rules.enableAutoSizing = true;
+                    rules.fontSizeMin = Mathf.Max(5, fs * 0.45f);
+                    rules.fontSizeMax = fs * 0.72f;
+                    rules.overflowMode = TextOverflowModes.Ellipsis;
+                    rules.raycastTarget = false;
+                }
+                if (card.power.HasValue && card.toughness.HasValue)
+                {
+                    var pt = Ui.Text(inner.transform, card.power + "/" + card.toughness, fs, Theme.Text, TextAlignmentOptions.BottomRight, "PT");
+                    Ui.Stretch(pt.rectTransform, 4, 2, 4, 0);
+                    pt.fontStyle = FontStyles.Bold;
+                    pt.raycastTarget = false;
+                }
                 if (!string.IsNullOrEmpty(card.manaCost) && card.manaCost != "no cost")
                 {
                     var cost = Ui.Text(inner.transform, Icons.ManaCost(card.manaCost), fs * 0.85f, Theme.TextDim, TextAlignmentOptions.TopRight, "Cost");

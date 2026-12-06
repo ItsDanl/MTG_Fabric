@@ -121,6 +121,30 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void TheRunKeepsScoreForTheEndScreen()
+        {
+            var run = Run();
+            run.Hero("ana").hp = 8;
+            CampaignRules.Vote(run, "ana", 1);
+            CampaignRules.Vote(run, "ben", 2);
+            run.pathfinder = 0; // Ana breaks the tie
+            CampaignRules.MoveTo(run, CampaignRules.VoteResult(run).Value);
+            CampaignRules.ApplyFightResult(run, true, new Dictionary<string, int> { ["ana"] = 3, ["ben"] = -2, ["ai1"] = 10 });
+            Assert.AreEqual(5, run.stats.Of("ana").damageTaken);
+            Assert.AreEqual(10, run.stats.Of("ben").damageTaken, "life below 0 counts down to 0");
+            Assert.AreEqual(1, run.stats.Of("ben").fallen);
+            Assert.AreEqual(1, run.stats.Of("ana").votesWon);
+            Assert.AreEqual(0, run.stats.Of("ben").votesWon);
+            Assert.AreEqual(1, run.stats.fights.Count);
+            Assert.IsTrue(run.stats.fights[0].won);
+            run.gold = 50;
+            run.shopCards.Add("Shock");
+            Assert.IsTrue(Rooms.Buy(run, "ben", "Shock"));
+            Assert.AreEqual(Rooms.ShopCardPrice, run.stats.goldSpent);
+            Assert.AreEqual(1, run.stats.Of("ben").cardsBought);
+        }
+
+        [Test]
         public void DeckSizeItemsRaiseTheLimit()
         {
             var h = new Hero { items = { "Satchel", "Bigger Pockets" } };

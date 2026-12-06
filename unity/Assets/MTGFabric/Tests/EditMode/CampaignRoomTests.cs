@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MTGFabric.Campaign;
 using NUnit.Framework;
 
@@ -123,7 +124,7 @@ namespace MTGFabric.Tests
             var run = At(Encounter.Kinds.Event);
             Assert.IsNotNull(run.eventId);
             CollectionAssert.AreEqual(Rooms.Events[run.eventId].options, run.choices["ana"]);
-            foreach (string id in run.choices["ana"]) Assert.IsNotEmpty(Rooms.Option(id).about);
+            foreach (string id in run.choices["ana"].Where(o => o != "leave")) Assert.IsNotEmpty(Rooms.Option(id).about);
         }
 
         [Test]
@@ -183,7 +184,7 @@ namespace MTGFabric.Tests
         public void EveryEventOptionIsExplained()
         {
             foreach (var ev in Rooms.Events)
-                foreach (string o in ev.Value.options)
+                foreach (string o in ev.Value.options.Where(o => o != "leave"))
                     Assert.IsNotEmpty(Rooms.Option(o).about, ev.Key + ": " + o);
         }
     }

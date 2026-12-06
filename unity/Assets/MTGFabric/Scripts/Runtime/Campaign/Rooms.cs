@@ -30,23 +30,23 @@ namespace MTGFabric.Campaign
 
         static readonly Dictionary<string, RoomOption> Catalogue = new[]
         {
-            new RoomOption("rest", "Rest", $"Heal {RestHeal} HP."),
-            new RoomOption("train", "Train", $"+{TrainMaxHp} max HP."),
-            new RoomOption("heal", "Healer", $"Heal {ShopHeal} HP for {ShopHealPrice} gold."),
-            new RoomOption("reroll", "Reroll", "New cards and equipment."),
-            new RoomOption("leave", "Leave", "Done here."),
-            new RoomOption("glade.rest", "Rest a while", "Heal 3 HP."),
-            new RoomOption("glade.forage", "Forage", "+10 gold for the team."),
-            new RoomOption("altar.offer", "Offer blood", "Lose 3 HP (never below 1). +30 gold for the team."),
-            new RoomOption("hermit.tea", "Share their tea", "Heal 5 HP."),
-            new RoomOption("hermit.lesson", "Ask for a lesson", "+1 max HP."),
-            new RoomOption("gambler.bet", "Bet 20 gold", "Half the time it comes back doubled."),
-            new RoomOption("hoard.take", "Fill your pockets", $"+{HoardGold} gold for the team. The next enemy starts with +{HoardCurse} life."),
-            new RoomOption("armory.take", "Take the gear", $"A random piece of equipment for you. Lose {ArmoryCost} HP (never below 1)."),
-            new RoomOption("well.wish", "Make a wish", $"Toss in {WellPrice} gold: +1 max HP."),
-            new RoomOption("sparring.fight", "Step into the ring", "Lose 3 HP (never below 1). +2 max HP."),
-            new RoomOption("sparring.watch", "Watch and learn", "Heal 2 HP."),
-            new RoomOption("seer.read", "Have your fortune read", $"Pay {SeerPrice} gold: the next road shows one more card."),
+            new RoomOption("rest", "Rest", $"Heal {RestHeal} HP"),
+            new RoomOption("train", "Train", $"+{TrainMaxHp} max HP"),
+            new RoomOption("heal", "Healer", $"+{ShopHeal} HP · {ShopHealPrice} gold"),
+            new RoomOption("reroll", "Reroll", ""),
+            new RoomOption("leave", "Leave", ""),
+            new RoomOption("glade.rest", "Rest a while", "Heal 3 HP"),
+            new RoomOption("glade.forage", "Forage", "+10 gold"),
+            new RoomOption("altar.offer", "Offer blood", "−3 HP, +30 gold"),
+            new RoomOption("hermit.tea", "Share their tea", "Heal 5 HP"),
+            new RoomOption("hermit.lesson", "Ask for a lesson", "+1 max HP"),
+            new RoomOption("gambler.bet", "Bet 20 gold", "50%: +20 gold, else −20"),
+            new RoomOption("hoard.take", "Fill your pockets", $"+{HoardGold} gold, next enemy +{HoardCurse} life"),
+            new RoomOption("armory.take", "Take the gear", $"Random equipment, −{ArmoryCost} HP"),
+            new RoomOption("well.wish", "Make a wish", $"−{WellPrice} gold, +1 max HP"),
+            new RoomOption("sparring.fight", "Step into the ring", "−3 HP, +2 max HP"),
+            new RoomOption("sparring.watch", "Watch and learn", "Heal 2 HP"),
+            new RoomOption("seer.read", "Have your fortune read", $"−{SeerPrice} gold, next floor deals 5 cards"),
         }.ToDictionary(o => o.id);
 
         /// <summary>Events: a title, what happens, and the choices (every event can be walked away from).</summary>
@@ -79,7 +79,7 @@ namespace MTGFabric.Campaign
             {
                 case Encounter.Kinds.Campfire:
                     options = new[] { "rest", "train" };
-                    foreach (var ai in run.heroes.Where(h => h.ai)) CampaignRules.Heal(ai, RestHeal);
+                    foreach (var ai in run.heroes.Where(h => h.ai)) CampaignRules.Heal(run, ai, RestHeal);
                     break;
                 case Encounter.Kinds.Event:
                     if (node.eventId == null || !Events.ContainsKey(node.eventId))
@@ -138,30 +138,35 @@ namespace MTGFabric.Campaign
                 !options.Contains(optionId)) return false;
             switch (optionId)
             {
-                case "rest": CampaignRules.Heal(hero, RestHeal); break;
+                case "rest": CampaignRules.Heal(run, hero, RestHeal); break;
                 case "train": CampaignRules.RaiseMaxHp(hero, TrainMaxHp); break;
                 case "heal":
                     if (run.gold < ShopHealPrice || hero.hp >= hero.maxHp) return false;
                     run.gold -= ShopHealPrice;
-                    CampaignRules.Heal(hero, ShopHeal);
+                    run.stats.goldSpent += ShopHealPrice;
+                    CampaignRules.Heal(run, hero, ShopHeal);
                     return true; // still in the shop
                 case "reroll":
                     if (run.gold < RerollCost(run)) return false;
                     run.gold -= RerollCost(run);
+                    run.stats.goldSpent += RerollCost(run);
+                    run.stats.rerolls++;
                     run.rerolls++;
                     run.shopCards.Clear(); // the host stocks the shelf again
                     run.shopItems.Clear();
                     return true;
-                case "glade.rest": CampaignRules.Heal(hero, 3); break;
-                case "glade.forage": run.gold += 10; break;
-                case "altar.offer": hero.hp = Math.Max(1, hero.hp - 3); run.gold += 30; break;
-                case "hermit.tea": CampaignRules.Heal(hero, 5); break;
+                case "glade.rest": CampaignRules.Heal(run, hero, 3); break;
+                case "glade.forage": run.gold += 10; run.stats.goldEarned += 10; break;
+                case "altar.offer": hero.hp = Math.Max(1, hero.hp - 3); run.gold += 30; run.stats.goldEarned += 30; break;
+                case "hermit.tea": CampaignRules.Heal(run, hero, 5); break;
                 case "hermit.lesson": CampaignRules.RaiseMaxHp(hero, 1); break;
                 case "gambler.bet":
                     if (run.gold < 20) return false;
-                    run.gold += rng.Next(2) == 0 ? 20 : -20;
+                    bool win = rng.Next(2) == 0;
+                    run.gold += win ? 20 : -20;
+                    if (win) run.stats.goldEarned += 20; else run.stats.goldSpent += 20;
                     break;
-                case "hoard.take": run.gold += HoardGold; run.curse += HoardCurse; break;
+                case "hoard.take": run.gold += HoardGold; run.stats.goldEarned += HoardGold; run.curse += HoardCurse; break;
                 case "armory.take":
                 {
                     var worn = new HashSet<string>(hero.items);
@@ -174,13 +179,15 @@ namespace MTGFabric.Campaign
                 case "well.wish":
                     if (run.gold < WellPrice) return false;
                     run.gold -= WellPrice;
+                    run.stats.goldSpent += WellPrice;
                     CampaignRules.RaiseMaxHp(hero, 1);
                     break;
                 case "sparring.fight": hero.hp = Math.Max(1, hero.hp - 3); CampaignRules.RaiseMaxHp(hero, 2); break;
-                case "sparring.watch": CampaignRules.Heal(hero, 2); break;
+                case "sparring.watch": CampaignRules.Heal(run, hero, 2); break;
                 case "seer.read":
                     if (run.gold < SeerPrice || run.foresight > 0) return false;
                     run.gold -= SeerPrice;
+                    run.stats.goldSpent += SeerPrice;
                     run.foresight = 1;
                     break;
             }
@@ -194,6 +201,9 @@ namespace MTGFabric.Campaign
             if (!IsShop(run) || !run.choices.ContainsKey(heroId) || card == null || !run.shopCards.Contains(card)) return false;
             if (run.gold < ShopCardPrice) return false;
             run.gold -= ShopCardPrice;
+            run.stats.goldSpent += ShopCardPrice;
+            run.stats.cardsBought++;
+            run.stats.Of(heroId).cardsBought++;
             run.shopCards[run.shopCards.IndexOf(card)] = SoldPrefix + card; // stays on the shelf, marked sold
             run.inventory.Add(card);
             return true;
@@ -206,6 +216,9 @@ namespace MTGFabric.Campaign
             if (!IsShop(run) || hero == null || !run.choices.ContainsKey(heroId) || item == null || !run.shopItems.Contains(item.name)) return false;
             if (run.gold < item.price) return false;
             run.gold -= item.price;
+            run.stats.goldSpent += item.price;
+            run.stats.itemsBought++;
+            run.stats.Of(heroId).itemsBought++;
             run.shopItems[run.shopItems.IndexOf(item.name)] = SoldPrefix + item.name;
             Items.Equip(hero, item, contentRoot);
             return true;

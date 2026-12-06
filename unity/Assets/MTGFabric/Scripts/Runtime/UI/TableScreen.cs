@@ -18,7 +18,7 @@ namespace MTGFabric.UI
     /// Everything is redrawn from <see cref="GameSession"/> whenever Forge sends something new.
     /// Clicks only send actions; nothing on screen changes until Forge answers.
     /// </summary>
-    public sealed class TableScreen
+    public sealed class TableScreen : IPacing
     {
         readonly GameSession session;
         readonly RectTransform root;
@@ -92,6 +92,7 @@ namespace MTGFabric.UI
             root = Ui.Stretch(table.rectTransform);
             Build();
             session.Changed += Refresh;
+            session.Pace = this; // combat reads: swings play before damage lands, and the board holds a moment after
             session.Notice += ShowNotice;
             session.Emote += ShowEmote;
             session.GameLogAdded += ShowPlayerEvent;
@@ -244,7 +245,11 @@ namespace MTGFabric.UI
             payLifeButton.gameObject.SetActive(false);
             // Forge relabels this button by context: Cancel / End Turn / Mulligan / Undo / No blocks...
             // (Z also sends Forge's undo; see FabricApp.HandleKeyboard.)
-            cancelButton = Ui.Button(actions, "Cancel", () => session.PressCancel(), 16, "Cancel");
+            cancelButton = Ui.Button(actions, "Cancel", () =>
+            {
+                if (DeclaringBlocks) ClearBlocks(); // Forge's button is off while blocking: ours clears the blocks
+                else session.PressCancel();
+            }, 16, "Cancel");
             Ui.Size(cancelButton, -1, 40);
             Theme.Ghost(cancelButton);
             okButton = Ui.Primary(Ui.Button(actions, "OK", () => session.PressOk(), 24, "OK"));
@@ -851,8 +856,16 @@ namespace MTGFabric.UI
             Ui.SetLabel(okButton, ContextLabel(p?.message ?? "", b.ok.label));
             okButton.interactable = live && b.ok.enabled;
             okGlow.gameObject.SetActive(okButton.interactable);
-            Ui.SetLabel(cancelButton, SecondLabel(b.cancel.label));
-            cancelButton.interactable = live && b.cancel.enabled;
+            if (DeclaringBlocks)
+            {
+                Ui.SetLabel(cancelButton, "Clear blocks");
+                cancelButton.interactable = live && (MyBlockers().Count > 0 || pendingBlocker >= 0);
+            }
+            else
+            {
+                Ui.SetLabel(cancelButton, SecondLabel(b.cancel.label));
+                cancelButton.interactable = live && b.cancel.enabled;
+            }
             payLifeButton.gameObject.SetActive(live && CanPayLife());
 
             var st = session.State;
@@ -1178,6 +1191,71 @@ namespace MTGFabric.UI
             var w = at.GetComponent<CardWidget>();
             if (w != null) Juice.Punch(w.Motion, 0.22f);
             ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.6f, 0.18f);
+        }
+
+        // ------------------------------------------------------------------
+        //  Combat pacing: you can see who hit whom
+        // ------------------------------------------------------------------
+
+        static bool IsDamageStep(string phase) => phase == "COMBAT_DAMAGE" || phase == "COMBAT_FIRST_STRIKE_DAMAGE";
+
+        /// <summary>
+        /// Before combat damage is applied: every attacker swings at what it hits (its first blocker, else the
+        /// player or planeswalker it attacks), one after another, and blockers swing back. The damage state is applied
+        /// as the last swing lands, so the numbers and deaths come with the hits.
+        /// </summary>
+        public float Before(StateMessage current, StateMessage next)
+        {
+            // Forge often sends no state for the damage step itself (nobody stops there): the next state can already
+            // be after combat. So: the last state with a combat, followed by the damage step or by no combat at all.
+            if (current == null || current.combat.Count == 0) return 0;
+            bool damage = IsDamageStep(next.phase) && current.phase != next.phase;
+            if (!damage && next.combat.Count > 0) return 0;
+            string sig = current.turn + ":" + string.Join(",", current.combat.Select(c => c.attackerId));
+            if (sig == lastSwing) return 0; // first strike, then regular damage: one swing per combat
+            lastSwing = sig;
+            int i = 0;
+            foreach (var a in current.combat)
+            {
+                var attacker = Get(cardAnchors, a.attackerId);
+                RectTransform target = a.blockerIds.Count > 0 ? Get(cardAnchors, a.blockerIds[0])
+                    : a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : Get(cardAnchors, a.defenderId);
+                if (attacker == null || target == null) continue;
+                float delay = i * StrikeGap;
+                Swing(attacker, target, a.blockerIds.Count > 0 ? 0.55f : 0.72f, delay);
+                foreach (int b in a.blockerIds) Swing(Get(cardAnchors, b), attacker, 0.3f, delay);
+                i++;
+            }
+            if (i == 0) return 0;
+            holdAfterSwing = true;
+            Sfx.Play("spell");
+            return CardWidget.StrikeHit + StrikeGap * (i - 1);
+        }
+
+        /// <summary>After a state: hold a moment when attackers were just declared (see them come in) and after
+        /// combat damage (see the numbers and what died) before the game moves on.</summary>
+        public float After(StateMessage before, StateMessage now)
+        {
+            if (holdAfterSwing) { holdAfterSwing = false; if (!now.gameOver) return DamageHold; }
+            if (before == null || now.gameOver) return 0;
+            // Their attack comes in: a beat to see the attackers lean in before anything else (your own clicks
+            // while declaring attackers are never held).
+            bool theirs = session.Me != null && now.activePlayerId != session.Me.id;
+            if (theirs && before.combat.Count == 0 && now.combat.Count > 0) return AttackHold;
+            return 0;
+        }
+
+        const float StrikeGap = 0.22f, DamageHold = 1.1f, AttackHold = 0.55f;
+        string lastSwing;
+        bool holdAfterSwing;
+
+        void Swing(RectTransform from, RectTransform to, float reach, float delay)
+        {
+            var w = from != null ? from.GetComponent<CardWidget>() : null;
+            if (w == null || to == null) return;
+            Vector2 offset = from.InverseTransformPoint(to.TransformPoint(to.rect.center)) - (Vector3)from.rect.center;
+            w.Strike(offset * reach, delay);
+            Ui.GetOrAdd<DrawOnTop>(w.gameObject).For(delay + CardWidget.StrikeLength);
         }
 
         /// <summary>Life lost or gained floats up next to the player, with a hit sound for damage.</summary>
@@ -1987,6 +2065,11 @@ namespace MTGFabric.UI
             var card = target.GetComponentInParent<CardWidget>();
             if (prompt.StartsWith("Select creatures to block") && card != null && session.CombatOf(card.CardId)?.attackerId == card.CardId)
             {
+                // Already blocking something else: leave that block first (Forge won't move it by itself).
+                var current = session.State?.combat?.FirstOrDefault(e => e.blockerIds.Contains(myCreatureId));
+                if (current != null && current.attackerId == card.CardId) return; // dropped where it already is
+                if (current != null) Unblock(myCreatureId);
+                pendingBlocker = -1;
                 session.ClickCard(card.CardId);
                 session.ClickCard(myCreatureId);
             }
@@ -2362,11 +2445,47 @@ namespace MTGFabric.UI
                 Refresh();
                 return true;
             }
-            if (isBlocking || MyZoneOf(c.id) != "battlefield" || !c.IsCreature) return false; // Forge: unblock, or not ours
+            if (MyZoneOf(c.id) != "battlefield" || !c.IsCreature) return false; // not ours
+            if (isBlocking)
+            {
+                // Pick an assigned blocker up again: it leaves its block and waits for a new attacker (click another
+                // attacker to move it, click it again to leave it out). Forge only removes a blocker while its own
+                // attacker is the selected one, so select that attacker first.
+                Unblock(c.id);
+                pendingBlocker = c.id;
+                Sfx.Play("click");
+                Refresh();
+                return true;
+            }
             pendingBlocker = pendingBlocker == c.id ? -1 : c.id; // a second click puts it down again
             Sfx.Play("click");
             Refresh();
             return true;
+        }
+
+        /// <summary>Takes my creature out of the block it is in (Forge: select its attacker, then click it).</summary>
+        void Unblock(int blockerId)
+        {
+            var entry = session.State?.combat?.FirstOrDefault(e => e.blockerIds.Contains(blockerId));
+            if (entry == null) return;
+            session.ClickCard(entry.attackerId);
+            session.ClickCard(blockerId);
+        }
+
+        bool DeclaringBlocks => (session.Prompt?.message ?? "").StartsWith("Select creatures to block");
+
+        /// <summary>My creatures that are blocking right now (while I declare blocks).</summary>
+        List<int> MyBlockers() =>
+            session.State?.combat == null ? new List<int>() :
+            session.State.combat.SelectMany(e => e.blockerIds).Where(id => MyZoneOf(id) == "battlefield").Distinct().ToList();
+
+        /// <summary>"Clear blocks": every block I declared is taken back (Forge has no button for it).</summary>
+        void ClearBlocks()
+        {
+            foreach (int id in MyBlockers()) Unblock(id);
+            pendingBlocker = -1;
+            Sfx.Play("click");
+            Refresh();
         }
 
         (int attacker, int blocker, float at)? blockCheck;
@@ -2653,6 +2772,34 @@ namespace MTGFabric.UI
             Ui.Clickable(box.gameObject, () => Object.Destroy(box.gameObject)); // click to dismiss
             box.gameObject.AddComponent<FadeOut>().Duration = error ? 9f : 6f;
             for (int i = toasts.childCount - 1; i >= 4; i--) Object.Destroy(toasts.GetChild(i).gameObject);
+        }
+    }
+
+    /// <summary>Draws a card above the rest of the table for a while (a swinging attacker crossing other cards).</summary>
+    public sealed class DrawOnTop : MonoBehaviour
+    {
+        float until;
+        Canvas canvas;
+        GraphicRaycaster raycaster;
+        int stage;
+
+        public void For(float seconds)
+        {
+            until = Mathf.Max(until, Time.unscaledTime + seconds);
+            if (canvas != null || GetComponent<Canvas>() != null) return; // already drawn on its own layer
+            canvas = gameObject.AddComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = 25; // under lifted hand cards (30) and the hover preview (100)
+            raycaster = gameObject.AddComponent<GraphicRaycaster>(); // a nested canvas needs its own to stay clickable
+        }
+
+        void Update()
+        {
+            if (Time.unscaledTime < until) return;
+            // The raycaster depends on the canvas: remove it first, the canvas a frame later.
+            if (stage == 0 && raycaster != null) { Destroy(raycaster); stage = 1; return; }
+            if (canvas != null) Destroy(canvas);
+            Destroy(this);
         }
     }
 }

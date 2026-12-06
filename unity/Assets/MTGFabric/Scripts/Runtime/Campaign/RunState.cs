@@ -36,6 +36,8 @@ namespace MTGFabric.Campaign
         public int foresight;
         /// <summary>The Cursed Hoard: the next enemy starts with this much more life.</summary>
         public int curse;
+        /// <summary>What happened this run (the end screen's numbers).</summary>
+        public RunStats stats = new RunStats();
         /// <summary>The id of <see cref="current"/>, or -1 (the fight in progress is told apart by it).</summary>
         [Newtonsoft.Json.JsonIgnore] public int position => current?.id ?? -1;
         public List<Hero> heroes = new List<Hero>();
@@ -94,5 +96,35 @@ namespace MTGFabric.Campaign
         public List<string> items = new List<string>();
 
         public bool Dead => hp <= 0;
+    }
+
+    /// <summary>Counters for the end-of-run screen. Kept by the rules as things happen; never used for decisions.</summary>
+    public sealed class RunStats
+    {
+        public int goldEarned, goldSpent, cardsBought, itemsBought, rerolls;
+        public List<FightRecord> fights = new List<FightRecord>();
+        public Dictionary<string, HeroStats> heroes = new Dictionary<string, HeroStats>();
+
+        public HeroStats Of(string heroId)
+        {
+            if (heroId == null) return new HeroStats();
+            if (!heroes.TryGetValue(heroId, out var h)) heroes[heroId] = h = new HeroStats();
+            return h;
+        }
+    }
+
+    public sealed class HeroStats
+    {
+        public int damageTaken, healed, fallen, cardsBought, itemsBought, cardsPicked, votesCast, votesWon;
+        public int lowestHp = int.MaxValue;
+    }
+
+    /// <summary>One fight: who, where, and each hero's life before and after.</summary>
+    public sealed class FightRecord
+    {
+        public int floor, encounterId;
+        public string enemy, kind;
+        public bool won;
+        public Dictionary<string, int> lifeBefore = new Dictionary<string, int>(), lifeAfter = new Dictionary<string, int>();
     }
 }
