@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using MTGFabric.Cards;
 using TMPro;
 using UnityEngine;
@@ -23,7 +24,10 @@ namespace MTGFabric.UI
             open = null;
         }
 
-        public static void Show(Transform canvas, string cardName)
+        /// <summary>At most this many printings at first (a basic land has hundreds); "Show all" adds the rest.</summary>
+        const int FirstPage = 40;
+
+        public static void Show(Transform canvas, string cardName, bool all = false)
         {
             if (string.IsNullOrEmpty(cardName)) return;
             Close();
@@ -32,7 +36,7 @@ namespace MTGFabric.UI
             var root = Ui.Stretch(scrim.rectTransform);
             var c = scrim.gameObject.AddComponent<Canvas>();
             c.overrideSorting = true;
-            c.sortingOrder = 150; // above the table and its hover preview
+            c.sortingOrder = 250; // above the table, its decisions and hover preview (tooltips are 200)
             scrim.gameObject.AddComponent<GraphicRaycaster>();
             open = scrim.gameObject.AddComponent<PrintingPicker>();
             Ui.Clickable(scrim.gameObject, Close);
@@ -54,7 +58,7 @@ namespace MTGFabric.UI
             view.GetComponent<Image>().color = Color.clear;
             UnityEngine.Object.DestroyImmediate(grid.GetComponent<VerticalLayoutGroup>());
             var g = grid.gameObject.AddComponent<GridLayoutGroup>();
-            g.cellSize = new Vector2(CardWidget.BaseWidth * 2f, CardWidget.BaseHeight * 2f + 26);
+            g.cellSize = new Vector2(146, 204 + 26); // Scryfall's small image, shown at its own size
             g.spacing = new Vector2(16, 16);
             g.childAlignment = TextAnchor.UpperCenter;
             scroll.scrollSensitivity = 40;
@@ -73,7 +77,10 @@ namespace MTGFabric.UI
                     Ui.Size(none, 400, 60);
                     return;
                 }
-                foreach (var p in prints)
+                var shown = all ? prints : prints.Take(FirstPage).ToList();
+                if (shown.Count < prints.Count)
+                    MenuScreen.Choice(bar, "Show all " + prints.Count, false, () => Show(canvas, cardName, true));
+                foreach (var p in shown)
                 {
                     string printing = CardImages.Printing(p.set, p.collector_number);
                     bool current = string.Equals(printing, mine, StringComparison.OrdinalIgnoreCase);
@@ -83,12 +90,11 @@ namespace MTGFabric.UI
                     frame.rectTransform.anchorMax = Vector2.one;
                     frame.rectTransform.offsetMin = new Vector2(0, 26);
                     frame.rectTransform.offsetMax = Vector2.zero;
-                    frame.gameObject.AddComponent<Mask>();
                     var img = Ui.Rect(frame.transform, "Image").gameObject.AddComponent<RawImage>();
-                    Ui.Stretch(img.rectTransform);
+                    Ui.Stretch(img.rectTransform, 2, 2, 2, 2);
                     img.raycastTarget = false;
                     img.enabled = false;
-                    CardImages.Instance.Get(p.name, printing, tex => { if (img != null) { img.texture = tex; img.enabled = true; } }, exact: true);
+                    CardImages.Instance.Get(p.name, printing, tex => { if (img != null) { img.texture = tex; img.enabled = true; } }, exact: true, small: true);
                     if (current) Ui.Glow(frame.rectTransform, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.9f), 10).sprite = Theme.Soft;
                     var label = Ui.Text(cell, p.set.ToUpperInvariant() + " · " + p.collector_number, 13, current ? Theme.Gold : Theme.TextDim, TextAlignmentOptions.Center);
                     label.rectTransform.anchorMin = Vector2.zero;

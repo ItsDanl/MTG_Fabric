@@ -49,11 +49,12 @@ namespace MTGFabric.Cards
         /// "The Prismatic Bridge"): the card is looked up first so the picture of that side is used, not the front.</param>
         /// <param name="art">The art alone (Scryfall's art crop), not the whole card: encounter cards frame it themselves.</param>
         /// <param name="exact">This printing, even if you prefer another (the printing pickers).</param>
-        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false, bool exact = false)
+        /// <param name="small">Scryfall's small image (146×204, a few KB): for grids of many printings.</param>
+        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false, bool exact = false, bool small = false)
         {
             if (string.IsNullOrEmpty(name)) return;
             if (!art && !exact) setCode = PreferredPrintings.Get(name) ?? setCode; // the art you picked (P) wins everywhere
-            string key = Key(name, setCode) + (art ? ArtSuffix : "");
+            string key = Key(name, setCode) + (art ? ArtSuffix : "") + (small ? SmallTag : "");
             if (memory.TryGetValue(key, out var tex)) { onReady(tex); return; }
             if (failed.Contains(key)) return;
 
@@ -61,8 +62,9 @@ namespace MTGFabric.Cards
             {
                 waiting[key] = list = new List<Action<Texture2D>>();
                 string path = FilePath(key);
-                if (File.Exists(path)) StartCoroutine(LoadFromDisk(key, name, art ? ArtSuffix : setCode, path, face));
-                else queue.Enqueue((key, name, art ? ArtSuffix : setCode, face));
+                string slot = art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
+                if (File.Exists(path)) StartCoroutine(LoadFromDisk(key, name, slot, path, face));
+                else queue.Enqueue((key, name, slot, face));
             }
             list.Add(onReady);
         }
@@ -88,11 +90,14 @@ namespace MTGFabric.Cards
                 var (key, name, set, face) = queue.Dequeue();
                 Texture2D tex = null;
                 bool busy = false;
-                if (set == ArtSuffix)
+                if (set == ArtSuffix || (set != null && set.EndsWith(SmallTag)))
                 {
-                    // Art crop of any printing (encounter cards): one request, no printing lookups.
-                    string artUrl = "https://api.scryfall.com/cards/named?format=image&version=art_crop&exact=" + UnityWebRequest.EscapeURL(name);
-                    using (var req = new UnityWebRequest(artUrl, "GET", Decoder(), null))
+                    // Art crop of any printing (encounter cards), or a printing's small image (printing grids):
+                    // one request, no printing lookups, no mipmaps.
+                    string artUrl = set == ArtSuffix
+                        ? "https://api.scryfall.com/cards/named?format=image&version=art_crop&exact=" + UnityWebRequest.EscapeURL(name)
+                        : Url(name, set.Substring(0, set.Length - SmallTag.Length) is var s0 && s0.Length > 0 ? s0 : null).Replace("version=normal", "version=small");
+                    using (var req = new UnityWebRequest(artUrl, "GET", Decoder(set == ArtSuffix), null))
                     {
                         req.SetRequestHeader("User-Agent", UserAgent);
                         req.SetRequestHeader("Accept", "image/*");
@@ -188,11 +193,11 @@ namespace MTGFabric.Cards
         }
 
         // GPU-only texture with mipmaps (cards are drawn at many sizes); nothing reads card pixels on the CPU.
-        static DownloadHandlerTexture Decoder()
+        static DownloadHandlerTexture Decoder(bool mipmaps = true)
         {
             var p = DownloadedTextureParams.Default;
             p.readable = false;
-            p.mipmapChain = true;
+            p.mipmapChain = mipmaps;
             return new DownloadHandlerTexture(p);
         }
 
@@ -239,6 +244,8 @@ namespace MTGFabric.Cards
 
         /// <summary>Marks an art-crop request (in the queue's set slot, and on the cache key).</summary>
         const string ArtSuffix = "#art";
+        /// <summary>Marks a small-image request (after the printing in the queue's set slot, and on the cache key).</summary>
+        const string SmallTag = "#small";
 
         static string Key(string name, string set) => (set ?? "any").ToLowerInvariant() + "_" + name;
 
