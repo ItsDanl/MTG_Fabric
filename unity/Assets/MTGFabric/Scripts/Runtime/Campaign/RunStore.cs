@@ -21,6 +21,9 @@ namespace MTGFabric.Campaign
             File.Move(tmp, path);
         }
 
+        /// <summary>Where the host's game keeps its run (one at a time).</summary>
+        public static string DefaultPath => Path.Combine(UnityEngine.Application.persistentDataPath, "Campaign", "run.json");
+
         public static RunState Load(string path) => File.Exists(path) ? FromJson(File.ReadAllText(path)) : null;
     }
 }

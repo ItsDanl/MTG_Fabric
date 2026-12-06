@@ -23,6 +23,31 @@ namespace MTGFabric.Engine
         const byte Version = 1;
         public const int MaxAddresses = 5;
 
+        /// <summary>
+        /// The invite code for this PC: its addresses (home network, VPN, then <paramref name="external"/>, the
+        /// router's public one when known) + port + join code.
+        /// </summary>
+        public static string ForThisPc(int port, string joinCode, IPAddress external = null)
+        {
+            var addresses = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address)
+                .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a) && a.GetAddressBytes()[0] != 169)
+                .OrderBy(Rank)
+                .ToList();
+            if (external != null) addresses.Add(external);
+            return Encode(addresses.Distinct().Take(MaxAddresses), port, joinCode);
+        }
+
+        /// <summary>A random join code: six letters/digits without look-alikes (0/O, 1/I).</summary>
+        public static string NewJoinCode()
+        {
+            const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            var rng = new Random();
+            return new string(Enumerable.Range(0, 6).Select(_ => letters[rng.Next(letters.Length)]).ToArray());
+        }
+
         public sealed class Invite
         {
             public List<IPAddress> Addresses = new List<IPAddress>();

@@ -21,6 +21,8 @@ namespace MTGFabric.Campaign
         void Pump();
         void ChooseStarter(string starter);
         void Vote(int nodeId);
+        /// <summary>Lobby: a new name for my hero (the host may also rename AI allies).</summary>
+        void Rename(string heroId, string name);
     }
 
     /// <summary>
@@ -28,7 +30,7 @@ namespace MTGFabric.Campaign
     /// every choice through <see cref="CampaignRules"/>, saves, and sends the whole run to everyone after each change.
     ///
     /// Lobby messages (JSON lines):
-    ///   friend → host: hello {name, code, heroId?} · starter {deck} · vote {node}
+    ///   friend → host: hello {name, code, heroId?} · starter {deck} · name {name} · vote {node}
     ///   host → friend: welcome {heroId} · run {run} · error {message}
     /// </summary>
     public sealed class CampaignHost : ICampaignSession
@@ -86,6 +88,7 @@ namespace MTGFabric.Campaign
                     switch ((string)m["type"])
                     {
                         case "starter": changed |= SetStarter(kv.Key, (string)m["deck"]); break;
+                        case "name": changed |= SetName(kv.Key, (string)m["name"]); break;
                         case "vote": changed |= CastVote(kv.Key, (int)m["node"]); break;
                     }
                 }
@@ -133,6 +136,18 @@ namespace MTGFabric.Campaign
             return true;
         }
 
+        public const int MaxNameLength = 20;
+
+        bool SetName(string heroId, string name)
+        {
+            var h = Run.Hero(heroId);
+            name = (name ?? "").Trim();
+            if (name.Length > MaxNameLength) name = name.Substring(0, MaxNameLength);
+            if (h == null || name.Length == 0 || name == h.name) return false;
+            h.name = name;
+            return true;
+        }
+
         bool CastVote(string heroId, int node)
         {
             if (!CampaignRules.Vote(Run, heroId, node)) return false;
@@ -145,6 +160,14 @@ namespace MTGFabric.Campaign
 
         public void ChooseStarter(string starter) { if (SetStarter(MyHeroId, starter)) Publish(); }
         public void Vote(int nodeId) { if (CastVote(MyHeroId, nodeId)) Publish(); }
+
+        /// <summary>The host renames their own hero or an AI ally (friends rename themselves).</summary>
+        public void Rename(string heroId, string name)
+        {
+            var h = Run.Hero(heroId);
+            if (h == null || (heroId != MyHeroId && !h.ai)) return;
+            if (SetName(heroId, name)) Publish();
+        }
 
         /// <summary>Lobby: add or remove an AI ally (they fill empty hero seats; default none).</summary>
         public void SetAllies(int count)
@@ -273,6 +296,11 @@ namespace MTGFabric.Campaign
 
         public void ChooseStarter(string starter) => Send(new JObject { ["type"] = "starter", ["deck"] = starter });
         public void Vote(int nodeId) => Send(new JObject { ["type"] = "vote", ["node"] = nodeId });
+
+        public void Rename(string heroId, string name)
+        {
+            if (heroId == MyHeroId) Send(new JObject { ["type"] = "name", ["name"] = name });
+        }
 
         public void Dispose() => link?.Dispose();
     }

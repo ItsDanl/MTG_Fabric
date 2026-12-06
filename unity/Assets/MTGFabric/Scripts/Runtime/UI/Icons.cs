@@ -37,25 +37,37 @@ namespace MTGFabric.UI
 
         static TMP_FontAsset mana, game;
 
-        public static TMP_FontAsset ManaFont => mana != null ? mana : mana = Load("Fonts/Mana");
-        public static TMP_FontAsset GameFont => game != null ? game : game = Load("Fonts/RpgAwesome");
+        public static TMP_FontAsset ManaFont => mana != null ? mana : mana = Load("Fonts/Mana", true);
+        public static TMP_FontAsset GameFont => game != null ? game : game = Load("Fonts/RpgAwesome", false);
 
-        static TMP_FontAsset Load(string path)
+        /// <summary>
+        /// Both icon fonts use private-use codes, and some codes exist in both (E9xx): as fallbacks, whichever was
+        /// loaded first won, so "crossed swords" could come out as a mana symbol. The mana font stays a fallback
+        /// (mana costs are written without tags everywhere); game icons are always tagged with their font, which
+        /// TextMeshPro asks for by name here.
+        /// </summary>
+        static Icons()
+        {
+            TMP_Text.OnFontAssetRequest += (hash, name) =>
+                name == "RpgAwesome" ? GameFont : name == "Mana" ? ManaFont : null;
+        }
+
+        static TMP_FontAsset Load(string path, bool fallback)
         {
             var font = Resources.Load<Font>(path);
             if (font == null) { Debug.LogError("[MTG Fabric] Icon font missing: " + path); return null; }
             var asset = TMP_FontAsset.CreateFontAsset(font);
             asset.name = font.name;
-            // Register by name so rich text <font="..."> can find it.
-            if (!TMP_Settings.fallbackFontAssets.Contains(asset)) TMP_Settings.fallbackFontAssets.Add(asset);
+            if (fallback && !TMP_Settings.fallbackFontAssets.Contains(asset)) TMP_Settings.fallbackFontAssets.Add(asset);
             return asset;
         }
 
-        /// <summary>
-        /// An icon for inline rich text. Both icon fonts are registered as TextMeshPro fallbacks, so their
-        /// private-use glyphs render inside any text without a font tag.
-        /// </summary>
-        public static string Game(string glyph, string color = null) { _ = GameFont; return Colored(glyph, color); }
+        /// <summary>A game icon (RPG Awesome) for inline rich text, tagged with its font (see the static constructor).</summary>
+        public static string Game(string glyph, string color = null)
+        {
+            _ = GameFont;
+            return "<font=\"RpgAwesome\">" + Colored(glyph, color) + "</font>";
+        }
 
         public static string Mana(string glyph, string color = null) { _ = ManaFont; return Colored(glyph, color); }
 

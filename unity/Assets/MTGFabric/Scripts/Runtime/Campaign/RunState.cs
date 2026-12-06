@@ -12,6 +12,8 @@ namespace MTGFabric.Campaign
     {
         public int version = 1;
         public int seed;
+        /// <summary>The run's join code: kept so a resumed run takes the same invite code, and friends their seats.</summary>
+        public string joinCode;
         public int act = 1;
         public RunMap map = new RunMap();
         /// <summary>The node the team stands on; -1 = before the first row.</summary>

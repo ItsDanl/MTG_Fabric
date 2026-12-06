@@ -71,7 +71,11 @@ namespace MTGFabric.App
             logDirectory = Path.Combine(Application.persistentDataPath, "Logs");
             EnsureCameraAndEventSystem();
             BuildCanvas();
-            menu = new MenuScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath), StartGame, JoinGame);
+            menu = new MenuScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath), StartGame, JoinGame)
+            {
+                CampaignHost = HostCampaign,
+                CampaignJoin = JoinCampaign,
+            };
             ShowMenu();
         }
 
@@ -157,15 +161,7 @@ namespace MTGFabric.App
         /// <summary>The invite code: this PC's addresses (home network, VPN, then the public one) + port + join code.</summary>
         string BuildInvite()
         {
-            var addresses = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
-                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                .Select(a => a.Address)
-                .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a) && a.GetAddressBytes()[0] != 169)
-                .OrderBy(InviteCode.Rank)
-                .ToList();
-            if (hostNet?.External != null) addresses.Add(hostNet.External);
-            return InviteCode.Encode(addresses.Distinct().Take(InviteCode.MaxAddresses), hostPort, hostJoinCode);
+            return InviteCode.ForThisPc(hostPort, hostJoinCode, hostNet?.External);
         }
 
         /// <summary>The waiting screen; while hosting, with a button that copies the invite code.</summary>
@@ -185,6 +181,7 @@ namespace MTGFabric.App
 
         void Update()
         {
+            UpdateCampaign();
             if (hostNetReady)
             {
                 hostNetReady = false;
@@ -474,6 +471,96 @@ namespace MTGFabric.App
             }
         }
 
+        // ------------------------------------------------------------------
+        //  Campaign: the run between fights (host = authority, friends connected the whole run)
+        // ------------------------------------------------------------------
+
+        Campaign.ICampaignSession campaign;
+        CampaignScreen campaignScreen;
+        PortMapper.Result campaignNet;
+        volatile bool campaignNetReady;
+        string campaignCode, campaignInvite;
+        /// <summary>The run's lobby listens on the usual host port; its fights use the next one.</summary>
+        const int LobbyPort = ForgeServerSettings.HostPort;
+
+        static string ContentRoot => Path.Combine(ForgeServerSettings.FindRoot(Application.dataPath), "content");
+
+        void HostCampaign(bool resume)
+        {
+            CloseCampaign();
+            var saved = resume ? Campaign.RunStore.Load(Campaign.RunStore.DefaultPath) : null;
+            campaignCode = saved?.joinCode ?? InviteCode.NewJoinCode();
+            string name = PlayerPrefs.GetString("PlayerName", "");
+            Campaign.CampaignHost host;
+            try
+            {
+                host = new Campaign.CampaignHost(LobbyPort, campaignCode, name.Length > 0 ? name : "Host", ContentRoot,
+                    Campaign.RunStore.DefaultPath, saved);
+            }
+            catch (SocketException e)
+            {
+                ShowError("Can't host the run", "Port " + LobbyPort + " is in use (" + e.Message + "). Close other games and try again.");
+                return;
+            }
+            host.Run.joinCode = campaignCode;
+            campaign = host;
+            menu.Hide();
+            campaignInvite = null;
+            campaignNetReady = false;
+            // Ask the router to open the lobby port and the fight port, in the background.
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                campaignNet = PortMapper.Open(LobbyPort);
+                PortMapper.Open(LobbyPort + 1);
+                campaignNetReady = true;
+            });
+            campaignScreen = new CampaignScreen(canvas.transform, campaign, ContentRoot, () => campaignInvite, LeaveCampaign);
+        }
+
+        void JoinCampaign(string hosts, int port, string code, string name)
+        {
+            CloseCampaign();
+            campaignCode = code;
+            // The hero id from an earlier join of this run takes the same seat again.
+            string heroId = PlayerPrefs.GetString("campaign.hero." + code, "");
+            var client = new Campaign.CampaignClient(hosts, port, code, name, heroId.Length > 0 ? heroId : null);
+            client.Changed += () => { if (client.MyHeroId != null) PlayerPrefs.SetString("campaign.hero." + code, client.MyHeroId); };
+            campaign = client;
+            menu.Hide();
+            campaignScreen = new CampaignScreen(canvas.transform, campaign, ContentRoot, () => null, LeaveCampaign);
+        }
+
+        void UpdateCampaign()
+        {
+            if (campaign == null) return;
+            if (campaignNetReady)
+            {
+                campaignNetReady = false;
+                try { campaignInvite = InviteCode.ForThisPc(LobbyPort, campaignCode, campaignNet?.External); }
+                catch (Exception e) { Debug.LogWarning("[MTG Fabric] Invite code: " + e.Message); }
+            }
+            campaign.Pump();
+            campaignScreen?.Tick();
+        }
+
+        void LeaveCampaign()
+        {
+            CloseCampaign();
+            ShowMenu();
+        }
+
+        void CloseCampaign()
+        {
+            campaignScreen?.Destroy();
+            campaignScreen = null;
+            campaign?.Dispose();
+            campaign = null;
+            var net = campaignNet;
+            campaignNet = null;
+            if (net != null && net.Mapped)
+                System.Threading.Tasks.Task.Run(() => { PortMapper.Close(net, LobbyPort); PortMapper.Close(net, LobbyPort + 1); });
+        }
+
         void CleanUp()
         {
             // A hosted game's router forwarding is removed again (in the background; it also expires on its own).
@@ -501,7 +588,7 @@ namespace MTGFabric.App
             }
         }
 
-        void OnApplicationQuit() => CleanUp();
-        void OnDestroy() => CleanUp();
+        void OnApplicationQuit() { CleanUp(); CloseCampaign(); }
+        void OnDestroy() { CleanUp(); CloseCampaign(); }
     }
 }

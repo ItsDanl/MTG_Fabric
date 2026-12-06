@@ -125,6 +125,7 @@ namespace MTGFabric.UI
             Ui.Anchor(nav, 0, 0.42f, 1, 0.72f, 24);
             Ui.VCol(nav, 6, 0);
             NavButton(nav, "Play", Icons.CrossedSwords, () => ShowPage(playPage));
+            NavButton(nav, "Campaign", Icons.Crown, () => ShowPage(campaignPage));
             NavButton(nav, "Decks", Icons.Cards, () => ShowPage(decksPage));
             NavButton(nav, "Settings", Icons.Cog, () => ShowPage(settingsPage));
 
@@ -189,6 +190,36 @@ namespace MTGFabric.UI
             boardList.parent.GetComponent<Image>().color = Color.clear;
             var test = Ui.Primary(Ui.Button(testPane, "TEST", StartTest, 34, "Start test table"));
             BigButton(test);
+
+            // Campaign page: host a run (new, or resume the saved one) or join a friend's with the invite code.
+            campaignPage = Ui.Rect(root, "Campaign page");
+            Juice.Appear(campaignPage.gameObject, 0.985f);
+            Ui.Stretch(campaignPage, 320, 0, 40, 0);
+            var campaignTitle = Ui.Text(campaignPage, "CAMPAIGN", 30, Theme.Gold, TextAlignmentOptions.Center);
+            if (Theme.Display != null) campaignTitle.font = Theme.Display;
+            campaignTitle.characterSpacing = 10;
+            Ui.Anchor(campaignTitle.rectTransform, 0, 0.86f, 1, 0.96f);
+            var hostRun = Card(campaignPage, "Host", 0, 0.485f);
+            resumeRun = Ui.Button(hostRun, "RESUME", () => CampaignHost?.Invoke(true), 22, "Resume run");
+            Theme.Ghost(resumeRun);
+            var rrt = (RectTransform)resumeRun.transform;
+            rrt.anchorMin = rrt.anchorMax = rrt.pivot = new Vector2(0, 0);
+            rrt.sizeDelta = new Vector2(200, 64);
+            rrt.anchoredPosition = new Vector2(24, 24);
+            var newRun = Ui.Primary(Ui.Button(hostRun, "NEW RUN", () => CampaignHost?.Invoke(false), 24, "New run"));
+            CardButton(newRun);
+            var joinRun = Card(campaignPage, "Join", 0.515f, 1);
+            campaignInvite = Input(joinRun, "Invite code", false);
+            Field(campaignInvite, 24);
+            campaignName = Input(joinRun, "Your name", false);
+            Field(campaignName, 80);
+            campaignName.text = PlayerPrefs.GetString("PlayerName", "");
+            campaignStatus = Ui.Text(joinRun, "", 15, Theme.TextDim, TextAlignmentOptions.TopLeft, "Status");
+            Ui.Anchor(campaignStatus.rectTransform, 0, 1, 1, 1);
+            campaignStatus.rectTransform.offsetMin = new Vector2(24, -176);
+            campaignStatus.rectTransform.offsetMax = new Vector2(-24, -136);
+            var joinRunB = Ui.Primary(Ui.Button(joinRun, "JOIN", JoinCampaign, 24, "Join run"));
+            CardButton(joinRunB);
 
             // Decks page: tiles + import + new, and the editor
             decksPage = Ui.Rect(root, "Decks page");
@@ -409,14 +440,21 @@ namespace MTGFabric.UI
             playPage.gameObject.SetActive(page == playPage);
             decksPage.gameObject.SetActive(page == decksPage);
             settingsPage.gameObject.SetActive(page == settingsPage);
+            campaignPage.gameObject.SetActive(page == campaignPage);
             foreach (var kv in navButtons)
             {
                 bool on = (kv.Key == "Play" && page == playPage) || (kv.Key == "Decks" && page == decksPage)
-                          || (kv.Key == "Settings" && page == settingsPage);
+                          || (kv.Key == "Settings" && page == settingsPage) || (kv.Key == "Campaign" && page == campaignPage);
                 kv.Value.GetComponentInChildren<TextMeshProUGUI>().color = on ? Theme.Gold : Theme.TextDim;
             }
             if (page == decksPage) RedrawTiles();
             if (page == settingsPage) settings.Redraw();
+            if (page == campaignPage)
+            {
+                var saved = MTGFabric.Campaign.RunStore.Load(MTGFabric.Campaign.RunStore.DefaultPath);
+                bool canResume = saved != null && saved.status != MTGFabric.Campaign.RunState.Status.Won && saved.status != MTGFabric.Campaign.RunState.Status.Lost;
+                resumeRun.gameObject.SetActive(canResume);
+            }
         }
 
         /// <summary>One tile per deck: commander art, name, card count. Click to edit.</summary>
@@ -429,16 +467,21 @@ namespace MTGFabric.UI
                 var tile = DeckTile(tiles, f, false, () => editor.Open(f), "Tile " + DeckLibrary.DisplayName(f));
                 if (f.StartsWith(DeckLibrary.UserFolder))
                 {
-                    var del = Ui.Button(tile, Icons.Game(Icons.Skull), null, 14, "Delete");
+                    var del = Ui.Button(tile, "", null, 14, "Delete");
                     var rt = (RectTransform)del.transform;
                     rt.anchorMin = rt.anchorMax = new Vector2(1, 1);
                     rt.sizeDelta = new Vector2(30, 30);
                     rt.anchoredPosition = new Vector2(-20, -20);
+                    var bin = Ui.Panel(del.transform, "Trash", new Color(0.85f, 0.87f, 0.9f), false);
+                    bin.sprite = Theme.Trash;
+                    bin.preserveAspect = true;
+                    Ui.Stretch(bin.rectTransform, 6, 6, 6, 6);
+                    Tooltip.Attach(del.GetComponent<Image>(), "<b>Delete deck</b>");
                     del.onClick.AddListener(() =>
                     {
                         // Two clicks: the first arms the button, the second deletes the file.
                         var t = del.GetComponentInChildren<TextMeshProUGUI>();
-                        if (t.text != "Delete?") { t.text = "Delete?"; rt.sizeDelta = new Vector2(80, 30); return; }
+                        if (t.text != "Delete?") { t.text = "Delete?"; bin.enabled = false; rt.sizeDelta = new Vector2(80, 30); return; }
                         System.IO.File.Delete(f);
                         Reload();
                         RedrawTiles();
@@ -681,6 +724,30 @@ namespace MTGFabric.UI
             onStart(overlord
                 ? GameSetup.Overlord(myDeck, aiDecks.Skip(1), aiDecks[0], difficulty)
                 : GameSetup.Commander(myDeck, aiDecks));
+        }
+
+        /// <summary>Campaign: host a run (true = resume the saved one). Set by the app.</summary>
+        public Action<bool> CampaignHost;
+        /// <summary>Campaign: join a friend's run (hosts, port, join code, name). Set by the app.</summary>
+        public Action<string, int, string, string> CampaignJoin;
+        RectTransform campaignPage;
+        Button resumeRun;
+        TMP_InputField campaignInvite, campaignName;
+        TextMeshProUGUI campaignStatus;
+
+        void JoinCampaign()
+        {
+            var decoded = InviteCode.Decode(campaignInvite.text, out string error);
+            if (decoded == null || decoded.Addresses.Count == 0)
+            {
+                campaignStatus.text = "<color=#F87171>" + (error ?? "The invite code has no address.") + "</color>";
+                return;
+            }
+            campaignStatus.text = "";
+            string name = campaignName.text.Trim().Length > 0 ? campaignName.text.Trim() : "Friend";
+            PlayerPrefs.SetString("PlayerName", name);
+            CampaignJoin?.Invoke(string.Join(",", decoded.Addresses.OrderBy(InviteCode.Rank).Select(a => a.ToString())),
+                decoded.Port, decoded.JoinCode, name);
         }
 
         /// <summary>Test table: you and one AI with developer tools on, from the chosen board (or an empty table).</summary>

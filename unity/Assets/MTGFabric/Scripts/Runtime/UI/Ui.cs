@@ -210,6 +210,31 @@ namespace MTGFabric.UI
         public static Sprite Soft => soft != null ? soft : soft = Shape(64, 24, 24f, (x, y) => Color.white);
 
         /// <summary>Anti-aliased white circle.</summary>
+        /// <summary>A trash can (lid, handle, slatted bin), white: tint it. The icon fonts have none.</summary>
+        public static Sprite Trash
+        {
+            get
+            {
+                if (trash != null) return trash;
+                const int n = 64;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        bool lid = y >= 44 && y < 50 && x >= 10 && x < 54;
+                        bool handle = y >= 50 && y < 56 && x >= 25 && x < 39 && !(y < 53 && x >= 29 && x < 35);
+                        // The bin narrows a little towards the bottom; three slits down the front.
+                        float inset = (44 - y) * 0.12f;
+                        bool bin = y >= 6 && y < 41 && x >= 15 + inset && x < 49 - inset;
+                        bool slit = y >= 12 && y < 35 && (Mathf.Abs(x - 24) < 2 || Mathf.Abs(x - 32) < 2 || Mathf.Abs(x - 40) < 2);
+                        tex.SetPixel(x, y, (lid || handle || (bin && !slit)) ? Color.white : Color.clear);
+                    }
+                tex.Apply();
+                return trash = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100);
+            }
+        }
+        static Sprite trash;
+
         public static Sprite Circle => circle != null ? circle : circle = Shape(128, 64, 1.5f, (x, y) => Color.white, false);
 
         static Sprite dot, ring;
