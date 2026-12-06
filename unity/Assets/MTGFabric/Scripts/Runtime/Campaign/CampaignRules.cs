@@ -28,8 +28,8 @@ namespace MTGFabric.Campaign
 
         /// <summary>
         /// After a fight. Lost: the run is over. Won: a fallen hero revives at 1 HP; the others keep their life,
-        /// capped at max HP (lifegain may go above max during the fight). Heroes missing from
-        /// <paramref name="finalLife"/> keep their HP.
+        /// capped at max HP (lifegain may go above max during the fight), then the shop opens (the boss: the run is
+        /// won). Heroes missing from <paramref name="finalLife"/> keep their HP.
         /// </summary>
         public static void ApplyFightResult(RunState run, bool teamWon, IDictionary<string, int> finalLife)
         {
@@ -44,14 +44,15 @@ namespace MTGFabric.Campaign
                 h.hp = life <= 0 ? 1 : Math.Min(life, h.maxHp);
             }
             if (run.Current != null) run.Current.visited = true;
-            run.status = run.Current?.kind == MapNode.Kinds.Boss ? RunState.Status.Won : RunState.Status.Reward;
+            if (run.Current?.kind == MapNode.Kinds.Boss) run.status = RunState.Status.Won;
+            else Rooms.OpenShop(run); // every won fight ends in the shop
         }
 
         /// <summary>Gold for winning a fight of this kind.</summary>
         public static int GoldFor(string kind, Random rng) =>
-            kind == MapNode.Kinds.Boss ? 100 : kind == MapNode.Kinds.Elite ? 35 + rng.Next(16) : 12 + rng.Next(9);
+            kind == MapNode.Kinds.Boss ? 100 : kind == MapNode.Kinds.Elite ? 55 + rng.Next(16) : 30 + rng.Next(11);
 
-        /// <summary>A hero takes one of their offered cards into the team inventory (null = skip).
+        /// <summary>Treasure: a hero takes one of their offered cards into the team inventory (null = skip).
         /// When no human hero has a choice left, the team goes back to the map.</summary>
         public static bool PickReward(RunState run, string heroId, string card)
         {
@@ -76,8 +77,10 @@ namespace MTGFabric.Campaign
         /// <summary>Records a hero's vote for a next node (only nodes the team can move to count).</summary>
         public static bool Vote(RunState run, string heroId, int nodeId)
         {
-            if (run.status != RunState.Status.Map || run.Hero(heroId) == null) return false;
+            var hero = run.Hero(heroId);
+            if (run.status != RunState.Status.Map || hero == null) return false;
             if (!run.NextNodes.Any(n => n.id == nodeId)) return false;
+            if (hero.deck.Count > 0 && DeckProblems(hero).Count > 0) return false; // fix the deck first (the map says so)
             run.votes[heroId] = nodeId;
             return true;
         }
@@ -109,6 +112,30 @@ namespace MTGFabric.Campaign
             if (humans > 0) run.pathfinder = (run.pathfinder + 1) % humans;
             var node = run.Current;
             run.status = node != null && node.IsFight ? RunState.Status.Fight : RunState.Status.Map;
+        }
+
+        /// <summary>Deck building is open between fights (not in the lobby, a fight, or after the run).</summary>
+        public static bool CanBuildDecks(RunState run) =>
+            run.status == RunState.Status.Map || run.status == RunState.Status.Room || run.status == RunState.Status.Reward;
+
+        /// <summary>A card from the team's cards into the hero's deck (only up to the hero's deck size limit).</summary>
+        public static bool TakeCard(RunState run, string heroId, string card)
+        {
+            var h = run.Hero(heroId);
+            if (!CanBuildDecks(run) || h == null || !run.inventory.Contains(card) || h.deck.Count >= DeckLimit(h)) return false;
+            run.inventory.Remove(card);
+            h.deck.Add(card);
+            return true;
+        }
+
+        /// <summary>A card from the hero's deck back to the team's cards (anyone can take it from there).</summary>
+        public static bool ReturnCard(RunState run, string heroId, string card)
+        {
+            var h = run.Hero(heroId);
+            if (!CanBuildDecks(run) || h == null || !h.deck.Contains(card)) return false;
+            h.deck.Remove(card);
+            run.inventory.Add(card);
+            return true;
         }
 
         /// <summary>What is wrong with a hero's deck, or empty. Cards must come from the starter deck or the inventory.</summary>

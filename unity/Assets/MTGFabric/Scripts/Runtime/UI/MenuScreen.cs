@@ -200,6 +200,8 @@ namespace MTGFabric.UI
             campaignTitle.characterSpacing = 10;
             Ui.Anchor(campaignTitle.rectTransform, 0, 0.86f, 1, 0.96f);
             var hostRun = Card(campaignPage, "Host", 0, 0.485f);
+            CardText(hostRun, "HOST A RUN",
+                "Climb a map of fights with up to three friends. Your PC runs the game: share the invite code and they join from their own.");
             resumeRun = Ui.Button(hostRun, "RESUME", () => CampaignHost?.Invoke(true), 22, "Resume run");
             Theme.Ghost(resumeRun);
             var rrt = (RectTransform)resumeRun.transform;
@@ -209,15 +211,16 @@ namespace MTGFabric.UI
             var newRun = Ui.Primary(Ui.Button(hostRun, "NEW RUN", () => CampaignHost?.Invoke(false), 24, "New run"));
             CardButton(newRun);
             var joinRun = Card(campaignPage, "Join", 0.515f, 1);
-            campaignInvite = Input(joinRun, "Invite code", false);
-            Field(campaignInvite, 24);
+            CardText(joinRun, "JOIN A FRIEND", null);
+            campaignInvite = Input(joinRun, "Invite code from your friend", false);
+            Field(campaignInvite, 60);
             campaignName = Input(joinRun, "Your name", false);
-            Field(campaignName, 80);
+            Field(campaignName, 112);
             campaignName.text = PlayerPrefs.GetString("PlayerName", "");
             campaignStatus = Ui.Text(joinRun, "", 15, Theme.TextDim, TextAlignmentOptions.TopLeft, "Status");
             Ui.Anchor(campaignStatus.rectTransform, 0, 1, 1, 1);
-            campaignStatus.rectTransform.offsetMin = new Vector2(24, -176);
-            campaignStatus.rectTransform.offsetMax = new Vector2(-24, -136);
+            campaignStatus.rectTransform.offsetMin = new Vector2(24, -206);
+            campaignStatus.rectTransform.offsetMax = new Vector2(-24, -164);
             var joinRunB = Ui.Primary(Ui.Button(joinRun, "JOIN", JoinCampaign, 24, "Join run"));
             CardButton(joinRunB);
 
@@ -893,6 +896,21 @@ namespace MTGFabric.UI
             var t = Ui.Text(row, text, 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Label");
             Tooltip.Attach(t, tip);
             Ui.Size(t, 80, -1, 0);
+        }
+
+        /// <summary>A card's heading (and an optional line under it), top left inside it.</summary>
+        static void CardText(RectTransform card, string title, string about)
+        {
+            var t = Ui.Text(card, title, 18, Theme.Gold, TextAlignmentOptions.TopLeft, "Title");
+            t.characterSpacing = 6;
+            Ui.Anchor(t.rectTransform, 0, 1, 1, 1);
+            t.rectTransform.offsetMin = new Vector2(24, -50);
+            t.rectTransform.offsetMax = new Vector2(-24, -20);
+            if (about == null) return;
+            var a = Ui.Text(card, about, 16, Theme.TextDim, TextAlignmentOptions.TopLeft, "About");
+            Ui.Anchor(a.rectTransform, 0, 1, 1, 1);
+            a.rectTransform.offsetMin = new Vector2(24, -130);
+            a.rectTransform.offsetMax = new Vector2(-24, -56);
         }
 
         static void Field(TMP_InputField field, float top)

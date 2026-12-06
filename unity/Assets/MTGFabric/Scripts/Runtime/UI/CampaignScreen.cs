@@ -20,12 +20,17 @@ namespace MTGFabric.UI
         readonly string contentRoot;
         readonly Func<string> inviteCode; // host: the invite code once the router answered (null until then)
         string shownInvite;
+        readonly Action leave;
+        readonly Button deckButton;
+        bool deckOpen;
+        float deckScroll = 1, teamScroll = 1;
 
         public CampaignScreen(Transform canvas, ICampaignSession session, string contentRoot, Func<string> inviteCode, Action leave)
         {
             this.session = session;
             this.contentRoot = contentRoot;
             this.inviteCode = inviteCode;
+            this.leave = leave;
             var bg = Ui.Panel(canvas, "Campaign", Color.white);
             bg.sprite = Theme.TableSurface();
             root = Ui.Stretch(bg.rectTransform);
@@ -50,6 +55,15 @@ namespace MTGFabric.UI
 
             body = Ui.Rect(root, "Body");
             Ui.Stretch(body, 40, 30, 40, 96);
+
+            // Deck building, any time between fights: top right.
+            deckButton = Ui.Button(root, "DECK", () => { deckOpen = !deckOpen; Redraw(); }, 18, "Deck");
+            Theme.Ghost(deckButton);
+            var drt = (RectTransform)deckButton.transform;
+            drt.anchorMin = drt.anchorMax = drt.pivot = new Vector2(1, 1);
+            drt.sizeDelta = new Vector2(120, 44);
+            drt.anchoredPosition = new Vector2(-16, -16);
+            Tooltip.Attach(deckButton.GetComponent<Image>(), "<b>Your deck</b>\n<color=#C9CED8>Swap cards between your deck and the team's cards.</color>");
             session.Changed += Redraw;
             Redraw();
         }
@@ -72,7 +86,9 @@ namespace MTGFabric.UI
         /// <summary>Called every frame: the invite code arrives late (the router answers in the background).</summary>
         public void Tick()
         {
-            if (session.IsHost && inviteCode() != shownInvite) Redraw();
+            // Only the lobby shows the invite: elsewhere this would rebuild the screen every frame
+            // (restarting every appear animation, so the reward cards never became visible).
+            if (session.IsHost && session.Run?.status == RunState.Status.Lobby && inviteCode() != shownInvite) Redraw();
         }
 
         void Redraw()
@@ -80,13 +96,20 @@ namespace MTGFabric.UI
             var run = session.Run;
             DrawHeroes(run);
             Ui.Clear(body);
+            preview?.Hide();
+            bool canBuild = CampaignRules.CanBuildDecks(run) && run.Hero(session.MyHeroId) != null;
+            deckButton.gameObject.SetActive(canBuild && !deckOpen);
+            if (!canBuild) deckOpen = false;
+            deckButton.gameObject.SetActive(canBuild && !deckOpen);
+            if (deckOpen) { DrawDeck(run); return; }
             if (session.Problem != null) { Centre(session.Problem, Theme.TextDim, 24); return; }
             switch (run.status)
             {
                 case RunState.Status.Lobby: DrawLobby(run); break;
                 case RunState.Status.Reward: DrawReward(run); break;
-                case RunState.Status.Won: Centre("<size=64><color=#E8B85A>Victory</color></size>", Theme.Text, 24); break;
-                case RunState.Status.Lost: Centre("<size=64><color=#E5484D>Defeat</color></size>", Theme.Text, 24); break;
+                case RunState.Status.Room: DrawRoom(run); break;
+                case RunState.Status.Won: DrawEnd(run, true); break;
+                case RunState.Status.Lost: DrawEnd(run, false); break;
                 default: DrawMap(run); break;
             }
         }
@@ -292,34 +315,26 @@ namespace MTGFabric.UI
             if (!run.rewards.TryGetValue(session.MyHeroId, out var options))
             {
                 var waiting = run.rewards.Keys.Select(id => run.Hero(id)?.name).Where(n => n != null).ToList();
-                Centre("<size=20><color=#8A93A6>" + string.Join(", ", waiting) + "</color></size>", Theme.TextDim, 20);
+                Centre("<size=20><color=#8A93A6>Waiting for " + string.Join(", ", waiting) + "</color></size>", Theme.TextDim, 20);
                 return;
             }
-            if (options.Count == 0) { Ui.Spinner(body, 48); return; } // choices still being found
+            if (options.Count == 0) // choices still being found
+            {
+                var spin = Ui.Spinner(body, 48);
+                Ui.Anchor(spin, 0.5f, 0.5f, 0.5f, 0.5f);
+                spin.sizeDelta = new Vector2(48, 48);
+                return;
+            }
+            Heading("CHOOSE A CARD FOR THE TEAM", 0.8f);
 
             var row = Ui.Rect(body, "Choices");
-            Ui.Anchor(row, 0.1f, 0.2f, 0.9f, 0.82f);
+            Ui.Anchor(row, 0.1f, 0.16f, 0.9f, 0.78f);
             var h = Ui.HRow(row, 40, 0, TextAnchor.MiddleCenter);
             h.childControlHeight = false;
             foreach (string card in options)
             {
                 string name = card;
-                var frame = Ui.Round(Ui.Panel(row, "Choice " + name, new Color(0.05f, 0.07f, 0.1f, 0.9f)));
-                Ui.Size(frame, 250, 349);
-                frame.rectTransform.sizeDelta = new Vector2(250, 349);
-                var art = new GameObject("Card", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-                art.transform.SetParent(frame.transform, false);
-                Ui.Stretch(art.rectTransform, 4, 4, 4, 4);
-                art.color = new Color(1, 1, 1, 0);
-                var label = Ui.Text(frame.transform, name, 18, Theme.Text, TextAlignmentOptions.Center);
-                Ui.Stretch(label.rectTransform, 10, 10, 10, 10);
-                Cards.CardImages.Instance.Get(name, null, tex =>
-                {
-                    if (art == null) return;
-                    art.texture = tex;
-                    art.color = Color.white;
-                    label.enabled = false;
-                });
+                var frame = CardFrame(row, name, 250);
                 Ui.Clickable(frame.gameObject, () => session.PickReward(name));
                 Juice.Appear(frame.gameObject, 0.92f);
             }
@@ -331,6 +346,270 @@ namespace MTGFabric.UI
             srt.anchoredPosition = new Vector2(0, 30);
         }
 
+        void Heading(string text, float y)
+        {
+            var heading = Ui.Text(body, text, 15, Theme.TextDim, TextAlignmentOptions.Bottom, "Heading");
+            heading.characterSpacing = 10;
+            Ui.Anchor(heading.rectTransform, 0, y, 1, y + 0.05f);
+        }
+
+        // ---- Campfire, shop, event ----
+
+        void DrawRoom(RunState run)
+        {
+            if (Rooms.IsShop(run)) { DrawShop(run); return; }
+            var node = run.Current;
+            string title, about;
+            if (run.room == MapNode.Kinds.Event && run.eventId != null && Rooms.Events.TryGetValue(run.eventId, out var ev))
+                (title, about) = (ev.title, ev.text);
+            else (title, about) = ("Campfire", "A safe place to catch your breath.");
+            var t = Ui.Text(body, title, 44, Theme.Gold, TextAlignmentOptions.Center);
+            if (Theme.Display != null) t.font = Theme.Display;
+            Ui.Anchor(t.rectTransform, 0, 0.86f, 1, 0.98f);
+            var a = Ui.Text(body, about, 18, Theme.TextDim, TextAlignmentOptions.Top);
+            Ui.Anchor(a.rectTransform, 0.2f, 0.78f, 0.8f, 0.86f);
+
+            if (!run.choices.TryGetValue(session.MyHeroId, out var options)) { Waiting(run); return; }
+            var choices = Ui.Rect(body, "Choices");
+            Ui.Anchor(choices, 0.1f, 0.3f, 0.9f, 0.7f);
+            Ui.HRow(choices, 24, 0, TextAnchor.MiddleCenter);
+            foreach (string id in options) OptionButton(choices, run, id, 300, 130);
+        }
+
+        void Waiting(RunState run)
+        {
+            var waiting = run.choices.Keys.Select(id => run.Hero(id)?.name).Where(n => n != null).ToList();
+            Centre("<size=20><color=#8A93A6>Waiting for " + string.Join(", ", waiting) + "</color></size>", Theme.TextDim, 20);
+        }
+
+        Button OptionButton(RectTransform parent, RunState run, string id, float width, float height)
+        {
+            var o = Rooms.Option(id);
+            var me = run.Hero(session.MyHeroId);
+            bool ok = true;
+            string about = o.about;
+            if (id == "heal") ok = run.gold >= Rooms.ShopHealPrice && me != null && me.hp < me.maxHp;
+            if (id == "gambler.bet") ok = run.gold >= 20;
+            if (id == "reroll")
+            {
+                ok = run.gold >= Rooms.RerollCost(run) && run.shopCards.Count > 0;
+                about = $"New cards and equipment for {Rooms.RerollCost(run)} gold.";
+            }
+            if (id == "leave" && Rooms.IsShop(run) && run.choices.Count > 1) about = "Done shopping. The others can keep going.";
+            var b = Ui.Button(parent, "<b>" + o.title + "</b>\n<size=15><color=#9AA3B5>" + about + "</color></size>",
+                () => session.Choose(id), 20, "Option " + o.title);
+            if (id == "leave") Theme.Ghost(b);
+            b.interactable = ok;
+            Ui.Size(b, width, height);
+            return b;
+        }
+
+        HoverPreview preview;
+
+        /// <summary>
+        /// The shop after a fight: the team's shelf of 24 cards (hover to read one, click to buy), three pieces of
+        /// equipment for my hero, and Reroll / Healer / Leave. Gold is the team's.
+        /// </summary>
+        void DrawShop(RunState run)
+        {
+            if (preview == null) preview = HoverPreview.Create(root);
+            preview.Hide();
+            var t = Ui.Text(body, "Shop", 40, Theme.Gold, TextAlignmentOptions.TopLeft);
+            if (Theme.Display != null) t.font = Theme.Display;
+            Ui.Anchor(t.rectTransform, 0, 0.9f, 0.5f, 1);
+            string won = run.lastGold > 0 ? $"<color=#E8B85A>+{run.lastGold}</color> gold from the fight · " : "";
+            var a = Ui.Text(body, won + $"Cards {Rooms.ShopCardPrice} gold each. They go to the team's cards; equipment goes on you.",
+                16, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+            Ui.Anchor(a.rectTransform, 0, 0.86f, 0.75f, 0.92f);
+
+            if (!run.choices.TryGetValue(session.MyHeroId, out var options)) { Waiting(run); return; }
+
+            // Cards: 8 × 3 grid on the left.
+            var shelf = Ui.Rect(body, "Shelf");
+            Ui.Anchor(shelf, 0, 0.14f, 0.74f, 0.85f);
+            if (run.shopCards.Count == 0)
+            {
+                var spin = Ui.Spinner(shelf, 40); // being stocked
+                Ui.Anchor(spin, 0.5f, 0.5f, 0.5f, 0.5f);
+                spin.sizeDelta = new Vector2(40, 40);
+            }
+            else
+            {
+                Canvas.ForceUpdateCanvases();
+                var size = shelf.rect.size;
+                float cardH = Mathf.Min((size.y - 2 * 10) / 3f, (size.x - 7 * 10) / 8f * 349f / 250f);
+                var grid = shelf.gameObject.AddComponent<GridLayoutGroup>();
+                grid.cellSize = new Vector2(cardH * 250f / 349f, cardH);
+                grid.spacing = new Vector2(10, 10);
+                grid.childAlignment = TextAnchor.MiddleCenter;
+                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; // 8 × 3
+                grid.constraintCount = 8;
+                bool afford = run.gold >= Rooms.ShopCardPrice;
+                foreach (string entry in run.shopCards)
+                {
+                    bool sold = entry.StartsWith(Rooms.SoldPrefix);
+                    string name = sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry;
+                    var frame = CardFrame(shelf, name, grid.cellSize.x);
+                    var card = new Protocol.CardState { id = -1 - (name.GetHashCode() & 0xffffff), name = name };
+                    var rt = frame.rectTransform;
+                    Hover.Attach(frame.gameObject, () => preview.Show(card, rt, null), () => preview.Hide());
+                    if (sold)
+                    {
+                        Ui.GetOrAdd<CanvasGroup>(frame.gameObject).alpha = 0.25f;
+                        continue;
+                    }
+                    if (afford) Ui.Clickable(frame.gameObject, () => { preview.Hide(); session.Buy(name); });
+                    else Ui.GetOrAdd<CanvasGroup>(frame.gameObject).alpha = 0.5f;
+                }
+            }
+
+            // Equipment: a column on the right.
+            var gear = Ui.Rect(body, "Equipment");
+            Ui.Anchor(gear, 0.76f, 0.14f, 1, 0.85f);
+            Ui.VCol(gear, 10, 0);
+            var head = Ui.Text(gear, "EQUIPMENT", 14, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+            head.characterSpacing = 8;
+            Ui.Size(head, -1, 24);
+            var me = run.Hero(session.MyHeroId);
+            foreach (string entry in run.shopItems)
+            {
+                bool sold = entry.StartsWith(Rooms.SoldPrefix);
+                var item = Items.Find(contentRoot, sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry);
+                if (item == null) continue;
+                var worn = me == null ? null : Items.Of(me, contentRoot).FirstOrDefault(i => i.slot == item.slot && !item.Stacks);
+                string text = $"<b>{item.name}</b>  <size=13><color=#8A93A6>{item.slot}</color></size>\n" +
+                              $"<size=14><color=#C9CED8>{item.about}</color></size>" +
+                              (worn != null && !sold && worn.name != item.name ? $"\n<size=13><color=#E5A04D>Replaces your {worn.name}</color></size>" : "") +
+                              (sold ? "\n<size=14><color=#8A93A6>Sold</color></size>" : $"\n<size=15><color=#E8B85A>{item.price} gold</color></size>");
+                string itemName = item.name;
+                var b = Ui.Button(gear, text, () => session.BuyItem(itemName), 17, "Item " + item.name);
+                var label = b.GetComponentInChildren<TextMeshProUGUI>();
+                label.alignment = TextAlignmentOptions.TopLeft;
+                label.margin = new Vector4(12, 8, 12, 8);
+                b.GetComponent<Image>().color = new Color(0.05f, 0.07f, 0.1f, 0.9f);
+                b.interactable = !sold && run.gold >= item.price;
+                Ui.Size(b, -1, 150, 1);
+            }
+            if (me != null && me.items.Count > 0)
+            {
+                var wearing = Ui.Text(gear, "<color=#8A93A6>Wearing:</color> " + string.Join(", ", me.items), 13, Theme.Text, TextAlignmentOptions.TopLeft);
+                Ui.Size(wearing, -1, 40);
+            }
+
+            // Bottom: reroll, healer, leave.
+            var bar = Ui.Rect(body, "Choices");
+            Ui.Anchor(bar, 0, 0, 1, 0.12f);
+            Ui.HRow(bar, 16, 0, TextAnchor.MiddleCenter);
+            foreach (string id in options) OptionButton(bar, run, id, 260, 70);
+        }
+
+        /// <summary>A card picture in a dark frame (its name shows until the image arrives).</summary>
+        Image CardFrame(RectTransform parent, string name, float width)
+        {
+            var frame = Ui.Round(Ui.Panel(parent, "Card " + name, new Color(0.05f, 0.07f, 0.1f, 0.9f)));
+            float height = width * 349f / 250f;
+            Ui.Size(frame, width, height);
+            frame.rectTransform.sizeDelta = new Vector2(width, height);
+            var art = new GameObject("Card", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            art.transform.SetParent(frame.transform, false);
+            Ui.Stretch(art.rectTransform, 4, 4, 4, 4);
+            art.color = new Color(1, 1, 1, 0);
+            var label = Ui.Text(frame.transform, name, 16, Theme.Text, TextAlignmentOptions.Center);
+            Ui.Stretch(label.rectTransform, 10, 10, 10, 10);
+            Cards.CardImages.Instance.Get(name, null, tex =>
+            {
+                if (art == null) return;
+                art.texture = tex;
+                art.color = Color.white;
+                label.enabled = false;
+            });
+            return frame;
+        }
+
+        // ---- Deck building ----
+
+        /// <summary>Two lists: my deck (click a card: back to the team) and the team's cards (click: into my deck).</summary>
+        void DrawDeck(RunState run)
+        {
+            if (preview == null) preview = HoverPreview.Create(root);
+            var me = run.Hero(session.MyHeroId);
+            int limit = CampaignRules.DeckLimit(me);
+            var t = Ui.Text(body, "Deck", 40, Theme.Gold, TextAlignmentOptions.TopLeft);
+            if (Theme.Display != null) t.font = Theme.Display;
+            Ui.Anchor(t.rectTransform, 0, 0.9f, 0.5f, 1);
+            var close = Ui.Primary(Ui.Button(body, "DONE", () => { deckOpen = false; Redraw(); }, 20, "Close deck"));
+            var crt = (RectTransform)close.transform;
+            crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 1);
+            crt.sizeDelta = new Vector2(160, 52);
+            var help = Ui.Text(body, $"A deck needs {CampaignRules.BaseDeckLimit} cards" +
+                (limit > CampaignRules.BaseDeckLimit ? $" and can have up to {limit} (your bags)." : ".") +
+                " Cards you take out go to the team's cards, where anyone can take them.", 16, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+            Ui.Anchor(help.rectTransform, 0, 0.86f, 0.8f, 0.92f);
+
+            var problems = CampaignRules.DeckProblems(me);
+            string count = $"YOUR DECK  <color={(problems.Count > 0 ? "#E5A04D" : "#E8B85A")}>{me.deck.Count}/{(me.deck.Count < CampaignRules.BaseDeckLimit ? CampaignRules.BaseDeckLimit : limit)}</color>";
+            deckScroll = CardList(run, 0, 0.49f, count, me.deck, false, deckScroll, true);
+            string full = me.deck.Count >= limit && run.inventory.Count > 0 ? "   <color=#8A93A6>(your deck is full: return a card first)</color>" : "";
+            teamScroll = CardList(run, 0.51f, 1, $"TEAM CARDS  <color=#8A93A6>{run.inventory.Count}</color>{full}", run.inventory, true,
+                teamScroll, me.deck.Count < limit);
+        }
+
+        /// <summary>One column of cards grouped by name ("2× Swamp"); returns the scroll position to keep.</summary>
+        float CardList(RunState run, float x0, float x1, string title, List<string> cards, bool toDeck, float scrollPos, bool canMove)
+        {
+            var head = Ui.Text(body, title, 15, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+            head.characterSpacing = 6;
+            Ui.Anchor(head.rectTransform, x0, 0.8f, x1, 0.85f);
+            var content = Ui.ScrollList(body, title, out var scroll);
+            Ui.Anchor((RectTransform)content.parent, x0, 0, x1, 0.79f);
+            content.parent.GetComponent<Image>().color = new Color(0.03f, 0.04f, 0.06f, 0.6f);
+            if (cards.Count == 0)
+            {
+                var empty = Ui.Text(content, toDeck ? "No cards yet. Buy some in the shop after a fight." : "Empty.", 16, Theme.TextDim);
+                Ui.Size(empty, -1, 40);
+            }
+            foreach (var g in cards.GroupBy(c => c).OrderBy(g => g.Key))
+            {
+                string name = g.Key;
+                var row = Ui.Button(content, (g.Count() > 1 ? $"<color=#8A93A6>{g.Count()}×</color> " : "") + name +
+                    (canMove ? "  <color=#8A93A6>" + (toDeck ? "← take" : "return →") + "</color>" : ""),
+                    () => { preview.Hide(); session.MoveCard(name, toDeck); }, 16, "Card " + name);
+                var label = row.GetComponentInChildren<TextMeshProUGUI>();
+                label.alignment = TextAlignmentOptions.MidlineLeft;
+                label.margin = new Vector4(12, 0, 12, 0);
+                row.GetComponent<Image>().color = new Color(0.06f, 0.08f, 0.11f, 0.9f);
+                row.interactable = canMove;
+                Ui.Size(row, -1, 34);
+                var card = new Protocol.CardState { id = -1 - (name.GetHashCode() & 0xffffff), name = name };
+                var rt = (RectTransform)row.transform;
+                Hover.Attach(row.gameObject, () => preview.ShowAtPointer(card, null), () => preview.Hide());
+            }
+            Canvas.ForceUpdateCanvases();
+            scroll.verticalNormalizedPosition = scrollPos;
+            float pos = scrollPos;
+            scroll.onValueChanged.AddListener(v => { if (toDeck) teamScroll = v.y; else deckScroll = v.y; });
+            return pos;
+        }
+
+        // ---- The end of the run ----
+
+        void DrawEnd(RunState run, bool won)
+        {
+            var t = Ui.Text(body, won ? "<color=#E8B85A>Victory</color>" : "<color=#E5484D>Defeat</color>", 72, Theme.Text, TextAlignmentOptions.Center);
+            if (Theme.Display != null) t.font = Theme.Display;
+            Ui.Anchor(t.rectTransform, 0, 0.62f, 1, 0.8f);
+            int fights = run.map.nodes.Count(n => n.visited && n.IsFight);
+            string summary = won ? "The boss is down. The act is cleared." : "The team fell. The run is over.";
+            summary += $"\n<size=18><color=#9AA3B5>{fights} fight{(fights == 1 ? "" : "s")} won · {run.gold} gold · {run.inventory.Count} card{(run.inventory.Count == 1 ? "" : "s")} found</color></size>";
+            var s = Ui.Text(body, summary, 22, Theme.Text, TextAlignmentOptions.Top);
+            Ui.Anchor(s.rectTransform, 0.2f, 0.4f, 0.8f, 0.6f);
+            var menu = Ui.Primary(Ui.Button(body, "MAIN MENU", () => leave(), 24, "Main menu"));
+            var mrt = (RectTransform)menu.transform;
+            mrt.anchorMin = mrt.anchorMax = mrt.pivot = new Vector2(0.5f, 0.5f);
+            mrt.sizeDelta = new Vector2(260, 64);
+            mrt.anchoredPosition = new Vector2(0, -120);
+        }
+
         // ---- Map ----
 
         static readonly Dictionary<string, (string glyph, string title, string about)> Kinds = new Dictionary<string, (string, string, string)>
@@ -338,14 +617,26 @@ namespace MTGFabric.UI
             [MapNode.Kinds.Battle] = (Icons.CrossedSwords, "Battle", null),
             [MapNode.Kinds.Elite] = (Icons.Skull, "Elite", "A stronger enemy with a gimmick. Better rewards."),
             [MapNode.Kinds.Boss] = (Icons.Crown, "Boss", "The end of the act."),
-            [MapNode.Kinds.Treasure] = (Icons.Shield, "Treasure", "Equipment or a relic."),
-            [MapNode.Kinds.Campfire] = (Icons.Sun, "Campfire", "Heal, or remove a card from a deck."),
-            [MapNode.Kinds.Shop] = (Icons.Scroll, "Shop", "Cards, healing and items for gold."),
+            [MapNode.Kinds.Treasure] = (Icons.Shield, "Treasure", "Gold, and a rare card each."),
+            [MapNode.Kinds.Campfire] = (Icons.Sun, "Campfire", "Rest to heal, or train for more max HP."),
+            [MapNode.Kinds.Shop] = (Icons.Scroll, "Shop", "Cards and healing, for gold."),
             [MapNode.Kinds.Event] = (null, "Event", "Something unexpected."),
         };
 
         void DrawMap(RunState run)
         {
+            var myHero = run.Hero(session.MyHeroId);
+            var problems = myHero != null ? CampaignRules.DeckProblems(myHero) : new List<string>();
+            if (problems.Count > 0)
+            {
+                var warn = Ui.Button(body, "<color=#E5A04D>" + problems[0] + "</color>  Open your deck to fix it before voting.",
+                    () => { deckOpen = true; Redraw(); }, 16, "Deck problem");
+                Theme.Ghost(warn);
+                var wrt = (RectTransform)warn.transform;
+                wrt.anchorMin = wrt.anchorMax = wrt.pivot = new Vector2(0.5f, 0);
+                wrt.sizeDelta = new Vector2(620, 40);
+                wrt.anchoredPosition = new Vector2(0, -24);
+            }
             var area = Ui.Rect(body, "Map");
             Ui.Stretch(area, 120, 10, 120, 10);
             Canvas.ForceUpdateCanvases();

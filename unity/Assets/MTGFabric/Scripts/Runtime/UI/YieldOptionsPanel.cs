@@ -40,7 +40,7 @@ namespace MTGFabric.UI
             Ui.Clear(root);
             var o = session.Yields;
             var col = Stage.Column(root, null);
-            Stage.Title(col, "Yield options", "When you pass to the end of the turn or resolve the whole stack, stop if:");
+            Stage.Title(col, "Auto-pass", "When you pass the turn or resolve the whole stack, stop passing for me if:");
             var list = Ui.Rect(col, "Options");
             int side = (int)(root.rect.width * 0.24f);
             var v = Ui.VCol(list, 8, 0);

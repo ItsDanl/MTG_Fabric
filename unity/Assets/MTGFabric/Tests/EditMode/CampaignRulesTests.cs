@@ -31,7 +31,8 @@ namespace MTGFabric.Tests
             Assert.AreEqual(10, run.Hero("ana").hp, "lifegain above max HP is capped after the fight");
             Assert.AreEqual(1, run.Hero("ben").hp, "a hero who fell revives at 1 HP");
             Assert.AreEqual(6, run.Hero("ai1").hp);
-            Assert.AreEqual(RunState.Status.Reward, run.status);
+            Assert.AreEqual(RunState.Status.Room, run.status, "a won fight ends in the shop");
+            Assert.AreEqual(MapNode.Kinds.Shop, run.room);
             Assert.IsTrue(run.Current.visited);
         }
 

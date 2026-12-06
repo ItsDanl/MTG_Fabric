@@ -60,10 +60,10 @@ namespace MTGFabric.Campaign
             double x = rng.NextDouble();
             if (row >= 4 && x < 0.14) return MapNode.Kinds.Elite;
             x = rng.NextDouble();
-            if (x < 0.48) return MapNode.Kinds.Battle;
-            if (x < 0.68) return MapNode.Kinds.Event;
-            if (x < 0.80 && row >= 3) return MapNode.Kinds.Campfire;
-            if (x < 0.92) return MapNode.Kinds.Shop;
+            // No shop nodes: every won fight ends in the shop.
+            if (x < 0.52) return MapNode.Kinds.Battle;
+            if (x < 0.76) return MapNode.Kinds.Event;
+            if (x < 0.90 && row >= 3) return MapNode.Kinds.Campfire;
             return MapNode.Kinds.Treasure;
         }
 

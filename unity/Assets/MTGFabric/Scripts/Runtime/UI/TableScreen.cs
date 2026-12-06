@@ -33,7 +33,7 @@ namespace MTGFabric.UI
         RectTransform stackContent, stackBox, gearMenu, historyPanel, myHero;
         readonly Dictionary<int, CardState> portraits = new Dictionary<int, CardState>();
         TextMeshProUGUI promptText;
-        Button okButton, cancelButton, resolveAllButton;
+        Button okButton, cancelButton, resolveAllButton, payLifeButton;
         Image okGlow;
         RectTransform yieldPill;
         TextMeshProUGUI yieldPillText;
@@ -55,6 +55,7 @@ namespace MTGFabric.UI
         int spotlightItemId = -1;
         RectTransform commandZone;
         readonly Dictionary<int, OpponentPanel> panels = new Dictionary<int, OpponentPanel>();
+        string lastSides = ""; // which other players were opponents/allies when the boards were last arranged
         readonly Dictionary<(int player, string zone), RectTransform> zoneAnchors = new Dictionary<(int player, string zone), RectTransform>();
 
         sealed class OpponentPanel
@@ -229,8 +230,18 @@ namespace MTGFabric.UI
             resolveAllButton = Ui.Button(actions, "Resolve all", () => session.PassUntilStackEmpty(), 15, "Resolve All");
             Ui.Size(resolveAllButton, -1, 36);
             Theme.Ghost(resolveAllButton);
-            Tooltip.Attach(resolveAllButton.GetComponent<Image>(), "<b>Resolve all</b>\nPass until the stack is empty. You still stop if an opponent responds (see Yield options).");
+            Tooltip.Attach(resolveAllButton.GetComponent<Image>(), "<b>Resolve all</b>\nPass until the stack is empty. You still stop if an opponent responds (gear › Auto-pass).");
             resolveAllButton.gameObject.SetActive(false);
+            // Phyrexian mana (and "pay life instead of black"): Forge pays 2 life when you click your own life total,
+            // which nothing on screen says (and the portrait opens emotes). A button while that payment is possible.
+            payLifeButton = Ui.Button(actions, Icons.Game(Icons.Heart, "#F87171") + "  Pay 2 life", () =>
+            {
+                if (session.Me != null) session.ClickPlayer(session.Me.id);
+            }, 16, "Pay Life");
+            Ui.Size(payLifeButton, -1, 40);
+            Theme.Ghost(payLifeButton);
+            Tooltip.Attach(payLifeButton.GetComponent<Image>(), "<b>Pay 2 life</b>\nInstead of one Phyrexian mana symbol. Click again for the next one.");
+            payLifeButton.gameObject.SetActive(false);
             // Forge relabels this button by context: Cancel / End Turn / Mulligan / Undo / No blocks...
             // (Z also sends Forge's undo; see FabricApp.HandleKeyboard.)
             cancelButton = Ui.Button(actions, "Cancel", () => session.PressCancel(), 16, "Cancel");
@@ -344,7 +355,7 @@ namespace MTGFabric.UI
                 ToggleGearMenu();
             }, 16, "Concede");
             Ui.Size(concede, -1, 40);
-            Ui.Size(Ui.Button(gearMenu, "Yield options", () => { ToggleGearMenu(); yieldOptions.Open(); }, 16, "Yield Options"), -1, 40);
+            Ui.Size(Ui.Button(gearMenu, "Auto-pass", () => { ToggleGearMenu(); yieldOptions.Open(); }, 16, "Yield Options"), -1, 40);
             Button mute = null;
             mute = Ui.Button(gearMenu, "Mute emotes", () =>
             {
@@ -695,8 +706,10 @@ namespace MTGFabric.UI
         /// </summary>
         void RefreshPreparing(StateMessage s)
         {
+            string asked = session.Prompt?.message ?? "";
             bool show = (s == null || s.turn == 0) && session.GameOver == null && session.PendingRequest == null
-                        && !Decision() && !session.Buttons.ok.enabled;
+                        && !Decision() && !session.Buttons.ok.enabled
+                        && (asked.Length == 0 || asked.StartsWith("Waiting")); // never over a question
             if (preparing == null && show)
             {
                 preparing = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Preparing", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
@@ -791,6 +804,7 @@ namespace MTGFabric.UI
         {
             var p = session.Prompt;
             string text = p?.message ?? "";
+            if (session.Me != null && session.Me.lost && session.GameOver == null) text = "You're out. Your team fights on.";
             // A new question ("Do you want to pay 1 life?") must not sit behind the preview of the card just clicked.
             if (text != lastPromptMessage && text.Length > 0 && !text.StartsWith("Priority:") && !text.StartsWith("Waiting for"))
                 preview.Hide();
@@ -804,6 +818,8 @@ namespace MTGFabric.UI
             CardWidget.SelectableIcon = attacking ? Icons.Game(Icons.Sword) : blocking ? Icons.Game(Icons.Shield) : null;
 
             text = text.Replace("card(s)", "cards");
+            // The Pay 2 life button says it: Forge's "click on your life total" sentence goes.
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\s*Click on your life total[^.]*\.", "");
             // Forge's prompts are "Card - what it does\n\nInstruction": the card is on screen, the instruction is the prompt.
             var blocks = System.Text.RegularExpressions.Regex.Split(text, @"\n\s*\n");
             if (blocks.Length > 1 && System.Text.RegularExpressions.Regex.IsMatch(blocks[0], @"^[^.\n]{2,60}? - "))
@@ -831,13 +847,13 @@ namespace MTGFabric.UI
             promptBanner.sizeDelta = new Vector2(width, promptText.GetPreferredValues(text, width - 48, 0).y + 22);
 
             var b = session.Buttons;
-            bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen;
+            bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen && session.Me?.lost != true;
             Ui.SetLabel(okButton, ContextLabel(p?.message ?? "", b.ok.label));
             okButton.interactable = live && b.ok.enabled;
             okGlow.gameObject.SetActive(okButton.interactable);
-            Ui.SetLabel(cancelButton, string.IsNullOrEmpty(b.cancel.label) ? "Cancel"
-                : b.cancel.label == "Alpha Strike" ? Icons.Game(Icons.Sword) + "  All attack" : b.cancel.label);
+            Ui.SetLabel(cancelButton, SecondLabel(b.cancel.label));
             cancelButton.interactable = live && b.cancel.enabled;
+            payLifeButton.gameObject.SetActive(live && CanPayLife());
 
             var st = session.State;
             bool priority = (p?.message ?? "").StartsWith("Priority:") && b.ok.enabled;
@@ -845,7 +861,35 @@ namespace MTGFabric.UI
             string y = st?.yield;
             yieldPill.gameObject.SetActive(live && y != null);
             if (y != null)
-                yieldPillText.text = Icons.Game(Icons.Hourglass) + "  " + (y == "turn" ? "Passing to end of turn" : y == "stack" ? "Resolving the stack" : "Passing to your stop") + "   <color=#8A93A6>×</color>";
+            {
+                bool myTurn = st != null && session.Me != null && st.activePlayerId == session.Me.id;
+                yieldPillText.text = Icons.Game(Icons.Hourglass) + "  " + (y == "turn" ? (myTurn ? "Ending your turn" : "Passing this turn")
+                    : y == "stack" ? "Resolving the stack" : "Passing to your stop") + "   <color=#8A93A6>×</color>";
+            }
+        }
+
+        /// <summary>Forge is taking a payment that can use life (Phyrexian mana): its prompt says so.</summary>
+        bool CanPayLife()
+        {
+            string m = session.Prompt?.message ?? "";
+            return m.IndexOf("life total to pay life", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// The small button's label. Forge calls its pass-until-the-turn-ends "End Turn" on every turn, but on someone
+        /// else's turn nothing ends: you just stop acting for the rest of it (still stopping if they act at you).
+        /// </summary>
+        string SecondLabel(string forgeLabel)
+        {
+            if (string.IsNullOrEmpty(forgeLabel)) return "Cancel";
+            if (forgeLabel == "Alpha Strike") return Icons.Game(Icons.Sword) + "  All attack";
+            if (forgeLabel == "Call Back") return "Clear attackers"; // Forge: take back every declared attacker
+            if (forgeLabel == "End Turn")
+            {
+                bool mine = session.State != null && session.Me != null && session.State.activePlayerId == session.Me.id;
+                return mine ? "End turn" : "Pass this turn";
+            }
+            return forgeLabel;
         }
 
         /// <summary>Arena-style label for the main button, from what Forge is waiting for; Forge's label otherwise.</summary>
@@ -857,6 +901,7 @@ namespace MTGFabric.UI
                 return s != null && s.combat.Count > 0 ? "Attack" : "No attacks";
             if (prompt.StartsWith("Select creatures to block"))
                 return s != null && s.combat.Any(a => a.blockerIds.Count > 0) ? "Block" : "No blocks";
+            if (forgeLabel == "Auto") return "Pay"; // Forge's auto-payment: it pays (the gold-marked lands)
             return string.IsNullOrEmpty(forgeLabel) ? "OK" : forgeLabel;
         }
 
@@ -876,6 +921,7 @@ namespace MTGFabric.UI
                 bool targetable = session.Selection.selectablePlayerIds.Contains(p.id);
                 panel.Root.color = session.IsOpponent(p) ? new Color(1, 1, 1, 0.035f) : new Color(0.35f, 0.9f, 0.85f, 0.05f);
                 panel.Outline.effectColor = targetable ? Theme.Selectable : Color.clear;
+                Ui.GetOrAdd<CanvasGroup>(panel.Root.gameObject).alpha = p.lost ? 0.35f : 1f; // out of the game
                 Ui.Clear(panel.Info);
                 PlayerInfo(panel.Info, p, targetable);
                 PlaceBadge(panel);
@@ -884,8 +930,25 @@ namespace MTGFabric.UI
                 var front = CombatOrder(Piles(p.battlefield.Where(c => !c.IsLand && !Tucked(c)))).ToList();
                 var lands = LandPiles(p.battlefield.Where(c => c.IsLand && !Tucked(c)));
                 float split = front.Count == 0 ? 0.04f : lands.Count == 0 ? 0.96f : 0.58f;
-                panel.Grid.anchorMax = new Vector2(1, split);
-                panel.Lands.anchorMin = new Vector2(0, split);
+                // Opponents face you: creatures at the bottom of their plate (the middle of the table).
+                // Allies sit beside you: creatures on top (towards the middle), lands underneath, like your own board.
+                bool ally = !session.IsOpponent(p) && view == BoardView.Focus;
+                var grid = panel.Grid.GetComponent<GridLayoutGroup>();
+                var landGrid = panel.Lands.GetComponent<GridLayoutGroup>();
+                if (ally)
+                {
+                    panel.Grid.anchorMin = new Vector2(0, 1 - split); panel.Grid.anchorMax = Vector2.one;
+                    panel.Lands.anchorMin = Vector2.zero; panel.Lands.anchorMax = new Vector2(1, 1 - split);
+                    grid.startCorner = GridLayoutGroup.Corner.UpperLeft; grid.childAlignment = TextAnchor.UpperCenter;
+                    landGrid.childAlignment = TextAnchor.LowerCenter;
+                }
+                else
+                {
+                    panel.Grid.anchorMin = Vector2.zero; panel.Grid.anchorMax = new Vector2(1, split);
+                    panel.Lands.anchorMin = new Vector2(0, split); panel.Lands.anchorMax = Vector2.one;
+                    grid.startCorner = GridLayoutGroup.Corner.LowerLeft; grid.childAlignment = TextAnchor.LowerCenter;
+                    landGrid.childAlignment = TextAnchor.UpperCenter;
+                }
                 // Cards grow into the space they have (they shrink again as the board fills up).
                 float max = others.Count == 1 ? 1.6f : 1.25f;
                 float scale = FitScale(panel.Grid, front.Count, max);
@@ -908,7 +971,10 @@ namespace MTGFabric.UI
                     Anchor(group, w);
                 }
             }
-            if (viewDirty && view != BoardView.Focus) ApplyView();
+            // Teams can arrive after the boards do (early states have no opponent list yet): re-seat when they change.
+            string sides = string.Join(",", others.Select(x => (session.IsOpponent(x) ? "o" : "a") + x.id));
+            if (sides != lastSides) { lastSides = sides; viewDirty = true; }
+            if (viewDirty) ApplyView();
         }
 
         // ------------------------------------------------------------------
@@ -927,6 +993,7 @@ namespace MTGFabric.UI
             foreach (var kv in viewButtons) kv.Value.color = kv.Key == view ? Theme.PanelActive : Theme.PanelLight;
             foreach (var p in panels.Values) FloatingWindow.Unmake(p.Root.rectTransform);
             opponentsArea.gameObject.SetActive(view == BoardView.Focus);
+            if (view != BoardView.Focus) Ui.Anchor(myBoard, 0, HandTop, 1, SeamY - 0.025f, 2); // undo Focus's side split
             tableViewport.gameObject.SetActive(view == BoardView.Table);
             windowsLayer.gameObject.SetActive(view == BoardView.Windows);
             Ui.Clear(viewTools);
@@ -935,9 +1002,7 @@ namespace MTGFabric.UI
             switch (view)
             {
                 case BoardView.Focus:
-                    foreach (var rt in ordered) rt.SetParent(opponentsArea, false);
-                    myBoard.SetParent(centreArea, false);
-                    Ui.Anchor(myBoard, 0, HandTop, 1, SeamY - 0.025f, 2);
+                    LayoutSides();
                     break;
 
                 case BoardView.Table:
@@ -981,6 +1046,46 @@ namespace MTGFabric.UI
         /// An opponent's badge: on the left of their area when it is wide (1 vs 1, or a wide window), so their cards get
         /// the full height; on top, centred, when areas are narrow (several opponents side by side) or in other views.
         /// </summary>
+        /// <summary>
+        /// Focus view: two sides of one table. Opponents across the top; you and your allies along the bottom.
+        /// One or two allies flank you (one on your right, two on either side); three or more are docked in a
+        /// column on the right so your own board keeps most of the room.
+        /// </summary>
+        void LayoutSides()
+        {
+            var allyIds = new HashSet<int>(session.Allies.Select(p => p.id));
+            foreach (var kv in panels.OrderBy(kv => kv.Key))
+                if (!allyIds.Contains(kv.Key)) kv.Value.Root.rectTransform.SetParent(opponentsArea, false);
+            opponentsArea.gameObject.SetActive(panels.Keys.Any(id => !allyIds.Contains(id)) || allyIds.Count == 0);
+
+            var allies = panels.Where(kv => allyIds.Contains(kv.Key)).OrderBy(kv => kv.Key).Select(kv => kv.Value.Root.rectTransform).ToList();
+            float bottom = HandTop, top = SeamY - 0.025f;
+            myBoard.SetParent(centreArea, false);
+            foreach (var rt in allies) rt.SetParent(centreArea, false);
+
+            if (allies.Count == 0)
+                Ui.Anchor(myBoard, 0, bottom, 1, top, 2);
+            else if (allies.Count == 1)
+            {
+                Ui.Anchor(myBoard, 0, bottom, 0.66f, top, 2);
+                Ui.Anchor(allies[0], 0.665f, bottom, 1, top, 4);
+            }
+            else if (allies.Count == 2)
+            {
+                Ui.Anchor(allies[0], 0, bottom, 0.25f, top, 4);
+                Ui.Anchor(myBoard, 0.255f, bottom, 0.745f, top, 2);
+                Ui.Anchor(allies[1], 0.75f, bottom, 1, top, 4);
+            }
+            else
+            {
+                // Docked: a narrow column of small boards on the right, top to bottom.
+                Ui.Anchor(myBoard, 0, bottom, 0.76f, top, 2);
+                float step = (top - bottom) / allies.Count;
+                for (int i = 0; i < allies.Count; i++)
+                    Ui.Anchor(allies[i], 0.765f, top - step * (i + 1), 1, top - step * i, 3);
+            }
+        }
+
         void PlaceBadge(OpponentPanel panel)
         {
             float width = panel.Root.rectTransform.rect.width;
@@ -1251,6 +1356,8 @@ namespace MTGFabric.UI
             // Command zone: commanders waiting to be cast, with their tax.
             var commanders = me.command.Where(c => me.commanderIds.Contains(c.id)).ToList();
             commandZone.parent.Find("Empty").gameObject.SetActive(commanders.Count == 0);
+            // No commanders at this table (Campaign, other formats): no pedestal at all.
+            commandZone.parent.gameObject.SetActive(s.players.Any(x => x.commanderIds.Count > 0));
             foreach (var c in commanders)
             {
                 var w = pool.Get(c.id, commandZone);
@@ -1349,7 +1456,7 @@ namespace MTGFabric.UI
             // Your own portrait opens the emotes (as in Arena), unless Forge is asking you to pick a player.
             Ui.Clickable(ring.gameObject, () =>
             {
-                if (id == session.Me?.id && !session.Selection.selectablePlayerIds.Contains(id)) ToggleEmotes();
+                if (id == session.Me?.id && !session.Selection.selectablePlayerIds.Contains(id) && !CanPayLife()) ToggleEmotes();
                 else session.ClickPlayer(id);
             });
             if (p.id != session.Me?.id && !session.IsOpponent(p))
@@ -1902,8 +2009,15 @@ namespace MTGFabric.UI
         bool Decision()
         {
             string ok = session.Buttons.ok.label ?? "";
-            return session.PendingRequest == null && (session.Buttons.ok.enabled && (ok == "Keep" || ok == "Play") || Tucking());
+            return session.PendingRequest == null && (session.Buttons.ok.enabled && (ok == "Keep" || ok == "Play") || Tucking() || ChoosingStarter());
         }
+
+        /// <summary>
+        /// With more than two players, the toss winner picks who starts ("Who would you like to start this game?
+        /// (Click on the portrait)"): asked centre-stage with a button per player instead.
+        /// </summary>
+        bool ChoosingStarter() =>
+            (session.Prompt?.message ?? "").Contains("start this game") && session.Selection.selectablePlayerIds.Count > 0;
 
         /// <summary>Putting cards on the bottom after a mulligan (Forge's mulligan flag while we have a live prompt).</summary>
         bool Tucking() =>
@@ -2088,6 +2202,30 @@ namespace MTGFabric.UI
             var b = session.Buttons;
             bool tucking = Tucking();
             bool mulligan = b.ok.label == "Keep" || tucking;
+            if (ChoosingStarter())
+            {
+                coinTossed = true; // the toss is already decided: you won it
+                var ask = Ui.Text(decision, "Who goes first?", 34, Color.white, TextAlignmentOptions.Center);
+                Ui.Anchor(ask.rectTransform, 0.1f, 0.6f, 0.9f, 0.72f);
+                ask.fontStyle = FontStyles.Bold;
+                if (Theme.Display != null) ask.font = Theme.Display;
+                var won = Ui.Text(decision, "You won the toss", 20, Theme.TextDim, TextAlignmentOptions.Center);
+                Ui.Anchor(won.rectTransform, 0.1f, 0.54f, 0.9f, 0.6f);
+                var who = Ui.Rect(decision, "Players");
+                Ui.Anchor(who, 0.1f, 0.36f, 0.9f, 0.48f);
+                Ui.HRow(who, 20, 0, TextAnchor.MiddleCenter);
+                // You first, then the others in seat order.
+                foreach (int id in session.Selection.selectablePlayerIds.OrderBy(id => session.MyPlayerIds.Contains(id) ? 0 : 1))
+                {
+                    int pid = id;
+                    var p = session.FindPlayer(id);
+                    bool me = session.MyPlayerIds.Contains(id);
+                    var pick = Ui.Button(who, me ? "Me" : Short(p?.name ?? "?"), () => session.ClickPlayer(pid), 24, "Starter " + pid);
+                    if (me) Ui.Primary(pick); else Theme.Ghost(pick);
+                    Ui.Size(pick, 260, 64);
+                }
+                return;
+            }
             string heading = b.ok.label == "Keep" ? "Keep this hand?"
                 : b.ok.label == "Play" ? "Play first or draw?"
                 : System.Text.RegularExpressions.Regex.Replace((session.Prompt?.message ?? "").Split('\n')[0], @"card\(s\)", "cards");
@@ -2183,6 +2321,17 @@ namespace MTGFabric.UI
                 castingFrom = cardAnchors.TryGetValue(c.id, out var at) && at != null ? at.position : (Vector3?)null;
             }
             if (BlockClick(c)) return;
+            // A card in hand you can't play right now: Forge would start a payment you can't finish. As in Arena,
+            // nothing happens but a "no" (playable cards glow).
+            if ((zone == "hand" || zone == "command") && (session.Prompt?.message ?? "").StartsWith("Priority:")
+                && session.Selection.actionableCardIds.Count > 0 // (empty = not known yet: let Forge decide)
+                && !session.Selection.actionableCardIds.Contains(c.id))
+            {
+                casting = null;
+                Sfx.Play("error");
+                pool.Find(c.id)?.Shake();
+                return;
+            }
             session.ClickCard(c.id);
         }
 

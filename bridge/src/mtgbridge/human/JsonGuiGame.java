@@ -204,6 +204,13 @@ public class JsonGuiGame extends AbstractGuiGame {
 
     @Override
     public void updateButtons(PlayerView owner, String label1, String label2, boolean enable1, boolean enable2, boolean focus1) {
+        // A player who is out (conceded or died) in a team game that goes on can still be handed priority on their
+        // team's shared turn; nobody would answer, so the game would wait. Pass for them.
+        if (owner != null && owner.getHasLost() && enable1) {
+            IGameController controller = getGameController();
+            if (controller != null) IDLE_CHECK.schedule(controller::selectButtonOk, 50, java.util.concurrent.TimeUnit.MILLISECONDS);
+            return;
+        }
         JsonObject m = new JsonObject();
         m.addProperty("type", "buttons");
         m.add("ok", button(label1, enable1));

@@ -126,6 +126,9 @@ public class HumanGameServer {
             return null;
         });
         CustomContent.loadCustomCards("content/custom_cards");
+        // Forge Adventure's own item and boss cards (campaign equipment that sits in the command zone)
+        File adventureCards = new File(assets, "res/adventure/common/custom_cards");
+        if (adventureCards.isDirectory()) CustomContent.loadCustomCards(adventureCards.getPath());
         System.out.printf("Forge model ready in %.1f s%n", (System.currentTimeMillis() - t0) / 1000.0);
 
         // 2) Wait for the human players' screens to connect (localhost only for now)
@@ -234,7 +237,9 @@ public class HumanGameServer {
         }
 
         // 5) Start the match through Forge's HostedMatch (wires PlayerControllerHuman to our screens)
-        DevTools.enabled = setup.dev && bind == null; // never on a game other computers can join
+        // Never on a game other computers can join, except a Campaign fight whose host has Developer mode on
+        // (the host's table, the host's choice; only the host's screen shows the tools).
+        DevTools.enabled = setup.dev && (bind == null || setup.isCampaign());
         HostedMatch match = GuiBase.getInterface().hostMatch();
         if (DevTools.enabled && setup.board != null) {
             // Test table: Forge's start-of-game hook (as its puzzles do) puts the board in place when the first turn

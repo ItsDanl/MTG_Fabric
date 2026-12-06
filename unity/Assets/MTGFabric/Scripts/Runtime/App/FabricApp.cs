@@ -581,6 +581,7 @@ namespace MTGFabric.App
                 fightReported = false;
                 var setup = Campaign.CampaignFight.Build(run, ContentRoot, Path.Combine(Application.persistentDataPath, "Campaign", "decks"));
                 setup.HostPort = LobbyPort + 1;
+                setup.dev = Game.Preferences.DevMode; // the host's test tools (F2), only on the host's screen
                 setup.HostClaim = host.MyHeroId;
                 setup.JoinCode = campaignCode;
                 campaignScreen.Hide();

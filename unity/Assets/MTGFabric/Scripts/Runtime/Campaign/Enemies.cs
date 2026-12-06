@@ -90,9 +90,12 @@ namespace MTGFabric.Campaign
             {
                 string file = Path.Combine(deckFolder, h.id + ".txt");
                 File.WriteAllText(file, "Deck\n" + string.Join("\n", h.deck.GroupBy(c => c).Select(g => g.Count() + " " + g.Key)));
+                var gear = Items.Of(h, contentRoot).ToList(); // equipment: cards in play / in the command zone
                 setup.seats.Add(new GameSetup.Seat
                 {
                     deck = file, human = !h.ai, team = 1, life = CampaignRules.StartingLife(h), name = h.name, claim = h.id,
+                    battlefield = gear.SelectMany(i => i.battlefield).ToList(),
+                    emblems = gear.SelectMany(i => i.command).ToList(),
                 });
             }
             int heroes = run.heroes.Count;

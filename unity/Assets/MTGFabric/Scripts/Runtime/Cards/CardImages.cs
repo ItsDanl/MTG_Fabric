@@ -84,6 +84,7 @@ namespace MTGFabric.Cards
                 if (queue.Count == 0) { yield return null; continue; }
                 var (key, name, set, face) = queue.Dequeue();
                 Texture2D tex = null;
+                bool busy = false;
                 // Forge's set code can differ from Scryfall's (e.g. very new sets); fall back to any printing.
                 // Forge calls tokens "Plant Token" with the parent set code; Scryfall files them as "Plant" in set "t" + code.
                 string lookup = name, lookupSet = set;
@@ -133,12 +134,20 @@ namespace MTGFabric.Cards
                             if (tex != null) File.WriteAllBytes(FilePath(key), req.downloadHandler.data);
                             break;
                         }
+                        if (req.responseCode == 429) { busy = true; break; } // Scryfall: too many requests
                         if (req.responseCode != 404)
                         {
                             Debug.LogWarning($"[MTG Fabric] Card image {name}: {req.responseCode} {req.error}");
                             break;
                         }
                     }
+                }
+                if (busy)
+                {
+                    // Slow down and try this card again later (a shop shows 24 new cards at once).
+                    queue.Enqueue((key, name, set, face));
+                    yield return new WaitForSecondsRealtime(2f);
+                    continue;
                 }
                 if (tex == null) { failed.Add(key); waiting.Remove(key); continue; }
                 Ready(key, tex);

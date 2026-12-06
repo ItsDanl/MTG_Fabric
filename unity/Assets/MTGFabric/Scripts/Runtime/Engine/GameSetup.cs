@@ -27,6 +27,8 @@ namespace MTGFabric.Engine
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? life;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string name;
             public List<string> emblems = new List<string>();
+            /// <summary>Campaign equipment: cards or tokens in play at the start of the game.</summary>
+            public List<string> battlefield = new List<string>();
             /// <summary>Campaign: the hero id whose game takes this seat.</summary>
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string claim;
         }

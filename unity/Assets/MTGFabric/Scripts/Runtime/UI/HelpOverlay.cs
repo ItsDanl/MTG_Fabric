@@ -17,7 +17,7 @@ namespace MTGFabric.UI
             (Icons.Cards, "Look at a card", "Point at any card, line or chip: it shows large with its Oracle text and every keyword explained. Counters are the circles on a card's corner; point at one for its name."),
             (Icons.Cards, "Play a card", "Click a card in your hand or drag it up onto the table. Cards you can play now glow blue. Your commander plays the same way from its pedestal."),
             (Icons.Cards, "Reorder your hand", "Drag a card sideways within your hand."),
-            (Icons.Tap, "Pay mana", "Auto pays for you (the gold-marked lands are what it would tap), or click lands yourself. Esc cancels and untaps."),
+            (Icons.Tap, "Pay mana", "Pay pays for you (the gold-marked lands are what it would tap), or click lands yourself. Phyrexian mana: Pay 2 life. Esc cancels and untaps."),
             (Icons.Sword, "Attack", "Creatures that can attack carry a sword: click them, or press All attack. Drag one onto a player or planeswalker to choose whom it attacks. The main button then says Attack."),
             (Icons.Shield, "Block", "Creatures that can block carry a shield: drag one onto an attacker (or click the blocker, then the attacker)."),
             (Icons.Sun, "Stops (when you get to act)", "The ladder in the middle is the turn. Click the top half of a step to stop there on opponents' turns, the bottom half for your own turns. A dot shows where you stop."),
@@ -27,7 +27,7 @@ namespace MTGFabric.UI
             (Icons.Tombstone, "Graveyard, exile, library", "Click the chips next to a player to see their graveyard or exile. Searches and \"look at the top\" open as a picker."),
             (Icons.Scroll, "History", "The scroll at the top left: what everyone played, plus the game log (lands, combat, damage, life). Point at a line for the card."),
             (Icons.Player, "Emotes", "Click your own portrait: Hello, Good game, Nice, Thinking, Oops, Wow. Everyone at the table sees it by your portrait. The gear has Mute emotes."),
-            (Icons.Cog, "Settings", "The gear: board views, Yield options (what stops your passing: spells, attacks, targeting...), concede, leave. The main menu has Settings for sound and opponent speed."),
+            (Icons.Cog, "Settings", "The gear: board views, Auto-pass (what stops your passing: spells, attacks, targeting...), concede, leave. The main menu has Settings for sound and opponent speed."),
         };
 
         public HelpOverlay(Transform parent)

@@ -40,6 +40,7 @@ public final class GameSetup {
         public String name;       // null = "Player N" / "AI N"
         public List<String> emblems = new ArrayList<>(); // card names put into the command zone (boss emblems)
         public String claim;      // Campaign: the hero id whose game takes this seat (its join sends the same id)
+        public List<String> battlefield = new ArrayList<>(); // Campaign equipment: cards or tokens in play at the start
     }
 
     public String mode = "Commander";
@@ -54,7 +55,10 @@ public final class GameSetup {
         try (Reader r = new FileReader(file, StandardCharsets.UTF_8)) {
             GameSetup s = new Gson().fromJson(r, GameSetup.class);
             if (s.seats == null || s.seats.size() < 2) throw new IllegalArgumentException("A game needs at least two seats.");
-            for (Seat seat : s.seats) if (seat.emblems == null) seat.emblems = new ArrayList<>();
+            for (Seat seat : s.seats) {
+                if (seat.emblems == null) seat.emblems = new ArrayList<>();
+                if (seat.battlefield == null) seat.battlefield = new ArrayList<>();
+            }
             return s;
         }
     }
@@ -100,11 +104,28 @@ public final class GameSetup {
         if (seat.team > 0) rp.setTeamNumber(seat.team);
         List<IPaperCard> emblems = new ArrayList<>();
         for (String name : seat.emblems) {
-            IPaperCard card = StaticData.instance().getCommonCards().getCard(name);
-            if (card == null) throw new IllegalArgumentException("Unknown emblem card: " + name);
-            emblems.add(card);
+            IPaperCard card = cardOrToken(name);
+            if (card == null) System.out.println("Unknown command-zone card (skipped): " + name); // never break a fight
+            else emblems.add(card);
         }
         if (!emblems.isEmpty()) rp.addExtraCardsInCommandZone(emblems);
+        List<IPaperCard> inPlay = new ArrayList<>();
+        for (String name : seat.battlefield) {
+            IPaperCard card = cardOrToken(name);
+            if (card == null) System.out.println("Unknown starting card (skipped): " + name); // equipment shouldn't break a fight
+            else inPlay.add(card);
+        }
+        if (!inPlay.isEmpty()) {
+            rp.addExtraCardsOnBattlefield(inPlay);
+            rp.setEnableETBCountersEffect(true); // starting cards that enter with counters (as in Forge's Adventure)
+        }
         return rp;
+    }
+
+    /** A card ("Name" or "Name|SET") or a token script name ("r_1_1_goblin"), as Forge's Adventure items use. */
+    static IPaperCard cardOrToken(String name) {
+        IPaperCard card = StaticData.instance().getCommonCards().getCard(name);
+        if (card != null) return card;
+        try { return StaticData.instance().getAllTokens().getToken(name); } catch (Exception e) { return null; }
     }
 }

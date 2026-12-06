@@ -122,6 +122,7 @@ public class StateJson {
         o.addProperty("id", p.getId());
         o.addProperty("name", p.getName());
         o.addProperty("life", p.getLife());
+        if (p.getHasLost()) o.addProperty("lost", true); // out of the game (team games go on without them)
         o.addProperty("libraryCount", sizeOf(p.getLibrary()));
 
         // Commander damage this player has TAKEN from each commander (only non-zero entries).

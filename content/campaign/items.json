@@ -1,0 +1,736 @@
+[
+ {
+  "name": "Battle Standard",
+  "slot": "Left",
+  "price": 20,
+  "maxHp": -1,
+  "battlefield": [
+   "r_1_1_goblin"
+  ],
+  "command": [],
+  "about": "-1 max HP. Start each fight with 1/1 Goblin token in play."
+ },
+ {
+  "name": "Hivestone",
+  "slot": "Left",
+  "price": 40,
+  "maxHp": 0,
+  "battlefield": [
+   "Hivestone"
+  ],
+  "command": [],
+  "about": "Start each fight with Hivestone in play."
+ },
+ {
+  "name": "Life Amulet",
+  "slot": "Neck",
+  "price": 40,
+  "maxHp": 2,
+  "battlefield": [],
+  "command": [],
+  "about": "+2 max HP."
+ },
+ {
+  "name": "Axt",
+  "slot": "Left",
+  "price": 25,
+  "maxHp": 0,
+  "battlefield": [
+   "Bonesplitter"
+  ],
+  "command": [],
+  "about": "Start each fight with Bonesplitter in play."
+ },
+ {
+  "name": "Bronze Sword",
+  "slot": "Left",
+  "price": 25,
+  "maxHp": 0,
+  "battlefield": [
+   "Bronze Sword"
+  ],
+  "command": [],
+  "about": "Start each fight with Bronze Sword in play."
+ },
+ {
+  "name": "Steel Sword",
+  "slot": "Left",
+  "price": 45,
+  "maxHp": 0,
+  "battlefield": [
+   "Greatsword"
+  ],
+  "command": [],
+  "about": "Start each fight with Greatsword in play."
+ },
+ {
+  "name": "Steel Boots",
+  "slot": "Boots",
+  "price": 45,
+  "maxHp": 1,
+  "battlefield": [],
+  "command": [],
+  "about": "+1 max HP."
+ },
+ {
+  "name": "Steel Shield",
+  "slot": "Right",
+  "price": 65,
+  "maxHp": 0,
+  "battlefield": [
+   "w_0_3_wall_defender"
+  ],
+  "command": [],
+  "about": "Start each fight with 0/3 Wall Defender token in play."
+ },
+ {
+  "name": "Steel Armor",
+  "slot": "Body",
+  "price": 50,
+  "maxHp": 3,
+  "battlefield": [],
+  "command": [],
+  "about": "+3 max HP."
+ },
+ {
+  "name": "Jungle Shield",
+  "slot": "Right",
+  "price": 45,
+  "maxHp": 0,
+  "battlefield": [
+   "g_0_1_plant"
+  ],
+  "command": [],
+  "about": "Start each fight with 0/1 Plant token in play."
+ },
+ {
+  "name": "Dagger",
+  "slot": "Left",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Spare Dagger"
+  ],
+  "command": [],
+  "about": "Start each fight with Spare Dagger in play."
+ },
+ {
+  "name": "Aladdin's Ring",
+  "slot": "Right",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Aladdin's Ring"
+  ],
+  "command": [],
+  "about": "Start each fight with Aladdin's Ring in play."
+ },
+ {
+  "name": "Cursed Ring",
+  "slot": "Right",
+  "price": 40,
+  "maxHp": 0,
+  "battlefield": [
+   "c_0_1_a_goblin_construct_noblock_ping",
+   "c_0_1_a_goblin_construct_noblock_ping",
+   "c_0_1_a_goblin_construct_noblock_ping"
+  ],
+  "command": [],
+  "about": "Start each fight with 3\u00d7 0/1 Goblin Construct token in play."
+ },
+ {
+  "name": "Mithril Shield",
+  "slot": "Right",
+  "price": 65,
+  "maxHp": 0,
+  "battlefield": [
+   "c_0_4_a_wall_defender"
+  ],
+  "command": [],
+  "about": "Start each fight with 0/4 Wall Defender token in play."
+ },
+ {
+  "name": "Mithril Armor",
+  "slot": "Body",
+  "price": 150,
+  "maxHp": 5,
+  "battlefield": [],
+  "command": [],
+  "about": "+5 max HP."
+ },
+ {
+  "name": "Mirror Shield",
+  "slot": "Right",
+  "price": 25,
+  "maxHp": 0,
+  "battlefield": [
+   "Mirror Shield"
+  ],
+  "command": [],
+  "about": "Start each fight with Mirror Shield in play."
+ },
+ {
+  "name": "Dungeon Map",
+  "slot": "Right",
+  "price": 120,
+  "maxHp": 0,
+  "battlefield": [
+   "Dungeon Map"
+  ],
+  "command": [],
+  "about": "Start each fight with Dungeon Map in play."
+ },
+ {
+  "name": "Concordant Boots",
+  "slot": "Boots",
+  "price": 90,
+  "maxHp": 0,
+  "battlefield": [
+   "Concordant Crossroads|LEG"
+  ],
+  "command": [],
+  "about": "Start each fight with Concordant Crossroads in play. All creatures have haste."
+ },
+ {
+  "name": "Raptor Bondband",
+  "slot": "Boots",
+  "price": 40,
+  "maxHp": -3,
+  "battlefield": [
+   "Frenzied Raptor|IKO"
+  ],
+  "command": [],
+  "about": "-3 max HP. Start each fight with Frenzied Raptor in play. 4/2 dinosaur."
+ },
+ {
+  "name": "Golden Egg",
+  "slot": "Left",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Golden Egg|ELD"
+  ],
+  "command": [],
+  "about": "Start each fight with Golden Egg in play. Filter mana or pay 2 for 3 life."
+ },
+ {
+  "name": "Amulet of Telepathy",
+  "slot": "Neck",
+  "price": 30,
+  "maxHp": 0,
+  "battlefield": [
+   "Telepathy|USG"
+  ],
+  "command": [],
+  "about": "Start each fight with Telepathy in play. Your opponent plays with their hand revealed."
+ },
+ {
+  "name": "Aladdin's Lamp",
+  "slot": "Right",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Aladdin's Lamp"
+  ],
+  "command": [],
+  "about": "Start each fight with Aladdin's Lamp in play."
+ },
+ {
+  "name": "Heart-Piercer",
+  "slot": "Left",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Heart-Piercer Bow"
+  ],
+  "command": [],
+  "about": "Start each fight with Heart-Piercer Bow in play."
+ },
+ {
+  "name": "Warren Tender's Baton",
+  "slot": "Left",
+  "price": 30,
+  "maxHp": 1,
+  "battlefield": [
+   "Goblin Warrens|FEM"
+  ],
+  "command": [],
+  "about": "+1 max HP. Start each fight with Goblin Warrens in play. Pay 2R and sac 2 Goblins to create 3 1/1 Goblin tokens."
+ },
+ {
+  "name": "Prayerbook of Ire",
+  "slot": "Left",
+  "price": 30,
+  "maxHp": 0,
+  "battlefield": [
+   "Font of Ire|JOU"
+  ],
+  "command": [],
+  "about": "Start each fight with Font of Ire in play. 3R for 5 damage to a player."
+ },
+ {
+  "name": "Wood Bow",
+  "slot": "Left",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Fyndhorn Bow"
+  ],
+  "command": [],
+  "about": "Start each fight with Fyndhorn Bow in play."
+ },
+ {
+  "name": "Angelic Armaments",
+  "slot": "Right",
+  "price": 100,
+  "maxHp": 4,
+  "battlefield": [
+   "Angelic Armaments|AVR"
+  ],
+  "command": [],
+  "about": "+4 max HP. Start each fight with Angelic Armaments in play. Equip 4, +2/+2 and flying and become an angel."
+ },
+ {
+  "name": "Angelic Greaves",
+  "slot": "Boots",
+  "price": 80,
+  "maxHp": 2,
+  "battlefield": [
+   "Angelic Wall|PO2"
+  ],
+  "command": [],
+  "about": "+2 max HP. Start each fight with Angelic Wall in play. 0/4 wall with flying."
+ },
+ {
+  "name": "Gold Armor",
+  "slot": "Body",
+  "price": 150,
+  "maxHp": 4,
+  "battlefield": [],
+  "command": [],
+  "about": "+4 max HP."
+ },
+ {
+  "name": "Dark Boots",
+  "slot": "Boots",
+  "price": 20,
+  "maxHp": -2,
+  "battlefield": [
+   "Clattering Augur"
+  ],
+  "command": [],
+  "about": "-2 max HP. Start each fight with Clattering Augur in play."
+ },
+ {
+  "name": "Dark Shield",
+  "slot": "Right",
+  "price": 25,
+  "maxHp": -3,
+  "battlefield": [
+   "Barrier of Bones"
+  ],
+  "command": [],
+  "about": "-3 max HP. Start each fight with Barrier of Bones in play."
+ },
+ {
+  "name": "Dark Armor",
+  "slot": "Body",
+  "price": 30,
+  "maxHp": -2,
+  "battlefield": [
+   "Skeletal Snake"
+  ],
+  "command": [],
+  "about": "-2 max HP. Start each fight with Skeletal Snake in play."
+ },
+ {
+  "name": "Blood Vial",
+  "slot": "Right",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "c_a_blood_draw"
+  ],
+  "command": [],
+  "about": "Start each fight with a Blood token in play."
+ },
+ {
+  "name": "Charm",
+  "slot": "Right",
+  "price": 30,
+  "maxHp": 0,
+  "battlefield": [
+   "c_a_clue_draw"
+  ],
+  "command": [],
+  "about": "Start each fight with a Clue in play."
+ },
+ {
+  "name": "Snack",
+  "slot": "Right",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "c_a_food_sac"
+  ],
+  "command": [],
+  "about": "Start each fight with a Food in play."
+ },
+ {
+  "name": "Change",
+  "slot": "Right",
+  "price": 50,
+  "maxHp": 0,
+  "battlefield": [
+   "c_a_gold_draw"
+  ],
+  "command": [],
+  "about": "Start each fight with a Gold token in play."
+ },
+ {
+  "name": "Treasure",
+  "slot": "Right",
+  "price": 50,
+  "maxHp": 0,
+  "battlefield": [
+   "c_a_treasure_sac"
+  ],
+  "command": [],
+  "about": "Start each fight with a Treasure in play."
+ },
+ {
+  "name": "Magic Shard",
+  "slot": "Right",
+  "price": 35,
+  "maxHp": 0,
+  "battlefield": [
+   "c_e_shard_draw"
+  ],
+  "command": [],
+  "about": "Start each fight with a Shard token in play."
+ },
+ {
+  "name": "Mad Staff",
+  "slot": "Left",
+  "price": 40,
+  "maxHp": 0,
+  "battlefield": [
+   "Power Struggle"
+  ],
+  "command": [],
+  "about": "Start each fight with Power Struggle in play."
+ },
+ {
+  "name": "Dark Amulet",
+  "slot": "Neck",
+  "price": 30,
+  "maxHp": 0,
+  "battlefield": [
+   "Necropolis of Azar"
+  ],
+  "command": [],
+  "about": "Start each fight with Necropolis of Azar in play."
+ },
+ {
+  "name": "Pandora's Box",
+  "slot": "Right",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Pandora's Box"
+  ],
+  "command": [],
+  "about": "Start each fight with Pandora's Box in play."
+ },
+ {
+  "name": "Disrupting Scepter",
+  "slot": "Left",
+  "price": 25,
+  "maxHp": 0,
+  "battlefield": [
+   "Disrupting Scepter"
+  ],
+  "command": [],
+  "about": "Start each fight with Disrupting Scepter in play."
+ },
+ {
+  "name": "Entrancing Lyre",
+  "slot": "Right",
+  "price": 60,
+  "maxHp": 0,
+  "battlefield": [
+   "Entrancing Lyre"
+  ],
+  "command": [],
+  "about": "Start each fight with Entrancing Lyre in play."
+ },
+ {
+  "name": "Heavy Arbalest",
+  "slot": "Left",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Heavy Arbalest"
+  ],
+  "command": [],
+  "about": "Start each fight with Heavy Arbalest in play."
+ },
+ {
+  "name": "Ring of Three Wishes",
+  "slot": "Right",
+  "price": 25,
+  "maxHp": 0,
+  "battlefield": [
+   "Ring of Three Wishes"
+  ],
+  "command": [],
+  "about": "Start each fight with Ring of Three Wishes in play."
+ },
+ {
+  "name": "The Blackstaff of Waterdeep",
+  "slot": "Left",
+  "price": 35,
+  "maxHp": 0,
+  "battlefield": [
+   "The Blackstaff of Waterdeep"
+  ],
+  "command": [],
+  "about": "Start each fight with The Blackstaff of Waterdeep in play."
+ },
+ {
+  "name": "Unerring Sling",
+  "slot": "Left",
+  "price": 40,
+  "maxHp": 0,
+  "battlefield": [
+   "Unerring Sling"
+  ],
+  "command": [],
+  "about": "Start each fight with Unerring Sling in play."
+ },
+ {
+  "name": "Jeweled Amulet",
+  "slot": "Neck",
+  "price": 50,
+  "maxHp": 0,
+  "battlefield": [
+   "Jeweled Amulet"
+  ],
+  "command": [],
+  "about": "Start each fight with Jeweled Amulet in play."
+ },
+ {
+  "name": "Traveler's Amulet",
+  "slot": "Neck",
+  "price": 50,
+  "maxHp": 0,
+  "battlefield": [
+   "Traveler's Amulet"
+  ],
+  "command": [],
+  "about": "Start each fight with Traveler's Amulet in play."
+ },
+ {
+  "name": "Relic Amulet",
+  "slot": "Neck",
+  "price": 25,
+  "maxHp": 0,
+  "battlefield": [
+   "Relic Amulet"
+  ],
+  "command": [],
+  "about": "Start each fight with Relic Amulet in play."
+ },
+ {
+  "name": "Amulet of Kroog",
+  "slot": "Neck",
+  "price": 30,
+  "maxHp": 0,
+  "battlefield": [
+   "Amulet of Kroog"
+  ],
+  "command": [],
+  "about": "Start each fight with Amulet of Kroog in play."
+ },
+ {
+  "name": "Amulet of Vigor",
+  "slot": "Neck",
+  "price": 70,
+  "maxHp": 0,
+  "battlefield": [
+   "Amulet of Vigor"
+  ],
+  "command": [],
+  "about": "Start each fight with Amulet of Vigor in play."
+ },
+ {
+  "name": "Veilstone Amulet",
+  "slot": "Neck",
+  "price": 50,
+  "maxHp": 0,
+  "battlefield": [
+   "Veilstone Amulet"
+  ],
+  "command": [],
+  "about": "Start each fight with Veilstone Amulet in play."
+ },
+ {
+  "name": "Jandor's Ring",
+  "slot": "Right",
+  "price": 25,
+  "maxHp": 0,
+  "battlefield": [
+   "Jandor's Ring"
+  ],
+  "command": [],
+  "about": "Start each fight with Jandor's Ring in play."
+ },
+ {
+  "name": "Nine-Ringed Bo",
+  "slot": "Left",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Nine-Ringed Bo"
+  ],
+  "command": [],
+  "about": "Start each fight with Nine-Ringed Bo in play."
+ },
+ {
+  "name": "Ring of Immortals",
+  "slot": "Right",
+  "price": 40,
+  "maxHp": 0,
+  "battlefield": [
+   "Ring of Immortals"
+  ],
+  "command": [],
+  "about": "Start each fight with Ring of Immortals in play."
+ },
+ {
+  "name": "Prism Ring",
+  "slot": "Right",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Prism Ring"
+  ],
+  "command": [],
+  "about": "Start each fight with Prism Ring in play."
+ },
+ {
+  "name": "Ring of Renewal",
+  "slot": "Right",
+  "price": 50,
+  "maxHp": 0,
+  "battlefield": [
+   "Ring of Renewal"
+  ],
+  "command": [],
+  "about": "Start each fight with Ring of Renewal in play."
+ },
+ {
+  "name": "Kite Shield",
+  "slot": "Right",
+  "price": 20,
+  "maxHp": 0,
+  "battlefield": [
+   "Kite Shield"
+  ],
+  "command": [],
+  "about": "Start each fight with Kite Shield in play."
+ },
+ {
+  "name": "Slime-Covered Boots",
+  "slot": "Boots",
+  "price": 60,
+  "maxHp": -1,
+  "battlefield": [
+   "Ooze Flux"
+  ],
+  "command": [],
+  "about": "-1 max HP. Start each fight with Ooze Flux in play."
+ },
+ {
+  "name": "Chicken Egg",
+  "slot": "Right",
+  "price": 30,
+  "maxHp": 1,
+  "battlefield": [
+   "Chicken Egg"
+  ],
+  "command": [],
+  "about": "+1 max HP. Start each fight with Chicken Egg in play."
+ },
+ {
+  "name": "Xira's Fancy Hat",
+  "slot": "Neck",
+  "price": 100,
+  "maxHp": 2,
+  "battlefield": [
+   "Xira's Hive"
+  ],
+  "command": [],
+  "about": "+2 max HP. Start each fight with Xira's Hive in play."
+ },
+ {
+  "name": "The Underworld Cookbook",
+  "slot": "Left",
+  "price": 40,
+  "maxHp": 0,
+  "battlefield": [
+   "The Underworld Cookbook"
+  ],
+  "command": [],
+  "about": "Start each fight with The Underworld Cookbook in play."
+ },
+ {
+  "name": "Hallowed Sigil",
+  "slot": "Neck",
+  "price": 60,
+  "maxHp": 0,
+  "battlefield": [
+   "Hallowed Sigil"
+  ],
+  "command": [],
+  "about": "Start each fight with Hallowed Sigil in play. Give a creature hexproof until end of turn."
+ },
+ {
+  "name": "Unhallowed Sigil",
+  "slot": "Right",
+  "price": 60,
+  "maxHp": 0,
+  "battlefield": [
+   "Sigil of Torment"
+  ],
+  "command": [],
+  "about": "Start each fight with Sigil of Torment in play. Devour the life of an enemy creature, killing it."
+ },
+ {
+  "name": "Bigger Pockets",
+  "slot": "Bag",
+  "price": 25,
+  "maxHp": 0,
+  "battlefield": [],
+  "command": [],
+  "about": "+1 to your deck size limit."
+ },
+ {
+  "name": "Satchel",
+  "slot": "Bag",
+  "price": 60,
+  "maxHp": 0,
+  "battlefield": [],
+  "command": [],
+  "about": "+5 to your deck size limit."
+ },
+ {
+  "name": "Backpack",
+  "slot": "Bag",
+  "price": 110,
+  "maxHp": 0,
+  "battlefield": [],
+  "command": [],
+  "about": "+10 to your deck size limit."
+ }
+]

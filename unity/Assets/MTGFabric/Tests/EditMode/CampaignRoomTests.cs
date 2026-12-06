@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using MTGFabric.Campaign;
+using NUnit.Framework;
+
+namespace MTGFabric.Tests
+{
+    public class CampaignRoomTests
+    {
+        /// <summary>Two humans and one AI ally standing on a node of the given kind.</summary>
+        static RunState At(string kind)
+        {
+            var run = new RunState { status = RunState.Status.Map };
+            run.heroes.Add(new Hero { id = "ana", name = "Ana", hp = 4 });
+            run.heroes.Add(new Hero { id = "ben", name = "Ben", hp = 9 });
+            run.heroes.Add(new Hero { id = "ai1", name = "Ally", ai = true, hp = 2 });
+            run.map.rows = 1;
+            run.map.nodes.Add(new MapNode { id = 1, row = 0, col = 0, kind = kind });
+            CampaignRules.MoveTo(run, 1);
+            Rooms.Enter(run, new Random(1));
+            return run;
+        }
+
+        [Test]
+        public void CampfireRestsOrTrains_TeamMovesOnWhenEveryoneChose()
+        {
+            var run = At(MapNode.Kinds.Campfire);
+            Assert.AreEqual(RunState.Status.Room, run.status);
+            Assert.AreEqual(6, run.Hero("ai1").hp, "AI allies rest by themselves");
+            Assert.IsFalse(run.choices.ContainsKey("ai1"));
+
+            Assert.IsTrue(Rooms.Choose(run, "ana", "rest", new Random(1)));
+            Assert.AreEqual(8, run.Hero("ana").hp);
+            Assert.IsFalse(Rooms.Choose(run, "ana", "train", new Random(1)), "one choice per hero");
+            Assert.AreEqual(RunState.Status.Room, run.status, "still waiting for Ben");
+
+            Assert.IsTrue(Rooms.Choose(run, "ben", "train", new Random(1)));
+            Assert.AreEqual(11, run.Hero("ben").maxHp);
+            Assert.AreEqual(10, run.Hero("ben").hp);
+            Assert.AreEqual(RunState.Status.Map, run.status);
+            Assert.IsTrue(run.Current.visited);
+        }
+
+        [Test]
+        public void ShopSellsCardsEquipmentAndHealingForTeamGold()
+        {
+            var run = At(MapNode.Kinds.Battle);
+            Rooms.OpenShop(run);
+            Assert.IsTrue(Rooms.IsShop(run));
+            run.gold = 100;
+            run.shopCards.AddRange(new[] { "Llanowar Elves", "Giant Growth" });
+            Assert.IsTrue(Rooms.Buy(run, "ana", "Giant Growth"));
+            Assert.AreEqual(100 - Rooms.ShopCardPrice, run.gold);
+            CollectionAssert.Contains(run.inventory, "Giant Growth");
+            Assert.IsFalse(Rooms.Buy(run, "ben", "Giant Growth"), "sold: one shelf for the team");
+            Assert.AreEqual(Rooms.SoldPrefix + "Giant Growth", run.shopCards[1]);
+
+            var armor = new Item { name = "Iron Armor", slot = "Body", price = 30, maxHp = 2 };
+            var better = new Item { name = "Steel Armor", slot = "Body", price = 60, maxHp = 3 };
+            run.shopItems.AddRange(new[] { armor.name, better.name });
+            Assert.IsTrue(Rooms.BuyItem(run, "ana", armor, null));
+            Assert.AreEqual(12, run.Hero("ana").maxHp);
+            Assert.AreEqual(6, run.Hero("ana").hp);
+            Assert.IsFalse(Rooms.BuyItem(run, "ana", better, null), "not enough gold left (58 of 60)");
+
+            int gold = run.gold;
+            Assert.IsTrue(Rooms.Choose(run, "ana", "reroll", new Random(1)));
+            Assert.AreEqual(gold - 10, run.gold);
+            Assert.IsEmpty(run.shopCards, "the host stocks the shelf again");
+            Assert.AreEqual(15, Rooms.RerollCost(run), "each reroll costs more");
+
+            Assert.IsTrue(Rooms.Choose(run, "ana", "leave", new Random(1)));
+            Assert.AreEqual(RunState.Status.Room, run.status, "Ben is still shopping");
+            Assert.IsTrue(Rooms.Choose(run, "ben", "leave", new Random(1)));
+            Assert.AreEqual(RunState.Status.Map, run.status);
+        }
+
+        [Test]
+        public void DeckBuildingMovesCardsBetweenDeckAndTeam()
+        {
+            var run = At(MapNode.Kinds.Campfire);
+            var ana = run.Hero("ana");
+            for (int i = 0; i < 40; i++) ana.deck.Add("Swamp");
+            run.inventory.Add("Duress");
+            Assert.IsFalse(CampaignRules.TakeCard(run, "ana", "Duress"), "the deck is full (40)");
+            Assert.IsTrue(CampaignRules.ReturnCard(run, "ana", "Swamp"));
+            Assert.IsTrue(CampaignRules.TakeCard(run, "ana", "Duress"));
+            CollectionAssert.Contains(ana.deck, "Duress");
+            CollectionAssert.AreEqual(new[] { "Swamp" }, run.inventory, "the Swamp is the team's now");
+            Assert.IsTrue(CampaignRules.TakeCard(run, "ben", "Swamp"), "anyone can take it");
+            ana.items.Add("Satchel");
+            Assert.AreEqual(45, CampaignRules.DeckLimit(ana));
+        }
+
+        [Test]
+        public void AHeroWithABadDeckCantVote()
+        {
+            var run = new RunState { status = RunState.Status.Map };
+            run.heroes.Add(new Hero { id = "ana" });
+            for (int i = 0; i < 39; i++) run.Hero("ana").deck.Add("Swamp");
+            run.map.nodes.Add(new MapNode { id = 1, row = 0, kind = MapNode.Kinds.Battle });
+            Assert.IsFalse(CampaignRules.Vote(run, "ana", 1));
+            run.Hero("ana").deck.Add("Swamp");
+            Assert.IsTrue(CampaignRules.Vote(run, "ana", 1));
+        }
+
+        [Test]
+        public void NewEquipmentReplacesTheSameSlot()
+        {
+            var hero = new Hero();
+            var iron = new Item { name = "Iron Armor", slot = "Body", maxHp = 2 };
+            var dark = new Item { name = "Dark Armor", slot = "Body", maxHp = -2 };
+            Items.Equip(hero, iron, null);
+            Assert.AreEqual(12, hero.maxHp);
+            Assert.AreEqual(12, hero.hp);
+            Items.Equip(hero, dark, null);
+            CollectionAssert.AreEqual(new[] { "Dark Armor" }, hero.items);
+            Assert.AreEqual(8, hero.maxHp, "the old +2 goes, the new -2 comes");
+            Assert.AreEqual(8, hero.hp);
+        }
+
+        [Test]
+        public void EventsOfferTheirOwnChoices()
+        {
+            var run = At(MapNode.Kinds.Event);
+            Assert.IsNotNull(run.eventId);
+            CollectionAssert.AreEqual(Rooms.Events[run.eventId].options, run.choices["ana"]);
+            foreach (string id in run.choices["ana"]) Assert.IsNotEmpty(Rooms.Option(id).about);
+        }
+
+        [Test]
+        public void BloodAltarNeverKills()
+        {
+            var run = At(MapNode.Kinds.Event);
+            run.eventId = "altar";
+            run.choices["ana"] = new List<string>(Rooms.Events["altar"].options);
+            run.Hero("ana").hp = 2;
+            Assert.IsTrue(Rooms.Choose(run, "ana", "altar.offer", new Random(1)));
+            Assert.AreEqual(1, run.Hero("ana").hp);
+            Assert.AreEqual(30, run.gold);
+        }
+    }
+}

@@ -25,6 +25,14 @@ namespace MTGFabric.Campaign
         void Rename(string heroId, string name);
         /// <summary>After a won fight: take one offered card into the team inventory (null = skip).</summary>
         void PickReward(string card);
+        /// <summary>At a campfire, shop or event: pick one of my options (see <see cref="Rooms"/>).</summary>
+        void Choose(string option);
+        /// <summary>At the shop: buy a card off the shelf (into the team inventory).</summary>
+        void Buy(string card);
+        /// <summary>At the shop: buy a piece of equipment for my hero.</summary>
+        void BuyItem(string item);
+        /// <summary>Deck building: move a card between my deck and the team's cards.</summary>
+        void MoveCard(string card, bool toDeck);
     }
 
     /// <summary>
@@ -33,6 +41,7 @@ namespace MTGFabric.Campaign
     ///
     /// Lobby messages (JSON lines):
     ///   friend → host: hello {name, code, heroId?} · starter {deck} · name {name} · vote {node} · pick {card?}
+    ///                  choose {option} · buy {card} · buyitem {item} · card {card, toDeck}
     ///   host → friend: welcome {heroId} · run {run} · fight {port, code} · error {message}
     /// </summary>
     public sealed class CampaignHost : ICampaignSession
@@ -68,6 +77,7 @@ namespace MTGFabric.Campaign
         public void Pump()
         {
             bool changed = false;
+            RefillOffers();
             while (listener.NewLinks.TryDequeue(out var link)) pending.Add(link);
             foreach (var link in pending.ToList())
             {
@@ -93,6 +103,10 @@ namespace MTGFabric.Campaign
                         case "name": changed |= SetName(kv.Key, (string)m["name"]); break;
                         case "pick": changed |= CampaignRules.PickReward(Run, kv.Key, (string)m["card"]); break;
                         case "vote": changed |= CastVote(kv.Key, (int)m["node"]); break;
+                        case "choose": changed |= Choose(kv.Key, (string)m["option"]); break;
+                        case "buy": changed |= Rooms.Buy(Run, kv.Key, (string)m["card"]); break;
+                        case "card": changed |= MoveCard(kv.Key, (string)m["card"], (bool?)m["toDeck"] ?? false); break;
+                        case "buyitem": changed |= Rooms.BuyItem(Run, kv.Key, Items.Find(contentRoot, (string)m["item"]), contentRoot); break;
                     }
                 }
             }
@@ -155,8 +169,64 @@ namespace MTGFabric.Campaign
         {
             if (!CampaignRules.Vote(Run, heroId, node)) return false;
             int? pick = CampaignRules.VoteResult(Run);
-            if (pick.HasValue) CampaignRules.MoveTo(Run, pick.Value);
+            if (pick.HasValue)
+            {
+                CampaignRules.MoveTo(Run, pick.Value);
+                EnterNode();
+            }
             return true;
+        }
+
+        readonly Random rng = new Random();
+
+        /// <summary>
+        /// The team arrived somewhere that isn't a fight. Treasure: gold and a rare card each (the reward screen).
+        /// Campfire, shop, event: every hero's choices (<see cref="Rooms"/>); the shop also gets cards for sale.
+        /// </summary>
+        void EnterNode()
+        {
+            var node = Run.Current;
+            if (node == null || node.IsFight) return;
+            if (node.kind == MapNode.Kinds.Treasure)
+            {
+                node.visited = true;
+                Run.status = RunState.Status.Reward;
+                Run.lastGold = 20 + rng.Next(11);
+                Run.gold += Run.lastGold;
+                Run.rewards.Clear();
+                OfferCards();
+                return;
+            }
+            Rooms.Enter(Run, rng);
+            if (Rooms.IsShop(Run)) StockShop();
+        }
+
+        bool Choose(string heroId, string option)
+        {
+            if (!Rooms.Choose(Run, heroId, option, rng)) return false;
+            if (option == "reroll") StockShop();
+            return true;
+        }
+
+        /// <summary>
+        /// Fills the shop's empty shelves: equipment at once, and <see cref="Rooms.ShopShelf"/> Standard cards in any
+        /// colour from a Scryfall search (more rares after elites). Cards arrive a moment later.
+        /// </summary>
+        void StockShop()
+        {
+            if (!Rooms.IsShop(Run)) return;
+            if (Run.shopItems.Count == 0) Rooms.StockItems(Run, Items.Load(contentRoot), rng);
+            if (Run.shopCards.Count > 0 || FindCards == null) return;
+            bool elite = Run.Current?.kind == MapNode.Kinds.Elite;
+            string query = "f:standard -t:basic" + (elite ? " (r:uncommon or r:rare or r:mythic)" : "");
+            int position = Run.position, rerolls = Run.rerolls;
+            FindCards(query, found =>
+            {
+                // Too late (the team moved on, or rerolled again): ignore.
+                if (!Rooms.IsShop(Run) || Run.position != position || Run.rerolls != rerolls || Run.shopCards.Count > 0) return;
+                Run.shopCards.AddRange(found.Distinct().OrderBy(_ => rng.Next()).Take(Rooms.ShopShelf));
+                Publish();
+            });
         }
 
         // ---- The host's own choices ----
@@ -223,7 +293,12 @@ namespace MTGFabric.Campaign
             if (Run.status != RunState.Status.Fight) return;
             var node = Run.Current;
             CampaignRules.ApplyFightResult(Run, won, finalLife);
-            if (Run.status == RunState.Status.Reward) OfferRewards(node);
+            if (Rooms.IsShop(Run))
+            {
+                Run.lastGold = CampaignRules.GoldFor(node?.kind, rng);
+                Run.gold += Run.lastGold;
+                StockShop();
+            }
             Publish();
         }
 
@@ -232,35 +307,50 @@ namespace MTGFabric.Campaign
         /// </summary>
         public Action<string, Action<List<string>>> FindCards;
 
-        /// <summary>
-        /// Rewards for a won fight: gold for the team, and three Standard cards for each human hero in their deck's
-        /// colours (rare or mythic from elites and bosses). AI allies don't pick.
-        /// </summary>
-        void OfferRewards(MapNode node)
+
+        bool refilled;
+
+        /// <summary>A resumed run saved while cards were still being found: find them again (once the app can search).</summary>
+        void RefillOffers()
         {
-            var rng = new Random(Run.seed ^ (node?.id ?? 0) * 7919);
-            Run.lastGold = CampaignRules.GoldFor(node?.kind, rng);
-            Run.gold += Run.lastGold;
-            Run.rewards.Clear();
-            bool rare = node != null && (node.kind == MapNode.Kinds.Elite || node.kind == MapNode.Kinds.Boss);
+            if (refilled || FindCards == null) return;
+            refilled = true;
+            if (Run.status == RunState.Status.Reward && Run.rewards.Values.Any(l => l.Count == 0)) OfferCards();
+            if (Rooms.IsShop(Run)) StockShop();
+        }
+
+        /// <summary>
+        /// Three Standard cards in each human hero's colours (a Scryfall search, rarity by the node). Reward screen: a hero with nothing found has nothing to pick, and with nobody left to pick the
+        /// team goes back to the map. Shop: the hero just has nothing for sale.
+        /// </summary>
+        void OfferCards()
+        {
+            bool reward = Run.status == RunState.Status.Reward;
+            string rarity = " (r:rare or r:mythic)", status = Run.status;
+            int position = Run.position;
+            bool fresh = Run.rewards.Count == 0; // else a resumed run: only the heroes still waiting
             foreach (var h in Run.heroes.Where(x => !x.ai))
             {
                 string heroId = h.id;
+                if (!fresh && !Run.rewards.ContainsKey(heroId)) continue;   // already picked
+                if (!reward && !Run.choices.ContainsKey(heroId)) continue; // shop: already left
+                if (Run.rewards.TryGetValue(heroId, out var have) && have.Count > 0) continue; // already offered
                 Run.rewards[heroId] = new List<string>(); // being found
                 string colours = StarterColours(h.starterDeck);
-                string query = "f:standard -t:basic id<=" + (colours.Length > 0 ? colours.ToLowerInvariant() : "c") +
-                               (rare ? " (r:rare or r:mythic)" : " (r:common or r:uncommon)");
-                if (FindCards == null) { Run.rewards.Remove(heroId); continue; }
+                string query = "f:standard -t:basic id<=" + (colours.Length > 0 ? colours.ToLowerInvariant() : "c") + rarity;
+                if (FindCards == null) { if (reward) Run.rewards.Remove(heroId); continue; }
                 FindCards(query, found =>
                 {
+                    // Too late (the team moved on) or already filled: ignore.
+                    if (Run.status != status || Run.position != position) return;
                     if (!Run.rewards.TryGetValue(heroId, out var list) || list.Count > 0) return;
                     list.AddRange(found.Distinct().OrderBy(_ => rng.Next()).Take(3));
-                    if (list.Count == 0) Run.rewards.Remove(heroId); // nothing found: nothing to pick
-                    if (Run.rewards.Count == 0) Run.status = RunState.Status.Map;
+                    if (reward && list.Count == 0) Run.rewards.Remove(heroId); // nothing found: nothing to pick
+                    if (reward && Run.rewards.Count == 0) Run.status = RunState.Status.Map;
                     Publish();
                 });
             }
-            if (Run.rewards.Count == 0) Run.status = RunState.Status.Map;
+            if (reward && Run.rewards.Count == 0) Run.status = RunState.Status.Map;
         }
 
         /// <summary>"Adventure - Low Golgari" → "BG" (the starter's colours).</summary>
@@ -276,6 +366,16 @@ namespace MTGFabric.Campaign
         }
 
         public void PickReward(string card) { if (CampaignRules.PickReward(Run, MyHeroId, card)) Publish(); }
+        public void Choose(string option) { if (Choose(MyHeroId, option)) Publish(); }
+        public void Buy(string card) { if (Rooms.Buy(Run, MyHeroId, card)) Publish(); }
+        public void MoveCard(string card, bool toDeck) { if (MoveCard(MyHeroId, card, toDeck)) Publish(); }
+
+        static bool MoveCardRule(RunState run, string heroId, string card, bool toDeck) =>
+            toDeck ? CampaignRules.TakeCard(run, heroId, card) : CampaignRules.ReturnCard(run, heroId, card);
+
+        bool MoveCard(string heroId, string card, bool toDeck) => MoveCardRule(Run, heroId, card, toDeck);
+
+        public void BuyItem(string item) { if (Rooms.BuyItem(Run, MyHeroId, Items.Find(contentRoot, item), contentRoot)) Publish(); }
 
         /// <summary>Which friends are connected right now (for the lobby screen).</summary>
         public bool IsConnected(string heroId) => heroId == MyHeroId || (links.TryGetValue(heroId, out var l) && l.Open);
@@ -380,6 +480,10 @@ namespace MTGFabric.Campaign
         }
 
         public void PickReward(string card) => Send(new JObject { ["type"] = "pick", ["card"] = card });
+        public void Choose(string option) => Send(new JObject { ["type"] = "choose", ["option"] = option });
+        public void Buy(string card) => Send(new JObject { ["type"] = "buy", ["card"] = card });
+        public void MoveCard(string card, bool toDeck) => Send(new JObject { ["type"] = "card", ["card"] = card, ["toDeck"] = toDeck });
+        public void BuyItem(string item) => Send(new JObject { ["type"] = "buyitem", ["item"] = item });
 
         public void Dispose() => link?.Dispose();
     }

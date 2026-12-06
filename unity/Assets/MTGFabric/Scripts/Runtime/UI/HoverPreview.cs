@@ -101,19 +101,39 @@ namespace MTGFabric.UI
         /// <summary>Preview for something that is not a card widget (a stack row, a dialog option): beside the pointer.</summary>
         public void ShowAtPointer(CardState card, string liveInfo)
         {
-            Show(card, (RectTransform)panel.parent, liveInfo);
+            ShowCore(card, (RectTransform)panel.parent, liveInfo, false);
             atPointer = true;
         }
 
         /// <summary>Preview beside a row (e.g. a question's option), clear of the row and the rows around it.</summary>
         public void ShowBeside(CardState card, RectTransform row, string liveInfo)
         {
-            Show(card, row, liveInfo);
+            ShowCore(card, row, liveInfo, false);
             besideRow = true;
         }
 
         /// <summary>Shows the card next to <paramref name="near"/>; a hand card rises in place over the hand.</summary>
         public void Show(CardState card, RectTransform near, string liveInfo, bool hand = false)
+        {
+            // A card already on screen about as big as the preview (the opening hand, a large pick) needs no copy:
+            // the preview would only repeat it.
+            if (near != null && ScreenHeight(near) >= Screen.height * (hand ? HandHeightOfScreen : HeightOfScreen) * 0.7f)
+            {
+                Hide();
+                return;
+            }
+            ShowCore(card, near, liveInfo, hand);
+        }
+
+        static readonly Vector3[] corners = new Vector3[4];
+
+        static float ScreenHeight(RectTransform rt)
+        {
+            rt.GetWorldCorners(corners); // screen-space overlay canvas: world units are pixels
+            return corners[1].y - corners[0].y;
+        }
+
+        void ShowCore(CardState card, RectTransform near, string liveInfo, bool hand)
         {
             if (card == null || near == null || card.faceDown || HandCard.Held) { Hide(); return; }
             atPointer = false;

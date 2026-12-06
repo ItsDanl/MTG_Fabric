@@ -58,6 +58,8 @@ namespace MTGFabric.Protocol
         public int life;
         public int libraryCount;
         public int handCount;
+        /// <summary>Out of the game (conceded or died); a team game goes on without them.</summary>
+        public bool lost;
         public List<int> commanderIds = new List<int>();
         /// <summary>Commander id (as string) → times cast from the command zone. Tax = 2 per cast.</summary>
         public Dictionary<string, int> commanderCasts = new Dictionary<string, int>();

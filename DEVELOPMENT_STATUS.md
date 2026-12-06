@@ -1,9 +1,10 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-11-26._
+_Last updated: 2026-12-05._
 
 ## Current phase
-**Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Arena-style UI pass in progress.**
+**Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
+AI allies tested; friend join over the network not yet tested).**
 
 ## Environment (verified on the dev PC)
 | Tool | Version | Notes |
@@ -213,8 +214,22 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
     life); every hero's game claims its own seat by hero id; `gameOver` reports each seat's final life; HP carries
     over; elites get one boss emblem, the boss two. Rewards: gold + pick 1 of 3 Standard cards (Scryfall) into the
     team inventory.
-  - Not yet tested end to end (written 2026-12-05 while Unity was closed): compile, the fight start/join, rewards.
-  - Next: deck building from the inventory, campfire/treasure/shop/event nodes, acts 2-3, balance runs.
+  - 2026-12-05, tested in the editor (host + 1 AI ally, fights won with F2 dev tools):
+    - **Shop after every won fight** (user's design): gold from the fight, one team shelf of 24 Standard cards in any
+      colour (12 gold each, hover = big preview), 3 pieces of **equipment** (`content/campaign/items.json`: 65 of
+      Forge Adventure's items + our deck-size bags; one item per slot, bags stack; max HP changes at once; cards
+      and tokens they bring are in play at the start of every fight via `Seat.battlefield` →
+      `RegisteredPlayer.addExtraCardsOnBattlefield`), **Reroll** (10, 15, 20... gold: new cards and equipment),
+      Healer, Leave (the team moves on when everyone left). No shop nodes on the map any more.
+    - **Deck building** (DECK, top right, any time between fights): your deck ↔ the team's cards; 40 cards,
+      more with bags; you can't vote with a deck that's too big or too small.
+    - Nodes: treasure (gold + a rare card each), campfire (Rest +4 HP / Train +1 max HP), events (Quiet Glade,
+      Blood Altar, The Hermit, The Gambler). Victory/Defeat end screen with a summary and Main menu.
+    - Fight table: enemies across the top; you and your allies along the bottom (1–2 allies flank you, 3 are
+      docked in a column on the right).
+    - Rules in `Campaign/Rooms.cs` and `CampaignRules`, EditMode tests `CampaignRoomTests` (41 EditMode tests pass).
+    - Left out on purpose: Forge items that cost mana shards ({M}); our heroes have no shards.
+  - Next: a friend joining over the network (exe + editor), the boss fight end to end, acts 2-3, balance runs.
 - Icons: game icons are tagged with their own font (`Icons.Game`); some codes exist in the mana font too.
 
 ## Incomplete / known gaps
@@ -222,7 +237,6 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - Packaging (Phase 7): `tools/package-windows.ps1` written (2026-11-29) — game + jlink Java + `engine/` folder laid out like the repo (found via `engine/package.txt`) + licences/source + `README.txt` (`docs/FRIENDS-README.txt`) → `dist/MTG-Fabric-<date>.zip`. Not yet run end to end on a clean PC.
 - Polish ideas from the user's research doc not done yet: MTGO-style number shortcuts, colour-blind option,
   a richer action log.
-- Campaign mode: on hold until the game plays better than Arena (user's decision).
 - JDK 25 prints a harmless "restricted method / native access" warning at server start.
 
 ## Bugs fixed this session (root causes)
@@ -261,4 +275,4 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
    auto-yield / always-accept triggers, attack-all, concede, shortcut help).
 2. Horde mode.
 3. Packaging for friends (Phase 7).
-4. Campaign later.
+4. Campaign: friend-join test, acts 2–3, balance (gold, prices, enemy life), more events.

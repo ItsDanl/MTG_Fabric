@@ -24,7 +24,7 @@ namespace MTGFabric.Campaign
         public List<string> inventory = new List<string>();
         /// <summary>Items found but not given to a hero yet.</summary>
         public List<string> teamItems = new List<string>();
-        /// <summary>lobby (heroes joining, picking decks) · map · fight · reward · won · lost</summary>
+        /// <summary>lobby (heroes joining, picking decks) · map · fight · reward · room (campfire, shop, event) · won · lost</summary>
         public string status = Status.Lobby;
         /// <summary>Which hero breaks tied votes; moves to the next hero after every vote.</summary>
         public int pathfinder;
@@ -35,10 +35,23 @@ namespace MTGFabric.Campaign
         public Dictionary<string, List<string>> rewards = new Dictionary<string, List<string>>();
         /// <summary>Gold the last fight gave (shown with the rewards).</summary>
         public int lastGold;
+        /// <summary>In a room: what each human hero can still choose (hero id → option ids).
+        /// A hero who is done is no longer listed; the team moves on when nobody is.</summary>
+        public Dictionary<string, List<string>> choices = new Dictionary<string, List<string>>();
+        /// <summary>At an event: which one (see <see cref="Rooms.Events"/>).</summary>
+        public string eventId;
+        /// <summary>The room the team is in (status room): campfire · shop · event.</summary>
+        public string room;
+        /// <summary>The shop's shelf: card names (bought ones start with <see cref="Rooms.SoldPrefix"/>); empty = being stocked.</summary>
+        public List<string> shopCards = new List<string>();
+        /// <summary>The shop's equipment (item names, bought ones marked like cards).</summary>
+        public List<string> shopItems = new List<string>();
+        /// <summary>Rerolls in this shop (each costs more).</summary>
+        public int rerolls;
 
         public static class Status
         {
-            public const string Lobby = "lobby", Map = "map", Fight = "fight", Reward = "reward", Won = "won", Lost = "lost";
+            public const string Lobby = "lobby", Map = "map", Fight = "fight", Reward = "reward", Room = "room", Won = "won", Lost = "lost";
         }
 
         public Hero Hero(string id) => heroes.FirstOrDefault(h => h.id == id);
