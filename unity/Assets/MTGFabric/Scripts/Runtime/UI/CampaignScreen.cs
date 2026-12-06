@@ -121,6 +121,7 @@ namespace MTGFabric.UI
                 case RunState.Status.Room: DrawRoom(run); break;
                 case RunState.Status.Won: DrawEnd(run, true); break;
                 case RunState.Status.Lost: DrawEnd(run, false); break;
+                case RunState.Status.Fight: DrawFightCall(run); break;
                 default: DrawCrossroads(run); break;
             }
         }
@@ -693,6 +694,19 @@ namespace MTGFabric.UI
             mrt.anchoredPosition = new Vector2(0, -260);
         }
 
+        /// <summary>Between the vote and the table (Forge starting; a friend waiting for the host's call): the foe.</summary>
+        void DrawFightCall(RunState run)
+        {
+            var e = run.Current;
+            var t = Ui.Text(body, "<size=16><color=#8A93A6><cspace=0.4em>TO BATTLE</cspace></color></size>\n" + (e?.enemy ?? "The enemy"), 46, Theme.Gold, TextAlignmentOptions.Center);
+            if (Theme.Display != null) t.font = Theme.Display;
+            Ui.Anchor(t.rectTransform, 0, 0.78f, 1, 0.95f);
+            if (e != null) DrawBanner(run, e, 0.35f, 0.18f, 0.65f, 0.76f);
+            var spin = Ui.Spinner(body, 36);
+            Ui.Anchor(spin, 0.5f, 0.08f, 0.5f, 0.08f);
+            spin.sizeDelta = new Vector2(36, 36);
+        }
+
         // ---- The crossroads: the encounter cards the team votes on ----
 
         /// <summary>Hero colours for vote chips (mine is always gold).</summary>
@@ -929,7 +943,7 @@ namespace MTGFabric.UI
         void ShowReveal(RunState run, Encounter e)
         {
             ClearReveal();
-            var scrim = Ui.Panel(root, "Reveal", new Color(0.01f, 0.01f, 0.02f, 0.82f));
+            var scrim = Ui.Panel(root, "Reveal", new Color(0.01f, 0.01f, 0.02f, 0.93f));
             reveal = Ui.Stretch(scrim.rectTransform);
             revealUntil = Time.unscaledTime + 1.7f;
             Ui.Clickable(scrim.gameObject, ClearReveal);
@@ -941,7 +955,7 @@ namespace MTGFabric.UI
             Ui.Anchor(t.rectTransform, 0, 0.8f, 1, 0.95f);
             var holder = Ui.Rect(reveal, "Card");
             Ui.Anchor(holder, 0.5f, 0.45f, 0.5f, 0.45f);
-            var card = EncounterCard.Build(holder, e, text, 300);
+            var card = EncounterCard.Build(holder, e, text, 340);
             card.anchoredPosition = Vector2.zero;
             Ui.GetOrAdd<RevealPop>(holder.gameObject);
             Ui.GetOrAdd<AppearOnEnable>(scrim.gameObject).FromScale = 1;

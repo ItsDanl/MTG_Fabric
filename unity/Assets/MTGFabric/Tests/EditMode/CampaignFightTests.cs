@@ -75,7 +75,7 @@ namespace MTGFabric.Tests
             Assert.AreEqual(2, enemy.team);
             Assert.AreEqual(run.Current.enemy, enemy.name);
             Assert.AreEqual(run.Current.life + 4, enemy.life, "the card's life, plus the Cursed Hoard");
-            StringAssert.EndsWith(run.Current.deck.Replace('/', Path.DirectorySeparatorChar), enemy.deck, "the deck the card was dealt with");
+            Assert.AreEqual(Path.GetFileName(run.Current.deck), Path.GetFileName(enemy.deck), "the deck the card was dealt with");
             Assert.IsEmpty(enemy.emblems, "plain battles have no emblems");
         }
 

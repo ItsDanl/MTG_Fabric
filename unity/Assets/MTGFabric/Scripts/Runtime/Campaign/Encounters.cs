@@ -405,6 +405,14 @@ namespace MTGFabric.Campaign
                         t.rules = (e.kind == Encounter.Kinds.Elite ? "A stronger foe with a <b>boss emblem</b>.\n" : "") +
                                   $"<b>Victory:</b> {Range(Balance.GoldRange(e.kind, heroes))} gold, then the shop" +
                                   (e.kind == Encounter.Kinds.Elite ? " (more rares)." : ".");
+                    // The rules box says what makes this foe different: its emblems (elite, boss), else what it plays.
+                    foreach (string em in e.emblems)
+                    {
+                        string et = emblemText?.Invoke(em);
+                        t.rules += "\n<b>" + em.Replace("Boss Emblem - ", "") + ":</b> " + (string.IsNullOrEmpty(et) ? "boss emblem." : et);
+                    }
+                    if (e.emblems.Count == 0 && e.keyCards.Count > 0 && t.flavor == null)
+                        t.flavor = "Plays " + string.Join(", ", e.keyCards.Take(3)) + "…";
                     if (curse > 0) t.notes.Add(("Cursed Hoard", $"+{curse} life: the gold you took has a price."));
                     if (e.hunting) t.rules += "\n<i>It's hunting you: pass it by and it comes back.</i>";
                     else if (e.kind == Encounter.Kinds.Elite) t.flavor = "Pass it by and it hunts you.";
