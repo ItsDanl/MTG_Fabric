@@ -102,7 +102,7 @@ namespace MTGFabric.Tests
             Assert.AreEqual(1, run.hand.Count);
             var boss = run.hand[0];
             Assert.AreEqual(Encounter.Kinds.Boss, boss.kind);
-            Assert.AreEqual(2, boss.emblems.Count);
+            Assert.AreEqual(3, boss.emblems.Count, "4 heroes: one emblem more");
             Assert.AreEqual((int)System.Math.Round(boss.life / Balance.EnemyLifeScale(4)), Balance.LifeTier(Encounter.Kinds.Boss, run.floor).max, 1,
                 "4 heroes: the boss's life is scaled up");
         }

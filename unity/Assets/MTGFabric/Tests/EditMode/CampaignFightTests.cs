@@ -63,7 +63,7 @@ namespace MTGFabric.Tests
             run.curse = 4;
             var setup = CampaignFight.Build(run, ContentRoot, Path.Combine(Path.GetTempPath(), "mtgfabric-test-decks"));
             Assert.AreEqual("Campaign", setup.mode);
-            Assert.AreEqual("coop", setup.turns);
+            Assert.AreEqual("normal", setup.turns, "heroes take their turns one by one");
             var ana = setup.seats[0];
             Assert.IsTrue(ana.human);
             Assert.AreEqual("ana", ana.claim);

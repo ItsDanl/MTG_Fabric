@@ -117,7 +117,7 @@ namespace MTGFabric.Tests
             Assert.AreEqual(14, Balance.EnemyLife(14, Encounter.Kinds.Battle, 1, 1));
             Assert.AreEqual(8, Balance.EnemyLife(3, Encounter.Kinds.Battle, 1, 1), "Forge's tiny enemies get a floor");
             Assert.AreEqual(50, Balance.EnemyLife(100, Encounter.Kinds.Boss, 12, 1), "and huge ones a ceiling");
-            Assert.AreEqual(140, Balance.EnemyLife(100, Encounter.Kinds.Boss, 12, 4));
+            Assert.AreEqual(162, Balance.EnemyLife(100, Encounter.Kinds.Boss, 12, 4), "50 × 3.25 = 162.5, rounded to even");
         }
 
         [Test]
