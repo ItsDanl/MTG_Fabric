@@ -79,6 +79,9 @@ namespace MTGFabric.App
             };
             ShowMenu();
             if (Updater.CanUpdate) _ = Updater.Check(quiet: true); // the Settings nav gets a dot when something is new
+            // Forge's card list for the deck builder's offline search: built once in the background, then loaded.
+            try { Cards.CardIndexFile.Ensure(ForgeServerSettings.CreateDefault(Application.dataPath)); }
+            catch (InvalidOperationException) { /* Forge not found: the deck editor uses Scryfall */ }
         }
 
         /// <summary>Stops any running game and returns to the start menu.</summary>

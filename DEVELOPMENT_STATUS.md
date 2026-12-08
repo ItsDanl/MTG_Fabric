@@ -1,6 +1,6 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-12-05._
+_Last updated: 2026-12-08._
 
 ## Current phase
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
@@ -232,6 +232,42 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
     - Left out on purpose: Forge items that cost mana shards ({M}); our heroes have no shards.
   - Next: a friend joining over the network (exe + editor), the boss fight end to end, acts 2-3, balance runs.
 - Icons: game icons are tagged with their own font (`Icons.Game`); some codes exist in the mana font too.
+
+- **Table: Arena-style overhaul, part 1 (2026-12-07; research notes in the claude.ai Project, `claude/arena-ui-research.md`).**
+  Played in the editor (1 vs AI, Focus / Table / Windows views); no console errors.
+  - Flyers float only on the battlefield (`CardWidget.Bind(..., battlefield: true)`), never in the hand or popups.
+  - `TableScreen.TableScale` = 0.7: cards, badges and the main button are 30% smaller; popups and menus unchanged.
+    Hand strip 14% of the screen (was 20%).
+  - One playmat per player (`TableArt.Mat(seat)`, 9-sliced, coloured per seat; `Resources/Mats/Seat<n>` replaces
+    one later). The full-screen playmat is now only the table under them.
+  - Arena rows (`FillRows`): creatures in front; behind them lands on the left and other permanents on the right;
+    planeswalkers in a column at the right end; opponents mirrored. Lands are full cards, a bit smaller.
+  - Hand cards show ~45% above the screen edge and rise on hover; your commander sits right of the hand with a
+    gap and behaves like a hand card (hover lifts it, drag up casts it); tax badge above it.
+  - Library and graveyard piles (`RefreshPiles`): library as a stack of card backs whose thickness follows the
+    count (`TableArt.CardBack`, an original design); graveyard top card, click to open. Yours between your badge
+    and the hand, opponents' top-right. Draws slide out of your library pile; dying cards fly to the graveyard pile.
+  - Opponents' hands as fanned card backs peeking from the top edge (Focus view).
+  - Not yet: Arena-style decision menus (title + card fan + source card + "View Battlefield"), turn banner
+    sweep, cast-to-stack animation polish, mill / fetch animations, planeswalker column not yet seen in a live game.
+
+- **Deck builder, part 1: Forge card index + local search (2026-12-08; spec in the claude.ai Project,
+  `claude/deckbuilder-boosters-counters.md`).**
+  - `mtgbridge.CardIndex` writes every playable card (33,950) to one JSON file: name, cost, MV, types, colours,
+    identity, rules text, P/T/loyalty, keywords, rarity, printings, legality in 9 formats, commander flag, back face.
+    Built in ~10 s on the dev PC; rebuilt only when the bridge jar, Forge's cards or `content/custom_cards` change.
+  - `Cards/CardIndexFile.cs` builds/loads it in the background at startup (`%AppData%/../LocalLow/MTG Fabric/MTG
+    Fabric/CardIndex/`), ~1 s to load. `CardData.Cached` falls back to it, so decks open without Scryfall.
+  - `Cards/CardSearch.cs`: Scryfall-style syntax on the index (t: o: c: id: mv pow tou loy r: s: f: k: is:commander,
+    quotes, `!"exact"`, `-` negation). 7 tests in `CardSearchTests` (66 EditMode tests pass).
+  - Deck editor: typed searches use the index (Commander-legal, best name matches first, inside the commander's
+    identity first, outside dimmed); an empty box still asks Scryfall for popular suggestions.
+  - Search chips (colours, card types, MV 0–7+, rarity; any selected in a group matches), sort (A–Z, MV, colour,
+    type, rarity), search while typing (0.25 s pause; `MainThread.After`). Type glyphs: `Icons.TypeGlyphs` (Mana font).
+  - Deck views: List (rows, as before) / Grid (pictures stacked by type) / Stacks (by mana value, lands last);
+    hover = large card + the shared tools (art, commander, −, +) on the card.
+  - Counters will be display-only (user, 2026-12-08). Mana font counter glyphs are all present in our Mana.ttf.
+  - Next (spec order): live validation, stats + functions panel, then the Campaign builder, boosters, counters.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

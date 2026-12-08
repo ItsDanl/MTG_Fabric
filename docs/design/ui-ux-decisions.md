@@ -44,3 +44,11 @@ Hexproof = blue hex-field shimmer · Shroud = grey hex field · Flying = lifted 
 
 ## Status
 - Draft 3: Focus, Table/Windows, Card browser and Campaign fight are interactive. Campaign map still draft 1 style (next to restyle).
+
+## Table layout (2026-12-07, Arena research)
+- One playmat per player, coloured by seat (custom mats later).
+- Rows: creatures in front (by the middle of the table); behind them lands on the left (full cards, a bit smaller, same-name piles) and other permanents on the right; planeswalkers in a column at the right end. Opponents mirrored.
+- Table elements 30% smaller than draft 3 (`TableScale` 0.7); popups and menus keep their size.
+- Hand: ~45% of each card shows, hover lifts it fully. Commander right of the hand with a gap, acts like a hand card.
+- Library as a stack with visible thickness and graveyard top card, for every player (yours bottom-left, theirs top-right). Opponents' hands as card backs along their top edge.
+- Keyword effects that lift a card (flying) only on the battlefield.

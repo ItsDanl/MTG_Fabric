@@ -15,6 +15,11 @@ namespace MTGFabric.UI
             queue.Enqueue(action);
         }
 
+        static readonly System.Collections.Generic.List<(float due, Action action)> later = new System.Collections.Generic.List<(float, Action)>();
+
+        /// <summary>Runs an action on the main thread after a delay (real time), e.g. a search once typing pauses.</summary>
+        public static void After(float seconds, Action action) => Post(() => later.Add((Time.unscaledTime + seconds, action)));
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
         {
@@ -29,6 +34,14 @@ namespace MTGFabric.UI
             while (queue.TryDequeue(out var a))
             {
                 try { a(); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+            for (int i = later.Count - 1; i >= 0; i--)
+            {
+                if (later[i].due > Time.unscaledTime) continue;
+                var due = later[i].action;
+                later.RemoveAt(i);
+                try { due(); }
                 catch (Exception e) { Debug.LogException(e); }
             }
         }

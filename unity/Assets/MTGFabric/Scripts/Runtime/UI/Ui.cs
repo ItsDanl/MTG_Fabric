@@ -108,27 +108,30 @@ namespace MTGFabric.UI
 
         static Sprite playmat;
         static Vector2Int playmatSize;
+        static bool playmatZones;
 
         /// <summary>
         /// The playmat (Arena-like, midnight teal and gold): two softly lit play areas with rounded edges and a faint
         /// gold hairline (opponents above <paramref name="seamY"/>, you between <paramref name="handTop"/> and it), a
         /// faint ring in each, a glowing band at the seam, a darker hand strip and a vignette. Drawn once for the
         /// screen's shape (no stretched corners). A picture in Resources/Mats/Default replaces it (custom mats later).
+        /// With <paramref name="zones"/> off it is only the table under the players' own mats (see TableArt.Mat).
         /// </summary>
-        public static Sprite Playmat(int width, int height, float seamY, float handTop)
+        public static Sprite Playmat(int width, int height, float seamY, float handTop, bool zones = true)
         {
             var custom = Resources.Load<Texture2D>("Mats/Default");
             if (custom != null)
                 return playmat != null && playmat.texture == custom ? playmat
                     : playmat = Sprite.Create(custom, new Rect(0, 0, custom.width, custom.height), new Vector2(0.5f, 0.5f));
             int w = Mathf.Clamp(width, 64, 1600), h = Mathf.Clamp(Mathf.RoundToInt(w * (float)height / Mathf.Max(1, width)), 64, 1200);
-            if (playmat != null && playmatSize == new Vector2Int(w, h)) return playmat;
+            if (playmat != null && playmatSize == new Vector2Int(w, h) && playmatZones == zones) return playmat;
+            playmatZones = zones;
 
             Color bgCentre = Hex("#12202A"), bgEdge = Hex("#04070A"), zoneEdge = Hex("#173036"), zoneCentre = Hex("#26474D");
             Color gold = Gold;
             float margin = w * 0.012f, radius = h * 0.045f;
             // Play areas in pixels (y up): x0, y0, x1, y1.
-            var zones = new[]
+            var areas = !zones ? new Vector4[0] : new[]
             {
                 new Vector4(margin, h * (seamY + 0.018f), w - margin, h - margin),        // opponents
                 new Vector4(margin, margin, w - margin, h * (seamY - 0.018f)),             // you: down behind your hand
@@ -136,7 +139,7 @@ namespace MTGFabric.UI
             // Each area's ring sits in the middle of its battlefield (yours above the hand, not behind it).
             var ringCentres = new[]
             {
-                new Vector2(w / 2f, (zones[0].y + zones[0].w) / 2),
+                new Vector2(w / 2f, h * (seamY + 1) / 2),
                 new Vector2(w / 2f, h * (handTop + seamY) / 2),
             };
             float ringRadius = h * (seamY - handTop) * 0.34f;
@@ -152,9 +155,9 @@ namespace MTGFabric.UI
                     Color c = Color.Lerp(bgCentre, bgEdge, vign);
                     if (y < h * handTop) c *= Mathf.Lerp(0.55f, 0.85f, y / (h * handTop));
 
-                    for (int zi = 0; zi < zones.Length; zi++)
+                    for (int zi = 0; zi < areas.Length; zi++)
                     {
-                        var z = zones[zi];
+                        var z = areas[zi];
                         float d = RoundedBoxDistance(x, y, z, radius);
                         float inside = Mathf.Clamp01(-d / 14f); // soft edge
                         if (inside > 0)

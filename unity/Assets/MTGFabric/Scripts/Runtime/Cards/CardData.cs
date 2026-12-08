@@ -69,8 +69,8 @@ namespace MTGFabric.Cards
             if (string.IsNullOrEmpty(name)) return null;
             // "Front // Back" (how decks may name a double-faced card) is also known by its front face.
             string front = Front(name);
-            if (front != name) return CachedExact(name) ?? CachedExact(front);
-            return CachedExact(name);
+            var known = front != name ? CachedExact(name) ?? CachedExact(front) : CachedExact(name);
+            return known != null && known.v >= 2 ? known : FromIndex(name) ?? known;
         }
 
         /// <summary>The front face of "Front // Back"; other names unchanged.</summary>
@@ -78,6 +78,16 @@ namespace MTGFabric.Cards
         {
             int split = name.IndexOf(" // ", StringComparison.Ordinal);
             return split > 0 ? name.Substring(0, split) : name;
+        }
+
+        /// <summary>The card's facts from Forge's card index (offline, no Scryfall request), or null.</summary>
+        CardInfo FromIndex(string name)
+        {
+            var card = CardIndexFile.Current?.Find(name);
+            if (card == null) return null;
+            string key = "index:" + card.Name;
+            if (!memory.TryGetValue(key, out var info)) memory[key] = info = card.ToInfo();
+            return info;
         }
 
         CardInfo CachedExact(string name)
@@ -99,6 +109,9 @@ namespace MTGFabric.Cards
         IEnumerator EnsureRoutine(List<string> names, Action done, Action<int, int> progress)
         {
             var missing = names.Where(n => Cached(n) == null || Cached(n).v < 2).ToList();
+            // Always answer on a later frame: callers redraw in the callback, and a callback that ran while they were
+            // still drawing (everything known already, e.g. from the card index) drew a second copy under the first.
+            if (missing.Count == 0) yield return null;
             for (int i = 0; i < missing.Count; i += 75)
             {
                 progress?.Invoke(i, missing.Count);

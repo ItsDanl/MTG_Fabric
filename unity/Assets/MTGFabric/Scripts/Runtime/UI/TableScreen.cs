@@ -28,7 +28,8 @@ namespace MTGFabric.UI
         RectTransform historyContent;
         ScrollRect historyScroll;
         RectTransform opponentsArea;
-        RectTransform myInfoBar, myBattlefieldMain, myBattlefieldLands, myHand;
+        RectTransform myInfoBar, myHand, myPiles;
+        BoardRows myRows;
 
         RectTransform stackContent, stackBox, gearMenu, historyPanel, myHero;
         readonly Dictionary<int, CardState> portraits = new Dictionary<int, CardState>();
@@ -65,11 +66,14 @@ namespace MTGFabric.UI
             public RectTransform Info;
             /// <summary>Everything under the badge (minimized together in the Windows view).</summary>
             public RectTransform Board;
-            /// <summary>Front row by the middle of the table (creatures and other non-land permanents); back row: lands.</summary>
-            public RectTransform Grid, Lands;
+            /// <summary>The battlefield in Arena's rows (see <see cref="FillRows"/>).</summary>
+            public BoardRows Rows;
+            /// <summary>Library and graveyard piles (top-right corner), and their hand as card backs along the top edge.</summary>
+            public RectTransform Piles, HandBacks;
         }
         readonly Dictionary<int, RectTransform> cardAnchors = new Dictionary<int, RectTransform>();
         readonly Dictionary<int, RectTransform> playerAnchors = new Dictionary<int, RectTransform>();
+        readonly Dictionary<int, RectTransform> libraryAnchors = new Dictionary<int, RectTransform>();
         readonly Dictionary<int, RectTransform> stackAnchors = new Dictionary<int, RectTransform>();
 
         int viewPlayerId = -1;   // zone popup opened by the player (-1 = none)
@@ -158,8 +162,8 @@ namespace MTGFabric.UI
             var me = Ui.Panel(centre, "My Board", Color.clear).rectTransform; // invisible, but catches drops
             Ui.Anchor(me, 0, HandTop, 1, SeamY - 0.025f, 2);
             myBoard = me;
-            myBattlefieldMain = Grid(me, "Battlefield", 0.4f, 1, 2, 1.3f);
-            myBattlefieldLands = Grid(me, "Lands", 0, 0.4f, 0, 1.0f);
+            MatUnder(me, 0); // your own playmat (each player has one)
+            myRows = CreateRows(me);
 
             BuildPhaseStrip(centre);
 
@@ -192,33 +196,35 @@ namespace MTGFabric.UI
             myInfoBar.anchorMin = myInfoBar.anchorMax = myInfoBar.pivot = new Vector2(0, 0.5f);
             myInfoBar.sizeDelta = new Vector2(HeroWidth, HeroHeight);
             myInfoBar.anchoredPosition = new Vector2(16, 6);
+            myInfoBar.localScale = Vector3.one * TableScale;
             myHero = myInfoBar;
+            // Your library (a stack you can see the thickness of) and graveyard, between the badge and the hand.
+            myPiles = Ui.Rect(hand, "Piles");
+            myPiles.anchorMin = myPiles.anchorMax = myPiles.pivot = new Vector2(0, 0.5f);
+            myPiles.anchoredPosition = new Vector2(16 + HeroWidth * TableScale + 12, 4);
+            // The command zone: your commander right of the hand, with a gap. It sits as low as the hand cards and acts
+            // like one (hover lifts it, drag it up to cast it); a soft gold glow under it marks it.
             var cz = Ui.Rect(hand, "Command Zone");
-            cz.anchorMin = cz.anchorMax = cz.pivot = new Vector2(0, 0.5f);
-            cz.sizeDelta = new Vector2(130, 190);
-            cz.anchoredPosition = new Vector2(16 + HeroWidth + 8, 0);
-            var pedestal = Ui.Panel(cz, "Pedestal", new Color(0, 0, 0, 0.7f), false);
-            pedestal.sprite = Theme.Soft;
-            pedestal.type = Image.Type.Sliced;
-            pedestal.rectTransform.anchorMin = new Vector2(0, 0);
-            pedestal.rectTransform.anchorMax = new Vector2(1, 0);
-            pedestal.rectTransform.sizeDelta = new Vector2(20, 40);
-            pedestal.rectTransform.anchoredPosition = new Vector2(0, 14);
-            var rim = Ui.Panel(cz, "Rim", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.7f), false);
-            rim.sprite = Theme.Seam;
-            rim.rectTransform.anchorMin = new Vector2(0, 0);
-            rim.rectTransform.anchorMax = new Vector2(1, 0);
-            rim.rectTransform.sizeDelta = new Vector2(10, 3);
-            rim.rectTransform.anchoredPosition = new Vector2(0, 12);
-            var crown = Ui.Text(cz, Icons.Game(Icons.Crown), 40, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.25f), TextAlignmentOptions.Center, "Empty");
-            Ui.Stretch(crown.rectTransform);
+            cz.anchorMin = cz.anchorMax = cz.pivot = new Vector2(1, 0);
+            cz.sizeDelta = new Vector2(HandCell, HandCell);
+            cz.anchoredPosition = new Vector2(-CommandRight, -HandCell * HandHidden);
+            var czGlow = Ui.Panel(cz, "Glow", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), false);
+            czGlow.sprite = Theme.Soft;
+            czGlow.type = Image.Type.Sliced;
+            Ui.Anchor(czGlow.rectTransform, 0.12f, HandHidden - 0.05f, 0.88f, 1.06f);
+            var crown = Ui.Text(cz, Icons.Game(Icons.Crown), 34, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), TextAlignmentOptions.Center, "Empty");
+            Ui.Anchor(crown.rectTransform, 0, HandHidden, 1, 1);
             commandZone = Ui.Rect(cz, "Cards");
-            Ui.Stretch(commandZone, 0, 14, 0, 0);
-            Ui.HRow(commandZone, -40, 0, TextAnchor.MiddleCenter);
+            Ui.Stretch(commandZone);
+            Ui.HRow(commandZone, -HandCell * 0.5f, 0, TextAnchor.MiddleCenter);
 
-            // Cards sit low: the bottom quarter is off-screen, as if held.
+            // Cards sit low, about half below the screen's edge as if held (Arena); hovering lifts one fully into view.
             myHand = Ui.Rect(hand, "Cards");
-            Ui.Stretch(myHand, 16 + HeroWidth + 150, -8, 270, 8);
+            myHand.anchorMin = Vector2.zero;
+            myHand.anchorMax = new Vector2(1, 0);
+            myHand.pivot = new Vector2(0.5f, 0);
+            myHand.offsetMin = new Vector2(HandLeft, -HandCell * HandHidden);
+            myHand.offsetMax = new Vector2(-(CommandRight + HandCell + CommandGap), HandCell * (1 - HandHidden));
             Ui.HRow(myHand, 4, 2, TextAnchor.MiddleCenter);
 
             // Main action (bottom-right): one big warm button; Forge's second button small above it.
@@ -226,6 +232,7 @@ namespace MTGFabric.UI
             actions.anchorMin = actions.anchorMax = actions.pivot = new Vector2(1, 0);
             actions.sizeDelta = new Vector2(230, 164);
             actions.anchoredPosition = new Vector2(-24, 26);
+            actions.localScale = Vector3.one * TableScale;
             Ui.VCol(actions, 8, 0).childAlignment = TextAnchor.LowerCenter; // hidden buttons collapse downward
             // Forge's "yield until the stack resolves": only with priority and 2+ items on the stack.
             resolveAllButton = Ui.Button(actions, "Resolve all", () => session.PassUntilStackEmpty(), 15, "Resolve All");
@@ -275,7 +282,7 @@ namespace MTGFabric.UI
             yieldPill = Ui.Round(Ui.Panel(root, "Yield Pill", Theme.Glass)).rectTransform;
             yieldPill.anchorMin = yieldPill.anchorMax = yieldPill.pivot = new Vector2(1, 0);
             yieldPill.sizeDelta = new Vector2(230, 34);
-            yieldPill.anchoredPosition = new Vector2(-24, 26 + 164 + 10);
+            yieldPill.anchoredPosition = new Vector2(-24, 26 + 164 * TableScale + 10);
             yieldPillText = Ui.Text(yieldPill, "", 15, Theme.Gold, TextAlignmentOptions.Center);
             yieldPillText.raycastTarget = false;
             Ui.Stretch(yieldPillText.rectTransform, 10, 0, 10, 0);
@@ -404,7 +411,19 @@ namespace MTGFabric.UI
         }
 
         // Layout fractions of the screen height: the hand below HandTop, the seam (phase strip) at SeamY.
-        const float HandTop = 0.2f, SeamY = 0.555f, HeroWidth = 236, HeroHeight = 118;
+        const float HandTop = 0.14f, SeamY = 0.555f, HeroWidth = 236, HeroHeight = 118;
+        /// <summary>
+        /// Size of the table's own things (cards, badges, the main button) against their first design: 0.7 = 30%
+        /// smaller, which leaves room for big boards. Popups and menus keep their size.
+        /// </summary>
+        const float TableScale = 0.7f;
+        /// <summary>A hand card's cell (square: fits a card upright or tapped) and the share of it below the screen's edge.</summary>
+        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = 0.55f;
+        /// <summary>Library and graveyard piles: card size, and the gap between them.</summary>
+        const float PileScale = 0.6f, OpponentPileScale = 0.45f, PileGap = 8;
+        /// <summary>The hand starts after your badge and piles; your commander ends it, left of the main button.</summary>
+        const float HandLeft = 16 + HeroWidth * TableScale + 12 + CardWidget.BaseWidth * PileScale * 2 + PileGap + 20;
+        const float CommandRight = 24 + 230 * TableScale + 20, CommandGap = 36;
 
         void ToggleGearMenu()
         {
@@ -571,7 +590,7 @@ namespace MTGFabric.UI
             if (!on || size.x < 10 || size.y < 10) return;
             if (playmat.enabled && Mathf.Abs(size.x - playmatFor.x) < 4 && Mathf.Abs(size.y - playmatFor.y) < 4) return;
             playmatFor = size;
-            playmat.sprite = Theme.Playmat(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y), SeamY, HandTop);
+            playmat.sprite = Theme.Playmat(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y), SeamY, HandTop, zones: false);
             playmat.enabled = true;
         }
 
@@ -933,57 +952,19 @@ namespace MTGFabric.UI
                 if (!panels.TryGetValue(p.id, out var panel)) { panels[p.id] = panel = CreatePanel(p.id); viewDirty = true; }
                 if (view != BoardView.Windows) panel.Root.transform.SetAsLastSibling();
                 bool targetable = session.Selection.selectablePlayerIds.Contains(p.id);
-                panel.Root.color = session.IsOpponent(p) ? new Color(1, 1, 1, 0.035f) : new Color(0.35f, 0.9f, 0.85f, 0.05f);
+                panel.Root.color = Color.white; // their own playmat (CreatePanel)
                 panel.Outline.effectColor = targetable ? Theme.Selectable : Color.clear;
                 Ui.GetOrAdd<CanvasGroup>(panel.Root.gameObject).alpha = p.lost ? 0.35f : 1f; // out of the game
                 Ui.Clear(panel.Info);
                 PlayerInfo(panel.Info, p, targetable);
                 PlaceBadge(panel);
-                // Two rows, mirroring yours: creatures and other permanents in front (by the middle of the table),
-                // lands behind them (under the badge), identical lands piled (xN). An empty row gives its space away.
-                var front = CombatOrder(Piles(p.battlefield.Where(c => !c.IsLand && !Tucked(c)))).ToList();
-                var lands = LandPiles(p.battlefield.Where(c => c.IsLand && !Tucked(c)));
-                float split = front.Count == 0 ? 0.04f : lands.Count == 0 ? 0.96f : 0.58f;
-                // Opponents face you: creatures at the bottom of their plate (the middle of the table).
-                // Allies sit beside you: creatures on top (towards the middle), lands underneath, like your own board.
+                // Arena's rows, mirrored: creatures in front (at the bottom of their mat, by the middle of the table);
+                // behind them lands on the left, other permanents on the right; planeswalkers at the right end.
+                // Allies sit beside you, so their rows run like yours (creatures on top).
                 bool ally = !session.IsOpponent(p) && view == BoardView.Focus;
-                var grid = panel.Grid.GetComponent<GridLayoutGroup>();
-                var landGrid = panel.Lands.GetComponent<GridLayoutGroup>();
-                if (ally)
-                {
-                    panel.Grid.anchorMin = new Vector2(0, 1 - split); panel.Grid.anchorMax = Vector2.one;
-                    panel.Lands.anchorMin = Vector2.zero; panel.Lands.anchorMax = new Vector2(1, 1 - split);
-                    grid.startCorner = GridLayoutGroup.Corner.UpperLeft; grid.childAlignment = TextAnchor.UpperCenter;
-                    landGrid.childAlignment = TextAnchor.LowerCenter;
-                }
-                else
-                {
-                    panel.Grid.anchorMin = Vector2.zero; panel.Grid.anchorMax = new Vector2(1, split);
-                    panel.Lands.anchorMin = new Vector2(0, split); panel.Lands.anchorMax = Vector2.one;
-                    grid.startCorner = GridLayoutGroup.Corner.LowerLeft; grid.childAlignment = TextAnchor.LowerCenter;
-                    landGrid.childAlignment = TextAnchor.UpperCenter;
-                }
-                // Cards grow into the space they have (they shrink again as the board fills up).
-                float max = others.Count == 1 ? 1.6f : 1.25f;
-                float scale = FitScale(panel.Grid, front.Count, max);
-                foreach (var group in front)
-                {
-                    var w = pool.Get(group[0].id, panel.Grid);
-                    HandCard.Detach(w);
-                    BattlefieldDrag.Detach(w);
-                    w.Bind(group[0], session.HighlightFor(group[0].id), scale * 0.94f, group.Count, session.CombatNote(group[0].id));
-                    w.Lean = AttackLean(group[0].id, scale, false);
-                    Anchor(group, w);
-                }
-                float landScale = FitScale(panel.Lands, lands.Count, max * 0.75f);
-                foreach (var group in lands)
-                {
-                    var w = pool.Get(group[0].id, panel.Lands);
-                    HandCard.Detach(w);
-                    BattlefieldDrag.Detach(w);
-                    w.Bind(group[0], session.HighlightFor(group[0].id), landScale * 0.94f, group.Count, session.CombatNote(group[0].id));
-                    Anchor(group, w);
-                }
+                FillRows(panel.Rows, p, false, ally, (others.Count == 1 ? 1.6f : 1.25f) * TableScale);
+                RefreshPiles(panel.Piles, p, OpponentPileScale);
+                RefreshHandBacks(panel, p);
             }
             // Teams can arrive after the boards do (early states have no opponent list yet): re-seat when they change.
             string sides = string.Join(",", others.Select(x => (session.IsOpponent(x) ? "o" : "a") + x.id));
@@ -1103,51 +1084,291 @@ namespace MTGFabric.UI
         void PlaceBadge(OpponentPanel panel)
         {
             float width = panel.Root.rectTransform.rect.width;
-            bool side = view == BoardView.Focus && width > HeroWidth * 3.4f;
+            bool side = view == BoardView.Focus && width > HeroWidth * TableScale * 3.4f;
             var info = panel.Info;
             if (side)
             {
                 info.anchorMin = info.anchorMax = info.pivot = new Vector2(0, 1);
                 info.anchoredPosition = new Vector2(64, -14); // clear of the history button in the corner
-                panel.Board.offsetMin = new Vector2(HeroWidth + 72, 0);
-                panel.Board.offsetMax = new Vector2(-8, -6);
+                panel.Board.offsetMin = new Vector2(HeroWidth * TableScale + 72, 0);
+                panel.Board.offsetMax = new Vector2(-(16 + panel.Piles.sizeDelta.x), -6); // the piles sit top-right
             }
             else
             {
                 info.anchorMin = info.anchorMax = info.pivot = new Vector2(0.5f, 1);
                 info.anchoredPosition = new Vector2(0, -4);
                 panel.Board.offsetMin = Vector2.zero;
-                panel.Board.offsetMax = new Vector2(0, -(HeroHeight + 6));
+                panel.Board.offsetMax = new Vector2(-(16 + panel.Piles.sizeDelta.x), -(HeroHeight * TableScale + 6)); // the piles sit top-right
             }
         }
 
         OpponentPanel CreatePanel(int playerId)
         {
-            // A faintly lit plate (soft-edged) under each opponent, their badge top-centre, their board below it.
-            var plate = Ui.Panel(opponentsArea, "Opponent " + playerId, Color.clear);
-            plate.sprite = Theme.Soft;
+            // Each player's own playmat, their badge top-centre (or top-left when wide), their board below it.
+            var plate = Ui.Panel(opponentsArea, "Opponent " + playerId, Color.white);
+            plate.sprite = TableArt.Mat(1 + Mathf.Abs(playerId) % 5);
             plate.type = Image.Type.Sliced;
             var panel = new OpponentPanel { Root = plate };
             Ui.Size(panel.Root, -1, -1, 1, 1);
             panel.Outline = panel.Root.gameObject.AddComponent<Outline>();
             panel.Outline.effectDistance = new Vector2(2, -2);
+            // Their hand as card backs peeking down from the top edge (drawn first: the badge sits over them).
+            panel.HandBacks = Ui.Rect(panel.Root.transform, "Hand");
+            panel.HandBacks.anchorMin = panel.HandBacks.anchorMax = new Vector2(0.5f, 1);
+            panel.HandBacks.sizeDelta = Vector2.zero;
             panel.Info = Ui.Rect(panel.Root.transform, "Hero");
             panel.Info.anchorMin = panel.Info.anchorMax = panel.Info.pivot = new Vector2(0.5f, 1);
             panel.Info.sizeDelta = new Vector2(HeroWidth, HeroHeight);
             panel.Info.anchoredPosition = new Vector2(0, -4);
+            panel.Info.localScale = Vector3.one * TableScale;
+            panel.Piles = Ui.Rect(panel.Root.transform, "Piles");
+            panel.Piles.anchorMin = panel.Piles.anchorMax = panel.Piles.pivot = new Vector2(1, 1);
+            panel.Piles.anchoredPosition = new Vector2(-12, -60); // under the help and settings buttons
+            panel.Piles.sizeDelta = PilesSize(OpponentPileScale);
             panel.Board = Ui.Rect(panel.Root.transform, "Board");
             panel.Board.anchorMin = Vector2.zero;
             panel.Board.anchorMax = Vector2.one;
             panel.Board.offsetMin = Vector2.zero;
-            panel.Board.offsetMax = new Vector2(0, -(HeroHeight + 6));
-            // Back row (lands) just under the badge; front row (creatures...) filling from the middle of the table up.
-            panel.Lands = Grid(panel.Board, "Lands", 0.58f, 1, 0, 0.6f);
-            panel.Lands.GetComponent<GridLayoutGroup>().childAlignment = TextAnchor.UpperCenter;
-            panel.Grid = Grid(panel.Board, "Battlefield", 0, 0.58f, 4, 0.7f);
-            var g = panel.Grid.GetComponent<GridLayoutGroup>();
-            g.startCorner = GridLayoutGroup.Corner.LowerLeft;
-            g.childAlignment = TextAnchor.LowerCenter;
+            panel.Board.offsetMax = new Vector2(0, -(HeroHeight * TableScale + 6));
+            panel.Rows = CreateRows(panel.Board);
             return panel;
+        }
+
+        // ------------------------------------------------------------------
+        //  Boards in Arena's rows, playmats, library and graveyard piles
+        // ------------------------------------------------------------------
+
+        /// <summary>A player's battlefield, in rows (see <see cref="FillRows"/>).</summary>
+        sealed class BoardRows
+        {
+            public RectTransform Front, Lands, Other, Walkers;
+        }
+
+        static BoardRows CreateRows(RectTransform parent) => new BoardRows
+        {
+            Front = Grid(parent, "Battlefield", 0.42f, 1, 2, 1f),
+            Lands = Grid(parent, "Lands", 0, 0.42f, 0, 1f),
+            Other = Grid(parent, "Other Permanents", 0, 0.42f, 0, 1f),
+            Walkers = Grid(parent, "Planeswalkers", 0, 1, 0, 1f),
+        };
+
+        static bool IsWalker(CardState c) => c.typeLine != null && c.typeLine.Contains("Planeswalker");
+
+        /// <summary>
+        /// A player's battlefield the Arena way: creatures in front, by the middle of the table; behind them lands on
+        /// the left and the other permanents (artifacts, enchantments...) on the right; planeswalkers in a column at
+        /// the right end. A row only takes room when it has cards. Lands and the rest are full cards, a bit smaller
+        /// than creatures (not cropped, so every printing looks right).
+        /// </summary>
+        /// <param name="mine">Your own board: creatures can be dragged to attack and block; the held blocker is lit.</param>
+        /// <param name="frontOnTop">Creatures above the back row (you and allies); opponents face you, so theirs are below.</param>
+        /// <param name="max">The largest card scale (cards shrink as the board fills up).</param>
+        void FillRows(BoardRows r, PlayerState p, bool mine, bool frontOnTop, float max)
+        {
+            var cards = p.battlefield.Where(c => !Tucked(c)).ToList();
+            var front = CombatOrder(Piles(cards.Where(c => !c.IsLand && c.IsCreature))).ToList();
+            var walkers = Piles(cards.Where(c => !c.IsLand && !c.IsCreature && IsWalker(c))).ToList();
+            var other = Piles(cards.Where(c => !c.IsLand && !c.IsCreature && !IsWalker(c))).ToList();
+            var lands = LandPiles(cards.Where(c => c.IsLand));
+
+            // Heights: the back row gets 42% (nearly all with no creatures, nearly none when it is empty).
+            int back = lands.Count + other.Count;
+            float backShare = front.Count == 0 ? 0.96f : back == 0 ? 0.04f : 0.42f;
+            float b0 = frontOnTop ? 0 : 1 - backShare, b1 = frontOnTop ? backShare : 1;
+            float f0 = frontOnTop ? backShare : 0, f1 = frontOnTop ? 1 : 1 - backShare;
+            // Widths: planeswalkers take a column at the right end; lands and the rest share the back row by count.
+            float right = walkers.Count > 0 ? 0.84f : 1f;
+            float landW = other.Count == 0 ? right : lands.Count == 0 ? 0 : right * Mathf.Clamp((float)lands.Count / back, 0.45f, 0.75f);
+            Band(r.Front, 0, f0, right, f1, frontOnTop ? TextAnchor.MiddleCenter : TextAnchor.LowerCenter, !frontOnTop);
+            Band(r.Lands, 0, b0, landW, b1, frontOnTop ? TextAnchor.LowerLeft : TextAnchor.UpperLeft, frontOnTop);
+            Band(r.Other, landW, b0, right, b1, frontOnTop ? TextAnchor.LowerRight : TextAnchor.UpperRight, frontOnTop);
+            Band(r.Walkers, right, 0, 1, 1, TextAnchor.MiddleCenter, false);
+
+            float scale = FitScale(r.Front, front.Count, max);
+            foreach (var group in front)
+            {
+                var w = PlacePile(r.Front, group, scale, mine);
+                w.Lean = AttackLean(group[0].id, scale, mine);
+                int id = group[0].id;
+                if (mine) BattlefieldDrag.Attach(w, arrows, target => DropOn(id, target));
+            }
+            float small = FitScale(r.Lands, lands.Count, max * 0.72f);
+            foreach (var group in lands) PlacePile(r.Lands, group, small, mine);
+            small = FitScale(r.Other, other.Count, max * 0.72f);
+            foreach (var group in other) PlacePile(r.Other, group, small, mine);
+            float walkerScale = FitScale(r.Walkers, walkers.Count, max * 0.85f);
+            foreach (var group in walkers) PlacePile(r.Walkers, group, walkerScale, mine);
+        }
+
+        /// <summary>One pile (a card, or identical cards as ×N) on the battlefield.</summary>
+        CardWidget PlacePile(RectTransform row, List<CardState> group, float scale, bool mine)
+        {
+            var w = pool.Get(group[0].id, row);
+            HandCard.Detach(w);
+            BattlefieldDrag.Detach(w);
+            var lit = mine && group[0].id == pendingBlocker ? CardHighlight.Chosen : session.HighlightFor(group[0].id);
+            w.Bind(group[0], lit, scale * 0.95f, group.Count, session.CombatNote(group[0].id), battlefield: true);
+            w.Lean = Vector2.zero;
+            Anchor(group, w);
+            return w;
+        }
+
+        /// <summary>Puts a row on its part of the board (fractions of the board) and lines its cards up.</summary>
+        static void Band(RectTransform row, float x0, float y0, float x1, float y1, TextAnchor align, bool fromBottom)
+        {
+            row.anchorMin = new Vector2(x0, y0);
+            row.anchorMax = new Vector2(x1, y1);
+            var g = row.GetComponent<GridLayoutGroup>();
+            g.childAlignment = align;
+            bool fromRight = align == TextAnchor.LowerRight || align == TextAnchor.UpperRight || align == TextAnchor.MiddleRight;
+            g.startCorner = fromBottom
+                ? (fromRight ? GridLayoutGroup.Corner.LowerRight : GridLayoutGroup.Corner.LowerLeft)
+                : (fromRight ? GridLayoutGroup.Corner.UpperRight : GridLayoutGroup.Corner.UpperLeft);
+        }
+
+        /// <summary>A player's own playmat under their board (seat 0 is you; custom mats later).</summary>
+        static Image MatUnder(RectTransform board, int seat)
+        {
+            var mat = Ui.Panel(board, "Mat", Color.white, false);
+            mat.sprite = TableArt.Mat(seat);
+            mat.type = Image.Type.Sliced;
+            Ui.Stretch(mat.rectTransform, -2, -2, -2, 4);
+            mat.transform.SetAsFirstSibling();
+            return mat;
+        }
+
+        static Vector2 PilesSize(float scale) =>
+            new Vector2(CardWidget.BaseWidth * scale * 2 + PileGap, CardWidget.BaseHeight * scale + 12);
+
+        /// <summary>
+        /// A player's library and graveyard as piles on the table: the library is a stack of card backs whose edge
+        /// grows with the number of cards (Arena's tabletop look), the graveyard shows its top card. Click the
+        /// graveyard to look through it. Drawn cards come out of the library; dying cards fly to the graveyard.
+        /// </summary>
+        void RefreshPiles(RectTransform piles, PlayerState p, float scale)
+        {
+            Ui.Clear(piles);
+            piles.sizeDelta = PilesSize(scale);
+            float w = CardWidget.BaseWidth * scale, h = CardWidget.BaseHeight * scale;
+            int id = p.id;
+
+            // Library: one edge per 6 cards (up to 12), each a little higher, then the back on top.
+            var lib = Ui.Rect(piles, "Library");
+            lib.anchorMin = lib.anchorMax = lib.pivot = Vector2.zero;
+            lib.sizeDelta = new Vector2(w, h);
+            var shadow = Ui.Panel(lib, "Shadow", new Color(0, 0, 0, 0.55f), false);
+            shadow.sprite = Theme.Soft;
+            shadow.type = Image.Type.Sliced;
+            shadow.rectTransform.sizeDelta = new Vector2(w + 12, h + 12);
+            shadow.rectTransform.anchoredPosition = new Vector2(w / 2 + 3, h / 2 - 4);
+            int layers = p.libraryCount <= 0 ? 0 : Mathf.Clamp(p.libraryCount / 6, 1, 12);
+            const float rise = 1.7f; // px per edge: a full library stands ~20 px tall
+            for (int i = 0; i < layers; i++)
+            {
+                var edge = Ui.Panel(lib, "Edge", i % 2 == 0 ? new Color(0.16f, 0.12f, 0.08f) : new Color(0.26f, 0.2f, 0.13f), false);
+                edge.sprite = Theme.Rounded;
+                edge.type = Image.Type.Sliced;
+                edge.pixelsPerUnitMultiplier = 3f;
+                var ert = edge.rectTransform;
+                ert.anchorMin = ert.anchorMax = ert.pivot = Vector2.zero;
+                ert.sizeDelta = new Vector2(w, h);
+                ert.anchoredPosition = new Vector2(i * 0.3f, i * rise);
+            }
+            var top = Ui.Panel(lib, "Back", Color.white, layers > 0);
+            top.sprite = TableArt.CardBack;
+            var trt = top.rectTransform;
+            trt.anchorMin = trt.anchorMax = trt.pivot = Vector2.zero;
+            trt.sizeDelta = new Vector2(w, h);
+            trt.anchoredPosition = new Vector2(layers * 0.3f, layers * rise);
+            if (layers == 0) top.color = new Color(1, 1, 1, 0.12f); // empty: only a ghost of where it was
+            else Tooltip.Attach(top, "<b>Library</b>  " + p.libraryCount);
+            PileCount(lib, p.libraryCount, w);
+            libraryAnchors[id] = trt;
+
+            // Graveyard: the top card, face up, with a thin stack under it.
+            var gy = Ui.Rect(piles, "Graveyard");
+            gy.anchorMin = gy.anchorMax = gy.pivot = Vector2.zero;
+            gy.anchoredPosition = new Vector2(w + PileGap, 0);
+            gy.sizeDelta = new Vector2(w, h);
+            System.Action open = () => { viewPlayerId = id; viewZone = "graveyard"; Refresh(); };
+            var topCard = p.graveyard.Count > 0 ? p.graveyard[p.graveyard.Count - 1] : null;
+            if (topCard == null)
+            {
+                var slot = Ui.Round(Ui.Panel(gy, "Empty", new Color(1, 1, 1, 0.05f)));
+                Ui.Stretch(slot.rectTransform);
+                var icon = Ui.Text(slot.transform, Icons.Game(Icons.Tombstone), h * 0.28f, new Color(1, 1, 1, 0.18f), TextAlignmentOptions.Center);
+                Ui.Stretch(icon.rectTransform);
+                icon.raycastTarget = false;
+                Ui.Clickable(slot.gameObject, open);
+            }
+            else
+            {
+                int under = Mathf.Clamp(p.graveyard.Count / 6, 0, 6);
+                for (int i = 0; i < under; i++)
+                {
+                    var edge = Ui.Panel(gy, "Edge", new Color(0.2f, 0.18f, 0.16f), false);
+                    edge.sprite = Theme.Rounded;
+                    edge.type = Image.Type.Sliced;
+                    edge.pixelsPerUnitMultiplier = 3f;
+                    var ert = edge.rectTransform;
+                    ert.anchorMin = ert.anchorMax = ert.pivot = Vector2.zero;
+                    ert.sizeDelta = new Vector2(w, h);
+                    ert.anchoredPosition = new Vector2(0, i * rise);
+                }
+                var holder = Ui.Rect(gy, "Top");
+                holder.anchorMin = holder.anchorMax = holder.pivot = Vector2.zero;
+                holder.sizeDelta = new Vector2(w, h);
+                holder.anchoredPosition = new Vector2(0, under * rise);
+                var cw = CardWidget.Create(holder, topCard, CardHighlight.None, scale, _ => { }, _ => open());
+                var crt = (RectTransform)cw.transform;
+                crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
+                crt.anchoredPosition = Vector2.zero;
+            }
+            PileCount(gy, p.graveyard.Count, w);
+            zoneAnchors[(id, "graveyard")] = gy;
+        }
+
+        /// <summary>The number of cards in a pile, on a small plate at its foot.</summary>
+        static void PileCount(RectTransform pile, int count, float width)
+        {
+            var plate = Ui.Round(Ui.Panel(pile, "Count", new Color(0.03f, 0.04f, 0.06f, 0.88f), false));
+            var rt = plate.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(Mathf.Max(30, width * 0.5f), 18);
+            rt.anchoredPosition = new Vector2(0, 2);
+            var t = Ui.Text(plate.transform, count.ToString(), 13, Theme.Text, TextAlignmentOptions.Center);
+            Ui.Stretch(t.rectTransform);
+            t.raycastTarget = false;
+        }
+
+        /// <summary>
+        /// An opponent's hand as card backs along the top edge of their mat (half off the screen in the Focus view),
+        /// fanned and upside down as if they were holding them, so you can count them at a glance.
+        /// </summary>
+        void RefreshHandBacks(OpponentPanel panel, PlayerState p)
+        {
+            var row = panel.HandBacks;
+            Ui.Clear(row);
+            bool show = view == BoardView.Focus && session.IsOpponent(p);
+            row.gameObject.SetActive(show);
+            if (!show) return;
+            int n = Mathf.Min(Mathf.Max(p.handCount, p.hand.Count), 12);
+            const float scale = 0.42f;
+            float w = CardWidget.BaseWidth * scale, h = CardWidget.BaseHeight * scale;
+            float step = Mathf.Min(w * 0.62f, 220f / Mathf.Max(1, n));
+            for (int i = 0; i < n; i++)
+            {
+                float k = i - (n - 1) / 2f;
+                var back = Ui.Panel(row, "Back", Color.white, false);
+                back.sprite = TableArt.CardBack;
+                var rt = back.rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(w, h);
+                // Upside down (held by the player across the table), fanned the other way round, edges a bit lower.
+                rt.localRotation = Quaternion.Euler(0, 0, 180 + k * 3f);
+                rt.anchoredPosition = new Vector2(-k * step, -k * k * 0.6f - h * 0.12f); // a bit more than half shows
+            }
         }
 
         /// <summary>Where a card that left the table went: its owner's graveyard/exile, the stack, or the player.</summary>
@@ -1169,7 +1390,7 @@ namespace MTGFabric.UI
         RectTransform EntrySource(int cardId)
         {
             var me = session.Me;
-            if (me != null && me.hand.Any(c => c.id == cardId)) { Sfx.Play("draw"); return Get(playerAnchors, me.id); }
+            if (me != null && me.hand.Any(c => c.id == cardId)) { Sfx.Play("draw"); return Get(libraryAnchors, me.id) ?? Get(playerAnchors, me.id); }
             if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId))) Landed(cardId);
             var card = session.FindCard(cardId);
             return card == null ? null : Get(playerAnchors, card.controllerId);
@@ -1428,57 +1649,32 @@ namespace MTGFabric.UI
                 }
             }
 
-            var creatures = CombatOrder(Piles(me.battlefield.Where(c => !c.IsLand && !Tucked(c)))).ToList();
-            // Your two rows share the board by what is there (an empty row gives its space away), as the opponents' do.
-            int myLandCount = me.battlefield.Count(c => c.IsLand && !Tucked(c));
-            float mySplit = creatures.Count == 0 ? 0.96f : myLandCount == 0 ? 0.04f : 0.4f;
-            myBattlefieldMain.anchorMin = new Vector2(0, mySplit);
-            myBattlefieldLands.anchorMax = new Vector2(1, mySplit);
-            float mainScale = FitScale(myBattlefieldMain, creatures.Count, 1.75f);
-            foreach (var group in creatures)
-            {
-                var mine = pool.Get(group[0].id, myBattlefieldMain);
-                HandCard.Detach(mine);
-                var lit = group[0].id == pendingBlocker ? CardHighlight.Chosen : session.HighlightFor(group[0].id);
-                mine.Bind(group[0], lit, mainScale * 0.96f, group.Count, session.CombatNote(group[0].id));
-                mine.Lean = AttackLean(group[0].id, mainScale, true);
-                Anchor(group, mine);
-                int id = group[0].id;
-                if (group[0].IsCreature) BattlefieldDrag.Attach(mine, arrows, target => DropOn(id, target));
-                else BattlefieldDrag.Detach(mine);
-            }
-            // Identical lands in the same state form one pile (×N); a click uses the pile's first land, and the
-            // tapped one then joins the tapped pile.
-            var lands = LandPiles(me.battlefield.Where(c => c.IsLand && !Tucked(c)));
-            float landScale = FitScale(myBattlefieldLands, lands.Count, 1.25f);
-            foreach (var group in lands)
-            {
-                var w = pool.Get(group[0].id, myBattlefieldLands);
-                HandCard.Detach(w);
-                BattlefieldDrag.Detach(w);
-                w.Bind(group[0], session.HighlightFor(group[0].id), landScale * 0.95f, group.Count);
-                Anchor(group, w);
-            }
+            FillRows(myRows, me, true, true, 1.75f * TableScale);
+            RefreshPiles(myPiles, me, PileScale);
 
             // Command zone: commanders waiting to be cast, with their tax.
             var commanders = me.command.Where(c => me.commanderIds.Contains(c.id)).ToList();
             commandZone.parent.Find("Empty").gameObject.SetActive(commanders.Count == 0);
             // No commanders at this table (Campaign, other formats): no pedestal at all.
             commandZone.parent.gameObject.SetActive(s.players.Any(x => x.commanderIds.Count > 0));
+            var taxes = new List<string>();
             foreach (var c in commanders)
             {
                 var w = pool.Get(c.id, commandZone);
-                HandCard.Detach(w);
                 BattlefieldDrag.Detach(w);
-                w.Bind(c, session.HighlightFor(c.id), commanders.Count > 1 ? 0.62f : 0.8f);
+                var lit = session.HighlightFor(c.id);
+                w.Bind(c, lit, commanders.Count > 1 ? HandScale * 0.85f : HandScale);
+                // Like a hand card: hover lifts it into view, dragging it up casts it.
+                HandCard.Attach(w, (RectTransform)myHand.parent, 0, 1, () => ClickCard(c), _ => { }, lit == CardHighlight.Playable);
                 me.commanderCasts.TryGetValue(c.id.ToString(), out int casts);
-                if (casts > 0) TaxBadge(w, 2 * casts);
+                if (casts > 0) taxes.Add("+" + 2 * casts);
             }
+            TaxBadge((RectTransform)commandZone.parent, string.Join(" ", taxes));
 
             // Hand: overlapping fan (each card shows ~70% of its width), tighter when it would not fit.
             float cell = CardWidget.BaseHeight * HandScale, width = myHand.rect.width;
             int total = me.hand.Count;
-            float overlapStep = CardWidget.BaseWidth * HandScale * 0.66f;
+            float overlapStep = CardWidget.BaseWidth * HandScale * 0.86f;
             myHand.GetComponent<HorizontalLayoutGroup>().spacing =
                 total <= 1 ? 0 : Mathf.Min(overlapStep - cell, (width - total * cell) / (total - 1));
             bool anyPlayable = me.hand.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable);
@@ -1497,18 +1693,20 @@ namespace MTGFabric.UI
             }
         }
 
-        const float HandScale = 1.3f;
+        const float HandScale = 1.3f * TableScale;
 
-        /// <summary>Commander tax on the card in the command zone, e.g. "+2".</summary>
-        static void TaxBadge(CardWidget w, int tax)
+        /// <summary>Commander tax over the command zone, e.g. "+2" (above the card, which sits partly below the screen).</summary>
+        static void TaxBadge(RectTransform zone, string tax)
         {
-            var old = w.Motion.Find("Tax");
+            var old = zone.Find("Tax");
             if (old != null) Object.Destroy(old.gameObject);
-            var badge = Ui.Panel(w.Motion, "Tax", new Color(0.12f, 0.1f, 0.05f, 0.92f), false);
-            badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(0.5f, 0);
-            badge.rectTransform.sizeDelta = new Vector2(64, 24);
-            badge.rectTransform.anchoredPosition = new Vector2(0, 14);
-            var t = Ui.Text(badge.transform, Icons.Game(Icons.Crown, "#E2C275") + " +" + tax, 16, Color.white, TextAlignmentOptions.Center);
+            if (string.IsNullOrEmpty(tax)) return;
+            var badge = Ui.Panel(zone, "Tax", new Color(0.12f, 0.1f, 0.05f, 0.92f), false);
+            badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(0.5f, 1);
+            badge.rectTransform.pivot = new Vector2(0.5f, 0);
+            badge.rectTransform.sizeDelta = new Vector2(64, 22);
+            badge.rectTransform.anchoredPosition = new Vector2(0, 2);
+            var t = Ui.Text(badge.transform, Icons.Game(Icons.Crown, "#E2C275") + " " + tax, 15, Color.white, TextAlignmentOptions.Center);
             Ui.Stretch(t.rectTransform);
         }
 
@@ -1965,7 +2163,7 @@ namespace MTGFabric.UI
                     var w = pool.Get(attached[k].id, hostCell);
                     HandCard.Detach(w);
                     BattlefieldDrag.Detach(w);
-                    w.Bind(attached[k], session.HighlightFor(attached[k].id), scale);
+                    w.Bind(attached[k], session.HighlightFor(attached[k].id), scale, battlefield: true);
                     var rt = (RectTransform)w.transform;
                     rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                     rt.sizeDelta = hostCell.sizeDelta;
@@ -2739,7 +2937,9 @@ namespace MTGFabric.UI
             feed.anchorMin = feed.anchorMax = new Vector2(0.5f, 0.5f);
             feed.pivot = new Vector2(0, top ? 1 : 0);
             feed.position = at.position;
-            feed.anchoredPosition += new Vector2(at.rect.width * 0.6f, top ? -at.rect.height * 0.2f : at.rect.height * 0.6f);
+            // The badges are drawn smaller than their layout size (TableScale): measure the portrait as it is shown.
+            float k = at.lossyScale.x / Mathf.Max(0.0001f, ((RectTransform)feed.parent).lossyScale.x);
+            feed.anchoredPosition += new Vector2(at.rect.width * 0.6f * k, top ? -at.rect.height * 0.75f * k : at.rect.height * 0.6f * k);
 
             var pill = Ui.Round(Ui.Panel(feed, "Event", new Color(0.04f, 0.05f, 0.08f, 0.9f), false));
             var t = Ui.Text(pill.transform, Icons.Symbols(line), 15, Theme.Text, TextAlignmentOptions.MidlineLeft);

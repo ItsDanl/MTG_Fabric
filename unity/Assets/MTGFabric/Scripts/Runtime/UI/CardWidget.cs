@@ -116,20 +116,22 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Shows this card state; rebuilds the visuals only if something visible changed.</summary>
-        public void Bind(CardState c, CardHighlight highlight, float scale, int stackCount = 1, string combatNote = null)
+        /// <param name="battlefield">True only for permanents on the battlefield: keyword effects that lift the card
+        /// (flying) show there, never in the hand, command zone or popups.</param>
+        public void Bind(CardState c, CardHighlight highlight, float scale, int stackCount = 1, string combatNote = null, bool battlefield = false)
         {
             card = c;
             name = "Card " + c.id;
             string key = string.Join("|", c.name, c.setCode, Cards.PreferredPrintings.Version, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
                 c.keywords == null ? "" : string.Join(",", c.keywords),
-                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, highlight == CardHighlight.Selectable || highlight == CardHighlight.Playable ? SelectableIcon : null);
+                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, battlefield, highlight == CardHighlight.Selectable || highlight == CardHighlight.Playable ? SelectableIcon : null);
             bool wasTapped = tapAngle != 0;
             tapAngle = c.tapped ? -90 : 0;
             if (boundKey != null && c.tapped && !wasTapped) Sfx.Play("tap");
             if (key == boundKey) return;
             boundKey = key;
             Ui.Clear(motion);
-            Build(c, highlight, scale, stackCount, combatNote);
+            Build(c, highlight, scale, stackCount, combatNote, battlefield);
         }
 
         /// <summary>Starts the card's visuals at a world position; they ease into place.</summary>
@@ -167,14 +169,15 @@ namespace MTGFabric.UI
             }
         }
 
-        void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote)
+        void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote, bool battlefield)
         {
             float w = BaseWidth * scale, h = BaseHeight * scale;
             Ui.Size((RectTransform)transform, h, h); // square cell: fits the card upright or tapped
             Transform cell = motion;
 
             // Depth: a soft shadow under every card (deeper for flyers, which hover above the table).
-            bool flying = card.HasKeyword("Flying") && !card.faceDown;
+            // Only on the battlefield: a flyer in the hand or a popup lies flat like any other card.
+            bool flying = battlefield && card.HasKeyword("Flying") && !card.faceDown;
             bobAmp = flying ? 3 * Mathf.Max(0.6f, scale) : 0;
             var shadow = Ui.Panel(cell, "Shadow", new Color(0, 0, 0, flying ? 0.5f : 0.6f), false);
             shadow.sprite = Theme.Soft;

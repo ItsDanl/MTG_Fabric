@@ -34,6 +34,12 @@ namespace MTGFabric.UI
 
         // Mana
         public const string Tap = "\ue61a";
+        /// <summary>Card type symbols (Mana font, ms-artifact … ms-battle).</summary>
+        public static readonly Dictionary<string, string> TypeGlyphs = new Dictionary<string, string>
+        {
+            ["Artifact"] = "\ue61e", ["Creature"] = "\ue61f", ["Enchantment"] = "\ue620", ["Instant"] = "\ue621",
+            ["Land"] = "\ue622", ["Planeswalker"] = "\ue623", ["Sorcery"] = "\ue624", ["Battle"] = "\ue9d1",
+        };
 
         static TMP_FontAsset mana, game;
 

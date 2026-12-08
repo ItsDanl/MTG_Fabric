@@ -133,7 +133,8 @@ namespace MTGFabric.UI
             var left = Glass(root, "Deck", 0, 0.36f);
             list = Ui.ScrollList(left, "Cards", out var scroll);
             scroll.scrollSensitivity = 30;
-            Ui.Stretch((RectTransform)list.parent, 6, 6, 6, 6);
+            Ui.Stretch((RectTransform)list.parent, 6, 6, 6, 42);
+            BuildViews(left);
             list.parent.GetComponent<Image>().color = Color.clear;
             list.GetComponent<VerticalLayoutGroup>().spacing = 3;
 
@@ -157,12 +158,14 @@ namespace MTGFabric.UI
             searchInput.textComponent.fontSize = 16;
             Ui.Size(searchInput.GetComponent<RectTransform>(), -1, -1, 1);
             searchInput.onSubmit.AddListener(_ => Search());
+            searchInput.onValueChanged.AddListener(_ => SearchSoon());
             var go = Ui.Button(bar, Icons.Game(Icons.Target) + " Search", Search, 16);
             Theme.Ghost(go);
             Ui.Size(go, 130);
+            BuildChips(right);
             results = Ui.ScrollList(right, "Results", out var rscroll);
             rscroll.scrollSensitivity = 30;
-            Ui.Stretch((RectTransform)results.parent, 10, 10, 10, 64);
+            Ui.Stretch((RectTransform)results.parent, 10, 10, 10, 136);
             results.parent.GetComponent<Image>().color = Color.clear;
             UnityEngine.Object.DestroyImmediate(results.GetComponent<VerticalLayoutGroup>()); // one layout group per object
             var grid = results.gameObject.AddComponent<GridLayoutGroup>();
@@ -278,6 +281,7 @@ namespace MTGFabric.UI
             {
                 row.color = Row;
                 preview.enabled = false;
+                if (toolbar.parent == row.transform) ParkToolbar();
             });
             return view;
         }
@@ -298,6 +302,12 @@ namespace MTGFabric.UI
         {
             var b = Ui.Button(toolbar, label, null, 18);
             Theme.Ghost(b);
+            // Icons are wider than "−" and "+": on a narrow button they must spill over, not be cut away.
+            var text = b.GetComponentInChildren<TextMeshProUGUI>();
+            text.overflowMode = TextOverflowModes.Overflow;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.margin = Vector4.zero;
+            text.enableAutoSizing = false;
             Ui.Size(b, 32, 30);
             Tooltip.Attach(b.GetComponent<Image>(), tip);
             return b;
@@ -307,6 +317,9 @@ namespace MTGFabric.UI
         void ShowToolbar(DeckModel.Entry e, RowView view)
         {
             toolbar.SetParent(view.bg.transform, false);
+            toolbar.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleRight;
+            toolbar.GetComponent<HorizontalLayoutGroup>().spacing = 4;
+            foreach (var b in new[] { artButton, crownButton, minusButton, plusButton }) Ui.Size(b, 32, 30);
             toolbar.anchorMin = new Vector2(1, 0);
             toolbar.anchorMax = new Vector2(1, 1);
             toolbar.pivot = new Vector2(1, 0.5f);
@@ -405,6 +418,181 @@ namespace MTGFabric.UI
                 kv.Value.text = (kv.Key == "Commander" ? "COMMANDER" : kv.Key.ToUpperInvariant() + "  " + n);
             }
             UpdateValidate();
+            if (deckView != DeckView.List) RedrawBoard();
+        }
+
+        // ------------------------------------------------------------------
+        //  Deck views: List (rows), Grid (pictures in rows, by type), Stacks (overlapping columns by mana value).
+        //  Grid and Stacks are redrawn whole after every change; hovering a card shows it large and puts the
+        //  shared tools (art, commander, −, +) on it.
+        // ------------------------------------------------------------------
+
+        enum DeckView { List, Grid, Stacks }
+        DeckView deckView;
+        RectTransform board, boardViewport, grid;
+        readonly Dictionary<DeckView, Image> viewButtons = new Dictionary<DeckView, Image>();
+        const float BoardScale = 1.1f, GridScale = 1.15f, PeekHeight = 30;
+
+        void BuildViews(RectTransform panel)
+        {
+            var row = Ui.Rect(panel, "Views");
+            Ui.Anchor(row, 0, 1, 1, 1);
+            row.offsetMin = new Vector2(8, -38);
+            row.offsetMax = new Vector2(-8, -6);
+            Ui.HRow(row, 4, 0);
+            foreach (DeckView v in Enum.GetValues(typeof(DeckView)))
+            {
+                var view = v;
+                var b = Ui.Button(row, v.ToString(), () => SetView(view), 14, "View " + v);
+                Ui.Size(b, 80, 28);
+                viewButtons[v] = b.GetComponent<Image>();
+            }
+            var viewport = Ui.Panel(panel, "Board", new Color(0, 0, 0, 0.001f));
+            boardViewport = viewport.rectTransform;
+            Ui.Stretch(boardViewport, 6, 6, 6, 42);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            board = Ui.Rect(boardViewport, "Columns");
+            board.anchorMin = board.anchorMax = board.pivot = new Vector2(0, 1);
+            var h = board.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 8;
+            h.childAlignment = TextAnchor.UpperLeft;
+            h.childControlWidth = h.childControlHeight = true;
+            h.childForceExpandWidth = h.childForceExpandHeight = false;
+            var fit = board.gameObject.AddComponent<ContentSizeFitter>();
+            fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var sr = viewport.gameObject.AddComponent<ScrollRect>();
+            sr.content = board;
+            sr.viewport = boardViewport;
+            sr.horizontal = sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Clamped;
+            sr.scrollSensitivity = 30;
+            grid = Ui.ScrollList(panel, "Grid", out var gridScroll);
+            gridScroll.scrollSensitivity = 30;
+            Ui.Stretch((RectTransform)grid.parent, 6, 6, 6, 42);
+            grid.parent.GetComponent<Image>().color = Color.clear;
+            grid.GetComponent<VerticalLayoutGroup>().spacing = 4;
+            SetView(DeckView.List);
+        }
+
+        void SetView(DeckView v)
+        {
+            deckView = v;
+            foreach (var kv in viewButtons) kv.Value.color = kv.Key == v ? Theme.PanelActive : Theme.PanelLight;
+            list.parent.gameObject.SetActive(v == DeckView.List); // the list's scroll view
+            boardViewport.gameObject.SetActive(v == DeckView.Stacks);
+            grid.parent.gameObject.SetActive(v == DeckView.Grid);
+            ParkToolbar();
+            if (v != DeckView.List) RedrawBoard();
+        }
+
+        void RedrawBoard()
+        {
+            if (deck == null || board == null) return;
+            ParkToolbar();
+            if (deckView == DeckView.Grid)
+            {
+                Ui.Clear(grid);
+                Canvas.ForceUpdateCanvases();
+                float width = ((RectTransform)grid.parent).rect.width - 8;
+                GridSection(Icons.Game(Icons.Crown, "#E2C275"), deck.Commanders, deck.Commanders, width);
+                foreach (var group in deck.Main.GroupBy(e => GroupOf(e, deck.Main)).OrderBy(g => TypeOrder(g.Key)))
+                    GridSection(Icons.TypeGlyphs.TryGetValue(group.Key, out var glyph) ? Icons.Mana(glyph) : group.Key, Sorted(group).ToList(), deck.Main, width);
+                return;
+            }
+            Ui.Clear(board);
+            Column(Icons.Game(Icons.Crown, "#E2C275"), deck.Commanders, deck.Commanders);
+            {
+                // Spells by mana value (7+ together), lands in their own column at the end.
+                bool IsLand(DeckModel.Entry e) => GroupOf(e, deck.Main) == "Land";
+                foreach (var group in deck.Main.Where(e => !IsLand(e)).GroupBy(e => Math.Min(7, (int)(CardData.Instance.Cached(e.Name)?.cmc ?? 0))).OrderBy(g => g.Key))
+                    Column(Icons.ManaCost("{" + group.Key + "}") + (group.Key == 7 ? "+" : ""), group.OrderBy(e => e.Name).ToList(), deck.Main);
+                Column(Icons.Mana(Icons.TypeGlyphs["Land"]), deck.Main.Where(IsLand).OrderBy(e => e.Name).ToList(), deck.Main);
+            }
+        }
+
+        /// <summary>Grid view: a section's symbol and count, then its cards in rows (×N on repeats).</summary>
+        void GridSection(string symbol, List<DeckModel.Entry> entries, List<DeckModel.Entry> owner, float width)
+        {
+            if (entries.Count == 0) return;
+            var head = Ui.Text(grid, symbol + "  " + entries.Sum(e => e.Count), 17, Theme.Gold, TextAlignmentOptions.BottomLeft);
+            head.raycastTarget = false;
+            Ui.Size(head, -1, 30);
+            float w = CardWidget.BaseWidth * GridScale, h = CardWidget.BaseHeight * GridScale, gap = 8;
+            var cells = Ui.Rect(grid, "Cards");
+            var layout = cells.gameObject.AddComponent<GridLayoutGroup>();
+            layout.cellSize = new Vector2(w, h);
+            layout.spacing = new Vector2(gap, gap);
+            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.constraintCount = Mathf.Max(1, Mathf.FloorToInt((width + gap) / (w + gap)));
+            foreach (var e in entries) BoardCard(cells, e, owner, GridScale);
+        }
+
+        /// <summary>A deck card in Grid or Stacks: hover = large card + the tools on it.</summary>
+        CardWidget BoardCard(RectTransform parent, DeckModel.Entry e, List<DeckModel.Entry> owner, float scale)
+        {
+            var info = CardData.Instance.Cached(e.Name);
+            var card = new CardState { id = -1, name = e.Name, setCode = e.Set, number = e.Number, typeLine = info?.type_line, manaCost = info?.mana_cost,
+                text = info?.oracle_text };
+            var w = CardWidget.Create(parent, card, CardHighlight.None, scale, _ => { }, _ => { }, e.Count);
+            w.gameObject.AddComponent<HoverLift>();
+            Hover.Attach(w.gameObject, () =>
+            {
+                BoardTools(e, owner, w, scale);
+                CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; preview.enabled = true; });
+            }, () =>
+            {
+                preview.enabled = false;
+                if (toolbar.parent == w.Motion) ParkToolbar(); // the pointer left the card (its tools are inside it)
+            });
+            return w;
+        }
+
+        /// <summary>Stacks view: one column, its symbol and card count on top, then the cards overlapping so each name shows.</summary>
+        void Column(string symbol, List<DeckModel.Entry> entries, List<DeckModel.Entry> owner)
+        {
+            if (entries.Count == 0) return;
+            float cell = CardWidget.BaseHeight * BoardScale;
+            var col = Ui.Rect(board, "Column");
+            var v = col.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.spacing = -(cell - PeekHeight);
+            v.childAlignment = TextAnchor.UpperCenter;
+            v.childControlWidth = v.childControlHeight = true;
+            v.childForceExpandWidth = v.childForceExpandHeight = false;
+            v.padding = new RectOffset(0, 0, 0, 0);
+            var head = Ui.Text(col, symbol + "  " + entries.Sum(e => e.Count), 17, Theme.Gold, TextAlignmentOptions.Center);
+            head.raycastTarget = false;
+            // The header's own height cancels the overlap so the first card starts below it.
+            float cardW = CardWidget.BaseWidth * BoardScale; // columns as wide as a card (its cell is square)
+            Ui.Size(head, cardW, cell - PeekHeight + 30);
+            head.alignment = TextAlignmentOptions.Top;
+            foreach (var e in entries) Ui.Size(BoardCard(col, e, owner, BoardScale), cardW, cell);
+        }
+
+        /// <summary>
+        /// The shared tools on a card in Grid / Stacks: a strip across the card's top edge, exactly as wide as the card,
+        /// on the card's moving layer so it rises with it on hover.
+        /// </summary>
+        void BoardTools(DeckModel.Entry e, List<DeckModel.Entry> owner, CardWidget w, float scale)
+        {
+            float cardW = CardWidget.BaseWidth * scale, cardH = CardWidget.BaseHeight * scale;
+            toolbar.SetParent(w.Motion, false);
+            toolbar.anchorMin = toolbar.anchorMax = toolbar.pivot = new Vector2(0.5f, 0.5f);
+            toolbar.sizeDelta = new Vector2(cardW - 8, 28);
+            toolbar.anchoredPosition = new Vector2(0, cardH / 2 - 18);
+            var layout = toolbar.GetComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.spacing = 2;
+            foreach (var b in new[] { artButton, crownButton, minusButton, plusButton }) Ui.Size(b, 26, 26);
+            toolbar.gameObject.SetActive(true);
+            toolbar.SetAsLastSibling();
+            var info = CardData.Instance.Cached(e.Name);
+            bool main = owner == deck.Main;
+            crownButton.gameObject.SetActive(main && (info == null || (info.type_line ?? "").Contains("Legendary")));
+            plusButton.gameObject.SetActive(main);
+            Bind(artButton, () => PickArt(e));
+            Bind(crownButton, () => { deck.MakeCommander(e); Redraw(); });
+            Bind(minusButton, () => { deck.Remove(e, owner); Redraw(); });
+            Bind(plusButton, () => { e.Count++; Redraw(); });
         }
 
         // ------------------------------------------------------------------
@@ -489,10 +677,14 @@ namespace MTGFabric.UI
                 () => preview.enabled = false);
         }
 
-        /// <summary>Searches Scryfall; without text, suggests popular cards in the commander's colours.</summary>
+        /// <summary>
+        /// Searches Forge's card index (instant, offline, every result playable) once it is loaded; Scryfall before
+        /// that, and for suggestions when the box is empty (Scryfall knows what's popular in Commander).
+        /// </summary>
         void Search()
         {
             string text = searchInput.text.Trim();
+            if ((text.Length > 0 || ChipsOn) && CardIndexFile.Current != null) { SearchIndex(text, CardIndexFile.Current); return; }
             var known = deck.Commanders.Select(c => CardData.Instance.Cached(c.Name)).ToList();
             // Filter by colour identity only when every commander's colours are known (unknown is not colourless).
             bool filter = deck.Commanders.Count > 0 && known.All(k => k != null);
@@ -524,14 +716,184 @@ namespace MTGFabric.UI
             });
         }
 
+        /// <summary>
+        /// Local search: Commander-legal cards matching the query, best name matches first. Cards inside the
+        /// commander's colour identity come first; the rest follow dimmed (they can't go in this deck).
+        /// </summary>
+        void SearchIndex(string text, CardIndex index)
+        {
+            var commanders = deck.Commanders.Select(c => index.Find(c.Name)).ToList();
+            bool filter = deck.Commanders.Count > 0 && commanders.All(c => c != null);
+            string identity = string.Concat(commanders.Where(c => c != null).Select(c => c.Identity));
+            var test = CardSearch.Compile(text, index);
+            var found = Sort(index.Cards.Where(c => test(c) && ChipsAllow(c) && index.IsLegal(c, "Commander")), text).ToList();
+            bool Fits(IndexCard c) => !filter || c.Identity.All(ch => identity.IndexOf(ch) >= 0);
+            var inside = found.Where(Fits).ToList();
+            var outside = found.Where(c => !Fits(c)).ToList();
+            shownQuery = "index:" + text + "|" + identity + "|" + ChipKey();
+            ShowResults(inside.Concat(outside).Take(60).Select(c => c.ToInfo()).ToList(), info => inside.Any(c => c.Name == info.name));
+            Status(found.Count == 0 ? "No cards found for \"" + text + "\"."
+                : found.Count > 60 ? "<color=#8A93A6>" + found.Count + "</color>" : "");
+        }
+
+        // ------------------------------------------------------------------
+        //  Search chips: colours, types, mana value, rarity (any selected in a group matches), and the sort order.
+        //  Only with the card index (Scryfall's fallback search ignores them). Typing searches as you go.
+        // ------------------------------------------------------------------
+
+        readonly HashSet<string> chipColours = new HashSet<string>(), chipTypes = new HashSet<string>(), chipRarity = new HashSet<string>();
+        readonly HashSet<int> chipMv = new HashSet<int>();
+        readonly List<(Button button, Func<bool> on)> chips = new List<(Button, Func<bool>)>();
+        static readonly string[] SortNames = { "A–Z", "MV", "WUBRG", "Type", "Rarity" };
+        int sortMode, searchVersion;
+        Button sortButton, clearChips;
+
+        bool ChipsOn => chipColours.Count + chipTypes.Count + chipRarity.Count + chipMv.Count > 0;
+
+        string ChipKey() => string.Join(",", chipColours.OrderBy(x => x)) + "/" + string.Join(",", chipTypes.OrderBy(x => x)) + "/"
+            + string.Join(",", chipMv.OrderBy(x => x)) + "/" + string.Join(",", chipRarity.OrderBy(x => x)) + "/" + sortMode;
+
+        void BuildChips(RectTransform panel)
+        {
+            RectTransform Row(string name, float top)
+            {
+                var row = Ui.Rect(panel, name);
+                Ui.Anchor(row, 0, 1, 1, 1);
+                row.offsetMin = new Vector2(10, -top - 32);
+                row.offsetMax = new Vector2(-10, -top);
+                Ui.HRow(row, 3, 0);
+                return row;
+            }
+            var first = Row("Chips Colours Types", 62);
+            foreach (string c in new[] { "W", "U", "B", "R", "G", "C" })
+            {
+                string colour = c;
+                Chip(first, Icons.ManaCost("{" + c + "}"), () => chipColours.Contains(colour), () => Toggle(chipColours, colour));
+            }
+            Gap(first);
+            foreach (string t in new[] { "Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle" })
+            {
+                string type = t;
+                Tooltip.Attach(Chip(first, Icons.Mana(Icons.TypeGlyphs[t]), () => chipTypes.Contains(type), () => Toggle(chipTypes, type)).GetComponent<Image>(), t);
+            }
+            var second = Row("Chips Mana Rarity", 98);
+            for (int mv = 0; mv <= 7; mv++)
+            {
+                int value = mv;
+                Chip(second, mv < 7 ? Icons.ManaCost("{" + mv + "}") : Icons.ManaCost("{7}") + "+", () => chipMv.Contains(value), () => Toggle(chipMv, value), mv < 7 ? 32 : 44);
+            }
+            Gap(second);
+            foreach (var (r, colour) in new[] { ("C", "#C9CDD4"), ("U", "#9FB7C9"), ("R", "#E2C275"), ("M", "#F08A3C") })
+            {
+                string rarity = r;
+                Chip(second, "<color=" + colour + "><b>" + r + "</b></color>", () => chipRarity.Contains(rarity), () => Toggle(chipRarity, rarity));
+            }
+            Gap(second);
+            sortButton = Ui.Button(second, Icons.Game(Icons.Scroll) + " " + SortNames[0], () =>
+            {
+                sortMode = (sortMode + 1) % SortNames.Length;
+                Ui.SetLabel(sortButton, Icons.Game(Icons.Scroll) + " " + SortNames[sortMode]);
+                SearchSoon(0);
+            }, 14, "Sort");
+            Theme.Ghost(sortButton);
+            Ui.Size(sortButton, 96, 30);
+            clearChips = Ui.Button(second, "×", () =>
+            {
+                chipColours.Clear(); chipTypes.Clear(); chipMv.Clear(); chipRarity.Clear();
+                PaintChips();
+                SearchSoon(0);
+            }, 16, "Clear Chips");
+            Theme.Ghost(clearChips);
+            Ui.Size(clearChips, 32, 30);
+            clearChips.gameObject.SetActive(false);
+        }
+
+        Button Chip(RectTransform row, string label, Func<bool> on, Action toggle, float width = 32)
+        {
+            Button b = null;
+            b = Ui.Button(row, label, () => { toggle(); PaintChips(); SearchSoon(0); }, 17);
+            Ui.Size(b, width, 30);
+            chips.Add((b, on));
+            PaintChip(b, false);
+            return b;
+        }
+
+        static void Gap(RectTransform row) => Ui.Size(Ui.Rect(row, "Gap"), 10, 30);
+
+        static void Toggle<T>(HashSet<T> set, T value)
+        {
+            if (!set.Remove(value)) set.Add(value);
+        }
+
+        void PaintChips()
+        {
+            foreach (var (b, on) in chips) PaintChip(b, on());
+            clearChips.gameObject.SetActive(ChipsOn);
+        }
+
+        static void PaintChip(Button b, bool on) =>
+            b.GetComponent<Image>().color = on ? new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f) : new Color(1, 1, 1, 0.06f);
+
+        /// <summary>Searches once typing pauses (only with the card index; Scryfall searches on Enter).</summary>
+        void SearchSoon(float delay = 0.25f)
+        {
+            if (CardIndexFile.Current == null) return;
+            int version = ++searchVersion;
+            MainThread.After(delay, () => { if (version == searchVersion && root.gameObject.activeInHierarchy) Search(); });
+        }
+
+        bool ChipsAllow(IndexCard c)
+        {
+            if (chipColours.Count > 0 && !chipColours.Any(x => x == "C" ? c.Colors.Length == 0 : c.Colors.Contains(x))) return false;
+            if (chipTypes.Count > 0 && !chipTypes.Any(t => (c.TypeLine ?? "").Contains(t))) return false;
+            if (chipMv.Count > 0 && !chipMv.Contains(Math.Min(7, (int)c.ManaValue))) return false;
+            if (chipRarity.Count > 0 && !chipRarity.Contains(c.Rarity ?? "")) return false;
+            return true;
+        }
+
+        IEnumerable<IndexCard> Sort(IEnumerable<IndexCard> cards, string text)
+        {
+            switch (sortMode)
+            {
+                case 1: return cards.OrderBy(c => c.ManaValue).ThenBy(c => c.Name);
+                case 2: return cards.OrderBy(c => ColourOrder(c.Colors)).ThenBy(c => c.ManaValue).ThenBy(c => c.Name);
+                case 3: return cards.OrderBy(c => TypeOrder(new CardInfo { type_line = c.TypeLine }.MainType())).ThenBy(c => c.ManaValue).ThenBy(c => c.Name);
+                case 4: return cards.OrderBy(c => RarityOrder(c.Rarity)).ThenBy(c => c.Name);
+                default: return cards.OrderBy(c => NameRank(c.Name, text)).ThenBy(c => c.Name);
+            }
+        }
+
+        /// <summary>Mythic, rare, uncommon, common, then anything else.</summary>
+        static int RarityOrder(string r)
+        {
+            int i = "MRUC".IndexOf(r ?? "?", StringComparison.Ordinal);
+            return i < 0 ? 9 : i;
+        }
+
+        /// <summary>Mono colours in WUBRG order, then multicolour, then colourless.</summary>
+        static int ColourOrder(string colours) =>
+            colours.Length == 0 ? 7 : colours.Length > 1 ? 6 : "WUBRG".IndexOf(colours[0]);
+
+        /// <summary>0 = exact name, 1 = name starts with the text, 2 = a word starts with it, 3 = anything else.</summary>
+        static int NameRank(string name, string text)
+        {
+            if (text.Length == 0) return 0;
+            if (string.Equals(name, text, StringComparison.OrdinalIgnoreCase)) return 0;
+            if (name.StartsWith(text, StringComparison.OrdinalIgnoreCase)) return 1;
+            return name.IndexOf(" " + text, StringComparison.OrdinalIgnoreCase) >= 0 ? 2 : 3;
+        }
+
         /// <summary>Fills the results grid; cards outside the commander's colours are dimmed and can't be added.</summary>
-        void ShowResults(List<CardInfo> found, bool addable)
+        void ShowResults(List<CardInfo> found, bool addable) => ShowResults(found, _ => addable);
+
+        void ShowResults(List<CardInfo> found, Func<CardInfo, bool> canAdd)
         {
             Ui.Clear(results);
             foreach (var info in found.Take(60))
             {
                 var card = new CardState { id = -1, name = info.name, setCode = info.set, number = info.collector_number, typeLine = info.type_line, manaCost = info.mana_cost };
                 var c = info;
+                bool addable = canAdd(info);
                 var w = CardWidget.Create(results, card, CardHighlight.None, 1.25f, _ => { },
                     _ => { if (addable) AddCard(c); else Status("<color=#E2C275>" + c.name + "</color> is outside your commander's colours."); });
                 w.gameObject.AddComponent<HoverLift>();
