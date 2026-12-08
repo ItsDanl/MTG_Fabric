@@ -41,11 +41,47 @@ namespace MTGFabric.Game
             set => PlayerPrefs.SetInt("devMode", value ? 1 : 0);
         }
 
-        /// <summary>Full screen or a window.</summary>
+        /// <summary>Full screen (borderless, at the monitor's own resolution and shape: ultrawide included) or a window.</summary>
         public static bool Fullscreen
         {
             get => PlayerPrefs.GetInt("fullscreen", 1) == 1;
-            set { PlayerPrefs.SetInt("fullscreen", value ? 1 : 0); Screen.fullScreen = value; }
+            set { PlayerPrefs.SetInt("fullscreen", value ? 1 : 0); ApplyWindow(); }
+        }
+
+        static void ApplyWindow()
+        {
+            if (Application.isEditor) return;
+            if (Fullscreen)
+            {
+                // The monitor's native size: a 1920×1080 picture stretched over a 21:9 screen would waste the extra width.
+                var d = Display.main;
+                Screen.SetResolution(d.systemWidth, d.systemHeight, FullScreenMode.FullScreenWindow);
+            }
+            else Screen.fullScreenMode = FullScreenMode.Windowed;
+        }
+
+        /// <summary>Frame rate cap: index into <see cref="FrameLimitNames"/>.</summary>
+        public static int FrameLimit
+        {
+            get => PlayerPrefs.GetInt("frameLimit", 0);
+            set { PlayerPrefs.SetInt("frameLimit", Mathf.Clamp(value, 0, FrameLimitNames.Length - 1)); ApplyFrameLimit(); }
+        }
+
+        public static readonly string[] FrameLimitNames = { "Monitor", "60", "120", "144", "240", "Unlimited" };
+
+        static void ApplyFrameLimit()
+        {
+            int i = FrameLimit;
+            // "Monitor" = vertical sync: as many frames as the screen shows, no tearing, no wasted power.
+            QualitySettings.vSyncCount = i == 0 ? 1 : 0;
+            Application.targetFrameRate = i == 0 ? -1 : i == 5 ? -1 : int.Parse(FrameLimitNames[i]);
+        }
+
+        /// <summary>Show frames per second in the top right corner.</summary>
+        public static bool ShowFps
+        {
+            get => PlayerPrefs.GetInt("showFps", 0) == 1;
+            set { PlayerPrefs.SetInt("showFps", value ? 1 : 0); UI.FpsCounter.Visible = value; }
         }
 
         /// <summary>Forge's yield interrupts (what stops "pass to end of turn" / "resolve all").</summary>
@@ -63,7 +99,8 @@ namespace MTGFabric.Game
         public static void ApplyAtStartup()
         {
             UI.Sfx.Volume = Volume;
-            if (!Application.isEditor) Screen.fullScreen = Fullscreen;
+            ApplyWindow();
+            ApplyFrameLimit();
         }
     }
 }

@@ -47,12 +47,14 @@ namespace MTGFabric.UI
             Segments("Sound effects", new[] { "Off", "Low", "Medium", "High" }, VolumeIndex(Preferences.Volume),
                 i => { Preferences.Volume = new[] { 0f, 0.18f, 0.35f, 0.6f }[i]; Sfx.Play("click"); });
 
+            Section("DISPLAY");
+            Segments("Window", new[] { "Window", "Full screen" }, Preferences.Fullscreen ? 1 : 0,
+                i => Preferences.Fullscreen = i == 1);
+            Segments("Frame rate limit", Preferences.FrameLimitNames, Preferences.FrameLimit, i => Preferences.FrameLimit = i);
+            Stage.Switch(list, "Show frames per second", Preferences.ShowFps, x => { Preferences.ShowFps = x; Redraw(); });
+
             Section("ONLINE");
             FirewallRow();
-
-            Section("SOUNDS");
-            SoundTools();
-            foreach (var e in Sfx.Events) SoundRow(e.id, e.name, e.when);
 
             Section("OPPONENTS");
             Segments("Pause after each opponent action", Preferences.SpeedNames, Preferences.OpponentSpeed,
@@ -72,9 +74,9 @@ namespace MTGFabric.UI
             Yield("Cards are revealed", y.reveal, x => y.reveal = x);
             Yield("Any ability triggers", y.triggers, x => y.triggers = x);
 
-            Section("DISPLAY");
-            Segments("Window", new[] { "Window", "Full screen" }, Preferences.Fullscreen ? 1 : 0,
-                i => Preferences.Fullscreen = i == 1);
+            Section("SOUNDS");
+            SoundTools();
+            foreach (var e in Sfx.Events) SoundRow(e.id, e.name, e.when);
 
             Section("DEVELOPER");
             Stage.Switch(list, "Developer mode (Test table on the Play page)", Preferences.DevMode,

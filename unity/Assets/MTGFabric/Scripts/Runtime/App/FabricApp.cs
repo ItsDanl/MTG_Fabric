@@ -65,7 +65,6 @@ namespace MTGFabric.App
 
         void Start()
         {
-            Application.targetFrameRate = 60;
             Application.runInBackground = true; // keep talking to Forge while the window is unfocused
             Game.Preferences.ApplyAtStartup();
             logDirectory = Path.Combine(Application.persistentDataPath, "Logs");
@@ -431,8 +430,11 @@ namespace MTGFabric.App
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
+            // Wide screens (ultrawide 21:9, 32:9) keep the layout's height and get the extra width as room;
+            // narrower ones (16:10, 4:3) keep the width and get extra height. Follows window resizes.
+            go.AddComponent<AspectScaler>();
             go.AddComponent<GraphicRaycaster>();
+            FpsCounter.Create(transform, Game.Preferences.ShowFps);
 
             // Loading / status screen in the table's look: the teal surface, the title in gold, five mana symbols
             // circling a gold ring while waiting, the message under it and a rotating tip at the bottom.
