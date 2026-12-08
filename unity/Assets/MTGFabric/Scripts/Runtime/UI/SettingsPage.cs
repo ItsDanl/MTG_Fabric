@@ -43,6 +43,10 @@ namespace MTGFabric.UI
         public void Redraw()
         {
             Ui.Clear(list);
+            Section("UPDATES");
+            UpdateRow(false);
+            UpdateRow(true);
+
             Section("SOUND");
             Segments("Sound effects", new[] { "Off", "Low", "Medium", "High" }, VolumeIndex(Preferences.Volume),
                 i => { Preferences.Volume = new[] { 0f, 0.18f, 0.35f, 0.6f }[i]; Sfx.Play("click"); });
@@ -168,7 +172,51 @@ namespace MTGFabric.UI
 
         // Background checks finish off the main thread: redraw on the next frame.
         volatile bool pendingRedraw;
-        public void Tick() { if (pendingRedraw) { pendingRedraw = false; Redraw(); } }
+        string shownUpdate;
+
+        public void Tick()
+        {
+            // The updater works in the background; redraw when what it shows changed (progress in 5% steps).
+            string u = Engine.Updater.Status + Engine.Updater.Busy + (int)(Engine.Updater.Progress * 20) + Engine.Updater.GameNew + Engine.Updater.EngineNew;
+            if (u != shownUpdate) { shownUpdate = u; pendingRedraw = true; }
+            if (pendingRedraw && list.gameObject.activeInHierarchy) { pendingRedraw = false; Redraw(); }
+        }
+
+        /// <summary>One part (game or engine): installed version, what's new, and the Check / Update button.</summary>
+        void UpdateRow(bool engine)
+        {
+            var row = Ui.Round(Ui.Panel(list, engine ? "Update engine" : "Update game", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            Ui.Size(row, -1, 60);
+            string mine = engine ? Engine.Updater.EngineVersion : Engine.Updater.GameVersion;
+            bool isNew = engine ? Engine.Updater.EngineNew : Engine.Updater.GameNew;
+            var latest = engine ? Engine.Updater.Latest?.engine : Engine.Updater.Latest?.game;
+            string state;
+            if (!Engine.Updater.CanUpdate) state = "<color=#8A93A6>updates work in the packaged game</color>";
+            else if (Engine.Updater.Busy && Engine.Updater.Progress > 0 && Engine.Updater.Progress < 1) state = $"<color=#E8B85A>downloading {Engine.Updater.Progress:P0}</color>";
+            else if (isNew) state = $"<color=#E8B85A>new: {latest.version} · {latest.size / (1024 * 1024)} MB</color>";
+            else if (Engine.Updater.Latest != null) state = "<color=#4CC38A>up to date</color>";
+            else state = Engine.Updater.Status != null ? "<color=#E5A04D>" + Engine.Updater.Status + "</color>" : "";
+            if (Engine.Updater.Status != null && Engine.Updater.Status.StartsWith("Installing")) state = "<color=#E8B85A>" + Engine.Updater.Status + "</color>";
+            var t = Ui.Text(row.transform, (engine ? "Engine" : "Game") + $"  <size=15><color=#8A93A6>{mine}</color>   {state}</size>",
+                20, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            Ui.Anchor(t.rectTransform, 0, 0, 0.78f, 1);
+            t.rectTransform.offsetMin = new Vector2(20, 0);
+            if (!Engine.Updater.CanUpdate) return;
+            var b = Ui.Button(row.transform, isNew ? "Update" : "Check", () =>
+            {
+                if (isNew) _ = Engine.Updater.Install(engine);
+                else _ = Engine.Updater.Check();
+            }, 16, (isNew ? "Update " : "Check ") + (engine ? "engine" : "game"));
+            if (isNew) Ui.Primary(b); else Theme.Ghost(b);
+            b.interactable = !Engine.Updater.Busy;
+            var brt = (RectTransform)b.transform;
+            Ui.Anchor(brt, 0.8f, 0, 1, 1);
+            brt.offsetMin = new Vector2(4, 9);
+            brt.offsetMax = new Vector2(-12, -9);
+            if (isNew) Tooltip.Attach(b.GetComponent<Image>(), "<b>Downloads and installs it</b>\n<color=#C9CED8>The game closes and opens again by itself. Your decks and runs are kept.</color>");
+        }
 
         static int VolumeIndex(float v) => v <= 0 ? 0 : v < 0.25f ? 1 : v < 0.5f ? 2 : 3;
 

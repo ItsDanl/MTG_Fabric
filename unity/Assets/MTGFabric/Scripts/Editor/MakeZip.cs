@@ -18,7 +18,21 @@ namespace MTGFabric.EditorTools
         static bool running;
 
         [MenuItem("MTG Fabric/Make zip for friends", priority = 0)]
-        public static void Run()
+        public static void Run() => Make(false);
+
+        /// <summary>
+        /// Menu: MTG Fabric ▸ Publish update. Everything "Make zip" does, then tools/publish-update.ps1 puts it on
+        /// GitHub (public releases): friends get it from Settings › Updates. Needs the GitHub CLI, signed in.
+        /// </summary>
+        [MenuItem("MTG Fabric/Publish update", priority = 1)]
+        public static void Publish()
+        {
+            if (!EditorUtility.DisplayDialog("Publish update",
+                    "Build, package and upload this version to GitHub? Friends get it from Settings › Updates.", "Publish", "Cancel")) return;
+            Make(true);
+        }
+
+        static void Make(bool publish)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
@@ -43,18 +57,26 @@ namespace MTGFabric.EditorTools
 
             running = true;
             Debug.Log("[MTG Fabric] Zip 2/3 and 3/3: Java bridge, then packaging (a few minutes; Unity stays usable)...");
-            BuildBridge.PowerShell("& '.\\tools\\build-bridge.ps1'; if ($LASTEXITCODE) { exit $LASTEXITCODE }; & '.\\tools\\package-windows.ps1'", (code, log) =>
+            string commands = "& '.\\tools\\build-bridge.ps1'; if ($LASTEXITCODE) { exit $LASTEXITCODE }; & '.\\tools\\package-windows.ps1'";
+            if (publish) commands += "; & '.\\tools\\publish-update.ps1'";
+            BuildBridge.PowerShell(commands, (code, log) =>
             {
                 running = false;
                 string dist = Path.Combine(BuildBridge.Root, "dist");
                 if (code != 0)
                 {
-                    Debug.LogError("[MTG Fabric] Making the zip FAILED (exit " + code + ").\n" + log);
+                    Debug.LogError("[MTG Fabric] " + (publish ? "Publishing" : "Making the zip") + " FAILED (exit " + code + ").\n" + log);
                     EditorUtility.DisplayDialog("Make zip for friends", "Something failed: the Console has the details.", "OK");
                     return;
                 }
+                if (publish)
+                {
+                    Debug.Log("[MTG Fabric] Update published.\n" + log);
+                    EditorUtility.DisplayDialog("Publish update", "Published. Friends: Settings › Updates › Check.\n\nThe Console has the release links.", "OK");
+                    return;
+                }
                 Debug.Log("[MTG Fabric] Zip ready.\n" + log);
-                var zip = new DirectoryInfo(dist).GetFiles("MTG-Fabric-*.zip").OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
+                var zip = new DirectoryInfo(dist).GetFiles("MTG-Fabric-20*.zip").OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
                 EditorUtility.DisplayDialog("Make zip for friends",
                     "Ready: " + (zip != null ? zip.Name + $" ({zip.Length / (1024 * 1024)} MB)" : "see the dist folder") +
                     "\n\nSend that file to your friends. They unzip it and run MTG Fabric.exe.", "Open folder");

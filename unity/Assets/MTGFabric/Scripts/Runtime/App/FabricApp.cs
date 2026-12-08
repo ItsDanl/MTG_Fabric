@@ -78,6 +78,7 @@ namespace MTGFabric.App
                 CampaignJoin = JoinCampaign,
             };
             ShowMenu();
+            if (Updater.CanUpdate) _ = Updater.Check(quiet: true); // the Settings nav gets a dot when something is new
         }
 
         /// <summary>Stops any running game and returns to the start menu.</summary>
@@ -205,6 +206,7 @@ namespace MTGFabric.App
         void Update()
         {
             menu?.Tick();
+            Updater.Tick();
             UpdateCampaign();
             if (hostNetReady)
             {

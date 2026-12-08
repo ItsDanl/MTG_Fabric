@@ -1,0 +1,212 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using UnityEngine;
+
+namespace MTGFabric.Engine
+{
+    /// <summary>
+    /// Updates for friends' copies, from this repository's GitHub releases (public), in two parts:
+    ///   game   = the Unity game, the Java bridge and Forge's code, our content (changes often, ~30 MB)
+    ///   engine = the bundled Java runtime and Forge's card data (changes rarely, ~90 MB)
+    /// The package's version.json says what is installed; the release "updates" holds latest.json, which says what
+    /// is newest and where its zip is (written by tools/publish-update.ps1). Applying: the zip is downloaded here,
+    /// then a small PowerShell script waits for the game to close, unpacks it over the install folder and starts the
+    /// game again (a running program can't replace its own files on Windows). Saved data lives in AppData: untouched.
+    /// </summary>
+    public static class Updater
+    {
+        public const string Repository = "ItsDanl/MTG_Fabric";
+        public static string ManifestUrl => $"https://github.com/{Repository}/releases/download/updates/latest.json";
+
+        public sealed class Part { public string version, url; public long size; }
+        public sealed class Manifest { public Part game, engine; }
+        sealed class Installed { public string game, engine; }
+
+        /// <summary>The install folder (the one with MTG Fabric.exe), or null in the editor.</summary>
+        public static string InstallFolder => Application.isEditor ? null : Path.GetDirectoryName(Application.dataPath);
+
+        static Installed installed;
+        static Installed Current
+        {
+            get
+            {
+                if (installed != null) return installed;
+                installed = new Installed();
+                try
+                {
+                    string file = InstallFolder == null ? null : Path.Combine(InstallFolder, "version.json");
+                    if (file != null && File.Exists(file)) installed = JsonConvert.DeserializeObject<Installed>(File.ReadAllText(file)) ?? installed;
+                }
+                catch (Exception) { }
+                return installed;
+            }
+        }
+
+        /// <summary>Installed versions ("dev" in the editor or an unversioned package).</summary>
+        public static string GameVersion => Current.game ?? "dev";
+        public static string EngineVersion => Current.engine ?? "dev";
+        public static bool CanUpdate => InstallFolder != null && Current.game != null;
+
+        // ---- State, read by the Settings page every frame (set from background threads) ----
+        public static volatile string Status;          // plain words, or null
+        public static volatile bool Busy;
+        public static volatile float Progress;         // 0..1 while downloading
+        public static Manifest Latest;                 // after a check
+        public static bool GameNew => CanUpdate && Latest?.game != null && Newer(Latest.game.version, Current.game);
+        public static bool EngineNew => CanUpdate && Latest?.engine != null && Latest.engine.version != Current.engine;
+
+        static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+
+        static bool Newer(string latest, string mine) => string.CompareOrdinal(latest, mine ?? "") > 0; // yyyy.MM.dd.HHmm
+
+        /// <summary>Asks GitHub what's newest. Quiet: never throws; the result is in <see cref="Latest"/> / <see cref="Status"/>.</summary>
+        public static async Task Check(bool quiet = false)
+        {
+            if (Busy) return;
+            Busy = true;
+            if (!quiet) Status = "Checking…";
+            try
+            {
+                if (!http.DefaultRequestHeaders.Contains("User-Agent")) http.DefaultRequestHeaders.Add("User-Agent", "MTG-Fabric-updater");
+                string json = await http.GetStringAsync(ManifestUrl + "?t=" + DateTime.UtcNow.Ticks).ConfigureAwait(false);
+                Latest = JsonConvert.DeserializeObject<Manifest>(json);
+                Status = null;
+            }
+            catch (Exception e)
+            {
+                Latest = null;
+                Status = quiet ? null : "Couldn't reach GitHub (" + (e.InnerException ?? e).Message + ")";
+            }
+            finally { Busy = false; }
+        }
+
+        /// <summary>Downloads one part, then closes the game and installs it (the game starts again by itself).</summary>
+        public static async Task Install(bool engine)
+        {
+            var part = engine ? Latest?.engine : Latest?.game;
+            if (Busy || part == null || !CanUpdate) return;
+            Busy = true;
+            Progress = 0;
+            string zip = Path.Combine(Path.GetTempPath(), "mtgfabric-" + (engine ? "engine" : "game") + "-" + part.version + ".zip");
+            try
+            {
+                Status = "Downloading…";
+                using (var response = await http.GetAsync(part.url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                {
+                    response.EnsureSuccessStatusCode();
+                    long total = response.Content.Headers.ContentLength ?? part.size;
+                    using (var from = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                    using (var to = File.Create(zip))
+                    {
+                        var buffer = new byte[1 << 16];
+                        long done = 0;
+                        int n;
+                        while ((n = await from.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
+                        {
+                            await to.WriteAsync(buffer, 0, n).ConfigureAwait(false);
+                            done += n;
+                            if (total > 0) Progress = (float)done / total;
+                        }
+                    }
+                }
+                Status = "Installing: the game restarts in a moment…";
+                Launch(zip, engine);
+                restartRequested = true; // the main thread quits (Application.Quit only works there)
+            }
+            catch (Exception e)
+            {
+                Status = "Update failed (" + (e.InnerException ?? e).Message + ")";
+                Busy = false;
+            }
+        }
+
+        static volatile bool restartRequested;
+
+        /// <summary>Call every frame from the main thread: quits once the installer is waiting for us.</summary>
+        public static void Tick()
+        {
+            if (!restartRequested) return;
+            restartRequested = false;
+            Application.Quit();
+        }
+
+        /// <summary>Writes the installer script next to the download and starts it hidden.</summary>
+        static void Launch(string zip, bool engine)
+        {
+            string script = Path.Combine(Path.GetTempPath(), "mtgfabric-update.ps1");
+            File.WriteAllText(script, InstallerScript);
+            string exe = Path.Combine(InstallFolder, "MTG Fabric.exe");
+            string log = Path.Combine(Application.persistentDataPath, "Logs", "update.log");
+            Process.Start(new ProcessStartInfo("powershell.exe",
+                $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" -GamePid {Process.GetCurrentProcess().Id} " +
+                $"-Zip \"{zip}\" -Install \"{InstallFolder}\" -Part {(engine ? "engine" : "game")} -Exe \"{exe}\" -Log \"{log}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+        }
+
+        /// <summary>
+        /// The installer: waits for the game (and its Java engine) to close, unpacks the zip into a temp folder, copies
+        /// it over the install folder, and starts the game again. The game zip replaces everything but the engine's
+        /// Java runtime and card data; the engine zip replaces exactly those two folders. If copying fails the old
+        /// files that weren't overwritten stay, the log says why, and the game starts anyway.
+        /// </summary>
+        const string InstallerScript = @"param([int]$GamePid, [string]$Zip, [string]$Install, [string]$Part, [string]$Exe, [string]$Log)
+function Say($m) { Add-Content -Path $Log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $m) }
+try {
+    Say ""Installing $Part from $Zip into $Install""
+    Wait-Process -Id $GamePid -Timeout 60 -ErrorAction SilentlyContinue
+    # The game's Java engine stops when the game does; give it a moment to let go of its files.
+    for ($i = 0; $i -lt 30; $i++) {
+        $java = Get-Process java -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ""$Install\*"" }
+        if (-not $java) { break }
+        Start-Sleep -Seconds 1
+    }
+    $tmp = Join-Path $env:TEMP 'mtgfabric-update'
+    if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+    New-Item -ItemType Directory -Force $tmp | Out-Null
+    tar.exe -x -f $Zip -C $tmp
+    if ($LASTEXITCODE -ne 0) { throw ""Unpacking failed (tar exit $LASTEXITCODE)"" }
+    $src = Join-Path $tmp 'MTG Fabric'
+    if ($Part -eq 'engine') {
+        foreach ($sub in 'engine\runtime', 'engine\build') {
+            robocopy (Join-Path $src $sub) (Join-Path $Install $sub) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+            if ($LASTEXITCODE -ge 8) { throw ""Copy failed: $sub (robocopy $LASTEXITCODE)"" }
+        }
+        # version.json: only the engine line changes
+        $v = Get-Content (Join-Path $src 'version.json') -Raw | ConvertFrom-Json
+        $file = Join-Path $Install 'version.json'
+        $mine = if (Test-Path $file) { Get-Content $file -Raw | ConvertFrom-Json } else { [pscustomobject]@{ game = $null; engine = $null } }
+        $mine.engine = $v.engine
+        $mine | ConvertTo-Json | Set-Content $file
+    } else {
+        # Keep the installed engine's version: the game zip's version.json speaks for the game only.
+        $file = Join-Path $Install 'version.json'
+        $oldEngine = if (Test-Path $file) { (Get-Content $file -Raw | ConvertFrom-Json).engine } else { $null }
+        # The Unity data folder is mirrored (old files removed); everything else is copied over.
+        robocopy (Join-Path $src 'MTG Fabric_Data') (Join-Path $Install 'MTG Fabric_Data') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw ""Copy failed: game data (robocopy $LASTEXITCODE)"" }
+        robocopy $src $Install /E /XD (Join-Path $src 'MTG Fabric_Data') /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw ""Copy failed: game files (robocopy $LASTEXITCODE)"" }
+        if ($oldEngine) {
+            $v = Get-Content $file -Raw | ConvertFrom-Json
+            $v.engine = $oldEngine
+            $v | ConvertTo-Json | Set-Content $file
+        }
+    }
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+    Remove-Item -Force $Zip -ErrorAction SilentlyContinue
+    Say 'Done'
+} catch {
+    Say (""FAILED: "" + $_)
+}
+Start-Process -FilePath $Exe
+";
+    }
+}

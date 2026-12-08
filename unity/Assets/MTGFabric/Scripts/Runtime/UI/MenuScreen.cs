@@ -36,7 +36,20 @@ namespace MTGFabric.UI
         SettingsPage settings;
 
         /// <summary>Every frame: lets pages finish background checks (the Settings page's firewall check).</summary>
-        public void Tick() => settings?.Tick();
+        public void Tick()
+        {
+            settings?.Tick();
+            // A gold dot on Settings while an update is waiting.
+            bool update = Engine.Updater.GameNew || Engine.Updater.EngineNew;
+            if (update != settingsDot && navButtons.TryGetValue("Settings", out var nav))
+            {
+                settingsDot = update;
+                var label = nav.GetComponentInChildren<TextMeshProUGUI>();
+                label.text = label.text.Replace("  <color=#E8B85A>●</color>", "") + (update ? "  <color=#E8B85A>●</color>" : "");
+            }
+        }
+
+        bool settingsDot;
         RectTransform deckList, opponents, modeRow, countRow, difficultyRow, playPage, decksPage, tiles, importPopup;
         RawImage backdrop;
         readonly Dictionary<string, DeckModel> models = new Dictionary<string, DeckModel>();

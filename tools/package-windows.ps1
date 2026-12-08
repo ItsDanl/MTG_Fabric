@@ -99,15 +99,30 @@ Mirror (Join-Path $root 'bridge\src') "$src\bridge\src"
 Copy-Item (Join-Path $root 'bridge\pom.xml') "$src\bridge\"
 Copy-Item (Join-Path $root 'docs\FRIENDS-README.txt') (Join-Path $out 'README.txt')
 
+# Versions (Settings > Updates compares them with the newest release; see Updater.cs and publish-update.ps1):
+#   game   = when this package was made (UTC), sortable: 2026.12.08.0930
+#   engine = what the engine zip holds: Forge's commit + the Java runtime's version
+$gameVersion = (Get-Date).ToUniversalTime().ToString('yyyy.MM.dd.HHmm')
+$javaVersion = ((Get-Content (Join-Path $engine 'runtime\release') | Where-Object { $_ -like 'JAVA_VERSION=*' }) -replace 'JAVA_VERSION=|"', '')
+$engineVersion = "forge-$($forgeCommit.Substring(0, 7))-java$javaVersion"
+@{ game = $gameVersion; engine = $engineVersion } | ConvertTo-Json | Set-Content (Join-Path $out 'version.json')
+
 Write-Host "5/5 Zipping ..."
+# Three zips: the full game (new friends), and the two update parts (Settings > Updates):
+#   game   = everything but the Java runtime and Forge's card data
+#   engine = exactly those two folders (+ version.json)
 $zip = Join-Path $dist "MTG-Fabric-$date.zip"
-if (Test-Path $zip) { Remove-Item $zip }
+$gameZip = Join-Path $dist "MTG-Fabric-game-$gameVersion.zip"
+$engineZip = Join-Path $dist "MTG-Fabric-engine-$engineVersion.zip"
+Get-ChildItem $dist -Filter 'MTG-Fabric-*.zip' | Remove-Item
 # Windows' built-in tar writes standard zip files (-a picks the format from the .zip name) and is much faster than Compress-Archive.
 Push-Location $dist
 tar.exe -a -c -f $zip 'MTG Fabric'
 $code = $LASTEXITCODE
+if ($code -eq 0) { tar.exe -a -c -f $gameZip --exclude 'MTG Fabric/engine/runtime' --exclude 'MTG Fabric/engine/build' 'MTG Fabric'; $code = $LASTEXITCODE }
+if ($code -eq 0) { tar.exe -a -c -f $engineZip 'MTG Fabric/engine/runtime' 'MTG Fabric/engine/build' 'MTG Fabric/version.json'; $code = $LASTEXITCODE }
 Pop-Location
 if ($code -ne 0) { throw "Zipping failed (exit $code)." }
 
-$mb = [math]::Round((Get-Item $zip).Length / 1MB)
-Write-Host "OK: $zip ($mb MB). Test it: unzip somewhere else, run MTG Fabric.exe, start a game."
+foreach ($z in $zip, $gameZip, $engineZip) { Write-Host ("  {0} ({1} MB)" -f (Split-Path -Leaf $z), [math]::Round((Get-Item $z).Length / 1MB)) }
+Write-Host "OK: game $gameVersion, engine $engineVersion. Test it: unzip somewhere else, run MTG Fabric.exe, start a game."

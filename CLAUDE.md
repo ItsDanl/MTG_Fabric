@@ -2,7 +2,8 @@
 
 Free, private, non-commercial Magic: The Gathering game for friends. **Never add monetization of any kind.**
 Unity (C#) is the client; Forge (Java, GPL-3.0) is the authoritative rules engine, cards and AI.
-Repo: https://github.com/ItsDanl/MTG_Fabric (private — never change visibility). Branch `main`.
+Repo: https://github.com/ItsDanl/MTG_Fabric (**public** since 2026-12-08, open source). Branch `main`.
+Never commit secrets, local paths or logs. Releases on this repo carry friends' updates (see "Updates" below).
 
 The user is an experienced developer but **new to Unity and has never used Java**: explain Unity/Java
 decisions in plain words, give exact commands (PowerShell unless noted), warn before anything destructive.
@@ -51,6 +52,14 @@ handoff. Keep `DEVELOPMENT_STATUS.md` updated.
   socket reader thread deadlocks Forge. Keep it that way.
 - Two Forge preferences are switched on in `HumanGameServer`: `UI_SHOW_ACTIONABLE_HIGHLIGHTS` and
   `UI_SHOW_AUTOTAP_PREVIEW` (without them the `selection` message has no playable/auto-tap info).
+
+## Updates (friends' copies)
+- Unity menu **MTG Fabric › Publish update**: build → `tools/package-windows.ps1` (full zip + `game`/`engine` update zips +
+  `version.json`) → `tools/publish-update.ps1` (GitHub releases `game-<ver>`, `engine-<ver>`, and `updates/latest.json`).
+  Needs the GitHub CLI (`gh auth login`).
+- In the game: Settings › Updates (`Engine/Updater.cs`): checks `latest.json`, downloads, a PowerShell script swaps the
+  files after the game closes and restarts it. Game version = package time (UTC, `yyyy.MM.dd.HHmm`); engine version =
+  Forge commit + Java version. Updating Forge itself happens on the dev PC, never on friends' PCs.
 
 ## Git rules
 Meaningful commits; end messages with the attribution lines your harness specifies. **Ask before pushing.**
