@@ -246,10 +246,13 @@ namespace MTGFabric.UI
             // the same card once per ability with no way to tell them apart: they are rows with the ability's text.
             if (r.options.Count > 0 && r.options.All(o => o.kind == "card" && o.cardId.HasValue))
             {
+                var found = new List<(GameObject go, string text)>();
+                if (r.options.Count > SearchFrom) SearchBox(col, found, onlyOne => { if (singlePick) Toggle(onlyOne); });
                 CardChoices(col, r.options, (index, w, c, scale) =>
                 {
                     cards[index] = (w, c, scale);
                     w.SetHandlers(_ => { }, _ => Toggle(index));
+                    found.Add((w.gameObject, CardWords(c) + "\u0001" + index));
                 });
                 Footer();
                 Update();
@@ -259,6 +262,8 @@ namespace MTGFabric.UI
             // Text choices: a readable column in the middle, not the full width.
             int side = (int)(root.rect.width * 0.18f);
             col.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(side, side, 0, 0);
+            var words = new List<(GameObject go, string text)>();
+            if (r.options.Count > SearchFrom) SearchBox(col, words, onlyOne => { if (singlePick) Toggle(onlyOne); });
             var list = Ui.ScrollList(col, "Choices", out _);
             Ui.Size(list.parent.GetComponent<Image>(), -1, -1, -1, 1);
             list.parent.GetComponent<Image>().color = Color.clear;
@@ -272,6 +277,7 @@ namespace MTGFabric.UI
                 var t = Ui.Text(row.transform, Icons.Symbols(OptionLabel(o)), 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
                 Ui.Stretch(t.rectTransform, 18, 0, 18, 0);
                 rows[index] = row;
+                words.Add((row.gameObject, OptionLabel(o) + "\u0001" + index));
                 Ui.Clickable(row.gameObject, () => Toggle(index));
                 AddHoverInspect(row.gameObject, o);
             }
@@ -598,6 +604,66 @@ namespace MTGFabric.UI
             }, () => amounts.Sum() == r.damage);
             AddFooterButton(done.transform.parent, "Assign automatically", () => session.Reply(ProtocolParser.ReplyDefault(r.requestId)));
             Update();
+        }
+
+        /// <summary>Lists longer than this get a search box (Forge's creature types, card names, big library searches).</summary>
+        const int SearchFrom = 10;
+
+        /// <summary>
+        /// A search box above a long list of choices: every word typed must appear in an option (cards: name, types,
+        /// rules text, keywords), the rest hide. It has the keyboard from the start, so you can just type "goblin".
+        /// Enter picks the option when exactly one is left (<paramref name="pickOnly"/> gets its option index).
+        /// Each item's text ends with "\u0001" + its option index.
+        /// </summary>
+        TMP_InputField SearchBox(RectTransform col, List<(GameObject go, string text)> items, Action<int> pickOnly)
+        {
+            var row = Ui.Rect(col, "Search");
+            Ui.HRow(row, 12, 0, TextAnchor.MiddleCenter).childForceExpandWidth = false;
+            Ui.Size(row, -1, 48);
+            var input = MenuScreen.Input(row, "Search", false);
+            input.textComponent.fontSize = 20;
+            ((TextMeshProUGUI)input.placeholder).fontSize = 20;
+            Ui.Size(input, 460, 46);
+            var count = Ui.Text(row, "", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
+            Ui.Size(count, 110, 46);
+
+            List<(GameObject go, string text)> Visible() => items.Where(i => i.go != null && i.go.activeSelf).ToList();
+
+            void Filter(string query)
+            {
+                var terms = (query ?? "").ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                int shown = 0;
+                foreach (var (go, text) in items)
+                {
+                    if (go == null) continue;
+                    string hay = text.Substring(0, Math.Max(0, text.LastIndexOf('\u0001'))).ToLowerInvariant();
+                    bool on = terms.All(t => hay.IndexOf(t, StringComparison.Ordinal) >= 0);
+                    if (go.activeSelf != on) go.SetActive(on);
+                    if (on) shown++;
+                }
+                count.text = terms.Length == 0 ? "" : shown + " / " + items.Count;
+            }
+
+            input.onValueChanged.AddListener(Filter);
+            input.onSubmit.AddListener(_ =>
+            {
+                var left = Visible();
+                if (left.Count != 1) return;
+                string t = left[0].text;
+                if (int.TryParse(t.Substring(t.LastIndexOf('\u0001') + 1), out int index)) pickOnly(index);
+            });
+            MainThread.After(0.05f, () => { if (input != null) input.ActivateInputField(); });
+            return input;
+        }
+
+        /// <summary>What a card option can be found by: name, both faces' types, rules text, keywords.</summary>
+        static string CardWords(CardState c)
+        {
+            if (c == null) return "";
+            var parts = new List<string> { c.name, c.typeLine, c.text };
+            if (c.keywords != null) parts.AddRange(c.keywords);
+            if (c.back != null) parts.AddRange(new[] { c.back.name, c.back.typeLine, c.back.text });
+            return string.Join(" ", parts.Where(x => !string.IsNullOrEmpty(x)));
         }
 
         static readonly Color RowColor = new Color(0.06f, 0.08f, 0.11f, 0.92f);

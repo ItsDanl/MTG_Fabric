@@ -77,6 +77,9 @@ namespace MTGFabric.App
                 CampaignHost = HostCampaign,
                 CampaignJoin = JoinCampaign,
             };
+            escMenu = new EscapeMenu(canvas.transform);
+            OnlineHelp.FirewallOpen = () => Firewall.IsOpen(Firewall.GameExe, ForgeServerSettings.FindJava(ForgeServerSettings.FindRoot(Application.dataPath)));
+            OnlineHelp.AllowFirewall = () => Firewall.Allow(Firewall.GameExe, ForgeServerSettings.FindJava(ForgeServerSettings.FindRoot(Application.dataPath)));
             ShowMenu();
             if (Updater.CanUpdate) _ = Updater.Check(quiet: true); // the Settings nav gets a dot when something is new
             // Forge's card list for the deck builder's offline search: built once in the background, then loaded.
@@ -208,6 +211,7 @@ namespace MTGFabric.App
 
         void Update()
         {
+            HandleEscape();
             menu?.Tick();
             Updater.Tick();
             UpdateCampaign();
@@ -313,7 +317,8 @@ namespace MTGFabric.App
             session = new GameSession(connection) { JoinMessage = joinMessage };
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
             table = new TableScreen(canvas.transform, session, ShowMenu, () => StartGame(lastSetup));
-            if (campaign != null) table.Continue = ReturnToCampaign; // a campaign fight: back to the map after it
+            if (campaign != null) table.Continue = ReturnToCampaign;
+            table.OpenMenu = OpenGameMenu; // a campaign fight: back to the map after it
             if (lastSetup?.dev == true && host == "127.0.0.1")
                 table.EnableDevTools(lastSetup.board,
                     Path.Combine(ForgeServerSettings.FindRoot(Application.dataPath), "content", "devtests", "saved"));
@@ -349,6 +354,7 @@ namespace MTGFabric.App
         void HandleKeyboard()
         {
             if (table == null) return;
+            if (EscapeMenu.HasKeyboard) return; // the Esc menu / online help is open (or closed by this frame's Esc)
             if (Input.GetKeyDown(KeyCode.F2)) table.ToggleDevTools(); // works while typing in its search box too
             if (PrintingPicker.IsOpen) return; // it handles Esc itself
             if (table.RequestOpen) return;
@@ -378,6 +384,71 @@ namespace MTGFabric.App
             if (Input.GetKeyDown(KeyCode.Z)) session.Undo();
             if (Input.GetKeyDown(KeyCode.Escape)) table.Cancel();
             if (Input.GetKeyDown(KeyCode.F1)) table.ToggleHelp();
+        }
+
+        // ------------------------------------------------------------------
+        //  Esc menu
+        // ------------------------------------------------------------------
+
+        EscapeMenu escMenu;
+        bool typingBefore; // a text field had the keyboard last frame: that Esc only leaves the field
+
+        /// <summary>
+        /// Esc everywhere: closes the menu or the online help when open. In a game the table decides (cancel what you
+        /// started, close a popup, otherwise the menu: see HandleKeyboard). Elsewhere it opens the menu, unless the
+        /// screen uses Esc itself (leaving a text field, the art picker, an open pack, the campaign deck builder).
+        /// </summary>
+        void HandleEscape()
+        {
+            bool typing = Typing();
+            bool wasTyping = typingBefore;
+            typingBefore = typing;
+            if (escMenu == null || !Input.GetKeyDown(KeyCode.Escape)) return;
+            if (OnlineHelp.IsOpen) { OnlineHelp.Hide(); return; }
+            if (escMenu.IsOpen) { escMenu.Close(); return; }
+            if (table != null) return;
+            if (typing || wasTyping || PrintingPicker.IsOpen || PackOpening.IsOpen) return;
+            if (campaignScreen != null && campaignScreen.DeckOpen) return;
+            OpenAppMenu();
+        }
+
+        static bool Typing()
+        {
+            var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            var field = selected != null ? selected.GetComponent<TMP_InputField>() : null;
+            return field != null && field.isFocused;
+        }
+
+        /// <summary>In a game (Esc with nothing to cancel, or from the table).</summary>
+        void OpenGameMenu()
+        {
+            if (table == null) return;
+            var t = table;
+            var items = new List<EscapeMenu.Item>
+            {
+                new EscapeMenu.Item("Resume", null, EscapeMenu.Kind.Primary),
+                new EscapeMenu.Item("Auto-pass", t.ShowAutoPass),
+                new EscapeMenu.Item("How to play", t.ToggleHelp),
+                new EscapeMenu.Item("Playing online", () => OnlineHelp.Show(canvas.transform)),
+            };
+            if (t.CanConcede) items.Add(new EscapeMenu.Item("Concede", t.Concede, EscapeMenu.Kind.Danger, "Concede this game?"));
+            items.Add(new EscapeMenu.Item("Leave game", t.Leave, EscapeMenu.Kind.Normal, session?.GameOver == null ? "Leave the game?" : null));
+            items.Add(new EscapeMenu.Item("Quit MTG Fabric", Quit, EscapeMenu.Kind.Danger, "Quit MTG Fabric?"));
+            escMenu.Open("MENU", items);
+        }
+
+        /// <summary>On the menus, the campaign map, or a loading screen.</summary>
+        void OpenAppMenu()
+        {
+            var items = new List<EscapeMenu.Item> { new EscapeMenu.Item("Resume", null, EscapeMenu.Kind.Primary) };
+            if (statusScreen.gameObject.activeSelf) items.Add(new EscapeMenu.Item("Main menu", ShowMenu));
+            if (campaignScreen != null && campaignScreen.Visible)
+                items.Add(new EscapeMenu.Item("Leave run", LeaveCampaign, EscapeMenu.Kind.Normal,
+                    campaign is Campaign.CampaignHost ? "Close the run for everyone? It's saved." : "Leave the run?"));
+            items.Add(new EscapeMenu.Item("Playing online", () => OnlineHelp.Show(canvas.transform)));
+            bool inSomething = campaign != null || session != null || statusScreen.gameObject.activeSelf;
+            items.Add(new EscapeMenu.Item("Quit MTG Fabric", Quit, EscapeMenu.Kind.Danger, inSomething ? "Quit MTG Fabric?" : null));
+            escMenu.Open("MENU", items);
         }
 
         // ------------------------------------------------------------------

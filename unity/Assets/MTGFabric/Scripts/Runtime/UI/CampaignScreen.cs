@@ -109,7 +109,7 @@ namespace MTGFabric.UI
                 shownNetBar = NetLine();
                 DrawNetBar();
             }
-            if (deckOpen && root.gameObject.activeInHierarchy) DeckKeys();
+            if (deckOpen && root.gameObject.activeInHierarchy && !EscapeMenu.HasKeyboard) DeckKeys();
             else if (hoveredShopCard != null && Input.GetKeyDown(KeyCode.P) && !PrintingPicker.IsOpen) PrintingPicker.Show(root.parent, hoveredShopCard);
             // Only the lobby shows the invite: elsewhere this would rebuild the screen every frame
             // (restarting every appear animation, so the reward cards never became visible).
@@ -1572,6 +1572,11 @@ namespace MTGFabric.UI
 
         /// <summary>True while the chosen card is being shown (the host waits before starting a fight).</summary>
         public bool Busy => reveal != null && Time.unscaledTime < revealUntil;
+
+        /// <summary>On screen (not hidden behind a fight).</summary>
+        public bool Visible => root != null && root.gameObject.activeInHierarchy;
+        /// <summary>The deck builder is open: Esc closes it (its own key), not the menu.</summary>
+        public bool DeckOpen => deckOpen && Visible;
 
         void ShowReveal(RunState run, Encounter e)
         {

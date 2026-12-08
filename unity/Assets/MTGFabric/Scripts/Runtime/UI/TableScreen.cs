@@ -48,6 +48,11 @@ namespace MTGFabric.UI
         PanZoom panZoom;
         readonly Dictionary<BoardView, Image> viewButtons = new Dictionary<BoardView, Image>();
         RectTransform spotlight, fxLayer, promptBanner, decision, banner, gameOverPanel;
+        /// <summary>Shadowed table edges; a gold edge glow and a livelier prompt while the game waits on you.</summary>
+        Image vignette, edgeGlow, bannerGlow;
+        Outline bannerEdge;
+        bool awaitingMe;
+        string lastBannerText = "";
         int bannerTurn = -1;
         HoverPreview preview;
         int lastClickedId = -1;
@@ -111,6 +116,14 @@ namespace MTGFabric.UI
 
         public bool RequestOpen => requestDialog.IsOpen;
 
+        /// <summary>Set by the app: opens the Esc menu (what Esc does when there's nothing to cancel or close).</summary>
+        public System.Action OpenMenu;
+        /// <summary>For the Esc menu: Auto-pass settings, conceding (while you're still in), leaving.</summary>
+        public void ShowAutoPass() => yieldOptions.Open();
+        public bool CanConcede => session.IsConnected && session.GameOver == null && session.Me != null && !session.Me.lost;
+        public void Concede() => session.Concede();
+        public void Leave() => onMenu();
+
         // ------------------------------------------------------------------
         //  Layout (built once)
         // ------------------------------------------------------------------
@@ -144,6 +157,10 @@ namespace MTGFabric.UI
             playmat = Ui.Panel(root, "Playmat", Color.white, false);
             Ui.Stretch(playmat.rectTransform);
             playmat.enabled = false;
+            // Depth: the mat's edges sink into shadow (under the boards, so no card is darkened).
+            vignette = Ui.Panel(root, "Vignette", new Color(0, 0, 0, 0.5f), false);
+            vignette.sprite = Theme.Vignette;
+            Ui.Stretch(vignette.rectTransform);
 
             var centre = Ui.Rect(root, "Centre");
             Ui.Stretch(centre, 0, 0, 0, 0);
@@ -166,6 +183,11 @@ namespace MTGFabric.UI
             myRows = CreateRows(me);
 
             BuildPhaseStrip(centre);
+            // Your move: the screen's edges breathe gold while the game waits on you (over the boards, under the hand
+            // and the buttons). Animated in Tick.
+            edgeGlow = Ui.Panel(root, "Your Move Glow", Color.clear, false);
+            edgeGlow.sprite = Theme.Vignette;
+            Ui.Stretch(edgeGlow.rectTransform);
 
             // Table view: every board on one pannable, zoomable table. Windows view: opponents as windows.
             var viewport = Ui.Panel(centre, "Table View", new Color(0, 0, 0, 0.001f));
@@ -296,7 +318,9 @@ namespace MTGFabric.UI
             promptBanner.anchorMin = promptBanner.anchorMax = new Vector2(0.5f, SeamY);
             promptBanner.pivot = new Vector2(0.5f, 1);
             promptBanner.anchoredPosition = new Vector2(0, -34);
-            var bannerEdge = promptBanner.gameObject.AddComponent<Outline>();
+            bannerGlow = Ui.Glow(promptBanner, Theme.Gold, 26);
+            bannerGlow.color = Color.clear;
+            bannerEdge = promptBanner.gameObject.AddComponent<Outline>();
             bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
             bannerEdge.effectDistance = new Vector2(1, -1);
             promptText = Ui.Text(promptBanner, "", 23, Theme.Text, TextAlignmentOptions.Center);
@@ -564,6 +588,7 @@ namespace MTGFabric.UI
         public void Tick()
         {
             flash.enabled = Time.time < flashUntil;
+            AnimateYourMove();
             CheckBlock();
             UpdatePlaymat();
             // Every frame (a question opens after the table's redraw): a view over a card being previewed drops the
@@ -575,6 +600,25 @@ namespace MTGFabric.UI
             // so a quick second click (on an OK that is no longer there) doesn't land on the hand or board underneath.
             if (lastTopView != null && view == null) clicksBlockedUntil = Time.unscaledTime + 0.45f;
             lastTopView = view;
+        }
+
+        /// <summary>
+        /// While the game waits on you (targets, attackers, blockers, a payment...): the edges glow gold and the prompt's
+        /// border breathes. Off on Forge's plain priority stops (that's most of the game: it would never rest).
+        /// </summary>
+        void AnimateYourMove()
+        {
+            if (edgeGlow == null) return;
+            float t = Time.unscaledTime;
+            float wave = 0.5f + 0.5f * Mathf.Sin(t * 2.6f);
+            float target = awaitingMe ? 0.16f + 0.12f * wave : 0;
+            var g = edgeGlow.color;
+            float a = Mathf.MoveTowards(g.a, target, Time.unscaledDeltaTime * 0.8f);
+            edgeGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, a);
+            if (bannerEdge != null)
+                bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, awaitingMe ? 0.55f + 0.45f * wave : 0.45f);
+            if (bannerGlow != null)
+                bannerGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, awaitingMe ? 0.18f + 0.2f * wave : 0);
         }
 
         Image playmat;
@@ -866,10 +910,29 @@ namespace MTGFabric.UI
             }
             promptText.text = text;
             promptBanner.gameObject.SetActive(text.Length > 0 && session.GameOver == null && !Decision() && !picker.gameObject.activeSelf);
+            // Waiting on you: a real instruction (not a priority stop or "Waiting for..."), or declaring attackers / blocks.
+            string asked = p?.message ?? "";
+            bool forMe = session.IsConnected && session.GameOver == null && session.Me?.lost != true
+                && (session.Buttons.ok.enabled || session.Buttons.cancel.enabled || session.Selection.max > 0);
+            awaitingMe = forMe && asked.Length > 0 && !asked.StartsWith("Priority:") && !asked.StartsWith("Waiting for");
+            promptText.fontSize = awaitingMe ? 27 : 23;
+            promptText.color = awaitingMe ? Color.white : Theme.Text;
+            // A new instruction drops in with a small bounce, so it is noticed even at the edge of your view.
+            if (awaitingMe && promptBanner.gameObject.activeSelf && text != lastBannerText) { Juice.Punch(promptBanner, 0.14f); Sfx.Play("open"); }
+            lastBannerText = promptBanner.gameObject.activeSelf ? text : "";
             promptBanner.SetSiblingIndex(spotlight.GetSiblingIndex()); // above the board, below popups
             // At most 960 wide, wrapped, never cut: the box grows upward to fit.
             float width = Mathf.Clamp(promptText.GetPreferredValues(text, 9999, 0).x + 52, 320, 960);
             promptBanner.sizeDelta = new Vector2(width, promptText.GetPreferredValues(text, width - 48, 0).y + 22);
+            // Its gold halo follows the banner (a sibling behind it, so the banner's own glass stays dark).
+            var halo = bannerGlow.rectTransform;
+            halo.anchorMin = promptBanner.anchorMin;
+            halo.anchorMax = promptBanner.anchorMax;
+            halo.pivot = promptBanner.pivot;
+            halo.anchoredPosition = promptBanner.anchoredPosition + new Vector2(0, 26);
+            halo.sizeDelta = promptBanner.sizeDelta + new Vector2(52, 52);
+            halo.gameObject.SetActive(promptBanner.gameObject.activeSelf);
+            halo.SetSiblingIndex(promptBanner.GetSiblingIndex());
 
             var b = session.Buttons;
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen && session.Me?.lost != true;
@@ -1621,6 +1684,7 @@ namespace MTGFabric.UI
             if (gearMenu.gameObject.activeSelf) { ToggleGearMenu(); return; }
             // Something in progress (a spell being cast, a choice): Forge's Cancel. Otherwise the menu, as in Arena.
             if (session.Buttons.cancel.enabled && session.Prompt?.message?.StartsWith("Priority:") != true) session.PressCancel();
+            else if (OpenMenu != null) OpenMenu();
             else ToggleGearMenu();
         }
 

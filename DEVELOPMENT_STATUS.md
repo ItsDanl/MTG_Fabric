@@ -298,6 +298,20 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Counters on table cards (display only): Mana-font counter glyph in the counter's colour plus the number
     (`Icons.CounterGlyph`, Forge counter names). Tests: `CounterGlyphTests` (2).
   - Idea (not done): pack wrapper with the set's Scryfall symbol and one card's art crop as key art.
+- **Esc menu, "your move" prompts, choice search, online help (2026-12-08 evening, written without Unity open:
+  not compiled or tried yet; Roslyn syntax check passes).**
+  - `UI/EscapeMenu.cs`: centred menu over everything. In a game (Esc when there's nothing to cancel): Resume,
+    Auto-pass, How to play, Playing online, Concede, Leave game, Quit. Elsewhere: Resume, Main menu (loading
+    screen), Leave run (campaign), Playing online, Quit. Leave / concede / quit mid-game ask once.
+    `EscapeMenu.HasKeyboard` stops the same Esc from also cancelling or closing something underneath.
+  - Prompts: when the game waits on you (an instruction, not a priority stop), the banner is bigger, bounces in,
+    has a breathing gold edge and halo, and the screen's edges pulse gold (`AnimateYourMove`). A dark vignette
+    (`Theme.Vignette`) sits on the playmat for depth.
+  - Choice lists longer than 10 (creature types, card names, big library searches) get a search box that has the
+    keyboard at once; all words must match (cards: name, types, rules text, keywords); Enter picks the last one left.
+  - `UI/OnlineHelp.cs`: Same Wi-Fi / Tailscale / Port forwarding side by side, with this PC's LAN and Tailscale
+    addresses, its router, buttons to Tailscale's download and Machines pages and the router page, and the
+    firewall status with "Allow through firewall". From the Esc menu and "How to connect" on Online and Campaign.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

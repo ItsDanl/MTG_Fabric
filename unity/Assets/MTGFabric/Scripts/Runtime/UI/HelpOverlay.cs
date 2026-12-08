@@ -24,7 +24,7 @@ namespace MTGFabric.UI
             (Icons.Hourglass, "Pass", "Space: pass / OK (the big button). Enter: pass the turn, stopping if an opponent acts; Shift+Enter: pass the turn even if they do. With 2+ spells on the stack, Resolve all passes until it is empty. While passing, a pill above the button says so: click it to stop."),
             (Icons.Cards, "Card art", "P while pointing at a card: pick the printing you want to see. It's used everywhere from then on (only on your screen)."),
             (Icons.Crown, "Full control", "Hold Ctrl: you get every chance to act while held. Ctrl+Shift: full control stays on until you press it again."),
-            (Icons.Target, "Undo and cancel", "Z: undo (where the rules allow it). Esc: cancel what you started or close a popup; otherwise it opens the gear menu."),
+            (Icons.Target, "Undo and cancel", "Z: undo (where the rules allow it). Esc: cancel what you started or close a popup; otherwise it opens the menu (concede, leave, quit, playing online)."),
             (Icons.Tombstone, "Graveyard, exile, library", "Click the chips next to a player to see their graveyard or exile. Searches and \"look at the top\" open as a picker."),
             (Icons.Scroll, "History", "The scroll at the top left: what everyone played, plus the game log (lands, combat, damage, life). Point at a line for the card."),
             (Icons.Player, "Emotes", "Click your own portrait: Hello, Good game, Nice, Thinking, Oops, Wow. Everyone at the table sees it by your portrait. The gear has Mute emotes."),

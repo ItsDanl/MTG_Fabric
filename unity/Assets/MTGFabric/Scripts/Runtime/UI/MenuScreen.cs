@@ -60,9 +60,12 @@ namespace MTGFabric.UI
         TMP_InputField importName, importText;
         TextMeshProUGUI importStatus;
 
+        readonly Transform canvasRoot;
+
         public MenuScreen(Transform canvas, string repoRoot, Action<GameSetup> onStart, Action<string, int, string, string, string> onJoin)
         {
             this.repoRoot = repoRoot;
+            canvasRoot = canvas;
             this.onStart = onStart;
             this.onJoin = onJoin;
             var menu = Ui.Panel(canvas, "Menu", Color.white);
@@ -197,6 +200,7 @@ namespace MTGFabric.UI
             joinStatus.rectTransform.offsetMax = new Vector2(-24, -136);
             var joinB = Ui.Primary(Ui.Button(join, "JOIN", Join, 24, "Join game"));
             CardButton(joinB);
+            HowToConnect(onlinePane);
 
             // TEST (Developer mode): pick a saved board (content/devtests) and start a table with the tools on.
             testPane = Ui.Stretch(Ui.Rect(playPage, "Test table"));
@@ -239,6 +243,7 @@ namespace MTGFabric.UI
             campaignStatus.rectTransform.offsetMax = new Vector2(-24, -164);
             var joinRunB = Ui.Primary(Ui.Button(joinRun, "JOIN", JoinCampaign, 24, "Join run"));
             CardButton(joinRunB);
+            HowToConnect(campaignPage);
 
             // Decks page: tiles + import + new, and the editor
             decksPage = Ui.Rect(root, "Decks page");
@@ -887,6 +892,18 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A dark glass card (host / join) across part of the lower page; its button names it.</summary>
+        /// <summary>"How to connect" above the Host / Join cards: opens the online help (same Wi-Fi, Tailscale, ports).</summary>
+        void HowToConnect(RectTransform page)
+        {
+            var b = Ui.Button(page, "How to connect", () => OnlineHelp.Show(canvasRoot), 17, "How to connect");
+            Theme.Ghost(b);
+            var rt = (RectTransform)b.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(1, 0.44f);
+            rt.pivot = new Vector2(1, 0);
+            rt.anchoredPosition = new Vector2(0, 12);
+            rt.sizeDelta = new Vector2(200, 40);
+        }
+
         static RectTransform Card(RectTransform page, string title, float x0, float x1)
         {
             var card = Ui.Round(Ui.Panel(page, title, new Color(0.03f, 0.04f, 0.06f, 0.72f))).rectTransform;

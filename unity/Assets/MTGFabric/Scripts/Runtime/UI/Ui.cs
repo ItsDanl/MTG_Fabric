@@ -248,6 +248,15 @@ namespace MTGFabric.UI
         /// <summary>Thin soft ring (impacts, pulses).</summary>
         public static Sprite Ring => ring != null ? ring : ring = Radial(128, d => Mathf.Exp(-Mathf.Pow((d - 0.82f) / 0.07f, 2)));
 
+        static Sprite vignette;
+
+        /// <summary>Clear in the middle, rising to full at the screen's edges and corners (stretched over the screen).</summary>
+        public static Sprite Vignette => vignette != null ? vignette : vignette = Radial(256, d =>
+        {
+            float k = Mathf.Clamp01((d - 0.62f) / 0.8f);
+            return k * k * (3 - 2 * k);
+        });
+
         /// <summary>White sprite whose alpha is <paramref name="alpha"/>(distance from centre, 0..1 at the edge).</summary>
         static Sprite Radial(int size, System.Func<float, float> alpha)
         {
