@@ -83,7 +83,10 @@ namespace MTGFabric.UI
             Ui.Clear(list);
             rows.Clear();
             headers.Clear();
-            preview.enabled = false;
+            ShowPreview(false);
+            filter = null; // a filter from the last deck's stats doesn't carry over
+            filterLabel = null;
+            PaintFilter();
             var names = deck.Commanders.Concat(deck.Main).Select(e => e.Name).ToList();
             // Group by type once Scryfall's card facts are known; the overlay shows only while something is fetched.
             CardData.Instance.Ensure(names, () =>
@@ -152,6 +155,14 @@ namespace MTGFabric.UI
             var mid = Ui.Rect(root, "Preview");
             Ui.Anchor(mid, 0.36f, 0, 0.56f, 1, 10);
             mid.offsetMax = new Vector2(-10, -78);
+            // The middle shows the deck's stats; pointing at a card shows that card here instead.
+            statsContent = Ui.ScrollList(mid, "Stats", out var statsScroll);
+            statsScroll.scrollSensitivity = 30;
+            stats = (RectTransform)statsContent.parent;
+            Ui.Stretch(stats);
+            stats.GetComponent<Image>().color = Color.clear;
+            statsContent.GetComponent<VerticalLayoutGroup>().spacing = 4;
+            statsContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(8, 8, 4, 12);
             preview = Ui.Rect(mid, "Image").gameObject.AddComponent<RawImage>();
             var fit = preview.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
@@ -230,9 +241,14 @@ namespace MTGFabric.UI
             Ui.Clear(list);
             rows.Clear();
             headers.Clear();
-            Section("Commander", deck.Commanders, deck.Commanders);
-            foreach (var group in deck.Main.GroupBy(e => GroupOf(e, deck.Main)).OrderBy(g => TypeOrder(g.Key)))
+            Section("Commander", Shown(deck.Commanders).ToList(), deck.Commanders);
+            foreach (var group in Shown(deck.Main).GroupBy(e => GroupOf(e, deck.Main)).OrderBy(g => TypeOrder(g.Key)))
                 Section(group.Key, Sorted(group).ToList(), deck.Main);
+            if (filter != null && rows.Count == 0)
+            {
+                var none = Ui.Text(list, "No cards in this deck match <b>" + filterLabel + "</b>.", 17, Theme.TextDim, TextAlignmentOptions.TopLeft);
+                Ui.Size(none, -1, 40);
+            }
             if (deck.Commanders.Count == 0 && deck.Main.Count == 0)
             {
                 // An empty deck says how to start instead of showing a blank column.
@@ -297,11 +313,11 @@ namespace MTGFabric.UI
                 row.color = RowHover;
                 ShowToolbar(e, view);
                 ShowProblems(e.Name);
-                CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; preview.enabled = true; });
+                CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; ShowPreview(true); });
             }, () =>
             {
                 row.color = Row;
-                preview.enabled = false;
+                ShowPreview(false);
                 if (toolbar.parent == row.transform) ParkToolbar();
             });
             return view;
@@ -408,6 +424,7 @@ namespace MTGFabric.UI
             deck.Add(c.name, existing == null ? c.set?.ToUpperInvariant() : null, existing == null ? c.collector_number : null);
             var e = existing ?? deck.Main.Last();
             Status("Added " + c.name);
+            if (filter != null) { Redraw(); return; } // the new card may not match the filter: redraw what matches
             if (existing != null && rows.TryGetValue(existing, out var known))
             {
                 known.count.text = e.Count + "×";
@@ -443,6 +460,7 @@ namespace MTGFabric.UI
             }
             UpdateValidate();
             if (deckView != DeckView.List) RedrawBoard();
+            RefreshStats();
         }
 
         // ------------------------------------------------------------------
@@ -501,6 +519,170 @@ namespace MTGFabric.UI
         }
 
         // ------------------------------------------------------------------
+        //  Stats (middle column): curve, average MV, lands / spells, colour symbols vs lands that make each colour,
+        //  functions and card types. Clicking a curve bar, a function or a type shows only those cards in the deck
+        //  pane (click it again, or the gold chip above the deck, to show everything).
+        // ------------------------------------------------------------------
+
+        static readonly Color BarColour = Theme.Hex("#2E8CA0"), SourceColour = Theme.Hex("#C9A227");
+        RectTransform stats, statsContent;
+        Button filterChip;
+        Func<DeckModel.Entry, bool> filter;
+        string filterLabel;
+        int previewVersion;
+
+        IEnumerable<DeckModel.Entry> Shown(IEnumerable<DeckModel.Entry> entries) => filter == null ? entries : entries.Where(filter);
+
+        /// <summary>The big card (true) or, a moment after the pointer leaves a card, the stats again (false).</summary>
+        void ShowPreview(bool on)
+        {
+            preview.enabled = on;
+            int version = ++previewVersion;
+            if (stats == null) return;
+            if (on) { stats.gameObject.SetActive(false); return; }
+            // A short pause, so moving from one card to the next doesn't flash the stats in between.
+            MainThread.After(0.15f, () => { if (version == previewVersion && stats != null) stats.gameObject.SetActive(true); });
+        }
+
+        /// <summary>Filters the deck pane to one stats bar; the same label again (or a null test) clears it.</summary>
+        void SetFilter(string label, Func<DeckModel.Entry, bool> test)
+        {
+            bool clear = test == null || label == filterLabel;
+            filter = clear ? null : test;
+            filterLabel = clear ? null : label;
+            PaintFilter();
+            Redraw();
+        }
+
+        void PaintFilter()
+        {
+            if (filterChip == null) return;
+            filterChip.gameObject.SetActive(filter != null);
+            if (filter != null) Ui.SetLabel(filterChip, "× " + filterLabel);
+        }
+
+        static CardInfo InfoOf(DeckModel.Entry e) => CardData.Instance.Cached(e.Name);
+
+        /// <summary>The curve's bucket: mana value rounded, 7 and up together (as <see cref="DeckStats"/> counts it).</summary>
+        static int Bucket(DeckModel.Entry e) => Math.Min(7, (int)Math.Round(InfoOf(e)?.cmc ?? 0));
+
+        void RefreshStats()
+        {
+            if (statsContent == null || deck == null) return;
+            Ui.Clear(statsContent);
+            var names = deck.Commanders.Concat(deck.Main).SelectMany(e => Enumerable.Repeat(e.Name, e.Count));
+            var st = DeckStats.Of(names, CardData.Instance.Cached);
+
+            StatsHead("DECK STATS" + (st.unknown > 0 ? "  <color=#6B7280>" + st.unknown + " cards loading</color>" : ""));
+            var summary = Ui.Text(statsContent, $"<color=#8A93A6>Average mana value</color>  {st.averageMv:0.00}\n"
+                + $"<color=#8A93A6>Lands</color>  {st.lands}     <color=#8A93A6>Spells</color>  {st.spells}", 16, Theme.Text);
+            summary.lineSpacing = 6;
+            Ui.Size(summary, -1, 52);
+
+            StatsHead("MANA CURVE");
+            Curve(st);
+
+            StatsHead("COLOURS  <size=12><color=#2E8CA0>symbols in costs</color>  ·  <color=#C9A227>lands that make it</color></size>");
+            int pipMax = Mathf.Max(1, st.pips.Values.DefaultIfEmpty(0).Max());
+            int sourceMax = Mathf.Max(1, st.sources.Values.DefaultIfEmpty(0).Max());
+            foreach (char c in "WUBRG")
+            {
+                st.pips.TryGetValue(c, out int pips);
+                st.sources.TryGetValue(c, out int sources);
+                if (pips + sources > 0) ColourRow(c, pips, sources, pipMax, sourceMax);
+            }
+
+            if (st.functions.Count > 0) StatsHead("FUNCTIONS");
+            int functionMax = Mathf.Max(1, st.functions.Select(f => f.count).DefaultIfEmpty(0).Max());
+            foreach (var (name, count) in st.functions)
+            {
+                string function = name;
+                BarRow(name, count, functionMax, e => DeckStats.FunctionsOf(InfoOf(e)).Contains(function));
+            }
+
+            StatsHead("CARD TYPES");
+            int typeMax = Mathf.Max(1, st.types.Select(t => t.count).DefaultIfEmpty(0).Max());
+            foreach (var (name, count) in st.types)
+            {
+                string type = name;
+                BarRow(name, count, typeMax, e => DeckStats.Group(InfoOf(e)) == type);
+            }
+        }
+
+        void StatsHead(string text)
+        {
+            var head = Ui.Text(statsContent, text, 13, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+            head.characterSpacing = 4;
+            Ui.Size(head, -1, 30);
+        }
+
+        /// <summary>Eight bars (0 to 7+), count on top, mana value below; click a bar to show only those spells.</summary>
+        void Curve(DeckStats st)
+        {
+            var curve = Ui.Rect(statsContent, "Curve");
+            Ui.Size(curve, -1, 120);
+            int max = Mathf.Max(1, st.curve.Max());
+            for (int i = 0; i < 8; i++)
+            {
+                int mv = i;
+                string label = "Mana value " + (mv == 7 ? "7+" : mv.ToString());
+                float x0 = i / 8f, x1 = (i + 0.78f) / 8f, h = 0.6f * st.curve[i] / max;
+                // An invisible column catches the click (the bar itself may be tiny).
+                var hit = Ui.Panel(curve, "MV " + i, new Color(1, 1, 1, 0.001f));
+                Ui.Anchor(hit.rectTransform, x0, 0, x1, 1);
+                Ui.Clickable(hit.gameObject, () => SetFilter(label, e => GroupOf(e, deck.Main) != "Land" && Bucket(e) == mv));
+                Tooltip.Attach(hit, "<b>" + label + "</b>\n" + st.curve[i] + " spells. Click to show only these.");
+                var bar = Ui.Panel(curve, "Bar " + i, filterLabel == label ? Theme.Gold : BarColour, false);
+                Ui.Anchor(bar.rectTransform, x0, 0.16f, x1, 0.16f + Mathf.Max(0.01f, h));
+                var n = Ui.Text(curve, st.curve[i].ToString(), 13, Theme.Text, TextAlignmentOptions.Bottom);
+                Ui.Anchor(n.rectTransform, x0 - 0.02f, 0.16f + h, x1 + 0.02f, 0.32f + h);
+                var l = Ui.Text(curve, mv == 7 ? "7+" : mv.ToString(), 12, Theme.TextDim, TextAlignmentOptions.Top);
+                Ui.Anchor(l.rectTransform, x0 - 0.02f, 0, x1 + 0.02f, 0.14f);
+            }
+        }
+
+        /// <summary>"Ramp ▬▬▬▬ 9": click to show only those cards (the active one is gold).</summary>
+        void BarRow(string label, int count, int max, Func<DeckModel.Entry, bool> test)
+        {
+            var row = Ui.Round(Ui.Panel(statsContent, "Stat " + label, new Color(1, 1, 1, 0.001f)));
+            Ui.Size(row, -1, 24);
+            var rt = row.rectTransform;
+            var name = Ui.Text(rt, label, 14, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            Ui.Anchor(name.rectTransform, 0.02f, 0, 0.42f, 1);
+            var track = Ui.Panel(rt, "Track", new Color(1, 1, 1, 0.06f), false);
+            Ui.Anchor(track.rectTransform, 0.44f, 0.3f, 0.86f, 0.7f);
+            var fill = Ui.Panel(track.transform, "Fill", filterLabel == label ? Theme.Gold : BarColour, false);
+            Ui.Anchor(fill.rectTransform, 0, 0, Mathf.Clamp01((float)count / max), 1);
+            var n = Ui.Text(rt, count.ToString(), 14, Theme.Text, TextAlignmentOptions.MidlineRight);
+            Ui.Anchor(n.rectTransform, 0.86f, 0, 0.98f, 1);
+            Ui.Clickable(row.gameObject, () => SetFilter(label, test));
+            Hover.Attach(row.gameObject, () => row.color = new Color(1, 1, 1, 0.06f), () => row.color = new Color(1, 1, 1, 0.001f));
+        }
+
+        /// <summary>One colour: its symbols in costs (blue bar) over the lands that make it (gold bar).</summary>
+        void ColourRow(char colour, int pips, int sources, int pipMax, int sourceMax)
+        {
+            var row = Ui.Panel(statsContent, "Colour " + colour, new Color(1, 1, 1, 0.001f));
+            Ui.Size(row, -1, 30);
+            var rt = row.rectTransform;
+            var symbol = Ui.Text(rt, Icons.ManaCost("{" + colour + "}"), 18, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            Ui.Anchor(symbol.rectTransform, 0.02f, 0, 0.14f, 1);
+            void Bar(float y0, float y1, float share, Color c)
+            {
+                var track = Ui.Panel(rt, "Track", new Color(1, 1, 1, 0.06f), false);
+                Ui.Anchor(track.rectTransform, 0.16f, y0, 0.78f, y1);
+                var fill = Ui.Panel(track.transform, "Fill", c, false);
+                Ui.Anchor(fill.rectTransform, 0, 0, Mathf.Clamp01(share), 1);
+            }
+            Bar(0.56f, 0.82f, (float)pips / pipMax, BarColour);
+            Bar(0.18f, 0.44f, (float)sources / sourceMax, SourceColour);
+            var n = Ui.Text(rt, "<color=#2E8CA0>" + pips + "</color> · <color=#C9A227>" + sources + "</color>", 14, Theme.Text, TextAlignmentOptions.MidlineRight);
+            Ui.Anchor(n.rectTransform, 0.78f, 0, 0.98f, 1);
+            Tooltip.Attach(row, Icons.ManaCost("{" + colour + "}") + "  <b>" + pips + "</b> mana symbols in your costs\n<b>"
+                + sources + "</b> lands that can make this colour");
+        }
+
+        // ------------------------------------------------------------------
         //  Deck views: List (rows), Grid (pictures in rows, by type), Stacks (overlapping columns by mana value).
         //  Grid and Stacks are redrawn whole after every change; hovering a card shows it large and puts the
         //  shared tools (art, commander, −, +) on it.
@@ -526,6 +708,12 @@ namespace MTGFabric.UI
                 Ui.Size(b, 80, 28);
                 viewButtons[v] = b.GetComponent<Image>();
             }
+            // Shown while a stats bar filters the deck; clicking it shows the whole deck again.
+            filterChip = Ui.Button(row, "", () => SetFilter(filterLabel, null), 14, "Clear Filter");
+            filterChip.GetComponent<Image>().color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
+            Ui.Size(filterChip, 170, 28);
+            Tooltip.Attach(filterChip.GetComponent<Image>(), "Click to show the whole deck again.");
+            filterChip.gameObject.SetActive(false);
             var viewport = Ui.Panel(panel, "Board", new Color(0, 0, 0, 0.001f));
             boardViewport = viewport.rectTransform;
             Ui.Stretch(boardViewport, 6, 6, 6, 42);
@@ -573,19 +761,19 @@ namespace MTGFabric.UI
                 Ui.Clear(grid);
                 Canvas.ForceUpdateCanvases();
                 float width = ((RectTransform)grid.parent).rect.width - 8;
-                GridSection(Icons.Game(Icons.Crown, "#E2C275"), deck.Commanders, deck.Commanders, width);
-                foreach (var group in deck.Main.GroupBy(e => GroupOf(e, deck.Main)).OrderBy(g => TypeOrder(g.Key)))
+                GridSection(Icons.Game(Icons.Crown, "#E2C275"), Shown(deck.Commanders).ToList(), deck.Commanders, width);
+                foreach (var group in Shown(deck.Main).GroupBy(e => GroupOf(e, deck.Main)).OrderBy(g => TypeOrder(g.Key)))
                     GridSection(Icons.TypeGlyphs.TryGetValue(group.Key, out var glyph) ? Icons.Mana(glyph) : group.Key, Sorted(group).ToList(), deck.Main, width);
                 return;
             }
             Ui.Clear(board);
-            Column(Icons.Game(Icons.Crown, "#E2C275"), deck.Commanders, deck.Commanders);
+            Column(Icons.Game(Icons.Crown, "#E2C275"), Shown(deck.Commanders).ToList(), deck.Commanders);
             {
                 // Spells by mana value (7+ together), lands in their own column at the end.
                 bool IsLand(DeckModel.Entry e) => GroupOf(e, deck.Main) == "Land";
-                foreach (var group in deck.Main.Where(e => !IsLand(e)).GroupBy(e => Math.Min(7, (int)(CardData.Instance.Cached(e.Name)?.cmc ?? 0))).OrderBy(g => g.Key))
+                foreach (var group in Shown(deck.Main).Where(e => !IsLand(e)).GroupBy(e => Math.Min(7, (int)(CardData.Instance.Cached(e.Name)?.cmc ?? 0))).OrderBy(g => g.Key))
                     Column(Icons.ManaCost("{" + group.Key + "}") + (group.Key == 7 ? "+" : ""), group.OrderBy(e => e.Name).ToList(), deck.Main);
-                Column(Icons.Mana(Icons.TypeGlyphs["Land"]), deck.Main.Where(IsLand).OrderBy(e => e.Name).ToList(), deck.Main);
+                Column(Icons.Mana(Icons.TypeGlyphs["Land"]), Shown(deck.Main).Where(IsLand).OrderBy(e => e.Name).ToList(), deck.Main);
             }
         }
 
@@ -629,10 +817,10 @@ namespace MTGFabric.UI
             {
                 BoardTools(e, owner, w, scale);
                 ShowProblems(e.Name);
-                CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; preview.enabled = true; });
+                CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; ShowPreview(true); });
             }, () =>
             {
-                preview.enabled = false;
+                ShowPreview(false);
                 if (toolbar.parent == w.Motion) ParkToolbar(); // the pointer left the card (its tools are inside it)
             });
             return w;
@@ -753,7 +941,7 @@ namespace MTGFabric.UI
                         e.Set = print.set.ToUpperInvariant();
                         e.Number = print.collector_number;
                         UnityEngine.Object.Destroy(artPopup.gameObject);
-                        CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; preview.enabled = true; });
+                        CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; ShowPreview(true); });
                         Status("Art: " + e.Name + " (" + e.Set + ")");
                         UpdateValidate();
                     });
@@ -764,8 +952,8 @@ namespace MTGFabric.UI
         /// <summary>The big preview in the middle while the pointer is on a search result.</summary>
         void ShowOnHover(GameObject go, string cardName, string set)
         {
-            Hover.Attach(go, () => CardImages.Instance.Get(cardName, set, tex => { preview.texture = tex; preview.enabled = true; }),
-                () => preview.enabled = false);
+            Hover.Attach(go, () => CardImages.Instance.Get(cardName, set, tex => { preview.texture = tex; ShowPreview(true); }),
+                () => ShowPreview(false));
         }
 
         /// <summary>

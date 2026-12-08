@@ -273,7 +273,11 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
     Forge can't do this live (DeckCheck starts Forge, several seconds), so Forge stays the final word on Validate.
     Top bar: red "N problems" chip (hover = list); problem cards get a red "!" (List rows, Grid/Stacks corner),
     pointing at one puts the reason in the status line. Tests: `DeckRulesTests` (6).
-  - Next (spec order): stats + functions panel, then the Campaign builder, boosters, counters.
+  - Stats panel (2026-12-08, also **not yet compiled in Unity**): the editor's middle column shows the deck's stats
+    when no card is hovered (average MV, lands/spells, curve, colour symbols vs lands that make each colour
+    (`DeckStats.ColoursProduced`), functions, card types). Clicking a curve bar, function or type filters the deck
+    pane; a gold "× filter" chip above the deck clears it. Test: `DeckStatsTests.ColoursLandsMake`.
+  - Next (spec order): the Campaign builder, boosters, counters.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

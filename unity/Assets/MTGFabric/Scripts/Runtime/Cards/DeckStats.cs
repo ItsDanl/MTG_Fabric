@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace MTGFabric.Cards
@@ -18,6 +19,8 @@ namespace MTGFabric.Cards
         public int[] curve = new int[8];
         /// <summary>Mana symbols in costs, by colour: W U B R G (and C for colourless symbols).</summary>
         public Dictionary<char, int> pips = new Dictionary<char, int>();
+        /// <summary>Lands that can make each colour (W U B R G), so you can compare them with the pips.</summary>
+        public Dictionary<char, int> sources = new Dictionary<char, int>();
         public List<(string name, int count)> types = new List<(string, int)>();
         public List<(string name, int count)> functions = new List<(string, int)>();
         public List<(string name, int count)> keywords = new List<(string, int)>();
@@ -72,6 +75,23 @@ namespace MTGFabric.Cards
             return list;
         }
 
+        static readonly (char colour, string landType)[] BasicTypes = { ('W', "Plains"), ('U', "Island"), ('B', "Swamp"), ('R', "Mountain"), ('G', "Forest") };
+
+        /// <summary>
+        /// The colours a land can make, from its rules text: "Add {G}" (not "{W}, {T}: ..." costs), "any color", or a basic land type it has
+        /// or fetches ("Forest", "search ... for a Plains or Island card"). A good estimate, not a rules engine.
+        /// </summary>
+        public static string ColoursProduced(CardInfo c)
+        {
+            string text = c?.oracle_text ?? "", type = c?.type_line ?? "";
+            if (Regex.IsMatch(text, @"any (one )?colou?r|mana of any type", RegexOptions.IgnoreCase)) return "WUBRG";
+            var found = new StringBuilder();
+            foreach (var (colour, landType) in BasicTypes)
+                if (Regex.IsMatch(text, @"\badd [^.]*\{" + colour + @"\}", RegexOptions.IgnoreCase) || type.Contains(landType) || text.Contains(landType))
+                    found.Append(colour);
+            return found.ToString();
+        }
+
         public static DeckStats Of(IEnumerable<string> deck, Func<string, CardInfo> info)
         {
             var s = new DeckStats();
@@ -86,7 +106,11 @@ namespace MTGFabric.Cards
                 if (c == null || string.IsNullOrEmpty(c.type_line)) { s.unknown++; continue; }
                 string group = Group(c);
                 typeCounts[group] = typeCounts.TryGetValue(group, out int tc) ? tc + 1 : 1;
-                if (group == "Land") s.lands++;
+                if (group == "Land")
+                {
+                    s.lands++;
+                    foreach (char ch in ColoursProduced(c)) s.sources[ch] = s.sources.TryGetValue(ch, out int sc) ? sc + 1 : 1;
+                }
                 else
                 {
                     s.spells++;

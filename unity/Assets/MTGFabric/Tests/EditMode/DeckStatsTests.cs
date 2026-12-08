@@ -48,5 +48,20 @@ namespace MTGFabric.Tests
             var s = DeckStats.Of(new[] { "Serra Angel" }, n => Cards[n]);
             CollectionAssert.AreEquivalent(new[] { "Flying", "Vigilance" }, s.keywords.Select(k => k.name));
         }
+
+        [Test]
+        public void ColoursLandsMake()
+        {
+            string Make(string type, string text) => DeckStats.ColoursProduced(new CardInfo { type_line = type, oracle_text = text });
+            Assert.AreEqual("G", Make("Basic Land — Forest", "({T}: Add {G}.)"));
+            Assert.AreEqual("WU", Make("Land", "{T}: Add {W} or {U}."));
+            Assert.AreEqual("WUBRG", Make("Land", "{T}: Add one mana of any color."));
+            Assert.AreEqual("", Make("Land", "{T}: Add {C}.\n{1}{W}, {T}: Prevent all combat damage."), "a {W} cost isn't a source");
+            Assert.AreEqual("WG", Make("Land", "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle."));
+
+            var s = DeckStats.Of(new[] { "Forest", "Forest", "Llanowar Elves" }, n => Cards[n]);
+            Assert.AreEqual(2, s.sources['G']);
+            Assert.IsFalse(s.sources.ContainsKey('W'));
+        }
     }
 }
