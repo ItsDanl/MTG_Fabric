@@ -98,6 +98,12 @@ namespace MTGFabric.UI
         /// <summary>Called every frame: the invite code arrives late (the router answers in the background).</summary>
         public void Tick()
         {
+            // Host, after the lobby: the network state stays visible (bottom left) while something blocks friends.
+            if (session.IsHost && session.Run != null && session.Run.status != RunState.Status.Lobby && NetLine() != shownNetBar)
+            {
+                shownNetBar = NetLine();
+                DrawNetBar();
+            }
             if (deckOpen && root.gameObject.activeInHierarchy) DeckKeys();
             else if (hoveredShopCard != null && Input.GetKeyDown(KeyCode.P) && !PrintingPicker.IsOpen) PrintingPicker.Show(root.parent, hoveredShopCard);
             // Only the lobby shows the invite: elsewhere this would rebuild the screen every frame
@@ -253,6 +259,36 @@ namespace MTGFabric.UI
             ["Azorius"] = "WU", ["Dimir"] = "UB", ["Rakdos"] = "BR", ["Gruul"] = "RG", ["Selesnya"] = "GW",
             ["Orzhov"] = "WB", ["Izzet"] = "UR", ["Golgari"] = "BG", ["Boros"] = "RW", ["Simic"] = "GU",
         };
+
+        RectTransform netBar;
+        string shownNetBar;
+
+        void DrawNetBar()
+        {
+            if (netBar == null)
+            {
+                netBar = Ui.Rect(root, "Network bar");
+                netBar.anchorMin = netBar.anchorMax = netBar.pivot = new Vector2(0, 0);
+                netBar.sizeDelta = new Vector2(1200, 40);
+                netBar.anchoredPosition = new Vector2(16, 8);
+                Ui.HRow(netBar, 14, 0, TextAnchor.MiddleLeft);
+            }
+            Ui.Clear(netBar);
+            string text = NetStatus?.Invoke();
+            bool problem = text != null && (text.Contains("E5A04D") || FirewallBlocked?.Invoke() == true);
+            netBar.gameObject.SetActive(problem);
+            if (!problem) return;
+            var status = Ui.Text(netBar, text, 14, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
+            status.textWrappingMode = TextWrappingModes.NoWrap;
+            Ui.Size(status, -1, 36);
+            if (FirewallBlocked?.Invoke() == true && FixFirewall != null)
+            {
+                var fix = Ui.Button(netBar, "Allow through firewall", () => FixFirewall(), 15, "Fix firewall");
+                Theme.Ghost(fix);
+                Ui.Size(fix, 200, 36);
+            }
+            netBar.SetAsLastSibling();
+        }
 
         string NetLine() => (NetStatus?.Invoke() ?? "") + "|" + (FirewallBlocked?.Invoke() == true);
 

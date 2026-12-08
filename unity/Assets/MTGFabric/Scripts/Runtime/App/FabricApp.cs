@@ -205,6 +205,7 @@ namespace MTGFabric.App
 
         void Update()
         {
+            menu?.Tick();
             UpdateCampaign();
             if (hostNetReady)
             {

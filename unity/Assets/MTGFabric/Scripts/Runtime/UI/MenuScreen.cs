@@ -34,6 +34,9 @@ namespace MTGFabric.UI
         readonly List<string> aiDecks = new List<string>();
         RectTransform settingsPage;
         SettingsPage settings;
+
+        /// <summary>Every frame: lets pages finish background checks (the Settings page's firewall check).</summary>
+        public void Tick() => settings?.Tick();
         RectTransform deckList, opponents, modeRow, countRow, difficultyRow, playPage, decksPage, tiles, importPopup;
         RawImage backdrop;
         readonly Dictionary<string, DeckModel> models = new Dictionary<string, DeckModel>();

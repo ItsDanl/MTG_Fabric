@@ -47,6 +47,9 @@ namespace MTGFabric.UI
             Segments("Sound effects", new[] { "Off", "Low", "Medium", "High" }, VolumeIndex(Preferences.Volume),
                 i => { Preferences.Volume = new[] { 0f, 0.18f, 0.35f, 0.6f }[i]; Sfx.Play("click"); });
 
+            Section("ONLINE");
+            FirewallRow();
+
             Section("SOUNDS");
             SoundTools();
             foreach (var e in Sfx.Events) SoundRow(e.id, e.name, e.when);
@@ -123,6 +126,47 @@ namespace MTGFabric.UI
             prt.offsetMax = new Vector2(-12, -8);
             play.interactable = mine + stock > 0;
         }
+
+        bool? firewallOpen; // null = not checked yet (netsh takes a moment)
+        bool firewallBusy;
+
+        /// <summary>Windows Firewall: friends at other houses can only join games this PC hosts once it's allowed.</summary>
+        void FirewallRow()
+        {
+            string game = Engine.Firewall.GameExe;
+            string java = Engine.ForgeServerSettings.FindJava(Engine.ForgeServerSettings.FindRoot(Application.dataPath));
+            if (firewallOpen == null && !firewallBusy)
+            {
+                firewallBusy = true;
+                System.Threading.Tasks.Task.Run(() => { firewallOpen = Engine.Firewall.IsOpen(game, java); firewallBusy = false; pendingRedraw = true; });
+            }
+            var row = Ui.Round(Ui.Panel(list, "Firewall", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            Ui.Size(row, -1, 60);
+            string state = firewallBusy ? "<color=#8A93A6>checking…</color>"
+                : firewallOpen == true ? "<color=#4CC38A>allowed</color>" : "<color=#E5A04D>not allowed: friends can't join games you host</color>";
+            var t = Ui.Text(row.transform, "Windows Firewall  <size=15>" + state + "</size>", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            t.raycastTarget = false;
+            Ui.Anchor(t.rectTransform, 0, 0, 0.75f, 1);
+            t.rectTransform.offsetMin = new Vector2(20, 0);
+            if (firewallOpen == false && !firewallBusy)
+            {
+                var allow = Ui.Button(row.transform, "Allow", () =>
+                {
+                    firewallBusy = true;
+                    Redraw();
+                    System.Threading.Tasks.Task.Run(() => { firewallOpen = Engine.Firewall.Allow(game, java); firewallBusy = false; pendingRedraw = true; });
+                }, 16, "Allow firewall");
+                var art = (RectTransform)allow.transform;
+                Ui.Anchor(art, 0.8f, 0, 1, 1);
+                art.offsetMin = new Vector2(4, 9);
+                art.offsetMax = new Vector2(-12, -9);
+                Tooltip.Attach(allow.GetComponent<Image>(), "<b>Windows asks for admin permission</b>\n<color=#C9CED8>Adds inbound rules for MTG Fabric and its Java engine.</color>");
+            }
+        }
+
+        // Background checks finish off the main thread: redraw on the next frame.
+        volatile bool pendingRedraw;
+        public void Tick() { if (pendingRedraw) { pendingRedraw = false; Redraw(); } }
 
         static int VolumeIndex(float v) => v <= 0 ? 0 : v < 0.25f ? 1 : v < 0.5f ? 2 : 3;
 
