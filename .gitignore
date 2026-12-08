@@ -24,3 +24,8 @@ unity/Assets/InitTestScene*
 
 # Packages for friends (tools/package-windows.ps1)
 dist/
+
+# Local tool settings and caches (never publish)
+.claude/
+__pycache__/
+*.pyc
