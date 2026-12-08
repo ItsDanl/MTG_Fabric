@@ -98,6 +98,7 @@ Mirror (Join-Path $root 'patches') "$src\patches"
 Mirror (Join-Path $root 'bridge\src') "$src\bridge\src"
 Copy-Item (Join-Path $root 'bridge\pom.xml') "$src\bridge\"
 Copy-Item (Join-Path $root 'docs\FRIENDS-README.txt') (Join-Path $out 'README.txt')
+Copy-Item (Join-Path $root 'docs\TAILSCALE.md') (Join-Path $out 'TAILSCALE.md')
 
 # Versions (Settings > Updates compares them with the newest release; see Updater.cs and publish-update.ps1):
 #   game   = when this package was made (UTC), sortable: 2026.12.08.0930

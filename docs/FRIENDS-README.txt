@@ -32,17 +32,20 @@ PLAYING
 
 PLAYING TOGETHER ONLINE
 One person HOSTS, everyone else JOINS.
-- Host: Play > set "Friends online" to how many people are joining > PLAY. The screen shows an
-  address, a port (7777) and a join code. Send those to your friends.
-- Friends: Join game > type the address and the join code > pick your deck > Join.
+- Host: Play > ONLINE > set "Friends online" > PLAY > "Copy invite code". Send the code to your friends.
+  Campaign: Campaign > NEW RUN (or RESUME); the lobby shows the invite code.
+- Friends: Play > ONLINE > paste the code under Join > pick your deck > JOIN.
+  Campaign: Campaign > paste the code under "Join a friend" > JOIN.
 
-Same house / same Wi-Fi: use the address the host's screen shows. That's it.
+Same house / same Wi-Fi: nothing else needed, the code already has the right address.
 
-Different houses (the internet): the easiest way is Tailscale (free, https://tailscale.com):
+Different houses (the internet): use Tailscale (free, https://tailscale.com):
   1. Everyone installs Tailscale and signs in.
-  2. The host invites the others to their Tailscale network (Tailscale > Share / Invite).
-  3. The host's address is the one Tailscale shows (it starts with 100.). Friends use that address.
-  (Alternative for the host: forward TCP port 7777 on the router to their PC.)
+  2. The host shares their PC with each friend: login.tailscale.com/admin/machines > ... next to
+     the PC > Share. The friend accepts the link.
+  3. The host copies the invite code as usual. It already includes the Tailscale address.
+  Full guide with troubleshooting: TAILSCALE.md, next to MTG Fabric.exe.
+  (Alternative for the host: forward TCP ports 7777-7778 on the router to their PC.)
 
 IF SOMETHING GOES WRONG
 - "Forge server did not become ready": wait a bit and try again; the first start after a reboot
