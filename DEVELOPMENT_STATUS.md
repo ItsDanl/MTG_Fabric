@@ -267,7 +267,13 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Deck views: List (rows, as before) / Grid (pictures stacked by type) / Stacks (by mana value, lands last);
     hover = large card + the shared tools (art, commander, −, +) on the card.
   - Counters will be display-only (user, 2026-12-08). Mana font counter glyphs are all present in our Mana.ttf.
-  - Next (spec order): live validation, stats + functions panel, then the Campaign builder, boosters, counters.
+  - Live validation (2026-12-08, written in the cloud, **not yet compiled in Unity**): `Cards/DeckRules.cs` checks
+    size, commander / legal pairs (Partner, Friends forever, Background, Doctor), colour identity, singleton
+    (basics, "any number", "up to seven/nine") and Commander legality from the card index, after every change.
+    Forge can't do this live (DeckCheck starts Forge, several seconds), so Forge stays the final word on Validate.
+    Top bar: red "N problems" chip (hover = list); problem cards get a red "!" (List rows, Grid/Stacks corner),
+    pointing at one puts the reason in the status line. Tests: `DeckRulesTests` (6).
+  - Next (spec order): stats + functions panel, then the Campaign builder, boosters, counters.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

@@ -15,7 +15,9 @@ namespace MTGFabric.UI
 {
     /// <summary>
     /// Deck editor: the deck grouped by type (with counts, +/−, make commander), a large preview of the hovered
-    /// card, and a Scryfall search to add cards (limited to the commander's colours). "Validate" runs Forge's own
+    /// card, and a Scryfall search to add cards (limited to the commander's colours). While you edit, a quick check
+    /// (<see cref="DeckRules"/>, over Forge's card index) marks problem cards in red and counts the problems in the top
+    /// bar. "Validate" runs Forge's own
     /// Commander rules (mtgbridge.DeckCheck): yellow = changes not validated yet, green = Forge accepted this exact
     /// deck, red = Forge found problems. Decks are Moxfield-format text files.
     /// </summary>
@@ -37,6 +39,9 @@ namespace MTGFabric.UI
         Button validate;
         RawImage preview;
         string note; // kept in front of the status (e.g. which card became the commander)
+        Image problemChip;
+        TextMeshProUGUI problemText;
+        List<DeckRules.Problem> problems = new List<DeckRules.Problem>();
 
         public DeckEditor(Transform parent, Func<ForgeServerSettings> settings, Action onClose)
         {
@@ -118,6 +123,12 @@ namespace MTGFabric.UI
             Ui.Size(nameInput.GetComponent<RectTransform>(), 320);
             countText = Ui.Text(top, "", 18, Theme.Text, TextAlignmentOptions.MidlineLeft);
             Ui.Size(countText, 230);
+            // Live check result: red "3 problems" (hover = the list), green when the quick check finds nothing.
+            problemChip = Ui.Round(Ui.Panel(top, "Problems", Red));
+            Ui.Size(problemChip, 130);
+            problemText = Ui.Text(problemChip.transform, "", 16, Color.white, TextAlignmentOptions.Center);
+            Ui.Stretch(problemText.rectTransform);
+            problemChip.gameObject.SetActive(false);
             checkSpinner = Ui.Spinner(top, 26);
             checkSpinner.gameObject.SetActive(false);
             statusText = Ui.Text(top, "", 15, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
@@ -201,6 +212,8 @@ namespace MTGFabric.UI
         {
             public Image bg;
             public TextMeshProUGUI count;
+            public GameObject warn; // the red "!" shown when this card has a problem
+            public Image warnIcon;
             public string group;
             public List<DeckModel.Entry> owner;
         }
@@ -259,6 +272,13 @@ namespace MTGFabric.UI
             Ui.Size(row, -1, 36, -1, 0);
             Ui.HRow(row.rectTransform, 6, 4);
             row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(10, 8, 3, 3);
+            // A holder keeps the badge round (the row's layout stretches its children to the row's height).
+            var warn = Ui.Rect(row.transform, "Problem");
+            Ui.Size(warn, 20);
+            var warnIcon = ProblemBadge(warn, 20);
+            warnIcon.rectTransform.anchorMin = warnIcon.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            warnIcon.rectTransform.sizeDelta = new Vector2(20, 20);
+            warn.gameObject.SetActive(ProblemsOf(e.Name).Any());
             var count = Ui.Text(row.transform, e.Count + "×", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
             count.raycastTarget = false;
             Ui.Size(count, 30);
@@ -270,12 +290,13 @@ namespace MTGFabric.UI
             var cost = Ui.Text(row.transform, Icons.ManaCost(info?.mana_cost), 15, Theme.Text, TextAlignmentOptions.MidlineRight);
             cost.raycastTarget = false;
             Ui.Size(cost, 100);
-            var view = new RowView { bg = row, count = count, group = group, owner = owner };
+            var view = new RowView { bg = row, count = count, warn = warn.gameObject, warnIcon = warnIcon, group = group, owner = owner };
             rows[e] = view;
             Hover.Attach(row.gameObject, () =>
             {
                 row.color = RowHover;
                 ShowToolbar(e, view);
+                ShowProblems(e.Name);
                 CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; preview.enabled = true; });
             }, () =>
             {
@@ -411,7 +432,10 @@ namespace MTGFabric.UI
 
         void UpdateTotals()
         {
-            countText.text = $"{Icons.Game(Icons.Cards)} {deck.Total} / 100" + (deck.Commanders.Count == 0 ? "  <color=#F87171>no commander</color>" : "");
+            CheckDeck();
+            // Without the card index there is no live check, so the count says what's missing itself.
+            bool noCheck = CardIndexFile.Current == null;
+            countText.text = $"{Icons.Game(Icons.Cards)} {deck.Total} / 100" + (noCheck && deck.Commanders.Count == 0 ? "  <color=#F87171>no commander</color>" : "");
             foreach (var kv in headers)
             {
                 int n = rows.Where(r => r.Value.group == kv.Key).Sum(r => r.Key.Count);
@@ -419,6 +443,61 @@ namespace MTGFabric.UI
             }
             UpdateValidate();
             if (deckView != DeckView.List) RedrawBoard();
+        }
+
+        // ------------------------------------------------------------------
+        //  Live check: DeckRules runs after every change (it is pure C# over the card index and takes well under a
+        //  millisecond, so it doesn't need to wait for typing to pause). Forge's own check stays on "Validate".
+        // ------------------------------------------------------------------
+
+        void CheckDeck()
+        {
+            var index = CardIndexFile.Current;
+            if (index == null)
+            {
+                problems = new List<DeckRules.Problem>();
+                problemChip.gameObject.SetActive(false);
+                return;
+            }
+            problems = DeckRules.Check(deck, index.Find, c => index.IsLegal(c, "Commander"));
+            problemChip.gameObject.SetActive(true);
+            problemChip.color = problems.Count == 0 ? Green : Red;
+            problemText.text = problems.Count == 0 ? "No problems" : problems.Count + (problems.Count == 1 ? " problem" : " problems");
+            const int shown = 12;
+            Tooltip.Attach(problemChip, problems.Count == 0
+                ? "<b>Looks legal</b>\nThe quick check found nothing. <b>Validate</b> asks Forge for the final word."
+                : "<b>Commander rules</b>\n" + string.Join("\n", problems.Take(shown).Select(p => "• " + p))
+                  + (problems.Count > shown ? "\n…and " + (problems.Count - shown) + " more" : ""));
+            foreach (var kv in rows)
+            {
+                var reasons = ProblemsOf(kv.Key.Name).ToList();
+                kv.Value.warn.SetActive(reasons.Count > 0);
+                if (reasons.Count > 0) Tooltip.Attach(kv.Value.warnIcon, ProblemTip(kv.Key.Name, reasons));
+            }
+        }
+
+        /// <summary>What the live check says about one card (empty = nothing wrong).</summary>
+        IEnumerable<string> ProblemsOf(string cardName) =>
+            problems.Where(p => p.Card != null && string.Equals(p.Card, cardName, StringComparison.OrdinalIgnoreCase)).Select(p => p.Reason);
+
+        static string ProblemTip(string cardName, List<string> reasons) => "<b>" + cardName + "</b>\n" + string.Join("\n", reasons);
+
+        /// <summary>Pointing at a problem card also puts the reason in the status line (the tools can cover the badge).</summary>
+        void ShowProblems(string cardName)
+        {
+            var reasons = ProblemsOf(cardName).ToList();
+            if (reasons.Count > 0) Status("<color=#F87171>" + cardName + ": " + string.Join(" ", reasons) + "</color>");
+        }
+
+        /// <summary>A red circle with a white "!".</summary>
+        static Image ProblemBadge(Transform parent, float size)
+        {
+            var badge = Ui.Panel(parent, "Problem Badge", Red);
+            badge.sprite = Theme.Circle;
+            var mark = Ui.Text(badge.transform, "!", size * 0.75f, Color.white, TextAlignmentOptions.Center);
+            mark.fontStyle = FontStyles.Bold;
+            Ui.Stretch(mark.rectTransform);
+            return badge;
         }
 
         // ------------------------------------------------------------------
@@ -535,9 +614,21 @@ namespace MTGFabric.UI
                 text = info?.oracle_text };
             var w = CardWidget.Create(parent, card, CardHighlight.None, scale, _ => { }, _ => { }, e.Count);
             w.gameObject.AddComponent<HoverLift>();
+            var reasons = ProblemsOf(e.Name).ToList();
+            if (reasons.Count > 0)
+            {
+                // Red "!" in the top-left corner, on the moving layer so it rises with the card.
+                float size = 22 * scale;
+                var badge = ProblemBadge(w.Motion, size);
+                badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = badge.rectTransform.pivot = new Vector2(0, 1);
+                badge.rectTransform.sizeDelta = new Vector2(size, size);
+                badge.rectTransform.anchoredPosition = new Vector2(4, -4);
+                Tooltip.Attach(badge, ProblemTip(e.Name, reasons));
+            }
             Hover.Attach(w.gameObject, () =>
             {
                 BoardTools(e, owner, w, scale);
+                ShowProblems(e.Name);
                 CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; preview.enabled = true; });
             }, () =>
             {
