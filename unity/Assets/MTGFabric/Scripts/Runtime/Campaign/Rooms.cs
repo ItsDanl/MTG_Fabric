@@ -195,7 +195,7 @@ namespace MTGFabric.Campaign
             return true;
         }
 
-        /// <summary>Shop: buy a card off the shelf into the team inventory.</summary>
+        /// <summary>Shop: buy a card off the shelf into the buyer's own cards (they can share it).</summary>
         public static bool Buy(RunState run, string heroId, string card)
         {
             if (!IsShop(run) || !run.choices.ContainsKey(heroId) || card == null || !run.shopCards.Contains(card)) return false;
@@ -205,7 +205,7 @@ namespace MTGFabric.Campaign
             run.stats.cardsBought++;
             run.stats.Of(heroId).cardsBought++;
             run.shopCards[run.shopCards.IndexOf(card)] = SoldPrefix + card; // stays on the shelf, marked sold
-            run.inventory.Add(card);
+            (run.Hero(heroId)?.cards ?? run.inventory).Add(card);
             return true;
         }
 

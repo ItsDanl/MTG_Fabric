@@ -50,7 +50,7 @@ namespace MTGFabric.Tests
             run.shopCards.AddRange(new[] { "Llanowar Elves", "Giant Growth" });
             Assert.IsTrue(Rooms.Buy(run, "ana", "Giant Growth"));
             Assert.AreEqual(100 - Rooms.ShopCardPrice, run.gold);
-            CollectionAssert.Contains(run.inventory, "Giant Growth");
+            CollectionAssert.Contains(run.Hero("ana").cards, "Giant Growth", "the buyer's own card (they can share it)");
             Assert.IsFalse(Rooms.Buy(run, "ben", "Giant Growth"), "sold: one shelf for the team");
             Assert.AreEqual(Rooms.SoldPrefix + "Giant Growth", run.shopCards[1]);
 
@@ -75,7 +75,7 @@ namespace MTGFabric.Tests
         }
 
         [Test]
-        public void DeckBuildingMovesCardsBetweenDeckAndTeam()
+        public void DeckBuildingMovesCardsBetweenDeckOwnCardsAndShared()
         {
             var run = At(Encounter.Kinds.Campfire);
             var ana = run.Hero("ana");
@@ -83,10 +83,13 @@ namespace MTGFabric.Tests
             run.inventory.Add("Duress");
             Assert.IsFalse(CampaignRules.TakeCard(run, "ana", "Duress"), "the deck is full (40)");
             Assert.IsTrue(CampaignRules.ReturnCard(run, "ana", "Swamp"));
-            Assert.IsTrue(CampaignRules.TakeCard(run, "ana", "Duress"));
+            CollectionAssert.AreEqual(new[] { "Swamp" }, ana.cards, "back into Ana's own cards");
+            Assert.IsTrue(CampaignRules.TakeCard(run, "ana", "Duress"), "straight from the shared cards");
             CollectionAssert.Contains(ana.deck, "Duress");
-            CollectionAssert.AreEqual(new[] { "Swamp" }, run.inventory, "the Swamp is the team's now");
-            Assert.IsTrue(CampaignRules.TakeCard(run, "ben", "Swamp"), "anyone can take it");
+            Assert.IsFalse(CampaignRules.TakeCard(run, "ben", "Swamp"), "Ana's own card: not Ben's to take");
+            Assert.IsTrue(CampaignRules.Share(run, "ana", CampaignRules.Kinds.Card, "Swamp", null));
+            Assert.IsTrue(CampaignRules.Grab(run, "ben", CampaignRules.Kinds.Card, "Swamp", null), "shared: anyone can grab it");
+            CollectionAssert.AreEqual(new[] { "Swamp" }, run.Hero("ben").cards);
             ana.items.Add("Satchel");
             Assert.AreEqual(45, CampaignRules.DeckLimit(ana));
         }

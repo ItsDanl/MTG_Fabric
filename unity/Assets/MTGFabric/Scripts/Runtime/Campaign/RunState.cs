@@ -42,10 +42,12 @@ namespace MTGFabric.Campaign
         [Newtonsoft.Json.JsonIgnore] public int position => current?.id ?? -1;
         public List<Hero> heroes = new List<Hero>();
         public int gold;
-        /// <summary>Team card pool: one entry per copy. Heroes build their decks from it (plus their starter deck).</summary>
+        /// <summary>Shared cards: one entry per copy. Anyone can grab them into their own cards.</summary>
         public List<string> inventory = new List<string>();
-        /// <summary>Items found but not given to a hero yet.</summary>
+        /// <summary>Shared equipment (anyone can grab and wear it).</summary>
         public List<string> teamItems = new List<string>();
+        /// <summary>Shared unopened booster packs (anyone can grab one).</summary>
+        public List<Pack> sharedPacks = new List<Pack>();
         /// <summary>lobby (heroes joining, picking decks) · map · fight · reward · room (campfire, shop, event) · won · lost</summary>
         public string status = Status.Lobby;
         /// <summary>Which hero breaks tied votes; moves to the next hero after every vote.</summary>
@@ -93,9 +95,29 @@ namespace MTGFabric.Campaign
         public string starterDeck;
         /// <summary>Current deck: one entry per copy (card names).</summary>
         public List<string> deck = new List<string>();
+        /// <summary>Equipment the hero wears.</summary>
         public List<string> items = new List<string>();
+        /// <summary>The hero's own cards (not in the deck): opened packs land here. One entry per copy.</summary>
+        public List<string> cards = new List<string>();
+        /// <summary>The hero's unopened booster packs.</summary>
+        public List<Pack> packs = new List<Pack>();
 
         public bool Dead => hp <= 0;
+    }
+
+    /// <summary>A booster pack: its set and its 15 cards, decided when it was found (saved, so a crash can't reroll it).</summary>
+    public sealed class Pack
+    {
+        public string id, set, setName;
+        public List<PackCard> cards = new List<PackCard>();
+    }
+
+    public sealed class PackCard
+    {
+        public string name, set, number;
+        /// <summary>C, U, R, M (S special, L land).</summary>
+        public string rarity;
+        public bool foil;
     }
 
     /// <summary>Counters for the end-of-run screen. Kept by the rules as things happen; never used for decisions.</summary>

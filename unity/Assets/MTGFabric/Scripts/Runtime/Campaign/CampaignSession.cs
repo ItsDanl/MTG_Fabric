@@ -31,8 +31,14 @@ namespace MTGFabric.Campaign
         void Buy(string card);
         /// <summary>At the shop: buy a piece of equipment for my hero.</summary>
         void BuyItem(string item);
-        /// <summary>Deck building: move a card between my deck and the team's cards.</summary>
+        /// <summary>Deck building: move a card between my deck and my own cards (or straight from the shared cards).</summary>
         void MoveCard(string card, bool toDeck);
+        /// <summary>Put a card, unopened pack (by id) or worn item of mine into the shared inventory (see <see cref="CampaignRules.Kinds"/>).</summary>
+        void Share(string kind, string what);
+        /// <summary>Take a card, pack or item from the shared inventory.</summary>
+        void Grab(string kind, string what);
+        /// <summary>Open one of my booster packs (its cards go to my own cards).</summary>
+        void OpenPack(string packId);
     }
 
     /// <summary>
@@ -42,6 +48,7 @@ namespace MTGFabric.Campaign
     /// Lobby messages (JSON lines):
     ///   friend → host: hello {name, code, heroId?} · starter {deck} · name {name} · vote {node} · pick {card?}
     ///                  choose {option} · buy {card} · buyitem {item} · card {card, toDeck}
+    ///                  share {kind, what} · grab {kind, what} · open {pack}
     ///   host → friend: welcome {heroId} · run {run} · fight {port, code} · error {message}
     /// </summary>
     public sealed class CampaignHost : ICampaignSession
@@ -108,6 +115,9 @@ namespace MTGFabric.Campaign
                         case "buy": changed |= Rooms.Buy(Run, kv.Key, (string)m["card"]); break;
                         case "card": changed |= MoveCard(kv.Key, (string)m["card"], (bool?)m["toDeck"] ?? false); break;
                         case "buyitem": changed |= Rooms.BuyItem(Run, kv.Key, Items.Find(contentRoot, (string)m["item"]), contentRoot); break;
+                        case "share": changed |= CampaignRules.Share(Run, kv.Key, (string)m["kind"], (string)m["what"], contentRoot); break;
+                        case "grab": changed |= CampaignRules.Grab(Run, kv.Key, (string)m["kind"], (string)m["what"], contentRoot); break;
+                        case "open": changed |= CampaignRules.OpenPack(Run, kv.Key, (string)m["pack"]); break;
                     }
                 }
             }
@@ -308,6 +318,7 @@ namespace MTGFabric.Campaign
             if (Run.status != RunState.Status.Fight) return;
             var node = Run.Current;
             CampaignRules.ApplyFightResult(Run, won, finalLife);
+            if (won) GivePacks();
             if (Rooms.IsShop(Run))
             {
                 Run.lastGold = CampaignRules.GoldFor(node?.kind, Run.heroes.Count, rng);
@@ -392,6 +403,32 @@ namespace MTGFabric.Campaign
         bool MoveCard(string heroId, string card, bool toDeck) => MoveCardRule(Run, heroId, card, toDeck);
 
         public void BuyItem(string item) { if (Rooms.BuyItem(Run, MyHeroId, Items.Find(contentRoot, item), contentRoot)) Publish(); }
+        public void Share(string kind, string what) { if (CampaignRules.Share(Run, MyHeroId, kind, what, contentRoot)) Publish(); }
+        public void Grab(string kind, string what) { if (CampaignRules.Grab(Run, MyHeroId, kind, what, contentRoot)) Publish(); }
+        public void OpenPack(string packId) { if (CampaignRules.OpenPack(Run, MyHeroId, packId)) Publish(); }
+
+        /// <summary>
+        /// Makes booster packs (set by the app: Forge's booster generator, mtgbridge.BoosterPacks). Gets how many and
+        /// calls back with the packs (fewer, or none, if Forge failed).
+        /// </summary>
+        public Action<int, Action<List<Pack>>> MakePacks;
+
+        /// <summary>
+        /// A won fight: one pack per human hero, made by Forge in the background (a few seconds). They are saved the
+        /// moment they arrive, before anyone opens them, so a crash can't reroll a pack.
+        /// </summary>
+        void GivePacks()
+        {
+            int humans = Run.heroes.Count(h => !h.ai);
+            if (MakePacks == null || humans == 0) return;
+            MakePacks(humans, packs =>
+            {
+                if (packs == null || packs.Count == 0) return;
+                foreach (var p in packs) p.id = p.id ?? Guid.NewGuid().ToString("N").Substring(0, 10);
+                CampaignRules.GivePacks(Run, packs);
+                Publish();
+            });
+        }
 
         /// <summary>Which friends are connected right now (for the lobby screen).</summary>
         public bool IsConnected(string heroId) => heroId == MyHeroId || (links.TryGetValue(heroId, out var l) && l.Open);
@@ -500,6 +537,9 @@ namespace MTGFabric.Campaign
         public void Buy(string card) => Send(new JObject { ["type"] = "buy", ["card"] = card });
         public void MoveCard(string card, bool toDeck) => Send(new JObject { ["type"] = "card", ["card"] = card, ["toDeck"] = toDeck });
         public void BuyItem(string item) => Send(new JObject { ["type"] = "buyitem", ["item"] = item });
+        public void Share(string kind, string what) => Send(new JObject { ["type"] = "share", ["kind"] = kind, ["what"] = what });
+        public void Grab(string kind, string what) => Send(new JObject { ["type"] = "grab", ["kind"] = kind, ["what"] = what });
+        public void OpenPack(string packId) => Send(new JObject { ["type"] = "open", ["pack"] = packId });
 
         public void Dispose() => link?.Dispose();
     }

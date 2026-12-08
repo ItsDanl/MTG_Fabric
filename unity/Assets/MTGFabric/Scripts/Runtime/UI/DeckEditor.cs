@@ -738,7 +738,7 @@ namespace MTGFabric.UI
             Ui.Stretch((RectTransform)grid.parent, 6, 6, 6, 42);
             grid.parent.GetComponent<Image>().color = Color.clear;
             grid.GetComponent<VerticalLayoutGroup>().spacing = 4;
-            SetView(DeckView.List);
+            SetView(DeckView.Grid); // pictures by type first (user, 2026-12-08); List and Stacks a click away
         }
 
         void SetView(DeckView v)

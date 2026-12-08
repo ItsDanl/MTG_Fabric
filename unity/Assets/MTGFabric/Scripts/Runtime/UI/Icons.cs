@@ -34,6 +34,24 @@ namespace MTGFabric.UI
 
         // Mana
         public const string Tap = "\ue61a";
+        /// <summary>
+        /// MTGO counter symbols (Mana font, ms-counter-*), keyed by Forge's counter names ("+1/+1", "Loyalty", "Charge"...).
+        /// Counters Forge has no symbol for here keep Forge's short label.
+        /// </summary>
+        static readonly Dictionary<string, string> CounterGlyphs = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase)
+        {
+            ["+1/+1"] = "\ue93d", ["-1/-1"] = "\ue939", ["Loyalty"] = "\ue937", ["Charge"] = "\ue92d", ["Time"] = "\ue942",
+            ["Lore"] = "\ue936", ["Shield"] = "\ue9c3", ["Stun"] = "\ue9c2", ["Rad"] = "\uea50", ["Void"] = "\ue9ec",
+            ["Doom"] = "\ue92f", ["Flood"] = "\ue932", ["Fungus"] = "\ue933", ["Ki"] = "\ue935", ["Muster"] = "\ue93a",
+            ["Paw"] = "\ue93b", ["Pin"] = "\ue93c", ["Slime"] = "\ue941", ["Verse"] = "\ue945", ["Vortex"] = "\ue946",
+            ["Brick"] = "\ue92c", ["Arrow"] = "\ue92b", ["Echo"] = "\ue930", ["Flame"] = "\ue931", ["Gold"] = "\ue934",
+            ["Mining"] = "\ue938", ["Scream"] = "\ue93e", ["Skeleton"] = "\ue93f", ["Skull"] = "\ue940", ["Devotion"] = "\ue92e",
+            ["Damage"] = "\ue9dd", ["Deathtouch"] = "\uea51", ["Finality"] = "\uea54", ["Goad"] = "\ue9c9",
+        };
+
+        /// <summary>The counter's symbol (Mana font glyph), or null if it has none.</summary>
+        public static string CounterGlyph(string forgeName) =>
+            forgeName != null && CounterGlyphs.TryGetValue(forgeName, out var g) ? g : null;
         /// <summary>Card type symbols (Mana font, ms-artifact … ms-battle).</summary>
         public static readonly Dictionary<string, string> TypeGlyphs = new Dictionary<string, string>
         {

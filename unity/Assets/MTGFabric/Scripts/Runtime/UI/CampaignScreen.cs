@@ -75,7 +75,11 @@ namespace MTGFabric.UI
             Redraw();
         }
 
-        public void Hide() => root.gameObject.SetActive(false);
+        public void Hide()
+        {
+            PackOpening.Close();
+            root.gameObject.SetActive(false);
+        }
 
         void ArtChanged(string cardName) { if (root.gameObject.activeInHierarchy) Redraw(); }
 
@@ -92,6 +96,7 @@ namespace MTGFabric.UI
         {
             session.Changed -= Redraw;
             Cards.PreferredPrintings.Changed -= ArtChanged;
+            PackOpening.Close();
             UnityEngine.Object.Destroy(root.gameObject);
         }
 
@@ -125,6 +130,7 @@ namespace MTGFabric.UI
                 ShowReveal(run, run.Current);
             shownHand = run.status == RunState.Status.Map && run.hand.Count > 0 ? new HashSet<int>(run.hand.Select(e => e.id)) : null;
             DrawHeroes(run);
+            AnnounceNewPacks(run);
             Ui.Clear(body);
             preview?.Hide();
             bool canBuild = CampaignRules.CanBuildDecks(run) && run.Hero(session.MyHeroId) != null;
@@ -660,6 +666,33 @@ namespace MTGFabric.UI
         /// A card picture in a dark frame. Until the picture arrives the frame shows the card as text (name, cost,
         /// type, rules, power/toughness), so a card can be read and bought while Scryfall is still sending pictures.
         /// </summary>
+        // ---- Booster packs ----
+
+        readonly HashSet<string> knownPacks = new HashSet<string>();
+        bool packsPrimed;
+
+        /// <summary>
+        /// A pack I just got (a won fight) opens its screen by itself, sealed: tear it now, or close and open it later
+        /// from my inventory. Packs I already had when the screen started (a resumed run) don't pop up.
+        /// </summary>
+        void AnnounceNewPacks(RunState run)
+        {
+            var me = run.Hero(session.MyHeroId);
+            if (me == null) return;
+            if (!packsPrimed)
+            {
+                packsPrimed = true;
+                foreach (var p in me.packs) knownPacks.Add(p.id);
+                return;
+            }
+            // Not while the fight's table is still up (this screen hidden): the pack waits for the screen to come back.
+            if (!root.gameObject.activeInHierarchy || run.status == RunState.Status.Fight || PackOpening.IsOpen) return;
+            var fresh = me.packs.Where(p => p.id != null && knownPacks.Add(p.id)).ToList();
+            if (fresh.Count == 0) return;
+            var pack = fresh[0];
+            PackOpening.Show(root.parent, pack, () => session.OpenPack(pack.id));
+        }
+
         Image CardFrame(RectTransform parent, string name, float width)
         {
             var frame = Ui.Round(Ui.Panel(parent, "Card " + name, new Color(0.05f, 0.07f, 0.1f, 0.9f)));
@@ -818,7 +851,7 @@ namespace MTGFabric.UI
                 15, Theme.TextDim, TextAlignmentOptions.BottomLeft);
             deckHead.characterSpacing = 6;
             Ui.Anchor(deckHead.rectTransform, 0.22f, 0.93f, 0.66f, 0.99f);
-            var teamHead = Ui.Text(body, $"TEAM CARDS  <color=#8A93A6>{run.inventory.Count}</color>" + (me.deck.Count >= limit && run.inventory.Count > 0 ? "   <color=#8A93A6>deck full</color>" : ""),
+            var teamHead = Ui.Text(body, "INVENTORY" + (me.deck.Count >= limit ? "   <color=#8A93A6>deck full</color>" : ""),
                 15, Theme.TextDim, TextAlignmentOptions.BottomLeft);
             teamHead.characterSpacing = 6;
             Ui.Anchor(teamHead.rectTransform, 0.68f, 0.93f, 0.85f, 0.99f);
@@ -832,37 +865,121 @@ namespace MTGFabric.UI
             deckContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(10, 10, 8, 16);
             Canvas.ForceUpdateCanvases();
             float deckWidth = deckView.rect.width - 20;
-            Sections(deckContent, me.deck, deckWidth, 6, inDeck: true, canMove: true);
+            Sections(deckContent, me.deck, deckWidth, 6, From.Deck, canMove: true);
+            // Drop a card from my things or the shared things on the deck: into the deck.
+            DropZone.Attach(deckView.GetComponent<Image>(), d => d.Kind == CampaignRules.Kinds.Card && d.From != From.Deck && me.deck.Count < limit,
+                d => Move(d.What, true));
             StatsPanel(deckContent, stats, deckWidth);
             Keep(deckScrollRect, () => deckScroll, v => deckScroll = v);
 
-            // Right: the team's cards, filtered.
-            filterInput = MenuScreen.Input(body, "Filter: name, type or text", false);
+            // Right: my things (packs, equipment, cards), then the shared things anyone can grab. Drag between them, or
+            // a card into the deck; click a card of mine to put it in the deck, a shared one to take it.
+            filterInput = MenuScreen.Input(body, "Filter: name, or t:creature c:g mv<=3", false);
             var fr = (RectTransform)filterInput.transform;
             Ui.Anchor(fr, 0.68f, 0.86f, 1, 0.92f);
             fr.offsetMin = new Vector2(0, 2);
             filterInput.text = teamFilter;
             filterInput.onValueChanged.AddListener(v => { teamFilter = v; RedrawTeamSoon(); });
-            var teamContent = Ui.ScrollList(body, "Team", out var teamScrollRect);
+            var teamContent = Ui.ScrollList(body, "Inventory", out var teamScrollRect);
             var teamView = (RectTransform)teamContent.parent;
             Ui.Anchor(teamView, 0.68f, 0, 1, 0.85f);
-            teamView.GetComponent<Image>().color = new Color(0.03f, 0.04f, 0.06f, 0.55f);
-            teamContent.GetComponent<VerticalLayoutGroup>().spacing = 6;
-            teamContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(10, 10, 8, 16);
+            teamView.GetComponent<Image>().color = Color.clear;
+            teamContent.GetComponent<VerticalLayoutGroup>().spacing = 8;
             Canvas.ForceUpdateCanvases();
-            var team = run.inventory.Where(n => Matches(n, teamFilter)).ToList();
-            if (run.inventory.Count == 0 || team.Count == 0)
-            {
-                var empty = Ui.Text(teamContent, run.inventory.Count == 0 ? "Empty" : "No match", 16, Theme.TextDim);
-                Ui.Size(empty, -1, 40);
-            }
-            Sections(teamContent, team, teamView.rect.width - 20, 3, inDeck: false, canMove: me.deck.Count < limit);
+            float sideWidth = teamView.rect.width - 20;
+            var mineCards = me.cards.Where(n => Matches(n, teamFilter)).ToList();
+            var sharedCards = run.inventory.Where(n => Matches(n, teamFilter)).ToList();
+
+            var mine = Zone(teamContent, "MINE", me.cards.Count + me.packs.Count,
+                d => d.From != From.Mine && (d.From == From.Deck || d.From == From.Shared),
+                d => { if (d.From == From.Deck) Move(d.What, false); else session.Grab(d.Kind, d.What); });
+            Packs(mine, me.packs, From.Mine, sideWidth);
+            ItemTiles(mine, me.items, From.Mine);
+            if (me.cards.Count == 0 && me.packs.Count == 0 && me.items.Count == 0) Empty(mine);
+            Sections(mine, mineCards, sideWidth, 3, From.Mine, canMove: me.deck.Count < limit);
+
+            var shared = Zone(teamContent, "SHARED", run.inventory.Count + run.sharedPacks.Count + run.teamItems.Count,
+                d => d.From == From.Mine || d.From == From.Deck,
+                d => session.Share(d.Kind, d.What));
+            Packs(shared, run.sharedPacks, From.Shared, sideWidth);
+            ItemTiles(shared, run.teamItems, From.Shared);
+            if (run.inventory.Count == 0 && run.sharedPacks.Count == 0 && run.teamItems.Count == 0) Empty(shared);
+            Sections(shared, sharedCards, sideWidth, 3, From.Shared, canMove: true);
             Keep(teamScrollRect, () => teamScroll, v => teamScroll = v);
         }
 
-        /// <summary>Cards grouped by type: a header per section ("CREATURE 14"), then the pictures, ×N on repeats.</summary>
-        void Sections(RectTransform content, List<string> cards, float width, int columns, bool inDeck, bool canMove)
+        /// <summary>Where a card or pack lies in the deck builder (and so what clicking or dragging it does).</summary>
+        static class From
         {
+            public const string Deck = "deck", Mine = "mine", Shared = "shared";
+        }
+
+        /// <summary>A titled box in the inventory column that takes drops (see <see cref="DropZone"/>).</summary>
+        RectTransform Zone(RectTransform content, string title, int count, Func<Draggable, bool> accepts, Action<Draggable> dropped)
+        {
+            var box = Ui.Round(Ui.Panel(content, title, new Color(0.03f, 0.04f, 0.06f, 0.55f)));
+            var v = Ui.VCol(box.rectTransform, 6, 10);
+            var head = Ui.Text(box.transform, title + "  <color=#8A93A6>" + count + "</color>", 15, Theme.Gold, TextAlignmentOptions.BottomLeft);
+            head.characterSpacing = 6;
+            head.raycastTarget = false;
+            Ui.Size(head, -1, 26);
+            DropZone.Attach(box, accepts, dropped);
+            return box.rectTransform;
+        }
+
+        static void Empty(RectTransform zone)
+        {
+            var t = Ui.Text(zone, "—", 16, Theme.TextDim, TextAlignmentOptions.Center);
+            t.raycastTarget = false;
+            Ui.Size(t, -1, 40);
+        }
+
+        /// <summary>Unopened packs in a row: mine open on click, shared ones are taken on click; drag either way.</summary>
+        void Packs(RectTransform zone, List<Pack> packs, string from, float width)
+        {
+            if (packs.Count == 0) return;
+            var row = Ui.Rect(zone, "Packs");
+            Ui.HRow(row, 8, 0);
+            Ui.Size(row, -1, 130);
+            foreach (var pack in packs)
+            {
+                var p = pack;
+                var tile = PackOpening.Wrapper(row, p, 124);
+                Juice.HoverGrow(tile.gameObject, 1.05f);
+                Draggable.Attach(tile.gameObject, CampaignRules.Kinds.Pack, p.id, from);
+                Tooltip.Attach(tile.GetComponent<Image>(), "<b>" + p.setName + "</b>  " + p.set);
+                if (from == From.Mine) Ui.Clickable(tile.gameObject, () => PackOpening.Show(root.parent, p, () => session.OpenPack(p.id)));
+                else Ui.Clickable(tile.gameObject, () => session.Grab(CampaignRules.Kinds.Pack, p.id));
+            }
+        }
+
+        /// <summary>Equipment as small tiles (name, slot, max HP); shared pieces are put on with a click.</summary>
+        void ItemTiles(RectTransform zone, List<string> items, string from)
+        {
+            if (items.Count == 0) return;
+            var row = Ui.Rect(zone, "Items");
+            var grid = row.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(150, 44);
+            grid.spacing = new Vector2(6, 6);
+            foreach (string name in items)
+            {
+                var item = Items.Find(contentRoot, name);
+                var tile = Ui.Round(Ui.Panel(row, "Item " + name, new Color(0.1f, 0.12f, 0.16f, 0.95f)));
+                string hp = item != null && item.maxHp != 0 ? "  " + Icons.Game(Icons.Heart, "#F87171") + (item.maxHp > 0 ? "+" : "") + item.maxHp : "";
+                var t = Ui.Text(tile.transform, "<b>" + name + "</b>\n<size=80%><color=#8A93A6>" + (item?.slot ?? "") + "</color>" + hp + "</size>", 13, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                Ui.Stretch(t.rectTransform, 8, 2, 6, 2);
+                t.raycastTarget = false;
+                Tooltip.Attach(tile, "<b>" + name + "</b>" + (item?.about != null ? "\n" + item.about : ""));
+                Draggable.Attach(tile.gameObject, CampaignRules.Kinds.Item, name, from);
+                string n = name;
+                if (from == From.Shared) Ui.Clickable(tile.gameObject, () => session.Grab(CampaignRules.Kinds.Item, n));
+            }
+        }
+
+        /// <summary>Cards grouped by type: a header per section ("CREATURE 14"), then the pictures, ×N on repeats.</summary>
+        void Sections(RectTransform content, List<string> cards, float width, int columns, string from, bool canMove)
+        {
+            bool inDeck = from == From.Deck;
             var data = Cards.CardData.Instance;
             float gap = 8, cellW = (width - gap * (columns - 1)) / columns, cellH = cellW * 349f / 250f;
             var groups = cards.GroupBy(n => Cards.DeckStats.Group(data.Cached(n)))
@@ -896,7 +1013,10 @@ namespace MTGFabric.UI
                     Hover.Attach(tile.gameObject, () => { hoveredCard = name; hoveredInDeck = inDeck; Sfx.Play("hover"); ShowBig(name); },
                         () => { if (hoveredCard == name) hoveredCard = null; });
                     Juice.HoverGrow(tile.gameObject, 1.04f);
-                    if (canMove) Ui.Clickable(tile.gameObject, () => Move(name, !inDeck));
+                    Draggable.Attach(tile.gameObject, CampaignRules.Kinds.Card, name, from);
+                    // Deck → my cards; my card → deck; a shared card → mine.
+                    if (from == From.Shared) Ui.Clickable(tile.gameObject, () => { Sfx.Play("draw"); session.Grab(CampaignRules.Kinds.Card, name); });
+                    else if (canMove) Ui.Clickable(tile.gameObject, () => Move(name, !inDeck));
                     else Ui.GetOrAdd<CanvasGroup>(tile.gameObject).alpha = 0.6f;
                 }
             }
@@ -985,9 +1105,20 @@ namespace MTGFabric.UI
             });
         }
 
+        static string compiledFilter;
+        static Func<Cards.IndexCard, bool> compiledTest;
+
         static bool Matches(string name, string filter)
         {
             if (string.IsNullOrWhiteSpace(filter)) return true;
+            // With the card index: the deck editor's search syntax (t:creature c:g mv<=3 o:"draw a card"...).
+            var index = Cards.CardIndexFile.Current;
+            var card = index?.Find(name);
+            if (card != null)
+            {
+                if (compiledFilter != filter) { compiledFilter = filter; compiledTest = Cards.CardSearch.Compile(filter, index); }
+                return compiledTest(card);
+            }
             var c = Cards.CardData.Instance.Cached(name);
             string hay = name + " " + c?.type_line + " " + c?.oracle_text;
             return filter.Split(' ').Where(w => w.Length > 0).All(w => hay.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
@@ -1035,7 +1166,8 @@ namespace MTGFabric.UI
             if (Input.GetKeyDown(KeyCode.P)) { PrintingPicker.Show(root.parent, hoveredCard); return; }
             bool plus = Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.Plus) || Input.GetKeyDown(KeyCode.KeypadPlus);
             bool minus = Input.GetKeyDown(KeyCode.Minus) || Input.GetKeyDown(KeyCode.KeypadMinus);
-            if (plus && run.inventory.Contains(hoveredCard)) Move(hoveredCard, true);
+            var mineHero = run.Hero(session.MyHeroId);
+            if (plus && (mineHero?.cards.Contains(hoveredCard) == true || run.inventory.Contains(hoveredCard))) Move(hoveredCard, true);
             else if (minus && run.Hero(session.MyHeroId)?.deck.Contains(hoveredCard) == true) Move(hoveredCard, false);
         }
 

@@ -482,19 +482,23 @@ namespace MTGFabric.UI
                     var color = style != null ? Theme.Hex(style.color) : Color.white;
                     var fill = new Color(color.r * 0.45f, color.g * 0.45f, color.b * 0.45f, 0.96f);
                     var circle = Circle(badges, new Vector2(1, 1), new Vector2(d * 0.35f, -d * 0.15f - i * (d + 3)), d, fill, color);
-                    string label = style?.label ?? kv.Key;
-                    var t = Ui.Text(circle, label, d * (label.Length <= 2 ? 0.45f : label.Length <= 5 ? 0.3f : 0.24f), Color.white, TextAlignmentOptions.Center);
+                    // The counter's own symbol (Mana font, like MTGO) when there is one; Forge's short label otherwise.
+                    string glyph = Icons.CounterGlyph(kv.Key);
+                    string label = glyph != null ? Icons.Mana(glyph) : style?.label ?? kv.Key;
+                    float size = glyph != null ? d * 0.62f : d * ((style?.label ?? kv.Key).Length <= 2 ? 0.45f : (style?.label ?? kv.Key).Length <= 5 ? 0.3f : 0.24f);
+                    var t = Ui.Text(circle, label, size, glyph != null ? color : Color.white, TextAlignmentOptions.Center);
                     Ui.Stretch(t.rectTransform, 1, 0, 1, 0);
                     t.fontStyle = FontStyles.Bold;
                     t.textWrappingMode = TextWrappingModes.NoWrap;
                     t.raycastTarget = false;
-                    if (kv.Value > 1)
+                    // The number: always next to a symbol (a loyalty or charge count matters even at 1), only from 2 on a label.
+                    if (kv.Value > 1 || glyph != null)
                     {
                         var n = Ui.Round(Ui.Panel(circle, "Amount", new Color(0.03f, 0.04f, 0.06f, 0.95f), false));
                         n.rectTransform.anchorMin = n.rectTransform.anchorMax = new Vector2(1, 0);
                         n.rectTransform.sizeDelta = new Vector2(d * 0.85f, d * 0.5f);
                         n.rectTransform.anchoredPosition = new Vector2(0, d * 0.05f);
-                        var nt = Ui.Text(n.transform, "×" + kv.Value, d * 0.34f, Color.white, TextAlignmentOptions.Center);
+                        var nt = Ui.Text(n.transform, (glyph != null ? "" : "×") + kv.Value, d * 0.34f, Color.white, TextAlignmentOptions.Center);
                         Ui.Stretch(nt.rectTransform);
                         nt.fontStyle = FontStyles.Bold;
                         nt.raycastTarget = false;

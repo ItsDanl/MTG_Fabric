@@ -67,5 +67,15 @@ namespace MTGFabric.Campaign
             h.maxHp = System.Math.Max(1, h.maxHp + hp);
             h.hp = System.Math.Max(1, System.Math.Min(h.maxHp, h.hp + hp));
         }
+
+        /// <summary>Takes the item off the hero (into the shared equipment): its max HP goes with it (never below 1).</summary>
+        public static bool Unequip(Hero h, string itemName, string contentRoot)
+        {
+            if (!h.items.Remove(itemName)) return false;
+            int hp = Find(contentRoot, itemName)?.maxHp ?? 0;
+            h.maxHp = System.Math.Max(1, h.maxHp - hp);
+            h.hp = System.Math.Max(1, System.Math.Min(h.maxHp, h.hp));
+            return true;
+        }
     }
 }

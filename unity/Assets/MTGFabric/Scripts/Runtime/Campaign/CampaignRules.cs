@@ -69,13 +69,13 @@ namespace MTGFabric.Campaign
         /// <summary>Gold for winning a fight of this kind (scaled to the team, see <see cref="Balance"/>).</summary>
         public static int GoldFor(string kind, int heroes, Random rng) => Balance.Gold(kind, heroes, rng);
 
-        /// <summary>Treasure: a hero takes one of their offered cards into the team inventory (null = skip).
+        /// <summary>Treasure: a hero takes one of their offered cards into their own cards (null = skip).
         /// When no human hero has a choice left, the team goes back to the map.</summary>
         public static bool PickReward(RunState run, string heroId, string card)
         {
             if (run.status != RunState.Status.Reward || !run.rewards.TryGetValue(heroId, out var options)) return false;
             if (card != null && !options.Contains(card)) return false;
-            if (card != null) { run.inventory.Add(card); run.stats.Of(heroId).cardsPicked++; }
+            if (card != null) { (run.Hero(heroId)?.cards ?? run.inventory).Add(card); run.stats.Of(heroId).cardsPicked++; }
             run.rewards.Remove(heroId);
             if (run.rewards.Count == 0) run.status = RunState.Status.Map;
             return true;
@@ -166,24 +166,118 @@ namespace MTGFabric.Campaign
         public static bool CanBuildDecks(RunState run) =>
             run.status == RunState.Status.Map || run.status == RunState.Status.Room || run.status == RunState.Status.Reward;
 
-        /// <summary>A card from the team's cards into the hero's deck (only up to the hero's deck size limit).</summary>
+        /// <summary>
+        /// A card into the hero's deck (only up to the hero's deck size limit): from their own cards, or straight from
+        /// the shared cards (grabbing it on the way).
+        /// </summary>
         public static bool TakeCard(RunState run, string heroId, string card)
         {
             var h = run.Hero(heroId);
-            if (!CanBuildDecks(run) || h == null || !run.inventory.Contains(card) || h.deck.Count >= DeckLimit(h)) return false;
-            run.inventory.Remove(card);
+            if (!CanBuildDecks(run) || h == null || h.deck.Count >= DeckLimit(h)) return false;
+            if (!h.cards.Remove(card) && !run.inventory.Remove(card)) return false;
             h.deck.Add(card);
             return true;
         }
 
-        /// <summary>A card from the hero's deck back to the team's cards (anyone can take it from there).</summary>
+        /// <summary>A card from the hero's deck back to their own cards.</summary>
         public static bool ReturnCard(RunState run, string heroId, string card)
         {
             var h = run.Hero(heroId);
             if (!CanBuildDecks(run) || h == null || !h.deck.Contains(card)) return false;
             h.deck.Remove(card);
-            run.inventory.Add(card);
+            h.cards.Add(card);
             return true;
+        }
+
+        /// <summary>What can be passed around between a hero and the shared inventory.</summary>
+        public static class Kinds
+        {
+            public const string Card = "card", Pack = "pack", Item = "item";
+        }
+
+        /// <summary>
+        /// Puts something of the hero's into the shared inventory for anyone to grab: a card (from their cards or
+        /// their deck), an unopened pack (by id) or a piece of equipment they wear (its max HP goes with it).
+        /// </summary>
+        public static bool Share(RunState run, string heroId, string kind, string what, string contentRoot)
+        {
+            var h = run.Hero(heroId);
+            if (!CanBuildDecks(run) || h == null || what == null) return false;
+            switch (kind)
+            {
+                case Kinds.Card:
+                    if (!h.cards.Remove(what) && !h.deck.Remove(what)) return false;
+                    run.inventory.Add(what);
+                    return true;
+                case Kinds.Pack:
+                    var pack = h.packs.FirstOrDefault(p => p.id == what);
+                    if (pack == null) return false;
+                    h.packs.Remove(pack);
+                    run.sharedPacks.Add(pack);
+                    return true;
+                case Kinds.Item:
+                    if (!Items.Unequip(h, what, contentRoot)) return false;
+                    run.teamItems.Add(what);
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Takes something from the shared inventory: a card into the hero's cards, a pack into their packs, equipment
+        /// onto the hero (what they wore in that slot goes to the shared inventory instead of being lost).
+        /// </summary>
+        public static bool Grab(RunState run, string heroId, string kind, string what, string contentRoot)
+        {
+            var h = run.Hero(heroId);
+            if (!CanBuildDecks(run) || h == null || what == null) return false;
+            switch (kind)
+            {
+                case Kinds.Card:
+                    if (!run.inventory.Remove(what)) return false;
+                    h.cards.Add(what);
+                    return true;
+                case Kinds.Pack:
+                    var pack = run.sharedPacks.FirstOrDefault(p => p.id == what);
+                    if (pack == null) return false;
+                    run.sharedPacks.Remove(pack);
+                    h.packs.Add(pack);
+                    return true;
+                case Kinds.Item:
+                    var item = Items.Find(contentRoot, what);
+                    if (item == null || !run.teamItems.Remove(what)) return false;
+                    if (!item.Stacks)
+                    {
+                        var worn = Items.Of(h, contentRoot).FirstOrDefault(i => i.slot == item.slot);
+                        if (worn != null && Items.Unequip(h, worn.name, contentRoot)) run.teamItems.Add(worn.name);
+                    }
+                    Items.Equip(h, item, contentRoot);
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Opens one of the hero's packs: its 15 cards go to the hero's own cards. Any time, even mid-fight.</summary>
+        public static bool OpenPack(RunState run, string heroId, string packId)
+        {
+            var h = run.Hero(heroId);
+            var pack = h?.packs.FirstOrDefault(p => p.id == packId);
+            if (pack == null) return false;
+            h.packs.Remove(pack);
+            h.cards.AddRange(pack.cards.Select(c => c.name));
+            run.stats.Of(heroId).cardsPicked += pack.cards.Count;
+            return true;
+        }
+
+        /// <summary>A won fight's reward: one pack for every human hero (fallen ones too: they revive at 1 HP).</summary>
+        public static void GivePacks(RunState run, IList<Pack> packs)
+        {
+            int i = 0;
+            foreach (var h in run.heroes.Where(x => !x.ai))
+            {
+                if (i >= packs.Count) break;
+                h.packs.Add(packs[i++]);
+            }
         }
 
         /// <summary>What is wrong with a hero's deck, or empty. Cards must come from the starter deck or the inventory.</summary>

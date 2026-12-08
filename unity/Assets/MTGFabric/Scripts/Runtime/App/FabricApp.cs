@@ -559,6 +559,31 @@ namespace MTGFabric.App
             host.Run.joinCode = campaignCode;
             // Reward choices come from Scryfall (Standard cards); names only, the run stores names.
             host.FindCards = (query, done) => Cards.CardData.Instance.Search(query, found => done(found.Select(c => Cards.CardData.Front(c.name)).ToList()));
+            // A won fight's booster packs come from Forge's own generator (any set, real rarities), a few seconds each time.
+            host.MakePacks = (count, done) =>
+            {
+                ForgeServerSettings forge;
+                try { forge = ForgeServerSettings.CreateDefault(Application.dataPath); }
+                catch (InvalidOperationException) { done(null); return; }
+                string res = Path.Combine(forge.ForgeGuiDirectory, "res");
+                ForgeTool.Run(forge, "mtgbridge.BoosterPacks", new[] { res, count.ToString() }, line => MainThread.Post(() =>
+                {
+                    List<Campaign.Pack> packs = null;
+                    try
+                    {
+                        var result = Newtonsoft.Json.Linq.JObject.Parse(line ?? "{}");
+                        packs = result["packs"]?.Select(p => new Campaign.Pack
+                        {
+                            set = (string)p["set"], setName = (string)p["name"],
+                            cards = p["cards"].ToObject<List<Campaign.PackCard>>(),
+                        }).ToList();
+                        if (packs == null || packs.Count == 0) Debug.LogWarning("[MTG Fabric] No booster packs: " + line);
+                    }
+                    catch (Exception e) { Debug.LogWarning("[MTG Fabric] Booster packs failed: " + e.Message + " " + line); }
+                    done(packs);
+                }));
+            };
+
             campaign = host;
             menu.Hide();
             campaignInvite = null;

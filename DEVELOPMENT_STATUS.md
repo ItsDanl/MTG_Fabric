@@ -277,7 +277,27 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
     when no card is hovered (average MV, lands/spells, curve, colour symbols vs lands that make each colour
     (`DeckStats.ColoursProduced`), functions, card types). Clicking a curve bar, function or type filters the deck
     pane; a gold "× filter" chip above the deck clears it. Test: `DeckStatsTests.ColoursLandsMake`.
-  - Next (spec order): the Campaign builder, boosters, counters.
+  - DeckRules and the stats panel compile and pass in Unity (79 EditMode tests pass, 2026-12-08). Grid is the
+    default deck view.
+- **Campaign inventories, booster packs, counters (2026-12-08).**
+  - Personal and shared inventories (user's design): each hero has their own `cards`, `packs` and items; the run
+    has a shared pool (`inventory` cards, `sharedPacks`, `teamItems`). Anything can be dragged into SHARED for
+    anyone to grab. Grabbing equipment equips it; the item it replaces goes to SHARED. Shop buys and treasure
+    picks go to the buyer's own cards. Host messages: `share`, `grab`, `open` (`CampaignRules.Share/Grab/OpenPack`).
+    Tests: `CampaignInventoryTests` (4).
+  - Booster packs replace the card pick after a won fight (humans only). `bridge/src/mtgbridge/BoosterPacks.java`
+    (`BoosterPacks <res> <count> [seed]`) uses Forge's own `BoosterGenerator` over every set Forge knows
+    (any set ever printed), always 15 cards, JSON out. First pack ~11 s (Forge start), so packs are made while the
+    reward screen shows.
+  - Pack opening (`UI/Inventory.cs` `PackOpening`): sealed pack -> click to tear -> 15 face-down cards; click to
+    flip one, or "Open all"; rarity glow (silver uncommon, gold rare, orange mythic). Opens by itself for new
+    packs when the campaign screen is showing. Test it any time: Play, then MTG Fabric > Test booster pack.
+    Verified in Unity with a real Bloomburrow pack.
+  - Campaign deck builder: right column split into MINE (packs, items, cards) and SHARED; drag between them or
+    onto the deck. Uses the card index search syntax.
+  - Counters on table cards (display only): Mana-font counter glyph in the counter's colour plus the number
+    (`Icons.CounterGlyph`, Forge counter names). Tests: `CounterGlyphTests` (2).
+  - Idea (not done): pack wrapper with the set's Scryfall symbol and one card's art crop as key art.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
