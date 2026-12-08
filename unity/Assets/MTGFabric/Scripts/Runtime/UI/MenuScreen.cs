@@ -61,6 +61,7 @@ namespace MTGFabric.UI
         TextMeshProUGUI importStatus;
 
         readonly Transform canvasRoot;
+        RectTransform campaignDifficultyRow;
 
         public MenuScreen(Transform canvas, string repoRoot, Action<GameSetup> onStart, Action<string, int, string, string, string> onJoin)
         {
@@ -222,6 +223,8 @@ namespace MTGFabric.UI
             var hostRun = Card(campaignPage, "Host", 0, 0.485f);
             CardText(hostRun, "HOST A RUN",
                 "Climb a map of fights with up to three friends. Your PC runs the game: share the invite code and they join from their own.");
+            campaignDifficultyRow = CardRow(hostRun, 136);
+            FillCampaignDifficulty();
             resumeRun = Ui.Button(hostRun, "RESUME", () => CampaignHost?.Invoke(true), 22, "Resume run");
             Theme.Ghost(resumeRun);
             var rrt = (RectTransform)resumeRun.transform;
@@ -892,6 +895,24 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A dark glass card (host / join) across part of the lower page; its button names it.</summary>
+        /// <summary>New run's difficulty (saved): each hero's starting health. A resumed run keeps its own.</summary>
+        void FillCampaignDifficulty()
+        {
+            Ui.Clear(campaignDifficultyRow);
+            string current = PlayerPrefs.GetString("CampaignDifficulty", "Medium");
+            RowLabel(campaignDifficultyRow, "New run", Tip("Difficulty", "Starting health for every hero. Resuming keeps the run's own."));
+            foreach (string d in Campaign.CampaignRules.Difficulties)
+            {
+                string level = d;
+                int hp = Campaign.CampaignRules.StartingHp(level);
+                Choice(campaignDifficultyRow, level + "  " + Icons.Game(Icons.Heart) + hp, current == level, () =>
+                {
+                    PlayerPrefs.SetString("CampaignDifficulty", level);
+                    FillCampaignDifficulty();
+                }, Tip(level, "Heroes start with " + hp + " health."));
+            }
+        }
+
         /// <summary>"How to connect" above the Host / Join cards: opens the online help (same Wi-Fi, Tailscale, ports).</summary>
         void HowToConnect(RectTransform page)
         {

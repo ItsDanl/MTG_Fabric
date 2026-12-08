@@ -620,7 +620,7 @@ namespace MTGFabric.App
             try
             {
                 host = new Campaign.CampaignHost(LobbyPort, campaignCode, name.Length > 0 ? name : "Host", ContentRoot,
-                    Campaign.RunStore.DefaultPath, saved);
+                    Campaign.RunStore.DefaultPath, saved, PlayerPrefs.GetString("CampaignDifficulty", "Medium"));
             }
             catch (SocketException e)
             {

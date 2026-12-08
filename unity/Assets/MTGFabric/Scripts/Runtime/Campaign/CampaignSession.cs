@@ -64,19 +64,21 @@ namespace MTGFabric.Campaign
         readonly List<LineLink> pending = new List<LineLink>();        // connected, no hello yet
         readonly Dictionary<string, LineLink> links = new Dictionary<string, LineLink>(); // hero id → link
 
-        public CampaignHost(int port, string joinCode, string hostName, string contentRoot, string savePath, RunState resume = null)
+        public CampaignHost(int port, string joinCode, string hostName, string contentRoot, string savePath, RunState resume = null,
+            string difficulty = "Medium")
         {
             this.joinCode = joinCode;
             this.savePath = savePath;
             this.contentRoot = contentRoot;
-            Run = resume ?? new RunState { seed = Environment.TickCount };
+            Run = resume ?? new RunState { seed = Environment.TickCount, difficulty = difficulty };
             MyHeroId = Run.heroes.FirstOrDefault(h => !h.ai)?.id ?? NewHero(hostName).id;
             listener = new LobbyListener(port);
         }
 
         Hero NewHero(string name, bool ai = false)
         {
-            var h = new Hero { id = Guid.NewGuid().ToString("N").Substring(0, 10), name = name, ai = ai };
+            int hp = CampaignRules.StartingHp(Run.difficulty);
+            var h = new Hero { id = Guid.NewGuid().ToString("N").Substring(0, 10), name = name, ai = ai, hp = hp, maxHp = hp };
             Run.heroes.Add(h);
             return h;
         }

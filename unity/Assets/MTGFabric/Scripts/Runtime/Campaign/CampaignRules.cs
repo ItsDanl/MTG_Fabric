@@ -9,7 +9,22 @@ namespace MTGFabric.Campaign
     /// </summary>
     public static class CampaignRules
     {
-        public const int StartingMaxHp = 10;
+        /// <summary>A hero's starting health on Medium (also what old saves' heroes default to).</summary>
+        public const int StartingMaxHp = 20;
+
+        /// <summary>The run's difficulty, chosen at New run: Easy, Medium, Hard.</summary>
+        public static readonly string[] Difficulties = { "Easy", "Medium", "Hard" };
+
+        /// <summary>Starting health by difficulty: Easy 30, Medium 20, Hard 10 (the user's numbers).</summary>
+        public static int StartingHp(string difficulty)
+        {
+            switch ((difficulty ?? "").ToLowerInvariant())
+            {
+                case "easy": return 30;
+                case "hard": return 10;
+                default: return StartingMaxHp;
+            }
+        }
         public const int BaseDeckLimit = 40;
 
         /// <summary>Items that raise a hero's deck size limit.</summary>

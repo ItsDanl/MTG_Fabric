@@ -312,6 +312,10 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - `UI/OnlineHelp.cs`: Same Wi-Fi / Tailscale / Port forwarding side by side, with this PC's LAN and Tailscale
     addresses, its router, buttons to Tailscale's download and Machines pages and the router page, and the
     firewall status with "Allow through firewall". From the Esc menu and "How to connect" on Online and Campaign.
+  - Game over isn't rushed: the board stays 2.5 s after the game ends, then Victory / Defeat; its buttons a second later.
+  - Campaign difficulty (New run, saved in PlayerPrefs "CampaignDifficulty"): heroes start at Easy 30, Medium 20,
+    Hard 10 health (`CampaignRules.StartingHp`, `RunState.difficulty`). Old saves keep their heroes' health.
+    Heals, shop prices and enemy life were balanced around 10: worth a look once runs are played at 20/30.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

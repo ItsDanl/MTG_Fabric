@@ -589,6 +589,7 @@ namespace MTGFabric.UI
         {
             flash.enabled = Time.time < flashUntil;
             AnimateYourMove();
+            RefreshGameOver();
             CheckBlock();
             UpdatePlaymat();
             // Every frame (a question opens after the table's redraw): a view over a card being previewed drops the
@@ -2639,10 +2640,19 @@ namespace MTGFabric.UI
         /// <summary>Campaign fights: the game-over screen offers only Continue (back to the run's map).</summary>
         public System.Action Continue;
 
+        /// <summary>
+        /// The game's end isn't rushed: the board stays as it ended for a moment (the last hit lands, the life hits 0),
+        /// then Victory / Defeat; its buttons come a beat later, so a click already on its way can't skip the moment.
+        /// </summary>
+        const float GameOverPause = 2.5f, GameOverButtonsDelay = 1f;
+        float gameOverSeenAt = -1;
+
         void RefreshGameOver()
         {
             var over = session.GameOver;
             if (over == null || gameOverPanel != null) return;
+            if (gameOverSeenAt < 0) gameOverSeenAt = Time.unscaledTime;
+            if (Time.unscaledTime - gameOverSeenAt < GameOverPause) return; // Tick calls again until it's time
             gameOverPanel = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Game Over", new Color(0, 0, 0, 0.7f)).rectTransform));
             Juice.Appear(gameOverPanel.gameObject, 0.9f);
             bool won = !over.draw && session.Me != null && over.winner == session.Me.name;
@@ -2668,6 +2678,9 @@ namespace MTGFabric.UI
                 Theme.Ghost(Ui.Button(row, "Menu", () => onMenu(), 24, "Game Over Menu"));
                 Ui.Primary(Ui.Button(row, "Rematch", () => onRematch(), 24, "Rematch"));
             }
+            Juice.Appear(row.gameObject, 0.92f);
+            row.gameObject.SetActive(false);
+            MainThread.After(GameOverButtonsDelay, () => { if (row != null) row.gameObject.SetActive(true); });
             Sfx.Play(won ? "spell" : "damage");
         }
 
