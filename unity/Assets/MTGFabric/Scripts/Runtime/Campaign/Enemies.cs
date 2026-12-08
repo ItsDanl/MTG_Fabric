@@ -71,14 +71,15 @@ namespace MTGFabric.Campaign
 
         /// <summary>
         /// The fight's game: heroes (team 1, life = their HP, their current deck, each seat claimed by its hero),
-        /// the enemy (team 2), shared turns with individual life. Hero decks are written to <paramref name="deckFolder"/>.
+        /// the enemy (team 2). Normal Magic turns: each hero takes their own turn in seat order, then the enemy; life
+        /// is individual and only the attacked hero can block. Hero decks are written to <paramref name="deckFolder"/>.
         /// </summary>
         public static GameSetup Build(RunState run, string contentRoot, string deckFolder)
         {
             var node = run.Current;
             var enemy = Enemies.Find(contentRoot, node.enemy) ?? Enemies.Load(contentRoot).First();
             var rng = new Random(run.seed ^ node.id);
-            var setup = new GameSetup { mode = "Campaign", turns = "coop" };
+            var setup = new GameSetup { mode = "Campaign", turns = "normal" };
             Directory.CreateDirectory(deckFolder);
             foreach (var h in run.heroes)
             {
@@ -103,7 +104,7 @@ namespace MTGFabric.Campaign
             };
             seat.emblems = node.emblems != null && node.emblems.Count > 0
                 ? node.emblems.ToList()
-                : Emblems.OrderBy(_ => rng.Next()).Take(Balance.Emblems(node.kind)).ToList();
+                : Emblems.OrderBy(_ => rng.Next()).Take(Balance.Emblems(node.kind, run.heroes.Count)).ToList();
             setup.seats.Add(seat);
             return setup;
         }

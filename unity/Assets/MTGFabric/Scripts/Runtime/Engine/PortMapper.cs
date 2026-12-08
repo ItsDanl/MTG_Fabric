@@ -43,19 +43,24 @@ namespace MTGFabric.Engine
             var result = new Result();
             try
             {
-                foreach (string location in Discover(TimeSpan.FromSeconds(3)))
+                var routers = Discover(TimeSpan.FromSeconds(3));
+                NetLog.Write($"UPnP port {port}: {routers.Count} router answer(s): {string.Join(" ", routers)}");
+                foreach (string location in routers)
                 {
-                    if (!FindService(location, out result.ControlUrl, out result.ServiceType)) continue;
+                    if (!FindService(location, out result.ControlUrl, out result.ServiceType)) { NetLog.Write("  no port service at " + location); continue; }
                     var local = LocalAddressToward(new Uri(location).Host);
+                    NetLog.Write($"  asking {result.ControlUrl} ({result.ServiceType}) to forward {port} to {local}");
                     try
                     {
                         AddMapping(result, port, local, LeaseSeconds);
                     }
-                    catch (Exception)
+                    catch (Exception e)
                     {
+                        NetLog.Write("  timed mapping refused (" + e.Message + "), trying a permanent one");
                         AddMapping(result, port, local, 0); // some routers only accept permanent mappings
                     }
                     result.Mapped = true;
+                    NetLog.Write("  port " + port + " forwarded");
                     try
                     {
                         string xml = Soap(result.ControlUrl, result.ServiceType, "GetExternalIPAddress", "");
@@ -72,6 +77,7 @@ namespace MTGFabric.Engine
                 result.Mapped = false;
                 result.Problem = "Your router refused to open the port (" + e.Message + ").";
             }
+            NetLog.Write($"UPnP port {port}: mapped={result.Mapped}, router public address={result.External?.ToString() ?? "?"}");
 
             if (result.External == null) result.External = LookUpPublicAddress();
             // A router whose own "public" address is private sits behind the internet provider's shared address
@@ -81,6 +87,7 @@ namespace MTGFabric.Engine
                 result.Problem = "Your internet provider shares one public address between customers, so friends outside can't reach you directly.";
                 result.External = LookUpPublicAddress();
             }
+            NetLog.Write($"UPnP port {port}: public address {result.External?.ToString() ?? "unknown"}" + (result.Problem != null ? ", problem: " + result.Problem : ""));
             return result;
         }
 

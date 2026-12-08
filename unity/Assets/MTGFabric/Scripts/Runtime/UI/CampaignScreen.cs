@@ -19,6 +19,12 @@ namespace MTGFabric.UI
         readonly ICampaignSession session;
         readonly string contentRoot;
         readonly Func<string> inviteCode; // host: the invite code once the router answered (null until then)
+        /// <summary>Host: can friends at other houses get in? Router and firewall state (rich text), or null while checking.</summary>
+        public Func<string> NetStatus;
+        /// <summary>Host: Windows Firewall would block friends; the lobby offers to fix it.</summary>
+        public Func<bool> FirewallBlocked;
+        public Action FixFirewall;
+        string shownNet;
         string shownInvite;
         readonly Action leave;
         readonly Button deckButton;
@@ -96,7 +102,8 @@ namespace MTGFabric.UI
             else if (hoveredShopCard != null && Input.GetKeyDown(KeyCode.P) && !PrintingPicker.IsOpen) PrintingPicker.Show(root.parent, hoveredShopCard);
             // Only the lobby shows the invite: elsewhere this would rebuild the screen every frame
             // (restarting every appear animation, so the reward cards never became visible).
-            if (session.IsHost && session.Run?.status == RunState.Status.Lobby && inviteCode() != shownInvite) Redraw();
+            if (session.IsHost && session.Run?.status == RunState.Status.Lobby &&
+                (inviteCode() != shownInvite || NetLine() != shownNet)) Redraw();
         }
 
         /// <summary>The ids of the hand last shown (to tell when the vote just picked one of them).</summary>
@@ -247,6 +254,8 @@ namespace MTGFabric.UI
             ["Orzhov"] = "WB", ["Izzet"] = "UR", ["Golgari"] = "BG", ["Boros"] = "RW", ["Simic"] = "GU",
         };
 
+        string NetLine() => (NetStatus?.Invoke() ?? "") + "|" + (FirewallBlocked?.Invoke() == true);
+
         void DrawLobby(RunState run)
         {
             // Host: the invite code to send (big, with copy); friends see nothing there.
@@ -272,6 +281,26 @@ namespace MTGFabric.UI
                     copy = Ui.Button(top, "Copy", () => { GUIUtility.systemCopyBuffer = code; Ui.SetLabel(copy, "Copied"); }, 18);
                     Theme.Ghost(copy);
                     Ui.Size(copy, 120, 48);
+                }
+
+                // Can friends at other houses get in? Router + Windows Firewall, with a fix for the firewall.
+                shownNet = NetLine();
+                var net = Ui.Rect(body, "Network");
+                net.anchorMin = new Vector2(0, 1);
+                net.anchorMax = new Vector2(1, 1);
+                net.pivot = new Vector2(0.5f, 1);
+                net.sizeDelta = new Vector2(0, 40);
+                net.anchoredPosition = new Vector2(0, -72);
+                Ui.HRow(net, 14, 0, TextAnchor.MiddleCenter);
+                var status = Ui.Text(net, NetStatus?.Invoke() ?? "<color=#8A93A6>Checking the router…</color>", 15, Theme.TextDim, TextAlignmentOptions.Center);
+                status.textWrappingMode = TextWrappingModes.NoWrap;
+                Ui.Size(status, -1, 36);
+                if (FirewallBlocked?.Invoke() == true && FixFirewall != null)
+                {
+                    var fix = Ui.Button(net, "Allow through firewall", () => FixFirewall(), 15, "Fix firewall");
+                    Theme.Ghost(fix);
+                    Ui.Size(fix, 200, 36);
+                    Tooltip.Attach(fix.GetComponent<Image>(), "<b>Windows Firewall</b>\n<color=#C9CED8>Lets friends' games reach MTG Fabric and its engine on this PC. Windows asks for admin permission.</color>");
                 }
             }
 

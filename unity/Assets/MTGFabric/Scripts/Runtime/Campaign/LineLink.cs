@@ -90,9 +90,15 @@ namespace MTGFabric.Campaign
                     var c = new TcpClient();
                     try
                     {
-                        if (c.ConnectAsync(host, port).Wait(2500) && c.Connected) { done(new LineLink(c)); return; }
+                        if (c.ConnectAsync(host, port).Wait(4000) && c.Connected)
+                        {
+                            Engine.NetLog.Write($"Lobby: connected to {host}:{port}");
+                            done(new LineLink(c));
+                            return;
+                        }
+                        Engine.NetLog.Write($"Lobby: {host}:{port} didn't answer in 4 s");
                     }
-                    catch (Exception) { }
+                    catch (Exception e) { Engine.NetLog.Write($"Lobby: {host}:{port} failed ({(e.InnerException ?? e).Message})"); }
                     c.Close();
                 }
                 done(null);

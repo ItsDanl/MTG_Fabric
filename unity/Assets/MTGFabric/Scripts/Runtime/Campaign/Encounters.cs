@@ -49,8 +49,9 @@ namespace MTGFabric.Campaign
 
     /// <summary>
     /// Every balance number of the campaign in one place, so tuning is one file. Party size (1-4 heroes, AI allies
-    /// included) scales the enemies and the gold: a co-op team plays more cards per turn (shared turns) but every
-    /// hero has to be fed from the same purse.
+    /// included) scales the enemies and the gold. Heroes take their turns one after another (Hero 1, Hero 2, ...,
+    /// then the enemy), so a bigger team gets more turns per enemy turn: the enemy gets more life per hero, and an
+    /// extra emblem from 3 heroes on. Every hero is fed from the same purse.
     /// </summary>
     public static class Balance
     {
@@ -62,8 +63,8 @@ namespace MTGFabric.Campaign
         /// <summary>A treasure is always in this floor's hand; a campfire in the last hand before the boss.</summary>
         public const int TreasureFloor = 6;
 
-        /// <summary>Enemy life × this: 1 hero ×1, 2 ×1.6, 3 ×2.2, 4 ×2.8.</summary>
-        public static float EnemyLifeScale(int heroes) => 1f + 0.6f * (Math.Max(1, heroes) - 1);
+        /// <summary>Enemy life × this: 1 hero ×1, 2 ×1.75, 3 ×2.5, 4 ×3.25 (each hero gets a full turn per enemy turn).</summary>
+        public static float EnemyLifeScale(int heroes) => 1f + 0.75f * (Math.Max(1, heroes) - 1);
         /// <summary>Gold × this: 1 hero ×1, 2 ×1.4, 3 ×1.8, 4 ×2.2 (more mouths, one purse).</summary>
         public static float GoldScale(int heroes) => 1f + 0.4f * (Math.Max(1, heroes) - 1);
 
@@ -108,8 +109,14 @@ namespace MTGFabric.Campaign
             return ((int)Math.Round(20 * k), (int)Math.Round(30 * k));
         }
 
-        /// <summary>Boss emblems: an elite gets one, the boss two.</summary>
-        public static int Emblems(string kind) => kind == Encounter.Kinds.Boss ? 2 : kind == Encounter.Kinds.Elite ? 1 : 0;
+        /// <summary>Boss emblems: an elite gets one, the boss two; one more for both with 3-4 heroes, and battles get
+        /// one with 4 heroes (the enemy takes one turn for every 3-4 hero turns).</summary>
+        public static int Emblems(string kind, int heroes = 1)
+        {
+            int n = kind == Encounter.Kinds.Boss ? 2 : kind == Encounter.Kinds.Elite ? 1 : 0;
+            if (kind == Encounter.Kinds.Boss || kind == Encounter.Kinds.Elite) return n + (heroes >= 3 ? 1 : 0);
+            return n + (heroes >= 4 ? 1 : 0);
+        }
     }
 
     /// <summary>
@@ -306,7 +313,7 @@ namespace MTGFabric.Campaign
             e.colors = enemy.colors ?? "";
             e.deck = enemy.decks[rng.Next(enemy.decks.Count)];
             e.life = Balance.EnemyLife(enemy.life, e.kind, e.floor, heroes);
-            e.emblems = CampaignFight.Emblems.OrderBy(_ => rng.Next()).Take(Balance.Emblems(e.kind)).ToList();
+            e.emblems = CampaignFight.Emblems.OrderBy(_ => rng.Next()).Take(Balance.Emblems(e.kind, heroes)).ToList();
             if (contentRoot != null)
             {
                 string file = Path.Combine(contentRoot, "campaign", e.deck);

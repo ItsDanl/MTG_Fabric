@@ -69,6 +69,8 @@ namespace MTGFabric.App
             Application.runInBackground = true; // keep talking to Forge while the window is unfocused
             Game.Preferences.ApplyAtStartup();
             logDirectory = Path.Combine(Application.persistentDataPath, "Logs");
+            NetLog.Folder = logDirectory;
+            NetLog.Write("---- MTG Fabric started (" + Application.version + ")");
             EnsureCameraAndEventSystem();
             BuildCanvas();
             menu = new MenuScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath), StartGame, JoinGame)
@@ -140,8 +142,10 @@ namespace MTGFabric.App
                 hostNet = null;
                 hostNetReady = false;
                 waitingText = HostWaitingText();
+                string gameExe = Firewall.GameExe, javaExe = settings.JavaExecutable;
                 System.Threading.Tasks.Task.Run(() =>
                 {
+                    firewallBlocked = !Firewall.IsOpen(gameExe, javaExe);
                     hostNet = PortMapper.Open(port);
                     hostNetReady = true;
                 });
@@ -164,7 +168,8 @@ namespace MTGFabric.App
             string router = hostNet != null && hostNet.Problem == null
                 ? "<color=#5CC27A>Router: port " + hostPort + " open</color>"
                 : "<color=#F0A04B>" + (hostNet?.Problem ?? "") + "</color>\n<color=#8A93A6>Same network or Tailscale still works.</color>";
-            return head + "<size=40><color=#E8B85A>" + inviteCode + "</color></size>\n\n<size=16>" + router + "</size>";
+            string wall = firewallBlocked ? "\n<color=#F0A04B>Windows Firewall: not allowed yet</color>" : "";
+            return head + "<size=40><color=#E8B85A>" + inviteCode + "</color></size>\n\n<size=16>" + router + wall + "</size>";
         }
 
         /// <summary>The invite code: this PC's addresses (home network, VPN, then the public one) + port + join code.</summary>
@@ -186,6 +191,16 @@ namespace MTGFabric.App
                 Ui.SetLabel(copy, "Copied");
             }, 20));
             Ui.Size(copy, 280, 56);
+            if (firewallBlocked && settings != null)
+            {
+                string gameExe = Firewall.GameExe, javaExe = settings.JavaExecutable;
+                var fix = Ui.Button(buttons, "Allow through firewall", () => System.Threading.Tasks.Task.Run(() =>
+                {
+                    firewallBlocked = !Firewall.Allow(gameExe, javaExe);
+                    hostNetReady = true; // redraw the waiting text
+                }), 18);
+                Ui.Size(fix, 240, 56);
+            }
         }
 
         void Update()
@@ -286,6 +301,7 @@ namespace MTGFabric.App
             lastPort = port;
             reconnectUntil = 0;
             connectStarted = true;
+            if (host != "127.0.0.1") NetLog.Write($"Game: connecting to {host}:{port}");
             ShowWaiting();
             OpenProtocolLog();
             connection = new ForgeConnection { RawLog = WriteProtocolLog };
@@ -492,7 +508,22 @@ namespace MTGFabric.App
 
         Campaign.ICampaignSession campaign;
         CampaignScreen campaignScreen;
-        PortMapper.Result campaignNet;
+        PortMapper.Result campaignNet, campaignFightNet;
+        volatile bool firewallBlocked;
+
+        /// <summary>Host lobby: one line on whether friends at other houses can get in (null while the router is asked).</summary>
+        string CampaignNetStatus()
+        {
+            var lobby = campaignNet;
+            if (lobby == null) return null;
+            bool both = lobby.Mapped && campaignFightNet != null && campaignFightNet.Mapped;
+            string router = both && lobby.Problem == null
+                ? "<color=#4CC38A>●</color> Router: ports " + LobbyPort + "–" + (LobbyPort + 1) + " open"
+                : "<color=#E5A04D>●</color> Router: " + (lobby.Problem ?? campaignFightNet?.Problem ?? "port " + (LobbyPort + 1) + " not open") +
+                  " Forward TCP " + LobbyPort + "–" + (LobbyPort + 1) + " to this PC, or use Tailscale.";
+            string wall = firewallBlocked ? "<color=#E5A04D>●</color> Firewall: not allowed yet" : "<color=#4CC38A>●</color> Firewall: allowed";
+            return router + "    " + wall;
+        }
         volatile bool campaignNetReady;
         string campaignCode, campaignInvite;
         /// <summary>The run's lobby listens on the usual host port; its fights use the next one.</summary>
@@ -525,13 +556,24 @@ namespace MTGFabric.App
             campaignInvite = null;
             campaignNetReady = false;
             // Ask the router to open the lobby port and the fight port, in the background.
+            campaignNet = null;
+            campaignFightNet = null;
+            string gameExe = Firewall.GameExe, javaExe = ForgeServerSettings.FindJava(ForgeServerSettings.FindRoot(Application.dataPath));
+            firewallBlocked = false;
             System.Threading.Tasks.Task.Run(() =>
             {
+                firewallBlocked = !Firewall.IsOpen(gameExe, javaExe);
+                NetLog.Write("Firewall rules for " + gameExe + " / " + javaExe + ": " + (firewallBlocked ? "missing" : "present"));
+                campaignFightNet = PortMapper.Open(LobbyPort + 1);
                 campaignNet = PortMapper.Open(LobbyPort);
-                PortMapper.Open(LobbyPort + 1);
                 campaignNetReady = true;
             });
-            campaignScreen = new CampaignScreen(canvas.transform, campaign, ContentRoot, () => campaignInvite, LeaveCampaign);
+            campaignScreen = new CampaignScreen(canvas.transform, campaign, ContentRoot, () => campaignInvite, LeaveCampaign)
+            {
+                NetStatus = CampaignNetStatus,
+                FirewallBlocked = () => firewallBlocked,
+                FixFirewall = () => System.Threading.Tasks.Task.Run(() => firewallBlocked = !Firewall.Allow(gameExe, javaExe)),
+            };
         }
 
         void JoinCampaign(string hosts, int port, string code, string name)
@@ -560,7 +602,12 @@ namespace MTGFabric.App
             if (campaignNetReady)
             {
                 campaignNetReady = false;
-                try { campaignInvite = InviteCode.ForThisPc(LobbyPort, campaignCode, campaignNet?.External); }
+                try
+                {
+                    campaignInvite = InviteCode.ForThisPc(LobbyPort, campaignCode, campaignNet?.External);
+                    var decoded = InviteCode.Decode(campaignInvite, out _);
+                    NetLog.Write("Campaign invite " + campaignInvite + " = " + string.Join(", ", decoded?.Addresses ?? new List<System.Net.IPAddress>()) + " port " + LobbyPort);
+                }
                 catch (Exception e) { Debug.LogWarning("[MTG Fabric] Invite code: " + e.Message); }
             }
             campaign.Pump();
@@ -624,9 +671,10 @@ namespace MTGFabric.App
             campaign?.Dispose();
             campaign = null;
             var net = campaignNet;
+            var fightNet = campaignFightNet;
             campaignNet = null;
-            if (net != null && net.Mapped)
-                System.Threading.Tasks.Task.Run(() => { PortMapper.Close(net, LobbyPort); PortMapper.Close(net, LobbyPort + 1); });
+            campaignFightNet = null;
+            System.Threading.Tasks.Task.Run(() => { PortMapper.Close(net, LobbyPort); PortMapper.Close(fightNet, LobbyPort + 1); });
         }
 
         void CleanUp()

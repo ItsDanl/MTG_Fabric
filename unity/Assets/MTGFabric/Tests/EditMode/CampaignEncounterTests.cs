@@ -192,5 +192,18 @@ namespace MTGFabric.Tests
             Assert.AreEqual(2, cards.Count(c => c == "Llanowar Elves"));
             Assert.IsFalse(cards.Contains("Naturalize"));
         }
+
+        [Test]
+        public void BiggerTeamsFaceTougherEnemies()
+        {
+            // Heroes take their turns one by one, so the enemy gets one turn per 1-4 hero turns.
+            Assert.AreEqual(1f, Balance.EnemyLifeScale(1));
+            Assert.AreEqual(3.25f, Balance.EnemyLifeScale(4), 0.001f);
+            Assert.AreEqual(2, Balance.Emblems(Encounter.Kinds.Boss, 2));
+            Assert.AreEqual(3, Balance.Emblems(Encounter.Kinds.Boss, 3));
+            Assert.AreEqual(2, Balance.Emblems(Encounter.Kinds.Elite, 4));
+            Assert.AreEqual(0, Balance.Emblems(Encounter.Kinds.Battle, 3));
+            Assert.AreEqual(1, Balance.Emblems(Encounter.Kinds.Battle, 4));
+        }
     }
 }
