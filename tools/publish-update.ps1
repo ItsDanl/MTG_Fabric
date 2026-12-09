@@ -32,20 +32,20 @@ $base = "https://github.com/$Repo/releases/download"
 # gh prints progress and notes on stderr. When Unity runs this script, stderr is captured, and Windows PowerShell turns
 # every captured stderr line into an error, which stops the script under ErrorActionPreference Stop even when gh
 # succeeded. So gh's real result is its exit code; its messages are shown as plain text.
-function Gh { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & gh @args 2>&1 | ForEach-Object { Write-Host "  $_" }; $code = $LASTEXITCODE; $ErrorActionPreference = $old; $global:LASTEXITCODE = $code }
+function Run-Gh { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & gh.exe @args 2>&1 | ForEach-Object { Write-Host "  $_" }; $code = $LASTEXITCODE; $ErrorActionPreference = $old; $global:LASTEXITCODE = $code }
 function Release-Exists($tag) { return (Quietly { gh release view $tag --repo $Repo }) -eq 0 }
 
 Write-Host "1/3 Game $($v.game) ..."
 $full = "MTG-Fabric-full-$($v.game).zip"
 Copy-Item $fullZip.FullName (Join-Path $dist $full) -Force
-Gh release create "game-$($v.game)" $gameZip (Join-Path $dist $full) --repo $Repo --title "Game $($v.game)" `
+Run-Gh release create "game-$($v.game)" $gameZip (Join-Path $dist $full) --repo $Repo --title "Game $($v.game)" `
     --notes "Update: Settings > Updates in the game. New players: download $full, unzip, run MTG Fabric.exe."
 if ($LASTEXITCODE -ne 0) { throw "Couldn't create the game release." }
 
 Write-Host "2/3 Engine $($v.engine) ..."
 if (Release-Exists "engine-$($v.engine)") { Write-Host "  already published" }
 else {
-    Gh release create "engine-$($v.engine)" $engineZip --repo $Repo --title "Engine $($v.engine)" --notes "Java runtime and Forge's card data."
+    Run-Gh release create "engine-$($v.engine)" $engineZip --repo $Repo --title "Engine $($v.engine)" --notes "Java runtime and Forge's card data."
     if ($LASTEXITCODE -ne 0) { throw "Couldn't create the engine release." }
 }
 
@@ -58,10 +58,10 @@ $file = Join-Path $dist 'latest.json'
 # Without a byte-order mark: Windows PowerShell's "-Encoding utf8" adds one, which JSON readers may refuse.
 [System.IO.File]::WriteAllText($file, ($latest | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
 if (-not (Release-Exists 'updates')) {
-    Gh release create updates --repo $Repo --title 'Update check' --notes 'latest.json: what MTG Fabric checks for updates. Not a download.' --prerelease
+    Run-Gh release create updates --repo $Repo --title 'Update check' --notes 'latest.json: what MTG Fabric checks for updates. Not a download.' --prerelease
     if ($LASTEXITCODE -ne 0) { throw "Couldn't create the updates release." }
 }
-Gh release upload updates $file --repo $Repo --clobber
+Run-Gh release upload updates $file --repo $Repo --clobber
 if ($LASTEXITCODE -ne 0) { throw "Couldn't upload latest.json." }
 
 Write-Host "OK: published game $($v.game) (engine $($v.engine)). Friends: Settings > Updates > Check."
