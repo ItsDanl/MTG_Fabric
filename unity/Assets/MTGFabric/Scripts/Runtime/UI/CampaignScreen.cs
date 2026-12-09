@@ -1395,6 +1395,7 @@ namespace MTGFabric.UI
             Tile(row1, fightsWon.ToString(), "Fights won");
             Tile(row1, elites.ToString(), "Elites");
             Tile(row1, st.heroes.Values.Sum(h => h.damageTaken).ToString(), "Damage taken", Theme.Hex("#E5484D"));
+            Tile(row1, run.livesLost + "<size=50%><color=#8A93A6>/" + CampaignRules.Lives(run.difficulty) + "</color></size>", "Lives lost");
             var row2 = Ui.Rect(area, "Row 2");
             Ui.Anchor(row2, 0, 0, 1, 0.48f);
             Ui.HRow(row2, 16, 0, TextAnchor.MiddleCenter);
