@@ -141,10 +141,14 @@ namespace MTGFabric.Engine
                 problems.Add("Bridge jar not found: " + BridgeJar + "\nBuild it with:  mvn -f bridge/pom.xml package");
             if (!Directory.Exists(Path.Combine(ForgeGuiDirectory ?? "", "res")))
                 problems.Add("Forge data not found: " + ForgeGuiDirectory + "\\res\nSee docs/HANDOFF.md (B1) to download Forge.");
-            if (DeckFiles.Count < 2) problems.Add("At least two decks are needed.");
+            // With a game file (every menu game) the seats are in it, and friends bring their own decks over the
+            // network: only this PC's deck files are listed here, so an online game with one friend has just one.
+            // The bridge checks the seats itself ("A game needs at least two seats").
+            if (ConfigFile == null && DeckFiles.Count < 2) problems.Add("At least two decks are needed.");
             foreach (string d in DeckFiles)
                 if (d != null && !File.Exists(d)) problems.Add("Deck file not found: " + d);
-            if (HumanSeats < 1 || HumanSeats > DeckFiles.Count) problems.Add("Human seats must be between 1 and the number of decks.");
+            if (ConfigFile == null && (HumanSeats < 1 || HumanSeats > DeckFiles.Count))
+                problems.Add("Human seats must be between 1 and the number of decks.");
             return problems;
         }
     }
