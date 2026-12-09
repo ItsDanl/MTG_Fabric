@@ -278,15 +278,18 @@ namespace MTGFabric.UI
                 });
             }
 
+            if (card.token && !card.faceDown) TokenSash(frame.rectTransform, w, h);
+
             if (stackCount > 1)
             {
                 var badge = Ui.Round(Ui.Panel(frame.transform, "Count", new Color(0.05f, 0.06f, 0.08f, 0.9f), false));
-                badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = badge.rectTransform.pivot = new Vector2(1, 1);
+                var corner = card.token ? new Vector2(0, 1) : new Vector2(1, 1); // a token's top-right is its sash
+                badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = badge.rectTransform.pivot = corner;
                 // Wide enough for the digits ("×15" was cut to "×1"), inside the card's corner.
                 var t = Ui.Text(badge.transform, "×" + stackCount, fs, Color.white, TextAlignmentOptions.Center);
                 t.textWrappingMode = TextWrappingModes.NoWrap;
                 badge.rectTransform.sizeDelta = new Vector2(t.GetPreferredValues("×" + stackCount).x + 10 * scale + 6, 18 * scale + 4);
-                badge.rectTransform.anchoredPosition = new Vector2(-4, -4);
+                badge.rectTransform.anchoredPosition = new Vector2(card.token ? 4 : -4, -4);
                 Ui.Stretch(t.rectTransform);
             }
 
@@ -350,6 +353,39 @@ namespace MTGFabric.UI
         /// lifelink = gold glow, hexproof = blue, shroud = grey, indestructible = gold outline, menace = red at the base,
         /// haste = speed streaks. Every keyword also gets an icon (added in Build), so colour is never the only signal.
         /// </summary>
+        /// <summary>
+        /// A "TOKEN" sash across the top-right corner (as EDHPlay does), so tokens read as tokens at a glance. Inside
+        /// the frame's rounded mask, which trims the band's ends to the card's edges; it turns with the card.
+        /// </summary>
+        static void TokenSash(RectTransform frame, float w, float h)
+        {
+            float band = Mathf.Max(11, w * 0.13f), inset = w * 0.2f;
+            var sash = Ui.Panel(frame, "Token Sash", Theme.Hex("#E9DFC4"), false).rectTransform;
+            sash.anchorMin = sash.anchorMax = new Vector2(1, 1);
+            sash.pivot = new Vector2(0.5f, 0.5f);
+            sash.sizeDelta = new Vector2(w * 0.95f, band);
+            sash.anchoredPosition = new Vector2(-inset, -inset);
+            sash.localRotation = Quaternion.Euler(0, 0, -45);
+            var edge = sash.gameObject.AddComponent<Shadow>();
+            edge.effectColor = new Color(0, 0, 0, 0.55f);
+            edge.effectDistance = new Vector2(0, -Mathf.Max(1, band * 0.12f));
+            // Thin gold lines along both edges, like a ribbon's hem.
+            foreach (float y in new[] { 0f, 1f })
+            {
+                var hem = Ui.Panel(sash, "Hem", Theme.GoldDeep, false).rectTransform;
+                hem.anchorMin = new Vector2(0, y);
+                hem.anchorMax = new Vector2(1, y);
+                hem.pivot = new Vector2(0.5f, y);
+                hem.sizeDelta = new Vector2(0, Mathf.Max(1, band * 0.1f));
+            }
+            var label = Ui.Text(sash, "TOKEN", band * 0.62f, Theme.Hex("#2A1606"), TextAlignmentOptions.Center);
+            Ui.Stretch(label.rectTransform);
+            label.fontStyle = FontStyles.Bold;
+            label.characterSpacing = 6;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.raycastTarget = false;
+        }
+
         static void KeywordEffects(Transform cell, CardState c, float w, float h)
         {
             if (c.keywords == null || c.faceDown) return;
