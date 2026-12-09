@@ -50,6 +50,8 @@ namespace MTGFabric.Game
         public event Action<NoticeMessage> Notice;
         /// <summary>A player sent an emote (player id, emote key); not raised while emotes are muted.</summary>
         public event Action<int, string> Emote;
+        /// <summary>A coin flip or dice roll to show (see <see cref="FxMessage"/>).</summary>
+        public event Action<FxMessage> Fx;
         public bool MuteEmotes { get; set; }
         /// <summary>Forge rejected a click (flashIncorrectAction).</summary>
         public event Action IncorrectAction;
@@ -219,6 +221,9 @@ namespace MTGFabric.Game
                     break;
                 case DevBoardMessage db:
                     DevBoard?.Invoke(db.text);
+                    break;
+                case FxMessage fx:
+                    Fx?.Invoke(fx);
                     break;
                 case EmoteMessage em:
                     if (!MuteEmotes || MyPlayerIds.Contains(em.playerId)) Emote?.Invoke(em.playerId, em.emote);

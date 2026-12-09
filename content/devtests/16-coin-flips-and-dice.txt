@@ -1,0 +1,12 @@
+[metadata]
+Name:Coin flips and dice
+Description:Cast Mana Clash (coins flip until both land heads: one flip sound, one landing sound, a coin over the table each time) and Contact Other Plane (a d20 tumbles in, with sound, and settles on the result).
+[state]
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0hand=Mana Clash;Contact Other Plane
+p0battlefield=Mountain;Island;Island;Island;Island
+p1battlefield=Forest;Grizzly Bears

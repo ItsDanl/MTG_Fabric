@@ -35,6 +35,9 @@ namespace MTGFabric.UI
             ("error", "Error", "Something can't be done", 0.8f),
             ("win", "Victory", "Winning a game", 1f),
             ("lose", "Defeat", "Losing a game", 1f),
+            ("coinflip", "Coin flip", "A coin is flicked into the air", 0.8f),
+            ("coinland", "Coin lands", "A flipped coin lands", 0.9f),
+            ("dice", "Dice roll", "Dice are rolled", 1f),
         };
 
         /// <summary>Where your own sounds go: "Sounds" next to the game (in the editor: next to the Unity project).</summary>

@@ -51,6 +51,7 @@ namespace MTGFabric.Protocol
                 case "glossary": msg = json.ToObject<GlossaryMessage>(Serializer); break;
                 case "log": msg = json.ToObject<LogMessage>(Serializer); break;
                 case "emote": msg = json.ToObject<EmoteMessage>(Serializer); break;
+                case "fx": msg = json.ToObject<FxMessage>(Serializer); break;
                 case "devBoard": msg = json.ToObject<DevBoardMessage>(Serializer); break;
                 case "message":
                 case "error":

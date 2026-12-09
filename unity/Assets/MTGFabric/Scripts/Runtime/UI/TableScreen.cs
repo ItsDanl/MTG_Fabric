@@ -104,6 +104,7 @@ namespace MTGFabric.UI
             session.Pace = this; // combat reads: swings play before damage lands, and the board holds a moment after
             session.Notice += ShowNotice;
             session.Emote += ShowEmote;
+            session.Fx += ShowFx;
             session.GameLogAdded += ShowPlayerEvent;
             session.IncorrectAction += () =>
             {
@@ -2956,6 +2957,19 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A speech bubble by the player's portrait for a few seconds.</summary>
+        /// <summary>A coin flip or dice roll from Forge, animated over the table (see <see cref="TableFx"/>).</summary>
+        void ShowFx(FxMessage fx)
+        {
+            if (fx.fx == "coin")
+            {
+                var p = fx.player.HasValue ? session.FindPlayer(fx.player.Value) : null;
+                string who = p == null ? null : session.MyPlayerIds.Contains(p.id) ? "You" : Short(p.name);
+                TableFx.Coin(noticeLayer, fx.heads, who);
+            }
+            else if (fx.fx == "dice" && fx.results != null && fx.results.Count > 0)
+                TableFx.Dice(noticeLayer, fx.sides, fx.results);
+        }
+
         void ShowEmote(int playerId, string key)
         {
             if (!playerAnchors.TryGetValue(playerId, out var at) || at == null) return;

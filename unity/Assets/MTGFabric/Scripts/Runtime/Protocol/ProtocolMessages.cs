@@ -274,6 +274,16 @@ namespace MTGFabric.Protocol
         public string emote;
     }
 
+    /// <summary>A coin flip (fx "coin": player, heads) or a dice roll (fx "dice": sides, results) to animate.</summary>
+    public sealed class FxMessage : ServerMessage
+    {
+        public string fx;
+        public int? player;
+        public bool heads;
+        public int sides;
+        public List<int> results = new List<int>();
+    }
+
     public sealed class NoticeMessage : ServerMessage
     {
         public string message;

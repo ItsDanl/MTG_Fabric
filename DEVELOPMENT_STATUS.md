@@ -343,6 +343,13 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Packs: the host keeps one pack per human ready (`CampaignHost.PrepPacks`, every frame), so a won fight hands
     them out at once (verified: the pack was there the moment Continue was clicked).
 
+- **Coin flips and dice (2026-12-08, tested in Unity with board 16).** `FxEvents.java` listens to Forge's
+  `GameEventFlipCoin`/`GameEventRollDice` and sends `{"type":"fx",...}` to every screen, then holds the game thread
+  1.5 s (0.35 s once flips come in a burst) so the result is seen. `TableFx.cs` animates it over the table (layer 80,
+  above choice dialogs): a coin that spins up ("coinflip" sound) and lands ("coinland") on a crown/shield, and dice
+  that tumble in ("dice") and settle on the results (total for several). A new flip replaces the one showing.
+  Forge's own who-goes-first toss is skipped (we already show that). Sounds: Kenney CC0 (see Audio/LICENSES.md).
+
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
 - Packaging (Phase 7): `tools/package-windows.ps1` written (2026-11-29) — game + jlink Java + `engine/` folder laid out like the repo (found via `engine/package.txt`) + licences/source + `README.txt` (`docs/FRIENDS-README.txt`) → `dist/MTG-Fabric-<date>.zip`. Not yet run end to end on a clean PC.

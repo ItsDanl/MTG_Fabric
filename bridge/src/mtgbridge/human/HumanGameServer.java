@@ -255,6 +255,10 @@ public class HumanGameServer {
             });
         }
         match.startMatch(setup.rules(), setup.variants(), players, guis, null);
+        // Coin flips and dice rolls go to every screen (animated, with sound); see FxEvents.
+        Game started = null;
+        for (int w = 0; w < 600 && (started = match.getGame()) == null; w++) Thread.sleep(50);
+        if (started != null) started.subscribeToEvents(new FxEvents(clients));
         acceptRejoins(server, clients, hellos);
 
         // 5) Wait for the game to end (or every human screen to disconnect)
