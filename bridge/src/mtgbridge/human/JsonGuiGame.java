@@ -598,7 +598,35 @@ public class JsonGuiGame extends AbstractGuiGame {
     @Override
     public boolean isUiSetToSkipPhase(PlayerView playerTurn, PhaseType phase) {
         boolean myTurn = playerTurn != null && myPlayerIds.contains(playerTurn.getId());
-        return !(myTurn ? stopsOnMyTurn : stopsOnOthersTurns).contains(phase);
+        if ((myTurn ? stopsOnMyTurn : stopsOnOthersTurns).contains(phase)) return false;
+        // Arena's smart stop: creatures attack you and you hold something you could cast right now (a flash creature,
+        // a combat trick, Qasali Ambusher's free cast): stop after attackers are declared, before blocks, even with no
+        // stop set there. Forge skips an unset step whatever you hold, so that moment used to pass by unseen.
+        return !(!myTurn && phase == PhaseType.COMBAT_DECLARE_ATTACKERS && attackedWithAnswer());
+    }
+
+    /**
+     * Something attacks one of my players (or a permanent they control), and one of my players can act now. The
+     * "can act" flag is Forge's own scan of hand, battlefield and flashback (it's what lights cards up as playable),
+     * refreshed right before Forge asks whether to skip this step.
+     */
+    private boolean attackedWithAnswer() {
+        GameView gv = getGameView();
+        if (gv == null || gv.getCombat() == null) return false;
+        boolean attacked = false;
+        for (CardView attacker : gv.getCombat().getAttackers()) {
+            GameEntityView defender = gv.getCombat().getDefender(attacker);
+            if (defender instanceof PlayerView) attacked = myPlayerIds.contains(defender.getId());
+            else if (defender instanceof CardView) {
+                PlayerView controller = ((CardView) defender).getController();
+                attacked = controller != null && myPlayerIds.contains(controller.getId());
+            }
+            if (attacked) break;
+        }
+        if (!attacked || gv.getPlayers() == null) return false;
+        for (PlayerView p : gv.getPlayers())
+            if (myPlayerIds.contains(p.getId()) && p.hasAvailableActions()) return true;
+        return false;
     }
 
     // =====================================================================

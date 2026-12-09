@@ -1,0 +1,12 @@
+[metadata]
+Name:Free flash (Qasali Ambusher)
+Description:A creature attacks you and you control a Forest and a Plains: Qasali Ambusher should glow and cast for free, as though it had flash, before you block.
+[state]
+turn=3
+activeplayer=p1
+activephase=COMBAT_DECLARE_ATTACKERS
+p0life=40
+p1life=40
+p0hand=Qasali Ambusher
+p0battlefield=Forest;Plains
+p1battlefield=Mountain;Mountain;Grizzly Bears|Attacking;Raging Goblin|Attacking
