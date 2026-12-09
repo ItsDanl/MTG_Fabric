@@ -47,17 +47,20 @@ namespace MTGFabric.Tests
             Rooms.OpenShop(run);
             Assert.IsTrue(Rooms.IsShop(run));
             run.gold = 100;
-            run.shopCards.AddRange(new[] { "Llanowar Elves", "Giant Growth" });
+            run.shelves["Instants"] = new List<string> { "Llanowar Elves", "Giant Growth" };
             Assert.IsTrue(Rooms.Buy(run, "ana", "Giant Growth"));
             Assert.AreEqual(100 - Rooms.ShopCardPrice, run.gold);
             CollectionAssert.Contains(run.Hero("ana").cards, "Giant Growth", "the buyer's own card (they can share it)");
             Assert.IsFalse(Rooms.Buy(run, "ben", "Giant Growth"), "sold: one shelf for the team");
-            Assert.AreEqual(Rooms.SoldPrefix + "Giant Growth", run.shopCards[1]);
+            Assert.AreEqual(Rooms.SoldPrefix + "Giant Growth", run.shelves["Instants"][1]);
 
             var armor = new Item { name = "Iron Armor", slot = "Body", price = 30, maxHp = 2 };
             var better = new Item { name = "Steel Armor", slot = "Body", price = 60, maxHp = 3 };
             run.shopItems.AddRange(new[] { armor.name, better.name });
             Assert.IsTrue(Rooms.BuyItem(run, "ana", armor, null));
+            CollectionAssert.Contains(run.Hero("ana").gear, "Iron Armor", "bought gear goes to the hero's gear");
+            Assert.AreEqual(10, run.Hero("ana").maxHp, "not worn yet");
+            Assert.IsTrue(CampaignRules.Equip(run, "ana", "Iron Armor", null));
             Assert.AreEqual(12, run.Hero("ana").maxHp);
             Assert.AreEqual(6, run.Hero("ana").hp);
             Assert.IsFalse(Rooms.BuyItem(run, "ana", better, null), "not enough gold left (58 of 60)");
@@ -65,7 +68,7 @@ namespace MTGFabric.Tests
             int gold = run.gold;
             Assert.IsTrue(Rooms.Choose(run, "ana", "reroll", new Random(1)));
             Assert.AreEqual(gold - 10, run.gold);
-            Assert.IsEmpty(run.shopCards, "the host stocks the shelf again");
+            Assert.IsEmpty(run.shelves, "the host stocks every stall again");
             Assert.AreEqual(15, Rooms.RerollCost(run), "each reroll costs more");
 
             Assert.IsTrue(Rooms.Choose(run, "ana", "leave", new Random(1)));
@@ -174,8 +177,8 @@ namespace MTGFabric.Tests
             var items = new List<Item> { new Item { name = "Iron Armor", slot = "Body", maxHp = 2, price = 50 } };
             run.Hero("ana").hp = 2;
             Assert.IsTrue(Rooms.Choose(run, "ana", "armory.take", new Random(1), items, null));
-            CollectionAssert.Contains(run.Hero("ana").items, "Iron Armor");
-            Assert.AreEqual(2, run.Hero("ana").hp, "+2 max HP (and HP), then -2: never below 1");
+            CollectionAssert.Contains(run.Hero("ana").gear, "Iron Armor", "found gear goes to the hero's gear");
+            Assert.AreEqual(1, run.Hero("ana").hp, "-2 HP: never below 1");
 
             Open("sparring");
             int max = run.Hero("ben").maxHp;

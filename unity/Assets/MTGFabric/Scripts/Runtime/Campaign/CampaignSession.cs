@@ -39,6 +39,10 @@ namespace MTGFabric.Campaign
         void Grab(string kind, string what);
         /// <summary>Open one of my booster packs (its cards go to my own cards).</summary>
         void OpenPack(string packId);
+        /// <summary>Put on a piece of my gear (what I wore in that slot goes back to my gear).</summary>
+        void Equip(string item);
+        /// <summary>Take off an item I wear (into my gear).</summary>
+        void Unequip(string item);
     }
 
     /// <summary>
@@ -85,6 +89,7 @@ namespace MTGFabric.Campaign
 
         public void Pump()
         {
+            PrepPacks();
             // A new floor, or a run saved before encounter cards: deal (Publish does).
             bool changed = Run.status == RunState.Status.Map && Run.hand.Count == 0 && Run.heroes.Count > 0;
             RefillOffers();
@@ -120,6 +125,8 @@ namespace MTGFabric.Campaign
                         case "share": changed |= CampaignRules.Share(Run, kv.Key, (string)m["kind"], (string)m["what"], contentRoot); break;
                         case "grab": changed |= CampaignRules.Grab(Run, kv.Key, (string)m["kind"], (string)m["what"], contentRoot); break;
                         case "open": changed |= CampaignRules.OpenPack(Run, kv.Key, (string)m["pack"]); break;
+                        case "equip": changed |= CampaignRules.Equip(Run, kv.Key, (string)m["item"], contentRoot); break;
+                        case "unequip": changed |= CampaignRules.Unequip(Run, kv.Key, (string)m["item"], contentRoot); break;
                     }
                 }
             }
@@ -242,18 +249,27 @@ namespace MTGFabric.Campaign
         {
             if (!Rooms.IsShop(Run)) return;
             if (Run.shopItems.Count == 0) Rooms.StockItems(Run, Items.Load(contentRoot), rng);
-            if (Run.shopCards.Count > 0 || FindCards == null) return;
+            Run.shopCards.Clear(); // an old save's single shelf: the stalls replace it
+            if (FindCards == null) return;
             bool elite = Run.Current?.kind == Encounter.Kinds.Elite;
-            string query = "f:standard -t:basic" + (elite ? " (r:uncommon or r:rare or r:mythic)" : "");
             int position = Run.position, rerolls = Run.rerolls;
-            FindCards(query, found =>
+            foreach (var (key, filter) in Rooms.Stalls)
             {
-                // Too late (the team moved on, or rerolled again): ignore.
-                if (!Rooms.IsShop(Run) || Run.position != position || Run.rerolls != rerolls || Run.shopCards.Count > 0) return;
-                Run.shopCards.AddRange(found.Distinct().OrderBy(_ => rng.Next()).Take(Rooms.ShopShelf));
-                Publish();
-            });
+                string ask = key + "|" + position + "|" + rerolls; // one search per stall per visit (and per reroll)
+                if (Run.shelves.ContainsKey(key) || !stocking.Add(ask)) continue;
+                string query = "f:standard -t:basic " + filter + (elite ? " (r:uncommon or r:rare or r:mythic)" : "");
+                FindCards(query, found =>
+                {
+                    // Too late (the team moved on, or rerolled again): ignore.
+                    if (!Rooms.IsShop(Run) || Run.position != position || Run.rerolls != rerolls || Run.shelves.ContainsKey(key)) return;
+                    Run.shelves[key] = found.Distinct().OrderBy(_ => rng.Next()).Take(Rooms.ShopShelf).ToList();
+                    Publish();
+                });
+            }
         }
+
+        /// <summary>Stall searches already asked for (stall | position | reroll).</summary>
+        readonly HashSet<string> stocking = new HashSet<string>();
 
         // ---- The host's own choices ----
 
@@ -408,6 +424,8 @@ namespace MTGFabric.Campaign
         public void Share(string kind, string what) { if (CampaignRules.Share(Run, MyHeroId, kind, what, contentRoot)) Publish(); }
         public void Grab(string kind, string what) { if (CampaignRules.Grab(Run, MyHeroId, kind, what, contentRoot)) Publish(); }
         public void OpenPack(string packId) { if (CampaignRules.OpenPack(Run, MyHeroId, packId)) Publish(); }
+        public void Equip(string item) { if (CampaignRules.Equip(Run, MyHeroId, item, contentRoot)) Publish(); }
+        public void Unequip(string item) { if (CampaignRules.Unequip(Run, MyHeroId, item, contentRoot)) Publish(); }
 
         /// <summary>
         /// Makes booster packs (set by the app: Forge's booster generator, mtgbridge.BoosterPacks). Gets how many and
@@ -419,17 +437,43 @@ namespace MTGFabric.Campaign
         /// A won fight: one pack per human hero, made by Forge in the background (a few seconds). They are saved the
         /// moment they arrive, before anyone opens them, so a crash can't reroll a pack.
         /// </summary>
+        /// <summary>Packs made ahead, waiting for the next win (Forge takes several seconds to make them).</summary>
+        readonly List<Pack> readyPacks = new List<Pack>();
+        bool makingPacks, packsOwed;
+
+        /// <summary>
+        /// Keeps one pack ready for every human hero, made in the background (called every frame from
+        /// <see cref="Pump"/>), so a won fight hands them out the moment it ends instead of after Forge's start-up.
+        /// </summary>
+        void PrepPacks()
+        {
+            int humans = Run.heroes.Count(h => !h.ai);
+            if (MakePacks == null || makingPacks || humans == 0 || readyPacks.Count >= humans) return;
+            makingPacks = true;
+            MakePacks(humans - readyPacks.Count, packs =>
+            {
+                makingPacks = false;
+                if (packs != null)
+                    foreach (var p in packs)
+                    {
+                        p.id = p.id ?? Guid.NewGuid().ToString("N").Substring(0, 10);
+                        readyPacks.Add(p);
+                    }
+                // A win came before the packs were ready: hand them out now.
+                if (packsOwed && readyPacks.Count >= humans) { GivePacks(); Publish(); }
+            });
+        }
+
+        /// <summary>A won fight: one ready pack per human hero (made now if none are ready: then they arrive in a moment).</summary>
         void GivePacks()
         {
             int humans = Run.heroes.Count(h => !h.ai);
-            if (MakePacks == null || humans == 0) return;
-            MakePacks(humans, packs =>
-            {
-                if (packs == null || packs.Count == 0) return;
-                foreach (var p in packs) p.id = p.id ?? Guid.NewGuid().ToString("N").Substring(0, 10);
-                CampaignRules.GivePacks(Run, packs);
-                Publish();
-            });
+            if (humans == 0) return;
+            if (readyPacks.Count < humans) { packsOwed = true; PrepPacks(); return; }
+            packsOwed = false;
+            var give = readyPacks.Take(humans).ToList();
+            readyPacks.RemoveRange(0, humans);
+            CampaignRules.GivePacks(Run, give);
         }
 
         /// <summary>Which friends are connected right now (for the lobby screen).</summary>
@@ -542,6 +586,8 @@ namespace MTGFabric.Campaign
         public void Share(string kind, string what) => Send(new JObject { ["type"] = "share", ["kind"] = kind, ["what"] = what });
         public void Grab(string kind, string what) => Send(new JObject { ["type"] = "grab", ["kind"] = kind, ["what"] = what });
         public void OpenPack(string packId) => Send(new JObject { ["type"] = "open", ["pack"] = packId });
+        public void Equip(string item) => Send(new JObject { ["type"] = "equip", ["item"] = item });
+        public void Unequip(string item) => Send(new JObject { ["type"] = "unequip", ["item"] = item });
 
         public void Dispose() => link?.Dispose();
     }

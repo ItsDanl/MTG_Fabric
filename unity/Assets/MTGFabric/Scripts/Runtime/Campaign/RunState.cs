@@ -69,7 +69,10 @@ namespace MTGFabric.Campaign
         public string eventId;
         /// <summary>The room the team is in (status room): campfire · shop · event.</summary>
         public string room;
-        /// <summary>The shop's shelf: card names (bought ones start with <see cref="Rooms.SoldPrefix"/>); empty = being stocked.</summary>
+        /// <summary>The shop's stalls: one shelf of card names per card type (see <see cref="Rooms.Stalls"/>), bought ones
+        /// start with <see cref="Rooms.SoldPrefix"/>. A stall missing here is still being stocked.</summary>
+        public Dictionary<string, List<string>> shelves = new Dictionary<string, List<string>>();
+        /// <summary>Before stalls: one mixed shelf. Only read from old saves (moved into <see cref="shelves"/>).</summary>
         public List<string> shopCards = new List<string>();
         /// <summary>The shop's equipment (item names, bought ones marked like cards).</summary>
         public List<string> shopItems = new List<string>();
@@ -98,8 +101,10 @@ namespace MTGFabric.Campaign
         public string starterDeck;
         /// <summary>Current deck: one entry per copy (card names).</summary>
         public List<string> deck = new List<string>();
-        /// <summary>Equipment the hero wears.</summary>
+        /// <summary>Equipment the hero wears (one per slot; bags stack).</summary>
         public List<string> items = new List<string>();
+        /// <summary>Equipment the hero owns but doesn't wear: bought, found or grabbed; equip it from the deck builder.</summary>
+        public List<string> gear = new List<string>();
         /// <summary>The hero's own cards (not in the deck): opened packs land here. One entry per copy.</summary>
         public List<string> cards = new List<string>();
         /// <summary>The hero's unopened booster packs.</summary>

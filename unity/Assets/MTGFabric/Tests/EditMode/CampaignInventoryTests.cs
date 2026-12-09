@@ -63,8 +63,66 @@ namespace MTGFabric.Tests
             Assert.AreEqual(CampaignRules.StartingMaxHp, ana.maxHp);
             CollectionAssert.Contains(run.teamItems, "Test Armor");
             Assert.IsTrue(CampaignRules.Grab(run, "ben", CampaignRules.Kinds.Item, "Test Armor", null));
-            Assert.AreEqual(CampaignRules.StartingMaxHp + 2, run.Hero("ben").maxHp);
+            CollectionAssert.Contains(run.Hero("ben").gear, "Test Armor", "grabbed gear goes to the hero's gear");
             Assert.IsEmpty(run.teamItems);
+            Assert.IsTrue(CampaignRules.Equip(run, "ben", "Test Armor", null));
+            Assert.AreEqual(CampaignRules.StartingMaxHp + 2, run.Hero("ben").maxHp);
+        }
+
+        [Test]
+        public void GearIsEquippedAndUnequippedAndNeverHeals()
+        {
+            var run = Run();
+            var ana = run.Hero("ana");
+            ana.hp = ana.maxHp = 10;
+            var iron = new Item { name = "Gear Iron", slot = "Body", maxHp = 2 };
+            var steel = new Item { name = "Gear Steel", slot = "Body", maxHp = 3 };
+            Items.Remember(iron);
+            Items.Remember(steel);
+            ana.gear.AddRange(new[] { iron.name, steel.name });
+
+            Assert.IsTrue(CampaignRules.Equip(run, "ana", iron.name, null));
+            CollectionAssert.AreEqual(new[] { iron.name }, ana.items);
+            Assert.AreEqual(12, ana.maxHp);
+            ana.hp = 5; // hurt
+
+            Assert.IsTrue(CampaignRules.Equip(run, "ana", steel.name, null), "same slot: swaps");
+            CollectionAssert.AreEqual(new[] { steel.name }, ana.items);
+            CollectionAssert.Contains(ana.gear, iron.name, "the old piece goes back to the gear");
+            Assert.AreEqual(13, ana.maxHp);
+            Assert.AreEqual(6, ana.hp, "-2 for iron, +3 for steel");
+
+            Assert.IsTrue(CampaignRules.Unequip(run, "ana", steel.name, null));
+            Assert.AreEqual(10, ana.maxHp);
+            Assert.AreEqual(3, ana.hp);
+            for (int i = 0; i < 3; i++) // swapping back and forth never heals
+            {
+                Assert.IsTrue(CampaignRules.Equip(run, "ana", steel.name, null));
+                Assert.IsTrue(CampaignRules.Unequip(run, "ana", steel.name, null));
+            }
+            Assert.AreEqual(3, ana.hp);
+            Assert.IsFalse(CampaignRules.Equip(run, "ana", "Not Mine", null));
+
+            Assert.IsTrue(CampaignRules.Share(run, "ana", CampaignRules.Kinds.Item, iron.name, null), "gear can be shared");
+            CollectionAssert.DoesNotContain(ana.gear, iron.name);
+            CollectionAssert.Contains(run.teamItems, iron.name);
+        }
+
+        [Test]
+        public void ShopHasAStallForEveryCardType()
+        {
+            var keys = Rooms.Stalls.Select(s => s.key).ToList();
+            CollectionAssert.AreEquivalent(new[] { "Creatures", "Instants", "Sorceries", "Artifacts", "Enchantments", "Lands", "Planeswalkers" }, keys);
+            Assert.AreEqual(30, Rooms.ShopShelf);
+            var run = Run();
+            run.status = RunState.Status.Map;
+            Rooms.OpenShop(run);
+            run.gold = 100;
+            run.shelves["Lands"] = new List<string> { "Mana Confluence" };
+            run.shelves["Instants"] = new List<string> { "Shock" };
+            Assert.IsTrue(Rooms.Buy(run, "ana", "Shock"), "a card on any stall can be bought");
+            Assert.AreEqual(Rooms.SoldPrefix + "Shock", run.shelves["Instants"][0]);
+            Assert.IsFalse(Rooms.Buy(run, "ana", "Not On A Shelf"));
         }
 
         [Test]

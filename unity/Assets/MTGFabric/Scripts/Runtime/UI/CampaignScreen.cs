@@ -565,8 +565,8 @@ namespace MTGFabric.UI
         HoverPreview preview;
 
         /// <summary>
-        /// The shop after a fight: the team's shelf of 24 cards (hover to read one, click to buy), three pieces of
-        /// equipment for my hero, and Reroll / Healer / Leave. Gold is the team's.
+        /// The shop after a fight: a stall per card type (about 30 cards each; hover to read one, click to buy) and an
+        /// equipment stall (bought gear goes to my gear), then Reroll / Healer / Leave. Gold is the team's.
         /// </summary>
         void DrawShop(RunState run)
         {
@@ -576,90 +576,116 @@ namespace MTGFabric.UI
             if (Theme.Display != null) t.font = Theme.Display;
             Ui.Anchor(t.rectTransform, 0, 0.9f, 0.5f, 1);
             string won = run.lastGold > 0 ? $"<color=#E8B85A>+{run.lastGold} gold</color>   ·   " : "";
-            var a = Ui.Text(body, won + $"Cards {Rooms.ShopCardPrice} gold",
+            var a = Ui.Text(body, won + $"Cards {Rooms.ShopCardPrice} gold" + (shopTab == GearStall ? "   ·   equip gear in DECK › EQUIPMENT" : ""),
                 16, Theme.TextDim, TextAlignmentOptions.BottomLeft);
             Ui.Anchor(a.rectTransform, 0, 0.86f, 0.75f, 0.92f);
 
             if (!run.choices.TryGetValue(session.MyHeroId, out var options)) { Waiting(run); return; }
 
-            // Cards: 8 × 3 grid on the left.
-            var shelf = Ui.Rect(body, "Shelf");
-            Ui.Anchor(shelf, 0, 0.14f, 0.74f, 0.85f);
-            if (run.shopCards.Count == 0)
+            // Stalls: a tab per card type and one for equipment (campaign gear); each holds about 30.
+            var tabs = Ui.Rect(body, "Stalls");
+            Ui.Anchor(tabs, 0, 0.79f, 1, 0.85f);
+            Ui.HRow(tabs, 6, 0, TextAnchor.MiddleLeft, true);
+            foreach (var (key, _) in Rooms.Stalls)
             {
-                var spin = Ui.Spinner(shelf, 40); // being stocked
-                Ui.Anchor(spin, 0.5f, 0.5f, 0.5f, 0.5f);
-                spin.sizeDelta = new Vector2(40, 40);
+                string k = key;
+                string count = run.shelves.TryGetValue(k, out var stall) ? "  " + stall.Count(c => !c.StartsWith(Rooms.SoldPrefix)) : "";
+                MenuScreen.Choice(tabs, k + "<color=#8A93A6>" + count + "</color>", shopTab == k, () => { shopTab = k; Redraw(); });
             }
-            else
-            {
-                Canvas.ForceUpdateCanvases();
-                var size = shelf.rect.size;
-                float cardH = Mathf.Min((size.y - 2 * 10) / 3f, (size.x - 7 * 10) / 8f * 349f / 250f);
-                var grid = shelf.gameObject.AddComponent<GridLayoutGroup>();
-                grid.cellSize = new Vector2(cardH * 250f / 349f, cardH);
-                grid.spacing = new Vector2(10, 10);
-                grid.childAlignment = TextAnchor.MiddleCenter;
-                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; // 8 × 3
-                grid.constraintCount = 8;
-                bool afford = run.gold >= Rooms.ShopCardPrice;
-                foreach (string entry in run.shopCards)
-                {
-                    bool sold = entry.StartsWith(Rooms.SoldPrefix);
-                    string name = sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry;
-                    var frame = CardFrame(shelf, name, grid.cellSize.x);
-                    var card = CardStateFor(name);
-                    var rt = frame.rectTransform;
-                    Hover.Attach(frame.gameObject, () => { Sfx.Play("hover"); hoveredShopCard = name; preview.Show(card, rt, null); },
-                        () => { preview.Hide(); if (hoveredShopCard == name) hoveredShopCard = null; });
-                    if (sold)
-                    {
-                        Ui.GetOrAdd<CanvasGroup>(frame.gameObject).alpha = 0.25f;
-                        continue;
-                    }
-                    if (afford) Ui.Clickable(frame.gameObject, () => { preview.Hide(); Sfx.Play("confirm"); session.Buy(name); });
-                    else Ui.GetOrAdd<CanvasGroup>(frame.gameObject).alpha = 0.5f;
-                }
-            }
+            MenuScreen.Choice(tabs, GearStall + "<color=#8A93A6>  " + run.shopItems.Count(i => !i.StartsWith(Rooms.SoldPrefix)) + "</color>",
+                shopTab == GearStall, () => { shopTab = GearStall; Redraw(); });
 
-            // Equipment: a column on the right.
-            var gear = Ui.Rect(body, "Equipment");
-            Ui.Anchor(gear, 0.76f, 0.14f, 1, 0.85f);
-            Ui.VCol(gear, 10, 0);
-            var head = Ui.Text(gear, "EQUIPMENT", 14, Theme.TextDim, TextAlignmentOptions.BottomLeft);
-            head.characterSpacing = 8;
-            Ui.Size(head, -1, 24);
-            var me = run.Hero(session.MyHeroId);
-            foreach (string entry in run.shopItems)
-            {
-                bool sold = entry.StartsWith(Rooms.SoldPrefix);
-                var item = Items.Find(contentRoot, sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry);
-                if (item == null) continue;
-                var worn = me == null ? null : Items.Of(me, contentRoot).FirstOrDefault(i => i.slot == item.slot && !item.Stacks);
-                string text = $"<b>{item.name}</b>  <size=13><color=#8A93A6>{item.slot}</color></size>\n" +
-                              $"<size=14><color=#C9CED8>{item.about}</color></size>" +
-                              (worn != null && !sold && worn.name != item.name ? $"\n<size=13><color=#E5A04D>Replaces your {worn.name}</color></size>" : "") +
-                              (sold ? "\n<size=14><color=#8A93A6>Sold</color></size>" : $"\n<size=15><color=#E8B85A>{item.price} gold</color></size>");
-                string itemName = item.name;
-                var b = Ui.Button(gear, text, () => session.BuyItem(itemName), 17, "Item " + item.name);
-                var label = b.GetComponentInChildren<TextMeshProUGUI>();
-                label.alignment = TextAlignmentOptions.TopLeft;
-                label.margin = new Vector4(12, 8, 12, 8);
-                b.GetComponent<Image>().color = new Color(0.05f, 0.07f, 0.1f, 0.9f);
-                b.interactable = !sold && run.gold >= item.price;
-                Ui.Size(b, -1, 150, 1);
-            }
-            if (me != null && me.items.Count > 0)
-            {
-                var wearing = Ui.Text(gear, "<color=#8A93A6>Wearing:</color> " + string.Join(", ", me.items), 13, Theme.Text, TextAlignmentOptions.TopLeft);
-                Ui.Size(wearing, -1, 40);
-            }
+            var shelf = Ui.Rect(body, "Shelf");
+            Ui.Anchor(shelf, 0, 0.14f, 1, 0.78f);
+            if (shopTab == GearStall) GearStallView(shelf, run);
+            else CardStallView(shelf, run, shopTab);
 
             // Bottom: reroll, healer, leave.
             var bar = Ui.Rect(body, "Choices");
             Ui.Anchor(bar, 0, 0, 1, 0.12f);
             Ui.HRow(bar, 16, 0, TextAnchor.MiddleCenter);
             foreach (string id in options) OptionButton(bar, run, id, 260, 70);
+        }
+
+        const string GearStall = "Equipment";
+        /// <summary>The shop tab being looked at (a card type from <see cref="Rooms.Stalls"/>, or Equipment).</summary>
+        string shopTab = "Creatures";
+
+        /// <summary>One card stall: its cards in a 10 × 3 grid (hover to read, click to buy); a spinner while stocking.</summary>
+        void CardStallView(RectTransform shelf, RunState run, string key)
+        {
+            if (!run.shelves.TryGetValue(key, out var cards))
+            {
+                var spin = Ui.Spinner(shelf, 40); // being stocked
+                Ui.Anchor(spin, 0.5f, 0.5f, 0.5f, 0.5f);
+                spin.sizeDelta = new Vector2(40, 40);
+                return;
+            }
+            if (cards.Count == 0) { Empty(shelf); return; }
+            Canvas.ForceUpdateCanvases();
+            var size = shelf.rect.size;
+            const int columns = 10, rows = 3;
+            float cardH = Mathf.Min((size.y - (rows - 1) * 10) / rows, (size.x - (columns - 1) * 10) / columns * 349f / 250f);
+            var grid = shelf.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(cardH * 250f / 349f, cardH);
+            grid.spacing = new Vector2(10, 10);
+            grid.childAlignment = TextAnchor.MiddleCenter;
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = columns;
+            bool afford = run.gold >= Rooms.ShopCardPrice;
+            foreach (string entry in cards)
+            {
+                bool sold = entry.StartsWith(Rooms.SoldPrefix);
+                string name = sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry;
+                var frame = CardFrame(shelf, name, grid.cellSize.x);
+                var card = CardStateFor(name);
+                var rt = frame.rectTransform;
+                Hover.Attach(frame.gameObject, () => { Sfx.Play("hover"); hoveredShopCard = name; preview.Show(card, rt, null); },
+                    () => { preview.Hide(); if (hoveredShopCard == name) hoveredShopCard = null; });
+                if (sold)
+                {
+                    Ui.GetOrAdd<CanvasGroup>(frame.gameObject).alpha = 0.25f;
+                    continue;
+                }
+                if (afford) Ui.Clickable(frame.gameObject, () => { preview.Hide(); Sfx.Play("confirm"); session.Buy(name); });
+                else Ui.GetOrAdd<CanvasGroup>(frame.gameObject).alpha = 0.5f;
+            }
+        }
+
+        /// <summary>The equipment stall: campaign gear in a grid. Bought gear goes to my gear (equip it in the deck builder).</summary>
+        void GearStallView(RectTransform shelf, RunState run)
+        {
+            if (run.shopItems.Count == 0) { Empty(shelf); return; }
+            Canvas.ForceUpdateCanvases();
+            var size = shelf.rect.size;
+            const int columns = 6;
+            int rows = Mathf.CeilToInt(run.shopItems.Count / (float)columns);
+            var grid = shelf.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2((size.x - (columns - 1) * 10) / columns, Mathf.Min(120, (size.y - (rows - 1) * 8) / Mathf.Max(1, rows)));
+            grid.spacing = new Vector2(10, 8);
+            grid.childAlignment = TextAnchor.UpperCenter;
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = columns;
+            foreach (string entry in run.shopItems)
+            {
+                bool sold = entry.StartsWith(Rooms.SoldPrefix);
+                var item = Items.Find(contentRoot, sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry);
+                if (item == null) continue;
+                string hp = item.maxHp != 0 ? "  " + Icons.Game(Icons.Heart, "#F87171") + (item.maxHp > 0 ? "+" : "") + item.maxHp : "";
+                string text = $"<b>{item.name}</b>  <size=80%><color=#8A93A6>{item.slot}</color>{hp}</size>\n" +
+                              $"<size=80%><color=#C9CED8>{item.about}</color></size>\n" +
+                              (sold ? "<color=#8A93A6>Sold</color>" : $"<color=#E8B85A>{item.price} gold</color>");
+                string itemName = item.name;
+                var b = Ui.Button(shelf, text, () => { Sfx.Play("confirm"); session.BuyItem(itemName); }, 15, "Item " + item.name);
+                var label = b.GetComponentInChildren<TextMeshProUGUI>();
+                label.alignment = TextAlignmentOptions.TopLeft;
+                label.margin = new Vector4(10, 6, 10, 6);
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 10;
+                label.fontSizeMax = 15;
+                b.GetComponent<Image>().color = new Color(0.05f, 0.07f, 0.1f, 0.9f);
+                b.interactable = !sold && run.gold >= item.price;
+            }
         }
 
         /// <summary>
@@ -850,7 +876,13 @@ namespace MTGFabric.UI
             var deckHead = Ui.Text(body, $"YOUR DECK  <color={countColour}>{me.deck.Count}/{need}</color>" + (problems.Count > 0 ? "   <color=#E5A04D>" + problems[0] + "</color>" : ""),
                 15, Theme.TextDim, TextAlignmentOptions.BottomLeft);
             deckHead.characterSpacing = 6;
-            Ui.Anchor(deckHead.rectTransform, 0.22f, 0.93f, 0.66f, 0.99f);
+            Ui.Anchor(deckHead.rectTransform, 0.22f, 0.93f, 0.48f, 0.99f);
+            // DECK | EQUIPMENT: what the middle column shows.
+            var modes = Ui.Rect(body, "Deck or Equipment");
+            Ui.Anchor(modes, 0.48f, 0.93f, 0.66f, 0.99f);
+            Ui.HRow(modes, 6, 0, TextAnchor.MiddleRight, true);
+            MenuScreen.Choice(modes, "DECK", !gearOpen, () => { gearOpen = false; Redraw(); });
+            MenuScreen.Choice(modes, "EQUIPMENT  <color=#8A93A6>" + (me.items.Count + me.gear.Count) + "</color>", gearOpen, () => { gearOpen = true; Redraw(); });
             var teamHead = Ui.Text(body, "INVENTORY" + (me.deck.Count >= limit ? "   <color=#8A93A6>deck full</color>" : ""),
                 15, Theme.TextDim, TextAlignmentOptions.BottomLeft);
             teamHead.characterSpacing = 6;
@@ -865,11 +897,21 @@ namespace MTGFabric.UI
             deckContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(10, 10, 8, 16);
             Canvas.ForceUpdateCanvases();
             float deckWidth = deckView.rect.width - 20;
-            Sections(deckContent, me.deck, deckWidth, 6, From.Deck, canMove: true);
-            // Drop a card from my things or the shared things on the deck: into the deck.
-            DropZone.Attach(deckView.GetComponent<Image>(), d => d.Kind == CampaignRules.Kinds.Card && d.From != From.Deck && me.deck.Count < limit,
-                d => Move(d.What, true));
-            StatsPanel(deckContent, stats, deckWidth);
+            if (gearOpen)
+            {
+                EquipmentPanel(deckContent, me, deckWidth);
+                // Drop gear here (mine or shared) to put it on.
+                DropZone.Attach(deckView.GetComponent<Image>(), d => d.Kind == CampaignRules.Kinds.Item && d.From != From.Worn,
+                    d => { if (d.From == From.Shared) session.Grab(d.Kind, d.What); else session.Equip(d.What); });
+            }
+            else
+            {
+                Sections(deckContent, me.deck, deckWidth, 6, From.Deck, canMove: true);
+                // Drop a card from my things or the shared things on the deck: into the deck.
+                DropZone.Attach(deckView.GetComponent<Image>(), d => d.Kind == CampaignRules.Kinds.Card && d.From != From.Deck && me.deck.Count < limit,
+                    d => Move(d.What, true));
+                StatsPanel(deckContent, stats, deckWidth);
+            }
             Keep(deckScrollRect, () => deckScroll, v => deckScroll = v);
 
             // Right: my things (packs, equipment, cards), then the shared things anyone can grab. Drag between them, or
@@ -890,16 +932,21 @@ namespace MTGFabric.UI
             var mineCards = me.cards.Where(n => Matches(n, teamFilter)).ToList();
             var sharedCards = run.inventory.Where(n => Matches(n, teamFilter)).ToList();
 
-            var mine = Zone(teamContent, "MINE", me.cards.Count + me.packs.Count,
-                d => d.From != From.Mine && (d.From == From.Deck || d.From == From.Shared),
-                d => { if (d.From == From.Deck) Move(d.What, false); else session.Grab(d.Kind, d.What); });
+            var mine = Zone(teamContent, "MINE", me.cards.Count + me.packs.Count + me.gear.Count,
+                d => d.From != From.Mine && (d.From == From.Deck || d.From == From.Shared || d.From == From.Worn),
+                d =>
+                {
+                    if (d.From == From.Deck) Move(d.What, false);
+                    else if (d.From == From.Worn) session.Unequip(d.What);
+                    else session.Grab(d.Kind, d.What);
+                });
             Packs(mine, me.packs, From.Mine, sideWidth);
-            ItemTiles(mine, me.items, From.Mine);
-            if (me.cards.Count == 0 && me.packs.Count == 0 && me.items.Count == 0) Empty(mine);
+            ItemTiles(mine, me.gear, From.Mine);
+            if (me.cards.Count == 0 && me.packs.Count == 0 && me.gear.Count == 0) Empty(mine);
             Sections(mine, mineCards, sideWidth, 3, From.Mine, canMove: me.deck.Count < limit);
 
             var shared = Zone(teamContent, "SHARED", run.inventory.Count + run.sharedPacks.Count + run.teamItems.Count,
-                d => d.From == From.Mine || d.From == From.Deck,
+                d => d.From == From.Mine || d.From == From.Deck || d.From == From.Worn,
                 d => session.Share(d.Kind, d.What));
             Packs(shared, run.sharedPacks, From.Shared, sideWidth);
             ItemTiles(shared, run.teamItems, From.Shared);
@@ -911,7 +958,7 @@ namespace MTGFabric.UI
         /// <summary>Where a card or pack lies in the deck builder (and so what clicking or dragging it does).</summary>
         static class From
         {
-            public const string Deck = "deck", Mine = "mine", Shared = "shared";
+            public const string Deck = "deck", Mine = "mine", Shared = "shared", Worn = "worn";
         }
 
         /// <summary>A titled box in the inventory column that takes drops (see <see cref="DropZone"/>).</summary>
@@ -953,27 +1000,91 @@ namespace MTGFabric.UI
             }
         }
 
-        /// <summary>Equipment as small tiles (name, slot, max HP); shared pieces are put on with a click.</summary>
-        void ItemTiles(RectTransform zone, List<string> items, string from)
+        /// <summary>
+        /// Equipment as small tiles (name, slot, max HP). Click: my gear is put on, a worn item comes off, a shared piece
+        /// goes to my gear. Drag between MINE, SHARED and the equipment panel.
+        /// </summary>
+        void ItemTiles(RectTransform zone, List<string> items, string from, float width = 150)
         {
             if (items.Count == 0) return;
             var row = Ui.Rect(zone, "Items");
             var grid = row.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(150, 44);
+            grid.cellSize = new Vector2(width, 44);
             grid.spacing = new Vector2(6, 6);
             foreach (string name in items)
             {
-                var item = Items.Find(contentRoot, name);
-                var tile = Ui.Round(Ui.Panel(row, "Item " + name, new Color(0.1f, 0.12f, 0.16f, 0.95f)));
-                string hp = item != null && item.maxHp != 0 ? "  " + Icons.Game(Icons.Heart, "#F87171") + (item.maxHp > 0 ? "+" : "") + item.maxHp : "";
-                var t = Ui.Text(tile.transform, "<b>" + name + "</b>\n<size=80%><color=#8A93A6>" + (item?.slot ?? "") + "</color>" + hp + "</size>", 13, Theme.Text, TextAlignmentOptions.MidlineLeft);
-                Ui.Stretch(t.rectTransform, 8, 2, 6, 2);
-                t.raycastTarget = false;
-                Tooltip.Attach(tile, "<b>" + name + "</b>" + (item?.about != null ? "\n" + item.about : ""));
-                Draggable.Attach(tile.gameObject, CampaignRules.Kinds.Item, name, from);
-                string n = name;
-                if (from == From.Shared) Ui.Clickable(tile.gameObject, () => session.Grab(CampaignRules.Kinds.Item, n));
+                var tile = ItemTile(row, name, from);
+                Juice.HoverGrow(tile.gameObject, 1.04f);
             }
+        }
+
+        Image ItemTile(RectTransform parent, string name, string from)
+        {
+            var item = Items.Find(contentRoot, name);
+            var tile = Ui.Round(Ui.Panel(parent, "Item " + name, new Color(0.1f, 0.12f, 0.16f, 0.95f)));
+            string hp = item != null && item.maxHp != 0 ? "  " + Icons.Game(Icons.Heart, "#F87171") + (item.maxHp > 0 ? "+" : "") + item.maxHp : "";
+            var t = Ui.Text(tile.transform, "<b>" + name + "</b>\n<size=80%><color=#8A93A6>" + (item?.slot ?? "") + "</color>" + hp + "</size>", 13, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            Ui.Stretch(t.rectTransform, 8, 2, 6, 2);
+            t.raycastTarget = false;
+            string action = from == From.Mine ? "Click to equip" : from == From.Worn ? "Click to take off" : "Click to take";
+            Tooltip.Attach(tile, "<b>" + name + "</b>" + (item?.about != null ? "\n" + item.about : "") + "\n<color=#8A93A6>" + action + "</color>");
+            Draggable.Attach(tile.gameObject, CampaignRules.Kinds.Item, name, from);
+            string n = name;
+            if (from == From.Shared) Ui.Clickable(tile.gameObject, () => { Sfx.Play("select"); session.Grab(CampaignRules.Kinds.Item, n); });
+            else if (from == From.Mine) Ui.Clickable(tile.gameObject, () => { Sfx.Play("confirm"); session.Equip(n); });
+            else if (from == From.Worn) Ui.Clickable(tile.gameObject, () => { Sfx.Play("select"); session.Unequip(n); });
+            return tile;
+        }
+
+        bool gearOpen;
+        static readonly string[] Slots = { "Neck", "Left", "Right", "Body", "Boots" };
+
+        /// <summary>
+        /// The deck builder's EQUIPMENT view: one box per slot with what I wear (click to take it off), my bags, then my
+        /// gear (click to put on; what I wore in that slot goes back to my gear), and what it all adds up to.
+        /// </summary>
+        void EquipmentPanel(RectTransform content, Hero me, float width)
+        {
+            var worn = Items.Of(me, contentRoot).ToList();
+            var head = Ui.Text(content, "WEARING", 15, Theme.Gold, TextAlignmentOptions.BottomLeft);
+            head.characterSpacing = 6;
+            Ui.Size(head, -1, 28);
+            var slots = Ui.Rect(content, "Slots");
+            var grid = slots.gameObject.AddComponent<GridLayoutGroup>();
+            float cell = (width - 4 * 8) / 5;
+            grid.cellSize = new Vector2(cell, 86);
+            grid.spacing = new Vector2(8, 8);
+            foreach (string slot in Slots)
+            {
+                var box = Ui.Round(Ui.Panel(slots, "Slot " + slot, new Color(0.03f, 0.04f, 0.06f, 0.7f)));
+                Ui.Ornament(box.rectTransform, 12, 0.35f, 2);
+                var label = Ui.Text(box.transform, slot.ToUpperInvariant(), 12, Theme.TextDim, TextAlignmentOptions.TopLeft);
+                Ui.Stretch(label.rectTransform, 10, 0, 10, 6);
+                label.characterSpacing = 4;
+                label.raycastTarget = false;
+                var on = worn.FirstOrDefault(i => i.slot == slot);
+                if (on == null) continue;
+                var tile = ItemTile(box.rectTransform, on.name, From.Worn);
+                Ui.Stretch(tile.rectTransform, 6, 6, 6, 28);
+            }
+            var bags = worn.Where(i => i.Stacks).Select(i => i.name).ToList();
+            if (bags.Count > 0)
+            {
+                var bagHead = Ui.Text(content, "BAGS", 13, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+                bagHead.characterSpacing = 6;
+                Ui.Size(bagHead, -1, 24);
+                ItemTiles(content, bags, From.Worn, (width - 3 * 6) / 4);
+            }
+            var totals = Ui.Text(content,
+                Icons.Game(Icons.Heart, "#F87171") + $"  {me.hp}/{me.maxHp}      " + Icons.Game(Icons.Cards) + $"  {CampaignRules.DeckLimit(me)} card deck",
+                18, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            Ui.Size(totals, -1, 40);
+
+            var gearHead = Ui.Text(content, "MY GEAR  <color=#8A93A6>" + me.gear.Count + "</color>", 15, Theme.Gold, TextAlignmentOptions.BottomLeft);
+            gearHead.characterSpacing = 6;
+            Ui.Size(gearHead, -1, 28);
+            if (me.gear.Count == 0) { Empty(content); return; }
+            ItemTiles(content, me.gear, From.Mine, (width - 3 * 6) / 4);
         }
 
         /// <summary>Cards grouped by type: a header per section ("CREATURE 14"), then the pictures, ×N on repeats.</summary>

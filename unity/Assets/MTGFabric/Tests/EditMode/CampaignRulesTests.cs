@@ -138,7 +138,7 @@ namespace MTGFabric.Tests
             Assert.AreEqual(1, run.stats.fights.Count);
             Assert.IsTrue(run.stats.fights[0].won);
             run.gold = 50;
-            run.shopCards.Add("Shock");
+            run.shelves["Instants"] = new List<string> { "Shock" };
             Assert.IsTrue(Rooms.Buy(run, "ben", "Shock"));
             Assert.AreEqual(Rooms.ShopCardPrice, run.stats.goldSpent);
             Assert.AreEqual(1, run.stats.Of("ben").cardsBought);

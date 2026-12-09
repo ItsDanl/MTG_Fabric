@@ -233,7 +233,9 @@ namespace MTGFabric.Campaign
                     run.sharedPacks.Add(pack);
                     return true;
                 case Kinds.Item:
-                    if (!Items.Unequip(h, what, contentRoot)) return false;
+                    // From the hero's gear, or off their body first (its max HP goes with it).
+                    if (!h.gear.Contains(what) && !Items.UnequipToGear(h, what, contentRoot)) return false;
+                    h.gear.Remove(what);
                     run.teamItems.Add(what);
                     return true;
             }
@@ -261,17 +263,26 @@ namespace MTGFabric.Campaign
                     h.packs.Add(pack);
                     return true;
                 case Kinds.Item:
-                    var item = Items.Find(contentRoot, what);
-                    if (item == null || !run.teamItems.Remove(what)) return false;
-                    if (!item.Stacks)
-                    {
-                        var worn = Items.Of(h, contentRoot).FirstOrDefault(i => i.slot == item.slot);
-                        if (worn != null && Items.Unequip(h, worn.name, contentRoot)) run.teamItems.Add(worn.name);
-                    }
-                    Items.Equip(h, item, contentRoot);
+                    // Into the hero's gear: they equip it in the deck builder.
+                    if (!run.teamItems.Remove(what)) return false;
+                    h.gear.Add(what);
                     return true;
             }
             return false;
+        }
+
+        /// <summary>Deck building: put on a piece of the hero's gear (what they wore in that slot goes back to their gear).</summary>
+        public static bool Equip(RunState run, string heroId, string item, string contentRoot)
+        {
+            var h = run.Hero(heroId);
+            return CanBuildDecks(run) && h != null && item != null && Items.EquipFromGear(h, item, contentRoot);
+        }
+
+        /// <summary>Deck building: take off an item the hero wears, into their gear.</summary>
+        public static bool Unequip(RunState run, string heroId, string item, string contentRoot)
+        {
+            var h = run.Hero(heroId);
+            return CanBuildDecks(run) && h != null && item != null && Items.UnequipToGear(h, item, contentRoot);
         }
 
         /// <summary>Opens one of the hero's packs: its 15 cards go to the hero's own cards. Any time, even mid-fight.</summary>

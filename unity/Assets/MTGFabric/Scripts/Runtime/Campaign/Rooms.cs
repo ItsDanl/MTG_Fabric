@@ -20,7 +20,26 @@ namespace MTGFabric.Campaign
     public static class Rooms
     {
         public const int RestHeal = 4, TrainMaxHp = 1;
-        public const int ShopCardPrice = 12, ShopHealPrice = 10, ShopHeal = 3, ShopShelf = 24, ShopItems = 3;
+        public const int ShopCardPrice = 12, ShopHealPrice = 10, ShopHeal = 3, ShopShelf = 30, ShopItems = 30;
+
+        /// <summary>
+        /// The shop's card stalls, one per card type: (key, Scryfall filter). Each holds <see cref="ShopShelf"/> Standard
+        /// cards of that type; the Equipment stall (campaign gear) is <see cref="RunState.shopItems"/>.
+        /// </summary>
+        public static readonly (string key, string filter)[] Stalls =
+        {
+            ("Creatures", "t:creature"),
+            ("Instants", "t:instant"),
+            ("Sorceries", "t:sorcery"),
+            ("Artifacts", "t:artifact -t:creature"),
+            ("Enchantments", "t:enchantment -t:creature"),
+            ("Lands", "t:land -t:basic"),
+            ("Planeswalkers", "t:planeswalker"),
+        };
+
+        /// <summary>A card on any stall (sold or not): which stall's shelf holds it, or null.</summary>
+        public static List<string> ShelfOf(RunState run, string card) =>
+            run.shelves.Values.FirstOrDefault(shelf => shelf.Contains(card));
         public const int HoardGold = 25, HoardCurse = 4, ArmoryCost = 2, WellPrice = 15, SeerPrice = 10;
 
         /// <summary>A reroll costs more each time in the same shop: 10, 15, 20, ...</summary>
@@ -107,6 +126,7 @@ namespace MTGFabric.Campaign
             run.rewards.Clear();
             run.eventId = null;
             run.room = Encounter.Kinds.Shop;
+            run.shelves.Clear();
             run.shopCards.Clear();
             run.shopItems.Clear();
             run.rerolls = 0;
@@ -122,7 +142,7 @@ namespace MTGFabric.Campaign
             switch (optionId)
             {
                 case "heal": return run.gold >= ShopHealPrice && hero != null && hero.hp < hero.maxHp;
-                case "reroll": return run.gold >= RerollCost(run) && run.shopCards.Count > 0;
+                case "reroll": return run.gold >= RerollCost(run) && run.shelves.Count > 0;
                 case "gambler.bet": return run.gold >= 20;
                 case "well.wish": return run.gold >= WellPrice;
                 case "seer.read": return run.gold >= SeerPrice && run.foresight == 0;
@@ -152,7 +172,8 @@ namespace MTGFabric.Campaign
                     run.stats.goldSpent += RerollCost(run);
                     run.stats.rerolls++;
                     run.rerolls++;
-                    run.shopCards.Clear(); // the host stocks the shelf again
+                    run.shelves.Clear(); // the host stocks every stall again
+                    run.shopCards.Clear();
                     run.shopItems.Clear();
                     return true;
                 case "glade.rest": CampaignRules.Heal(run, hero, 3); break;
@@ -169,10 +190,12 @@ namespace MTGFabric.Campaign
                 case "hoard.take": run.gold += HoardGold; run.stats.goldEarned += HoardGold; run.curse += HoardCurse; break;
                 case "armory.take":
                 {
-                    var worn = new HashSet<string>(hero.items);
-                    var pool = (items ?? new List<Item>()).Where(i => !i.Stacks && !worn.Contains(i.name) && i.price <= 120).ToList();
+                    var owned = new HashSet<string>(hero.items.Concat(hero.gear));
+                    var pool = (items ?? new List<Item>()).Where(i => !i.Stacks && !owned.Contains(i.name) && i.price <= 120).ToList();
                     if (pool.Count == 0) return false;
-                    Items.Equip(hero, pool[rng.Next(pool.Count)], contentRoot);
+                    var found = pool[rng.Next(pool.Count)];
+                    Items.Remember(found);
+                    hero.gear.Add(found.name); // into the hero's gear: equip it in the deck builder
                     hero.hp = Math.Max(1, hero.hp - ArmoryCost);
                     break;
                 }
@@ -198,18 +221,19 @@ namespace MTGFabric.Campaign
         /// <summary>Shop: buy a card off the shelf into the buyer's own cards (they can share it).</summary>
         public static bool Buy(RunState run, string heroId, string card)
         {
-            if (!IsShop(run) || !run.choices.ContainsKey(heroId) || card == null || !run.shopCards.Contains(card)) return false;
+            var shelf = card == null ? null : ShelfOf(run, card);
+            if (!IsShop(run) || !run.choices.ContainsKey(heroId) || shelf == null) return false;
             if (run.gold < ShopCardPrice) return false;
             run.gold -= ShopCardPrice;
             run.stats.goldSpent += ShopCardPrice;
             run.stats.cardsBought++;
             run.stats.Of(heroId).cardsBought++;
-            run.shopCards[run.shopCards.IndexOf(card)] = SoldPrefix + card; // stays on the shelf, marked sold
+            shelf[shelf.IndexOf(card)] = SoldPrefix + card; // stays on the shelf, marked sold
             (run.Hero(heroId)?.cards ?? run.inventory).Add(card);
             return true;
         }
 
-        /// <summary>Shop: a hero buys a piece of equipment and wears it at once (see <see cref="Items.Equip"/>).</summary>
+        /// <summary>Shop: a hero buys a piece of equipment into their gear (they equip it in the deck builder).</summary>
         public static bool BuyItem(RunState run, string heroId, Item item, string contentRoot)
         {
             var hero = run.Hero(heroId);
@@ -220,15 +244,16 @@ namespace MTGFabric.Campaign
             run.stats.itemsBought++;
             run.stats.Of(heroId).itemsBought++;
             run.shopItems[run.shopItems.IndexOf(item.name)] = SoldPrefix + item.name;
-            Items.Equip(hero, item, contentRoot);
+            Items.Remember(item);
+            hero.gear.Add(item.name);
             return true;
         }
 
-        /// <summary>Stocks the shop's equipment: <see cref="ShopItems"/> random items (none the team already wears).</summary>
+        /// <summary>Stocks the shop's equipment: up to <see cref="ShopItems"/> random items (none the team already owns).</summary>
         public static void StockItems(RunState run, List<Item> all, Random rng)
         {
-            var worn = new HashSet<string>(run.heroes.SelectMany(h => h.items));
-            run.shopItems = all.Where(i => !worn.Contains(i.name) || i.Stacks).OrderBy(_ => rng.Next()).Take(ShopItems).Select(i => i.name).ToList();
+            var owned = new HashSet<string>(run.heroes.SelectMany(h => h.items.Concat(h.gear)).Concat(run.teamItems));
+            run.shopItems = all.Where(i => !owned.Contains(i.name) || i.Stacks).OrderBy(_ => rng.Next()).Take(ShopItems).Select(i => i.name).ToList();
         }
 
         static void Done(RunState run, string heroId)
@@ -236,6 +261,7 @@ namespace MTGFabric.Campaign
             run.choices.Remove(heroId);
             if (run.choices.Count > 0) return;
             run.rewards.Clear();
+            run.shelves.Clear();
             run.shopCards.Clear();
             run.shopItems.Clear();
             run.room = null;
