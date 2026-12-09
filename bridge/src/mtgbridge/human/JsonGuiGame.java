@@ -599,31 +599,39 @@ public class JsonGuiGame extends AbstractGuiGame {
     public boolean isUiSetToSkipPhase(PlayerView playerTurn, PhaseType phase) {
         boolean myTurn = playerTurn != null && myPlayerIds.contains(playerTurn.getId());
         if ((myTurn ? stopsOnMyTurn : stopsOnOthersTurns).contains(phase)) return false;
-        // Arena's smart stop: creatures attack you and you hold something you could cast right now (a flash creature,
-        // a combat trick, Qasali Ambusher's free cast): stop after attackers are declared, before blocks, even with no
-        // stop set there. Forge skips an unset step whatever you hold, so that moment used to pass by unseen.
-        return !(!myTurn && phase == PhaseType.COMBAT_DECLARE_ATTACKERS && attackedWithAnswer());
+        // Smart stops (Arena): Forge skips every step that isn't a set stop, whatever you could do there, and few
+        // stops are set by default. So in the two combat steps where answers happen - after attackers are declared,
+        // after blockers are declared - stop whenever you're in the fight (attacking, or being attacked) and Forge's
+        // own scan says you can act. No card is special-cased: flash creatures, tricks, removal, activated abilities
+        // and free casts (Qasali Ambusher) all count. With nothing to do, the step still passes.
+        boolean combatStep = phase == PhaseType.COMBAT_DECLARE_ATTACKERS || phase == PhaseType.COMBAT_DECLARE_BLOCKERS;
+        return !(combatStep && inCombat() && canAct());
+    }
+
+    /** One of my players attacks, or is attacked (they or a permanent they control). */
+    private boolean inCombat() {
+        GameView gv = getGameView();
+        if (gv == null || gv.getCombat() == null) return false;
+        for (CardView attacker : gv.getCombat().getAttackers()) {
+            PlayerView attacking = attacker.getController();
+            if (attacking != null && myPlayerIds.contains(attacking.getId())) return true;
+            GameEntityView defender = gv.getCombat().getDefender(attacker);
+            if (defender instanceof PlayerView && myPlayerIds.contains(defender.getId())) return true;
+            if (defender instanceof CardView) {
+                PlayerView controller = ((CardView) defender).getController();
+                if (controller != null && myPlayerIds.contains(controller.getId())) return true;
+            }
+        }
+        return false;
     }
 
     /**
-     * Something attacks one of my players (or a permanent they control), and one of my players can act now. The
-     * "can act" flag is Forge's own scan of hand, battlefield and flashback (it's what lights cards up as playable),
-     * refreshed right before Forge asks whether to skip this step.
+     * One of my players can act now: Forge's own scan of hand, battlefield and flashback (the one that lights cards
+     * up as playable), refreshed right before Forge asks whether to skip this step.
      */
-    private boolean attackedWithAnswer() {
+    private boolean canAct() {
         GameView gv = getGameView();
-        if (gv == null || gv.getCombat() == null) return false;
-        boolean attacked = false;
-        for (CardView attacker : gv.getCombat().getAttackers()) {
-            GameEntityView defender = gv.getCombat().getDefender(attacker);
-            if (defender instanceof PlayerView) attacked = myPlayerIds.contains(defender.getId());
-            else if (defender instanceof CardView) {
-                PlayerView controller = ((CardView) defender).getController();
-                attacked = controller != null && myPlayerIds.contains(controller.getId());
-            }
-            if (attacked) break;
-        }
-        if (!attacked || gv.getPlayers() == null) return false;
+        if (gv == null || gv.getPlayers() == null) return false;
         for (PlayerView p : gv.getPlayers())
             if (myPlayerIds.contains(p.getId()) && p.hasAvailableActions()) return true;
         return false;

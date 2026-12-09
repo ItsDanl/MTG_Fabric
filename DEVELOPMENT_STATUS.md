@@ -326,6 +326,12 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
     `Theme.OrnateFrame` / `Theme.Flourish`, `Ui.Ornament`, `Ui.Flourishes`, `TitleFlourish`). Victory / Defeat
     sounds: Kenney Music Jingles, pizzicato (rising for win, falling for lose; picked by pitch analysis).
   - Old saves (no difficulty) keep 10 health for heroes who join later. Test board 14: tapped glows + Cavern of Souls.
+- **Smart combat stops (2026-12-08, tested in Unity).** Root cause of "can't cast Qasali Ambusher when attacked":
+  Forge skips every step that isn't a set stop, whatever you hold, and our default stops are few (opponents' turns:
+  end step only). `JsonGuiGame.isUiSetToSkipPhase` now also stops in COMBAT_DECLARE_ATTACKERS and
+  COMBAT_DECLARE_BLOCKERS when one of your players is in the combat (attacking or attacked) and Forge's own
+  available-actions scan says you can act. No card special-cased. Verified: board 15 (Qasali cast free before
+  blocks), board 10 (Giant Growth window after the AI blocks).
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
