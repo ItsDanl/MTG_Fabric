@@ -74,7 +74,8 @@ namespace MTGFabric.Engine
             {
                 if (!http.DefaultRequestHeaders.Contains("User-Agent")) http.DefaultRequestHeaders.Add("User-Agent", "MTG-Fabric-updater");
                 string json = await http.GetStringAsync(ManifestUrl + "?t=" + DateTime.UtcNow.Ticks).ConfigureAwait(false);
-                Latest = JsonConvert.DeserializeObject<Manifest>(json);
+                // Windows PowerShell writes a UTF-8 byte-order mark ("\uFEFF") that Newtonsoft refuses: drop it.
+                Latest = JsonConvert.DeserializeObject<Manifest>(json.TrimStart('\uFEFF'));
                 Status = null;
             }
             catch (Exception e)

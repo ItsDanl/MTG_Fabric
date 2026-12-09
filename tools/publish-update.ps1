@@ -47,7 +47,8 @@ $latest = [ordered]@{
     engine = [ordered]@{ version = $v.engine; url = "$base/engine-$($v.engine)/$(Split-Path -Leaf $engineZip)"; size = (Get-Item $engineZip).Length }
 }
 $file = Join-Path $dist 'latest.json'
-$latest | ConvertTo-Json | Set-Content $file -Encoding utf8
+# Without a byte-order mark: Windows PowerShell's "-Encoding utf8" adds one, which JSON readers may refuse.
+[System.IO.File]::WriteAllText($file, ($latest | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
 if (-not (Release-Exists 'updates')) {
     gh release create updates --repo $Repo --title 'Update check' --notes 'latest.json: what MTG Fabric checks for updates. Not a download.' --prerelease
     if ($LASTEXITCODE -ne 0) { throw "Couldn't create the updates release." }
