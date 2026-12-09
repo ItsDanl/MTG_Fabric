@@ -332,6 +332,16 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   COMBAT_DECLARE_BLOCKERS when one of your players is in the combat (attacking or attacked) and Forge's own
   available-actions scan says you can act. No card special-cased. Verified: board 15 (Qasali cast free before
   blocks), board 10 (Giant Growth window after the AI blocks).
+- **Campaign shop stalls, gear, ready packs (2026-12-08 night, tested in Unity, 83 EditMode tests pass).**
+  - Shop: a tab per card type (`Rooms.Stalls`: Creatures, Instants, Sorceries, Artifacts, Enchantments, Lands,
+    Planeswalkers; 30 Standard cards each from one Scryfall search per stall, `RunState.shelves`) + Equipment
+    (up to 30 pieces of gear the team doesn't own).
+  - Gear: `Hero.gear` = owned, not worn. Buying, the Armory event and grabbing from SHARED put gear there. Deck builder
+    DECK | EQUIPMENT: five slots + bags (click to take off), my gear (click/drag to put on; the old piece returns).
+    `Items.EquipFromGear` / `UnequipToGear` change max HP and HP symmetrically (swapping never heals). Messages
+    `equip` / `unequip`.
+  - Packs: the host keeps one pack per human ready (`CampaignHost.PrepPacks`, every frame), so a won fight hands
+    them out at once (verified: the pack was there the moment Continue was clicked).
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
