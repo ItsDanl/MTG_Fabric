@@ -53,6 +53,7 @@ namespace MTGFabric.UI
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 8;
             Ui.Anchor(title.rectTransform, 0.1f, 0.88f, 0.9f, 0.96f);
+            Ui.Flourishes(title, 220);
 
             string port = ForgeServerSettings.HostPort + "–" + (ForgeServerSettings.HostPort + 1);
 
@@ -143,12 +144,14 @@ namespace MTGFabric.UI
         {
             var card = Ui.Round(Ui.Panel(root, heading, new Color(0.05f, 0.07f, 0.1f, 0.95f), false)).rectTransform;
             Ui.Anchor(card, x0, 0.16f, x1, 0.85f);
+            Ui.Ornament(card, 20, 0.5f);
             var head = Ui.Text(card, Icons.Game(icon) + "  " + heading, 22, Theme.Gold, TextAlignmentOptions.TopLeft);
             if (Theme.Display != null) head.font = Theme.Display;
             Ui.Anchor(head.rectTransform, 0, 1, 1, 1);
             head.rectTransform.offsetMin = new Vector2(28, -64);
             head.rectTransform.offsetMax = new Vector2(-28, -24);
-            var body = Ui.Text(card, steps, 18, Theme.Text, TextAlignmentOptions.TopLeft);
+            var body = Ui.Text(card, steps, 21, Theme.Text, TextAlignmentOptions.TopLeft);
+            body.lineSpacing = 6;
             Ui.Stretch(body.rectTransform, 28, 150, 28, 76);
             return card;
         }

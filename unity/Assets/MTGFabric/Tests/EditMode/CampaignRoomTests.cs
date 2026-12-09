@@ -12,9 +12,9 @@ namespace MTGFabric.Tests
         static RunState At(string kind)
         {
             var run = new RunState { status = RunState.Status.Map };
-            run.heroes.Add(new Hero { id = "ana", name = "Ana", hp = 4 });
-            run.heroes.Add(new Hero { id = "ben", name = "Ben", hp = 9 });
-            run.heroes.Add(new Hero { id = "ai1", name = "Ally", ai = true, hp = 2 });
+            run.heroes.Add(new Hero { id = "ana", name = "Ana", hp = 4, maxHp = 10 });
+            run.heroes.Add(new Hero { id = "ben", name = "Ben", hp = 9, maxHp = 10 });
+            run.heroes.Add(new Hero { id = "ai1", name = "Ally", ai = true, hp = 2, maxHp = 10 });
             run.hand.Add(new Encounter { id = 1, kind = kind });
             CampaignRules.MoveTo(run, 1);
             Rooms.Enter(run, new Random(1));
@@ -98,7 +98,7 @@ namespace MTGFabric.Tests
         public void AHeroWithABadDeckCantVote()
         {
             var run = new RunState { status = RunState.Status.Map };
-            run.heroes.Add(new Hero { id = "ana" });
+            run.heroes.Add(new Hero { id = "ana", hp = 10, maxHp = 10 });
             for (int i = 0; i < 39; i++) run.Hero("ana").deck.Add("Swamp");
             run.hand.Add(new Encounter { id = 1, kind = Encounter.Kinds.Battle });
             Assert.IsFalse(CampaignRules.Vote(run, "ana", 1));
@@ -109,7 +109,7 @@ namespace MTGFabric.Tests
         [Test]
         public void NewEquipmentReplacesTheSameSlot()
         {
-            var hero = new Hero();
+            var hero = new Hero { hp = 10, maxHp = 10 }; // these numbers were set for 10-health heroes
             var iron = new Item { name = "Iron Armor", slot = "Body", maxHp = 2 };
             var dark = new Item { name = "Dark Armor", slot = "Body", maxHp = -2 };
             Items.Equip(hero, iron, null);
@@ -146,7 +146,7 @@ namespace MTGFabric.Tests
         public void AnEventCardOpensTheEventItShows()
         {
             var run = new RunState { status = RunState.Status.Map };
-            run.heroes.Add(new Hero { id = "ana" });
+            run.heroes.Add(new Hero { id = "ana", hp = 10, maxHp = 10 });
             run.hand.Add(new Encounter { id = 1, kind = Encounter.Kinds.Event, eventId = "seer" });
             CampaignRules.MoveTo(run, 1);
             Rooms.Enter(run, new Random(5));

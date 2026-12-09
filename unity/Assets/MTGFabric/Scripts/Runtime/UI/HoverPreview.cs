@@ -30,6 +30,12 @@ namespace MTGFabric.UI
         /// <summary>What the preview is shown next to (null when hidden).</summary>
         public RectTransform Anchor => panel.gameObject.activeSelf ? anchor : null;
         float showAt = -1;
+        /// <summary>A pending hide (see <see cref="HideSoon"/>); -1 = none.</summary>
+        float hideAt = -1;
+        /// <summary>Placed at least once for this card: later frames ease toward the spot instead of jumping.</summary>
+        bool placed;
+        /// <summary>Which side of the card the preview took when it appeared (kept: no flipping back and forth).</summary>
+        bool sideRight;
         int cardId = int.MinValue;
         string cardName;
         bool inHand, atPointer, besideRow;
@@ -199,6 +205,8 @@ namespace MTGFabric.UI
             if (faceHolder != null && faceHolder.gameObject.activeSelf && (cardId != card.id || cardName != card.name))
                 faceHolder.gameObject.SetActive(false); // a real card after an encounter card
             if (detailsOnly) { NotDetails(); cardId = int.MinValue; }
+            hideAt = -1; // the same card again right after leaving it (it was redrawn): keep showing, no flicker
+            if (anchor != near || inHand != hand || atPointer || besideRow) placed = false;
             atPointer = false;
             besideRow = false;
             inHand = hand;
@@ -214,6 +222,7 @@ namespace MTGFabric.UI
                     face: card.back != null);
                 showAt = Time.unscaledTime + (hand ? 0 : Delay);
                 group.alpha = 0;
+                placed = false;
                 panel.gameObject.SetActive(true);
             }
         }
@@ -261,8 +270,20 @@ namespace MTGFabric.UI
             shadow.gameObject.SetActive(true);
         }
 
+        /// <summary>
+        /// Hide unless the pointer comes back within a moment. A card that is redrawn under the pointer (the board
+        /// changed) sends "left" then "entered" again; hiding at once made the preview flicker and jump.
+        /// </summary>
+        public void HideSoon(float seconds = 0.12f)
+        {
+            if (!panel.gameObject.activeSelf) return;
+            if (hideAt < 0) hideAt = Time.unscaledTime + seconds;
+        }
+
         public void Hide()
         {
+            hideAt = -1;
+            placed = false;
             if (faceHolder != null) faceHolder.gameObject.SetActive(false);
             if (detailsOnly) NotDetails();
             cardId = int.MinValue;
@@ -274,6 +295,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (anchor == null || !anchor.gameObject.activeInHierarchy || HandCard.Held) { Hide(); return; }
+            if (hideAt > 0 && Time.unscaledTime >= hideAt) { Hide(); return; }
             if (showAt < 0 || Time.unscaledTime < showAt) return;
             if (group.alpha < 1) { group.alpha = 1; panel.SetAsLastSibling(); }
             var layer = (RectTransform)panel.parent;
@@ -332,13 +354,18 @@ namespace MTGFabric.UI
             }
             else
             {
-                bool right = at.x < layer.rect.center.x;
+                if (!placed) sideRight = at.x < layer.rect.center.x; // chosen once per card: never flips while shown
+                bool right = sideRight;
                 centre = new Vector2(at.x + (right ? half + w / 2 : -half - w / 2), at.y);
                 textRight = right;
             }
             centre.x = Mathf.Clamp(centre.x, layer.rect.xMin + w / 2 + 8, layer.rect.xMax - w / 2 - 8);
             centre.y = Mathf.Clamp(centre.y, layer.rect.yMin + h / 2 + 8, layer.rect.yMax - h / 2 - 8);
-            panel.anchoredPosition = centre;
+            // The card under it can move (the board re-arranges as things happen): glide after it, don't jump.
+            panel.anchoredPosition = placed
+                ? Vector2.Lerp(panel.anchoredPosition, centre, 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime))
+                : centre;
+            placed = true;
 
             // The text column beside the image, on the open side, top-aligned with the card.
             side.anchorMin = side.anchorMax = new Vector2(textRight ? 1 : 0, 1);

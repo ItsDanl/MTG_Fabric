@@ -67,6 +67,8 @@ namespace MTGFabric.UI
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 8;
             Ui.Size(title, -1, 48);
+            Ui.Flourishes(title, 90, 16);
+            Ui.Ornament(panel, 22);
             list = Ui.Rect(panel, "Buttons");
             var v = Ui.VCol(list, 10, 0);
             v.childForceExpandHeight = false;

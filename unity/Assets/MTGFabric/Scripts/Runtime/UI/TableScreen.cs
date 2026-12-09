@@ -612,9 +612,9 @@ namespace MTGFabric.UI
             if (edgeGlow == null) return;
             float t = Time.unscaledTime;
             float wave = 0.5f + 0.5f * Mathf.Sin(t * 2.6f);
-            float target = awaitingMe ? 0.16f + 0.12f * wave : 0;
+            float target = awaitingMe ? 0.3f + 0.2f * wave : 0; // strong enough to notice on a dark table
             var g = edgeGlow.color;
-            float a = Mathf.MoveTowards(g.a, target, Time.unscaledDeltaTime * 0.8f);
+            float a = Mathf.MoveTowards(g.a, target, Time.unscaledDeltaTime * 1.6f);
             edgeGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, a);
             if (bannerEdge != null)
                 bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, awaitingMe ? 0.55f + 0.45f * wave : 0.45f);
@@ -888,6 +888,7 @@ namespace MTGFabric.UI
             CardWidget.SelectableIcon = attacking ? Icons.Game(Icons.Sword) : blocking ? Icons.Game(Icons.Shield) : null;
 
             text = text.Replace("card(s)", "cards");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\b1 cards\b", "1 card"); // Forge: "Select 1 cards"
             // The Pay 2 life button says it: Forge's "click on your life total" sentence goes.
             text = System.Text.RegularExpressions.Regex.Replace(text, @"\s*Click on your life total[^.]*\.", "");
             // Forge's prompts are "Card - what it does\n\nInstruction": the card is on screen, the instruction is the prompt.
@@ -917,6 +918,8 @@ namespace MTGFabric.UI
                 && (session.Buttons.ok.enabled || session.Buttons.cancel.enabled || session.Selection.max > 0);
             awaitingMe = forMe && asked.Length > 0 && !asked.StartsWith("Priority:") && !asked.StartsWith("Waiting for");
             promptText.fontSize = awaitingMe ? 27 : 23;
+            // Solid while it's your move: the gold halo behind it must not tint the glass and muddy the words.
+            promptBanner.GetComponent<Image>().color = awaitingMe ? new Color(0.05f, 0.06f, 0.08f, 1f) : new Color(0.03f, 0.04f, 0.06f, 0.88f);
             promptText.color = awaitingMe ? Color.white : Theme.Text;
             // A new instruction drops in with a small bounce, so it is noticed even at the edge of your view.
             if (awaitingMe && promptBanner.gameObject.activeSelf && text != lastBannerText) { Juice.Punch(promptBanner, 0.14f); Sfx.Play("open"); }
@@ -1622,9 +1625,16 @@ namespace MTGFabric.UI
         /// <summary>The card under the pointer (P picks its art), or null.</summary>
         public string HoveredCardName { get; private set; }
 
+        int lastHoverSoundId = int.MinValue;
+        float lastHoverSoundAt;
+
         void ShowPreview(CardWidget w)
         {
-            Sfx.Play("hover");
+            // The same card "entered" again because it was redrawn under the pointer: no second sound.
+            int id = w.Card?.id ?? int.MinValue;
+            if (id != lastHoverSoundId || Time.unscaledTime - lastHoverSoundAt > 0.4f) Sfx.Play("hover");
+            lastHoverSoundId = id;
+            lastHoverSoundAt = Time.unscaledTime;
             HoveredCardName = w.Card != null && !w.Card.faceDown ? w.Card.name : null;
             // Under an open view (a question, a pick, a page) only that view's cards preview: a hand card the pointer
             // still rests on must not cover the question it just opened.
@@ -1645,7 +1655,7 @@ namespace MTGFabric.UI
         }
         void HidePreview(CardWidget w)
         {
-            preview.Hide();
+            preview.HideSoon(); // a moment's grace: a redrawn card re-enters at once and the preview just stays
             if (w != null && w.Card != null && w.Card.name == HoveredCardName) HoveredCardName = null;
         }
 
@@ -2666,6 +2676,7 @@ namespace MTGFabric.UI
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 10;
             Ui.Anchor(title.rectTransform, 0.1f, 0.5f, 0.9f, 0.75f);
+            Ui.Flourishes(title, 320, 36, 0.85f);
             var sub = Ui.Text(gameOverPanel, Continue != null ? "" : (over.draw ? "" : Short(over.winner) + " won") + " after " + over.turns + " turns", 26, Theme.TextDim, TextAlignmentOptions.Center);
             Ui.Anchor(sub.rectTransform, 0.1f, 0.42f, 0.9f, 0.5f);
             var row = Ui.Rect(gameOverPanel, "Buttons");

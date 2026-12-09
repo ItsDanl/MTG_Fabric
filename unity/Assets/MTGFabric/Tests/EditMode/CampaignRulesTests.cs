@@ -11,9 +11,9 @@ namespace MTGFabric.Tests
         static RunState Run()
         {
             var run = new RunState { status = RunState.Status.Map };
-            run.heroes.Add(new Hero { id = "ana", name = "Ana" });
-            run.heroes.Add(new Hero { id = "ben", name = "Ben" });
-            run.heroes.Add(new Hero { id = "ai1", name = "Ally", ai = true });
+            run.heroes.Add(new Hero { id = "ana", name = "Ana", hp = 10, maxHp = 10 });
+            run.heroes.Add(new Hero { id = "ben", name = "Ben", hp = 10, maxHp = 10 });
+            run.heroes.Add(new Hero { id = "ai1", name = "Ally", ai = true, hp = 10, maxHp = 10 });
             run.hand.Add(new Encounter { id = 1, kind = Encounter.Kinds.Battle, enemy = "Goblin" });
             run.hand.Add(new Encounter { id = 2, kind = Encounter.Kinds.Campfire });
             run.nextId = 3;
@@ -83,7 +83,7 @@ namespace MTGFabric.Tests
         public void TiesGoToTheLeftmostCardWhenThePathfinderDidntPickATiedOne()
         {
             var run = Run();
-            run.heroes.Add(new Hero { id = "cy", name = "Cy" });
+            run.heroes.Add(new Hero { id = "cy", name = "Cy", hp = 10, maxHp = 10 });
             run.hand.Add(new Encounter { id = 3, kind = Encounter.Kinds.Event, eventId = "glade" });
             run.pathfinder = 2; // Cy
             CampaignRules.Vote(run, "ana", 2);

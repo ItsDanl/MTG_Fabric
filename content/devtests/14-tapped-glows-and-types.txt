@@ -1,0 +1,11 @@
+[metadata]
+Name:Tapped glows, creature types
+Description:Attack with everything: every glow (attack, deathtouch, lifelink, menace) turns sideways with its tapped card. Play Cavern of Souls: type to search the creature types.
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0hand=Cavern of Souls;Giant Growth
+p0battlefield=Forest;Forest;Forest;Swamp;Swamp;Mountain;Vampire Nighthawk;Typhoid Rats;Boggart Brute;Raging Goblin;Ajani's Pridemate
+p1battlefield=Forest;Forest;Forest;Forest;Colossal Dreadmaw;Grizzly Bears

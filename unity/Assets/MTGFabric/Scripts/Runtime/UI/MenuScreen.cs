@@ -220,6 +220,7 @@ namespace MTGFabric.UI
             if (Theme.Display != null) campaignTitle.font = Theme.Display;
             campaignTitle.characterSpacing = 10;
             Ui.Anchor(campaignTitle.rectTransform, 0, 0.86f, 1, 0.96f);
+            Ui.Flourishes(campaignTitle, 200);
             var hostRun = Card(campaignPage, "Host", 0, 0.485f);
             CardText(hostRun, "HOST A RUN",
                 "Climb a map of fights with up to three friends. Your PC runs the game: share the invite code and they join from their own.");

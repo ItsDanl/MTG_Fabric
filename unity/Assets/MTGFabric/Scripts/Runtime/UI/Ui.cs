@@ -248,7 +248,27 @@ namespace MTGFabric.UI
         /// <summary>Thin soft ring (impacts, pulses).</summary>
         public static Sprite Ring => ring != null ? ring : ring = Radial(128, d => Mathf.Exp(-Mathf.Pow((d - 0.82f) / 0.07f, 2)));
 
-        static Sprite vignette;
+        static Sprite vignette, ornateFrame, flourish;
+
+        /// <summary>Kenney's knotted-corner frame (CC0, Resources/UI): white, 9-sliced (corners 32 px); tint it.</summary>
+        public static Sprite OrnateFrame => ornateFrame != null ? ornateFrame : ornateFrame = RawSprite("UI/frame-ornate", 32);
+
+        /// <summary>Kenney's fading divider with a knot at its right end (CC0): flourishes beside titles.</summary>
+        public static Sprite Flourish => flourish != null ? flourish : flourish = RawSprite("UI/divider-flourish", 0);
+
+        /// <summary>
+        /// A PNG kept as raw bytes in Resources (so no import settings can blur or compress it) made into a sprite
+        /// with 9-slice borders. Null if the file is missing: callers then simply draw nothing extra.
+        /// </summary>
+        static Sprite RawSprite(string path, float border)
+        {
+            var bytes = Resources.Load<TextAsset>(path);
+            if (bytes == null) return null;
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            if (!tex.LoadImage(bytes.bytes)) return null;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100, 0,
+                SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+        }
 
         /// <summary>Clear in the middle, rising to full at the screen's edges and corners (stretched over the screen).</summary>
         public static Sprite Vignette => vignette != null ? vignette : vignette = Radial(256, d =>
@@ -441,6 +461,31 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A soft shadow (black) or glow (colour) behind <paramref name="target"/>, as its previous sibling.</summary>
+        /// <summary>
+        /// A gold ornamental frame (knotted corners) just outside a panel's edge. Draws over the panel's edge, never
+        /// takes clicks or a layout slot. <paramref name="corner"/> = how big the corner knots are drawn.
+        /// </summary>
+        public static Image Ornament(RectTransform panel, float corner = 24, float alpha = 0.8f, float outset = 5)
+        {
+            var sprite = Theme.OrnateFrame;
+            if (sprite == null) return null;
+            var img = Panel(panel, "Ornament", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, alpha), false);
+            img.sprite = sprite;
+            img.type = Image.Type.Sliced;
+            img.fillCenter = false;
+            img.pixelsPerUnitMultiplier = 32f / corner; // the sprite's 32 px corners drawn at `corner` units
+            img.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Stretch(img.rectTransform, -outset, -outset, -outset, -outset);
+            return img;
+        }
+
+        /// <summary>Gold flourishes either side of a centred title; they follow its text and hide if there's no room.</summary>
+        public static void Flourishes(TextMeshProUGUI title, float length = 140, float gap = 22, float alpha = 0.75f)
+        {
+            if (Theme.Flourish == null || title == null) return;
+            GetOrAdd<TitleFlourish>(title.gameObject).Setup(title, length, gap, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, alpha));
+        }
+
         public static Image Glow(RectTransform target, Color color, float spread, Vector2 offset = default)
         {
             var g = Panel(target.parent, "Glow", color, false);

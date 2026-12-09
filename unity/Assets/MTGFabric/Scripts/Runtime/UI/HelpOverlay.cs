@@ -41,6 +41,7 @@ namespace MTGFabric.UI
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 8;
             Ui.Anchor(title.rectTransform, 0.1f, 0.88f, 0.9f, 0.96f);
+            Ui.Flourishes(title, 220);
             var grid = Ui.Rect(root, "Topics");
             Ui.Anchor(grid, 0.08f, 0.06f, 0.92f, 0.86f);
             var g = grid.gameObject.AddComponent<GridLayoutGroup>();

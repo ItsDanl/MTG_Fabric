@@ -37,6 +37,9 @@ namespace MTGFabric.UI
         Vector2 motionOffset;
         float bobAmp;         // flyers float up and down by this much
         RectTransform badges; // upright layer around the card: counters, keywords, P/T (never turned when tapped)
+        /// <summary>The card's body (shadow, glows, highlight, frame, keyword effects): turned as one when tapped, so no
+        /// glow is left upright behind a tapped card. The medallions stay upright on the shown card's edges.</summary>
+        RectTransform turn, shadowLayer, combatMedal, pickMedal;
         Vector2 cardSize;
         float shakeAge = -1;
 
@@ -162,9 +165,11 @@ namespace MTGFabric.UI
             {
                 shownTapAngle = Mathf.Lerp(shownTapAngle, tapAngle, t);
                 if (Mathf.Abs(shownTapAngle - tapAngle) < 0.5f) shownTapAngle = tapAngle;
-                if (GetComponent<HandCard>() == null)
-                    foreach (Transform v in motion)
-                        if (v != badges) v.localRotation = Quaternion.Euler(0, 0, shownTapAngle);
+                if (GetComponent<HandCard>() == null && turn != null)
+                {
+                    turn.localRotation = Quaternion.Euler(0, 0, shownTapAngle);
+                    foreach (Transform sh in shadowLayer) sh.localRotation = turn.localRotation;
+                }
                 FitBadges();
             }
         }
@@ -173,13 +178,18 @@ namespace MTGFabric.UI
         {
             float w = BaseWidth * scale, h = BaseHeight * scale;
             Ui.Size((RectTransform)transform, h, h); // square cell: fits the card upright or tapped
-            Transform cell = motion;
+            // The shadow stays below the card when it taps (light from above): its shape turns, its offset doesn't.
+            var shadowHolder = Ui.Rect(motion, "Shadow Layer");
+            shadowLayer = shadowHolder;
+            turn = Ui.Rect(motion, "Turn");
+            combatMedal = pickMedal = null;
+            Transform cell = turn;
 
             // Depth: a soft shadow under every card (deeper for flyers, which hover above the table).
             // Only on the battlefield: a flyer in the hand or a popup lies flat like any other card.
             bool flying = battlefield && card.HasKeyword("Flying") && !card.faceDown;
             bobAmp = flying ? 3 * Mathf.Max(0.6f, scale) : 0;
-            var shadow = Ui.Panel(cell, "Shadow", new Color(0, 0, 0, flying ? 0.5f : 0.6f), false);
+            var shadow = Ui.Panel(shadowHolder, "Shadow", new Color(0, 0, 0, flying ? 0.5f : 0.6f), false);
             shadow.sprite = Theme.Soft;
             shadow.type = Image.Type.Sliced;
             shadow.rectTransform.sizeDelta = new Vector2(w + 14 * scale, h + 14 * scale);
@@ -201,7 +211,8 @@ namespace MTGFabric.UI
             frame.pixelsPerUnitMultiplier = 3.2f / Mathf.Max(0.5f, scale); // corner radius follows the card size
             frame.rectTransform.sizeDelta = new Vector2(w, h);
             frame.gameObject.AddComponent<Mask>(); // rounded corners for the art too
-            frame.rectTransform.localRotation = border.rectTransform.localRotation = shadow.rectTransform.localRotation = Quaternion.Euler(0, 0, shownTapAngle);
+            turn.localRotation = Quaternion.Euler(0, 0, GetComponent<HandCard>() == null ? shownTapAngle : 0);
+            shadow.rectTransform.localRotation = turn.localRotation;
 
             var art = Ui.Rect(frame.transform, "Art").gameObject.AddComponent<RawImage>();
             Ui.Stretch(art.rectTransform, 0, 0, 0, 0);
@@ -279,14 +290,15 @@ namespace MTGFabric.UI
                 Ui.Stretch(t.rectTransform);
             }
 
-            Badges(cell, card, w, h, scale);
+            Badges(motion, card, w, h, scale);
 
             if (combatNote != null)
             {
                 // A round medallion on the card's top edge: sword (attacking), shield (blocking), both (blocked).
                 bool attack = combatNote != "BLOCKING";
                 float d = Mathf.Max(22, 30 * scale);
-                var medal = Ui.Panel(cell, "Combat", attack ? Theme.Hex("#B83A2E") : Theme.Hex("#2F6FB8"), false);
+                var medal = Ui.Panel(motion, "Combat", attack ? Theme.Hex("#B83A2E") : Theme.Hex("#2F6FB8"), false);
+                combatMedal = medal.rectTransform;
                 medal.sprite = Theme.Circle;
                 medal.rectTransform.sizeDelta = new Vector2(d, d);
                 medal.rectTransform.anchoredPosition = new Vector2(0, h / 2 - d * 0.15f);
@@ -303,7 +315,8 @@ namespace MTGFabric.UI
             {
                 // Outside the frame's rounded mask: a medallion centred on the card's bottom edge.
                 float d = Mathf.Max(22, 26 * scale);
-                var hb = Ui.Panel(cell, "Badge", HighlightColor(highlight), false);
+                var hb = Ui.Panel(motion, "Badge", HighlightColor(highlight), false);
+                pickMedal = hb.rectTransform;
                 hb.sprite = Theme.Circle;
                 hb.rectTransform.sizeDelta = new Vector2(d, d);
                 hb.rectTransform.anchoredPosition = new Vector2(0, -h / 2 + 2);
@@ -312,7 +325,7 @@ namespace MTGFabric.UI
                 Ui.Stretch(t.rectTransform);
                 t.fontStyle = FontStyles.Bold;
             }
-
+            FitBadges(); // the medallions onto the edges of the card as shown (upright or tapped)
         }
 
         /// <summary>Any card under the pointer (for the floating preview), and when it leaves.</summary>
@@ -595,6 +608,10 @@ namespace MTGFabric.UI
             if (badges == null) return;
             float a = Mathf.Abs(shownTapAngle) / 90f;
             badges.sizeDelta = Vector2.Lerp(cardSize, new Vector2(cardSize.y, cardSize.x), a);
+            if (GetComponent<HandCard>() != null) return; // the hand moves its card's layers itself
+            float shownHeight = Mathf.Lerp(cardSize.y, cardSize.x, a);
+            if (combatMedal != null) combatMedal.anchoredPosition = new Vector2(0, shownHeight / 2 - combatMedal.sizeDelta.y * 0.15f);
+            if (pickMedal != null) pickMedal.anchoredPosition = new Vector2(0, -shownHeight / 2 + 2);
         }
     }
 }

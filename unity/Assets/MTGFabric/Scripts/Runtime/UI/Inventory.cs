@@ -126,6 +126,7 @@ namespace MTGFabric.UI
             var title = Ui.Text(open, pack.setName + "  <color=#8A93A6>" + pack.set + "</color>", 30, Theme.Gold, TextAlignmentOptions.Center);
             if (Theme.Display != null) title.font = Theme.Display;
             Ui.Anchor(title.rectTransform, 0.1f, 0.88f, 0.9f, 0.96f);
+            Ui.Flourishes(title, 160);
 
             var close = Ui.Button(open, "×", Close, 28, "Close Pack");
             Theme.Ghost(close);

@@ -617,15 +617,23 @@ namespace MTGFabric.UI
         /// </summary>
         TMP_InputField SearchBox(RectTransform col, List<(GameObject go, string text)> items, Action<int> pickOnly)
         {
+            // A fixed-height slot in the column; the box and the count are placed by hand inside it (no layout group:
+            // the input field's own children made a layout row stretch it into a tall square).
             var row = Ui.Rect(col, "Search");
-            Ui.HRow(row, 12, 0, TextAnchor.MiddleCenter).childForceExpandWidth = false;
-            Ui.Size(row, -1, 48);
+            Ui.Size(row, -1, 48, -1, 0);
             var input = MenuScreen.Input(row, "Search", false);
             input.textComponent.fontSize = 20;
             ((TextMeshProUGUI)input.placeholder).fontSize = 20;
-            Ui.Size(input, 460, 46);
+            var box = (RectTransform)input.transform;
+            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f);
+            box.sizeDelta = new Vector2(460, 46);
+            box.anchoredPosition = Vector2.zero;
             var count = Ui.Text(row, "", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
-            Ui.Size(count, 110, 46);
+            var countRt = count.rectTransform;
+            countRt.anchorMin = countRt.anchorMax = new Vector2(0.5f, 0.5f);
+            countRt.pivot = new Vector2(0, 0.5f);
+            countRt.sizeDelta = new Vector2(120, 46);
+            countRt.anchoredPosition = new Vector2(230 + 14, 0);
 
             List<(GameObject go, string text)> Visible() => items.Where(i => i.go != null && i.go.activeSelf).ToList();
 
