@@ -66,7 +66,10 @@ namespace MTGFabric.EditorTools
                 if (code != 0)
                 {
                     Debug.LogError("[MTG Fabric] " + (publish ? "Publishing" : "Making the zip") + " FAILED (exit " + code + ").\n" + log);
-                    EditorUtility.DisplayDialog("Make zip for friends", "Something failed: the Console has the details.", "OK");
+                    // The reason, right in the dialog (the Console is cleared when Play starts, so it can be gone by then).
+                    var tail = (log ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Reverse().Take(6).Reverse();
+                    EditorUtility.DisplayDialog(publish ? "Publish update" : "Make zip for friends",
+                        "Something failed:\n\n" + string.Join("\n", tail) + "\n\nThe Console has the full log.", "OK");
                     return;
                 }
                 if (publish)

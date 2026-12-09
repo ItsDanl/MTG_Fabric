@@ -11,6 +11,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# Unity (and any window opened before gh was installed) keeps the PATH it started with, so gh may be missing from
+# it: reload PATH from Windows' saved settings, and fall back to gh's usual install folder.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
+foreach ($dir in "$env:ProgramFiles\GitHub CLI", "$env:LOCALAPPDATA\Programs\GitHub CLI") { if (Test-Path (Join-Path $dir 'gh.exe')) { $env:Path += ';' + $dir } }
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "GitHub CLI not found. Install it (winget install GitHub.cli), then run: gh auth login" }
 # gh writes to stderr when something doesn't exist; with ErrorActionPreference Stop, PowerShell would treat that
 # as a crash, so these checks look at the exit code only.
