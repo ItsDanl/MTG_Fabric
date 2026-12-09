@@ -12,3 +12,4 @@ Your own files in the Sounds folder (Settings > Sounds > Open folder) replace th
 | `hover` | `rollover-*` | UI Audio by Kenney — https://kenney.nl/assets/ui-audio (converted to Ogg) |
 | `damage` | `chop`, `knifeSlice*` | RPG Audio by Kenney — https://kenney.nl/assets/rpg-audio |
 | `hit`, `swing` | `hit-*`, `swing-*` | Made for MTG Fabric (synthesised), CC0 |
+| `win`, `lose` | `win-pizzi-*`, `lose-pizzi-*` | Music Jingles by Kenney — https://kenney.nl/assets/music-jingles (Pizzicato `jingles_pizzi_2/10/15` rising, `1/5/14` falling) |

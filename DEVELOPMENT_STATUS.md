@@ -316,6 +316,16 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Campaign difficulty (New run, saved in PlayerPrefs "CampaignDifficulty"): heroes start at Easy 30, Medium 20,
     Hard 10 health (`CampaignRules.StartingHp`, `RunState.difficulty`). Old saves keep their heroes' health.
     Heals, shop prices and enemy life were balanced around 10: worth a look once runs are played at 20/30.
+- **Polish + fixes (2026-12-08 night, tested in Unity, 81 EditMode tests pass).**
+  - Tapped cards: the card body turns as one layer (`CardWidget.turn`), so attack/keyword glows lie sideways
+    with a tapped card; medallions stay upright on the shown edges; the shadow keeps falling downward.
+  - Hover jitter: `HoverPreview.HideSoon` (0.12 s grace: a redrawn card re-enters without flicker), the preview
+    glides after a moving card and keeps its side; no repeated hover sound; `HoverLift` keeps a lifted popup card
+    up while the pointer is on its spot.
+  - UI art from Kenney (CC0): knotted gold frame + title flourishes (`Resources/UI`, raw PNG bytes 9-sliced in
+    `Theme.OrnateFrame` / `Theme.Flourish`, `Ui.Ornament`, `Ui.Flourishes`, `TitleFlourish`). Victory / Defeat
+    sounds: Kenney Music Jingles, pizzicato (rising for win, falling for lose; picked by pitch analysis).
+  - Old saves (no difficulty) keep 10 health for heroes who join later. Test board 14: tapped glows + Cavern of Souls.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

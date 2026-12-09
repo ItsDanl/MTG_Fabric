@@ -41,8 +41,9 @@ namespace MTGFabric.Campaign
         /// <summary>The id of <see cref="current"/>, or -1 (the fight in progress is told apart by it).</summary>
         [Newtonsoft.Json.JsonIgnore] public int position => current?.id ?? -1;
         public List<Hero> heroes = new List<Hero>();
-        /// <summary>Easy / Medium / Hard (chosen at New run): sets the heroes' starting health.</summary>
-        public string difficulty = "Medium";
+        /// <summary>Easy / Medium / Hard (chosen at New run): sets the heroes' starting health. Null in runs saved before
+        /// difficulty existed: their heroes started at 10, and a friend joining later does too.</summary>
+        public string difficulty;
         public int gold;
         /// <summary>Shared cards: one entry per copy. Anyone can grab them into their own cards.</summary>
         public List<string> inventory = new List<string>();

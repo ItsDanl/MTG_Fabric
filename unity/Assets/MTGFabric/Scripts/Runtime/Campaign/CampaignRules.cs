@@ -15,10 +15,12 @@ namespace MTGFabric.Campaign
         /// <summary>The run's difficulty, chosen at New run: Easy, Medium, Hard.</summary>
         public static readonly string[] Difficulties = { "Easy", "Medium", "Hard" };
 
-        /// <summary>Starting health by difficulty: Easy 30, Medium 20, Hard 10 (the user's numbers).</summary>
+        /// <summary>Starting health by difficulty: Easy 30, Medium 20, Hard 10 (the user's numbers). No difficulty (a run
+        /// saved before it existed) = the old 10.</summary>
         public static int StartingHp(string difficulty)
         {
-            switch ((difficulty ?? "").ToLowerInvariant())
+            if (difficulty == null) return 10;
+            switch (difficulty.ToLowerInvariant())
             {
                 case "easy": return 30;
                 case "hard": return 10;
