@@ -44,6 +44,10 @@ namespace MTGFabric.Campaign
         /// <summary>Easy / Medium / Hard (chosen at New run): sets the heroes' starting health. Null in runs saved before
         /// difficulty existed: their heroes started at 10, and a friend joining later does too.</summary>
         public string difficulty;
+        /// <summary>Fights the team has lost. The run ends when they reach <see cref="CampaignRules.Lives"/>.</summary>
+        public int livesLost;
+        /// <summary>The enemy that just beat the team (they lost a life and moved on, unrewarded); cleared on the next move.</summary>
+        public string defeatedBy;
         public int gold;
         /// <summary>Shared cards: one entry per copy. Anyone can grab them into their own cards.</summary>
         public List<string> inventory = new List<string>();

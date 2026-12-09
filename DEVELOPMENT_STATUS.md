@@ -355,6 +355,9 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   mythic 70, ±10% set at stocking, in `RunState.prices`), and a `discountPercent` for sales. Roguelike effects
   should change `run.Shop` rather than the shop code. Scale taken from Forge Adventure mode (50/150/300/500).
   Each shop card shows a gold price tag (red when unaffordable). Tokens show a TOKEN sash (`CardWidget.TokenSash`).
+- **Campaign lives (2026-12-09).** Easy 3, Medium 2, Hard 1 (old saves 1). A lost fight costs a life and pays
+  nothing (no gold, packs or shop); fallen heroes get up at 1 HP and the team goes back to the map (a lost boss is
+  dealt again). No lives left: the run is lost. Shown as shields beside the purse. EditMode: 87 tests pass.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

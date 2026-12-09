@@ -36,6 +36,34 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void LivesByDifficulty_ALostFightCostsOneAndPaysNothing()
+        {
+            Assert.AreEqual(3, CampaignRules.Lives("Easy"));
+            Assert.AreEqual(2, CampaignRules.Lives("Medium"));
+            Assert.AreEqual(1, CampaignRules.Lives("Hard"));
+            Assert.AreEqual(1, CampaignRules.Lives(null), "a run saved before lives: one loss ends it, as before");
+
+            var run = Run();
+            run.difficulty = "Easy";
+            run.gold = 40;
+            CampaignRules.MoveTo(run, 1);
+            CampaignRules.ApplyFightResult(run, false, new Dictionary<string, int> { ["ana"] = 0, ["ben"] = 4 });
+            Assert.AreEqual(RunState.Status.Map, run.status, "a life lost: back to the map");
+            Assert.AreEqual(2, CampaignRules.LivesLeft(run));
+            Assert.AreEqual("Goblin", run.defeatedBy);
+            Assert.IsNull(run.room, "no shop after a loss");
+            Assert.AreEqual(40, run.gold);
+            Assert.AreEqual(1, run.Hero("ana").hp, "a fallen hero gets back up at 1 HP");
+            Assert.AreEqual(4, run.Hero("ben").hp);
+            CollectionAssert.DoesNotContain(run.met, "Goblin", "an enemy that won can come back");
+
+            run.livesLost = 2; // the last life
+            run.status = RunState.Status.Fight;
+            CampaignRules.ApplyFightResult(run, false, new Dictionary<string, int>());
+            Assert.AreEqual(RunState.Status.Lost, run.status);
+        }
+
+        [Test]
         public void LostFightEndsTheRun_BossWinEndsItWon()
         {
             var lost = Run();

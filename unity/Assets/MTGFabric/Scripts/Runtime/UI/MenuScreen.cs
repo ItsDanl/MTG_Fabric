@@ -901,12 +901,14 @@ namespace MTGFabric.UI
         {
             Ui.Clear(campaignDifficultyRow);
             string current = PlayerPrefs.GetString("CampaignDifficulty", "Medium");
-            RowLabel(campaignDifficultyRow, "New run", Tip("Difficulty", "Starting health for every hero. Resuming keeps the run's own."));
+            RowLabel(campaignDifficultyRow, "New run", Tip("Difficulty", "Starting health for every hero, and lives: fights the team can lose " +
+                "(a lost fight gives no reward). Resuming keeps the run's own."));
             foreach (string d in Campaign.CampaignRules.Difficulties)
             {
                 string level = d;
                 int hp = Campaign.CampaignRules.StartingHp(level);
-                Choice(campaignDifficultyRow, level + "  " + Icons.Game(Icons.Heart) + hp, current == level, () =>
+                int lives = Campaign.CampaignRules.Lives(level);
+                Choice(campaignDifficultyRow, level + "  " + Icons.Game(Icons.Heart) + hp + "  " + Icons.Game(Icons.Shield) + lives, current == level, () =>
                 {
                     PlayerPrefs.SetString("CampaignDifficulty", level);
                     FillCampaignDifficulty();

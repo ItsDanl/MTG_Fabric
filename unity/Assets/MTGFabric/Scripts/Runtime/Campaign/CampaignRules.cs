@@ -27,6 +27,22 @@ namespace MTGFabric.Campaign
                 default: return StartingMaxHp;
             }
         }
+
+        /// <summary>Fights the team can lose before the run ends: Easy 3, Medium 2, Hard 1 (a run saved before lives
+        /// existed: 1, as it was).</summary>
+        public static int Lives(string difficulty)
+        {
+            if (difficulty == null) return 1;
+            switch (difficulty.ToLowerInvariant())
+            {
+                case "easy": return 3;
+                case "hard": return 1;
+                default: return 2;
+            }
+        }
+
+        public static int LivesLeft(RunState run) => Math.Max(0, Lives(run.difficulty) - run.livesLost);
+
         public const int BaseDeckLimit = 40;
 
         /// <summary>Items that raise a hero's deck size limit.</summary>
@@ -44,9 +60,10 @@ namespace MTGFabric.Campaign
         public static int StartingLife(Hero h) => Math.Max(1, h.hp);
 
         /// <summary>
-        /// After a fight. Lost: the run is over. Won: a fallen hero revives at 1 HP; the others keep their life,
-        /// capped at max HP (lifegain may go above max during the fight), then the shop opens (the boss: the run is
-        /// won). Heroes missing from <paramref name="finalLife"/> keep their HP.
+        /// After a fight. Lost: the team loses a life and goes back to the map with no reward (no gold, packs or
+        /// shop); with no lives left the run is over. Otherwise a fallen hero revives at 1 HP and the others keep their
+        /// life, capped at max HP (lifegain may go above max during the fight). Won: the shop opens (the boss: the run
+        /// is won). Heroes missing from <paramref name="finalLife"/> keep their HP.
         /// </summary>
         public static void ApplyFightResult(RunState run, bool teamWon, IDictionary<string, int> finalLife)
         {
@@ -68,16 +85,22 @@ namespace MTGFabric.Campaign
             run.stats.fights.Add(record);
             if (!teamWon)
             {
-                foreach (var h in run.heroes)
-                    if (finalLife.TryGetValue(h.id, out int l)) h.hp = Math.Max(0, Math.Min(l, h.maxHp)); // as the run ended
-                run.status = RunState.Status.Lost;
-                return;
+                run.livesLost++;
+                if (LivesLeft(run) <= 0)
+                {
+                    foreach (var h in run.heroes)
+                        if (finalLife.TryGetValue(h.id, out int l)) h.hp = Math.Max(0, Math.Min(l, h.maxHp)); // as the run ended
+                    run.status = RunState.Status.Lost;
+                    return;
+                }
+                run.defeatedBy = run.Current?.enemy ?? "the enemy";
             }
             foreach (var h in run.heroes)
             {
                 if (!finalLife.TryGetValue(h.id, out int life)) continue;
                 h.hp = life <= 0 ? 1 : Math.Min(life, h.maxHp);
             }
+            if (!teamWon) { run.status = RunState.Status.Map; return; } // a lost boss is dealt again: try once more
             if (run.Current?.enemy != null && !run.met.Contains(run.Current.enemy)) run.met.Add(run.Current.enemy);
             if (run.Current?.kind == Encounter.Kinds.Boss) run.status = RunState.Status.Won;
             else Rooms.OpenShop(run); // every won fight ends in the shop
@@ -170,6 +193,7 @@ namespace MTGFabric.Campaign
             run.hunter = run.hand.FirstOrDefault(e => e.kind == Encounter.Kinds.Elite && e.id != cardId);
             if (run.hunter != null) run.hunter.hunting = true;
             run.current = card;
+            run.defeatedBy = null;
             run.path.Add(card);
             run.hand = new List<Encounter>();
             run.floor++;

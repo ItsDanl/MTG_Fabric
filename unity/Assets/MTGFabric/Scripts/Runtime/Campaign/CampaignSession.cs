@@ -337,6 +337,7 @@ namespace MTGFabric.Campaign
             var node = Run.Current;
             CampaignRules.ApplyFightResult(Run, won, finalLife);
             if (won) GivePacks();
+            else Run.lastGold = 0; // a lost fight pays nothing
             if (Rooms.IsShop(Run))
             {
                 Run.lastGold = CampaignRules.GoldFor(node?.kind, Run.heroes.Count, rng);

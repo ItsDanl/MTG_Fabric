@@ -252,6 +252,17 @@ namespace MTGFabric.UI
                 var t = Ui.Text(purse.transform, "<color=#E8B85A>" + run.gold + "</color> gold\n<size=14><color=#8A93A6>" +
                     run.inventory.Count + (run.inventory.Count == 1 ? " card" : " cards") + "</color></size>", 20, Theme.Text, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);
+                // Lives: fights the team can still lose (gold shields left, grey ones spent).
+                int lives = CampaignRules.Lives(run.difficulty), left = CampaignRules.LivesLeft(run);
+                var livesPill = Ui.Round(Ui.Panel(heroBar, "Lives", new Color(0.04f, 0.05f, 0.07f, 0.85f)));
+                Ui.Size(livesPill, Mathf.Max(70, 30 * lives + 24), 56);
+                var shields = new System.Text.StringBuilder();
+                for (int i = 0; i < lives; i++) shields.Append(Icons.Game(Icons.Shield, i < left ? "#E8B85A" : "#3A4150"));
+                var lt = Ui.Text(livesPill.transform, shields + "\n<size=14><color=#8A93A6>" + left + (left == 1 ? " life" : " lives") + "</color></size>",
+                    22, Theme.Text, TextAlignmentOptions.Center);
+                Ui.Stretch(lt.rectTransform);
+                Tooltip.Attach(livesPill, "<b>Lives</b>\n<color=#C9CED8>Fights the team can lose. A lost fight costs a life and gives no reward; " +
+                    "with none left, the run is over.</color>");
                 if (run.inventory.Count > 0)
                     Tooltip.Attach(purse, "<b>Team cards</b>\n<color=#C9CED8>" + string.Join("\n", run.inventory.GroupBy(c => c).Select(g => (g.Count() > 1 ? g.Count() + " × " : "") + g.Key)) + "</color>");
             }
@@ -1521,6 +1532,12 @@ namespace MTGFabric.UI
 
             string sub = "";
             if (problems.Count > 0) sub = "<color=#E5A04D>" + problems[0] + "</color>";
+            else if (run.defeatedBy != null)
+            {
+                int left = CampaignRules.LivesLeft(run);
+                sub = $"<color=#E5484D>Defeated by {run.defeatedBy}</color>  ·  no reward  ·  " +
+                      Icons.Game(Icons.Shield, "#E8B85A") + " " + left + (left == 1 ? " life left" : " lives left");
+            }
             else if (humans.Count > 1)
             {
                 var pf = CampaignRules.Pathfinder(run);
