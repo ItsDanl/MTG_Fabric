@@ -49,7 +49,7 @@ namespace MTGFabric.Tests
             run.gold = 100;
             run.shelves["Instants"] = new List<string> { "Llanowar Elves", "Giant Growth" };
             Assert.IsTrue(Rooms.Buy(run, "ana", "Giant Growth"));
-            Assert.AreEqual(100 - Rooms.ShopCardPrice, run.gold);
+            Assert.AreEqual(100 - Rooms.CardPrice(run, "Giant Growth"), run.gold);
             CollectionAssert.Contains(run.Hero("ana").cards, "Giant Growth", "the buyer's own card (they can share it)");
             Assert.IsFalse(Rooms.Buy(run, "ben", "Giant Growth"), "sold: one shelf for the team");
             Assert.AreEqual(Rooms.SoldPrefix + "Giant Growth", run.shelves["Instants"][1]);

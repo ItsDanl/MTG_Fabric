@@ -350,6 +350,12 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   that tumble in ("dice") and settle on the results (total for several). A new flip replaces the one showing.
   Forge's own who-goes-first toss is skipped (we already show that). Sounds: Kenney CC0 (see Audio/LICENSES.md).
 
+- **Shop rules and card prices (2026-12-09).** `ShopRules` (on the run, saved and synced) sizes and prices the shop:
+  10 cards per stall, 3 equipment items, cards priced by Scryfall rarity (common 10 · uncommon 20 · rare 40 ·
+  mythic 70, ±10% set at stocking, in `RunState.prices`), and a `discountPercent` for sales. Roguelike effects
+  should change `run.Shop` rather than the shop code. Scale taken from Forge Adventure mode (50/150/300/500).
+  Each shop card shows a gold price tag (red when unaffordable). Tokens show a TOKEN sash (`CardWidget.TokenSash`).
+
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
 - Packaging (Phase 7): `tools/package-windows.ps1` written (2026-11-29) — game + jlink Java + `engine/` folder laid out like the repo (found via `engine/package.txt`) + licences/source + `README.txt` (`docs/FRIENDS-README.txt`) → `dist/MTG-Fabric-<date>.zip`. Not yet run end to end on a clean PC.

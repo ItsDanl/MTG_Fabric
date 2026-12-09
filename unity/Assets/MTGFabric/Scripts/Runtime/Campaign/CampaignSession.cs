@@ -242,7 +242,7 @@ namespace MTGFabric.Campaign
         }
 
         /// <summary>
-        /// Fills the shop's empty shelves: equipment at once, and <see cref="Rooms.ShopShelf"/> Standard cards in any
+        /// Fills the shop's empty shelves: equipment at once, and <see cref="ShopRules.cardsPerStall"/> Standard cards in any
         /// colour from a Scryfall search (more rares after elites). Cards arrive a moment later.
         /// </summary>
         void StockShop()
@@ -262,7 +262,7 @@ namespace MTGFabric.Campaign
                 {
                     // Too late (the team moved on, or rerolled again): ignore.
                     if (!Rooms.IsShop(Run) || Run.position != position || Run.rerolls != rerolls || Run.shelves.ContainsKey(key)) return;
-                    Run.shelves[key] = found.Distinct().OrderBy(_ => rng.Next()).Take(Rooms.ShopShelf).ToList();
+                    Rooms.Stock(Run, key, found, rng);
                     Publish();
                 });
             }
@@ -348,9 +348,10 @@ namespace MTGFabric.Campaign
         }
 
         /// <summary>
-        /// Finds card choices (set by the app: a Scryfall search). Gets a query and calls back with card names.
+        /// Finds card choices (set by the app: a Scryfall search). Gets a query and calls back with the cards found:
+        /// name and Scryfall rarity (common, uncommon, rare, mythic), which prices them in the shop.
         /// </summary>
-        public Action<string, Action<List<string>>> FindCards;
+        public Action<string, Action<List<(string name, string rarity)>>> FindCards;
 
 
         bool refilled;
@@ -389,7 +390,7 @@ namespace MTGFabric.Campaign
                     // Too late (the team moved on) or already filled: ignore.
                     if (Run.status != status || Run.position != position) return;
                     if (!Run.rewards.TryGetValue(heroId, out var list) || list.Count > 0) return;
-                    list.AddRange(found.Distinct().OrderBy(_ => rng.Next()).Take(3));
+                    list.AddRange(found.Select(f => f.name).Distinct().OrderBy(_ => rng.Next()).Take(3));
                     if (reward && list.Count == 0) Run.rewards.Remove(heroId); // nothing found: nothing to pick
                     if (reward && Run.rewards.Count == 0) Run.status = RunState.Status.Map;
                     Publish();

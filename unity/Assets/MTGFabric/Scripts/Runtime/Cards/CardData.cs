@@ -15,6 +15,8 @@ namespace MTGFabric.Cards
     public sealed class CardInfo
     {
         public string name, type_line, mana_cost, set, collector_number;
+        /// <summary>Scryfall's rarity of this printing: common, uncommon, rare, mythic (special, bonus).</summary>
+        public string rarity;
         /// <summary>Rules text and stats (for a card's text face while its picture loads). Double-faced: the front's.</summary>
         public string oracle_text, power, toughness, loyalty;
         /// <summary>Cache version: 2 = has rules text (older cache files are fetched again).</summary>
@@ -213,6 +215,7 @@ namespace MTGFabric.Cards
                 v = 2,
                 set = (string)card["set"],
                 collector_number = (string)card["collector_number"],
+                rarity = (string)card["rarity"],
                 cmc = (float?)card["cmc"] ?? 0,
                 color_identity = card["color_identity"]?.ToObject<List<string>>() ?? new List<string>(),
             };

@@ -76,6 +76,11 @@ namespace MTGFabric.Campaign
         public List<string> shopCards = new List<string>();
         /// <summary>The shop's equipment (item names, bought ones marked like cards).</summary>
         public List<string> shopItems = new List<string>();
+        /// <summary>Each card on the stalls: its price in gold (set when stocked, so every hero sees the same).</summary>
+        public Dictionary<string, int> prices = new Dictionary<string, int>();
+        /// <summary>How the shop is sized and priced for this run (roguelike effects change it). Read <see cref="Shop"/>.</summary>
+        public ShopRules shop = new ShopRules();
+        [Newtonsoft.Json.JsonIgnore] public ShopRules Shop => shop ?? (shop = new ShopRules());
         /// <summary>Rerolls in this shop (each costs more).</summary>
         public int rerolls;
 

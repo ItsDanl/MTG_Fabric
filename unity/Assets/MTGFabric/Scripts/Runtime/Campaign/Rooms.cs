@@ -20,11 +20,12 @@ namespace MTGFabric.Campaign
     public static class Rooms
     {
         public const int RestHeal = 4, TrainMaxHp = 1;
-        public const int ShopCardPrice = 12, ShopHealPrice = 10, ShopHeal = 3, ShopShelf = 30, ShopItems = 30;
+        public const int ShopHealPrice = 10, ShopHeal = 3; // stall sizes and card prices: RunState.Shop (ShopRules)
 
         /// <summary>
-        /// The shop's card stalls, one per card type: (key, Scryfall filter). Each holds <see cref="ShopShelf"/> Standard
-        /// cards of that type; the Equipment stall (campaign gear) is <see cref="RunState.shopItems"/>.
+        /// The shop's card stalls, one per card type: (key, Scryfall filter). Each holds
+        /// <see cref="ShopRules.cardsPerStall"/> Standard cards of that type; the Equipment stall (campaign gear) is
+        /// <see cref="RunState.shopItems"/>.
         /// </summary>
         public static readonly (string key, string filter)[] Stalls =
         {
@@ -36,6 +37,24 @@ namespace MTGFabric.Campaign
             ("Lands", "t:land -t:basic"),
             ("Planeswalkers", "t:planeswalker"),
         };
+
+        /// <summary>
+        /// Puts found cards (name, Scryfall rarity) on a stall: the first <see cref="ShopRules.cardsPerStall"/> after a
+        /// shuffle, each priced by its rarity (with a small wobble) in <see cref="RunState.prices"/>.
+        /// </summary>
+        public static void Stock(RunState run, string stall, IEnumerable<(string name, string rarity)> found, Random rng)
+        {
+            var picked = found.GroupBy(f => f.name).Select(g => g.First()).OrderBy(_ => rng.Next()).Take(run.Shop.cardsPerStall).ToList();
+            run.shelves[stall] = picked.Select(f => f.name).ToList();
+            foreach (var (name, rarity) in picked) run.prices[name] = run.Shop.CardPrice(rarity, rng);
+        }
+
+        /// <summary>What a card on the stalls costs (a card stocked before prices existed: the uncommon price).</summary>
+        public static int CardPrice(RunState run, string card) =>
+            card != null && run.prices.TryGetValue(card, out int price) ? price : run.Shop.CardPrice(null);
+
+        /// <summary>What a piece of equipment costs here (its price, after any shop discount).</summary>
+        public static int ItemPrice(RunState run, Item item) => run.Shop.Discounted(item.price);
 
         /// <summary>A card on any stall (sold or not): which stall's shelf holds it, or null.</summary>
         public static List<string> ShelfOf(RunState run, string card) =>
@@ -127,6 +146,7 @@ namespace MTGFabric.Campaign
             run.eventId = null;
             run.room = Encounter.Kinds.Shop;
             run.shelves.Clear();
+            run.prices.Clear();
             run.shopCards.Clear();
             run.shopItems.Clear();
             run.rerolls = 0;
@@ -173,6 +193,7 @@ namespace MTGFabric.Campaign
                     run.stats.rerolls++;
                     run.rerolls++;
                     run.shelves.Clear(); // the host stocks every stall again
+                    run.prices.Clear();
                     run.shopCards.Clear();
                     run.shopItems.Clear();
                     return true;
@@ -223,9 +244,10 @@ namespace MTGFabric.Campaign
         {
             var shelf = card == null ? null : ShelfOf(run, card);
             if (!IsShop(run) || !run.choices.ContainsKey(heroId) || shelf == null) return false;
-            if (run.gold < ShopCardPrice) return false;
-            run.gold -= ShopCardPrice;
-            run.stats.goldSpent += ShopCardPrice;
+            int price = CardPrice(run, card);
+            if (run.gold < price) return false;
+            run.gold -= price;
+            run.stats.goldSpent += price;
             run.stats.cardsBought++;
             run.stats.Of(heroId).cardsBought++;
             shelf[shelf.IndexOf(card)] = SoldPrefix + card; // stays on the shelf, marked sold
@@ -238,9 +260,10 @@ namespace MTGFabric.Campaign
         {
             var hero = run.Hero(heroId);
             if (!IsShop(run) || hero == null || !run.choices.ContainsKey(heroId) || item == null || !run.shopItems.Contains(item.name)) return false;
-            if (run.gold < item.price) return false;
-            run.gold -= item.price;
-            run.stats.goldSpent += item.price;
+            int price = ItemPrice(run, item);
+            if (run.gold < price) return false;
+            run.gold -= price;
+            run.stats.goldSpent += price;
             run.stats.itemsBought++;
             run.stats.Of(heroId).itemsBought++;
             run.shopItems[run.shopItems.IndexOf(item.name)] = SoldPrefix + item.name;
@@ -249,11 +272,11 @@ namespace MTGFabric.Campaign
             return true;
         }
 
-        /// <summary>Stocks the shop's equipment: up to <see cref="ShopItems"/> random items (none the team already owns).</summary>
+        /// <summary>Stocks the shop's equipment: up to <see cref="ShopRules.itemsShown"/> random items (none the team already owns).</summary>
         public static void StockItems(RunState run, List<Item> all, Random rng)
         {
             var owned = new HashSet<string>(run.heroes.SelectMany(h => h.items.Concat(h.gear)).Concat(run.teamItems));
-            run.shopItems = all.Where(i => !owned.Contains(i.name) || i.Stacks).OrderBy(_ => rng.Next()).Take(ShopItems).Select(i => i.name).ToList();
+            run.shopItems = all.Where(i => !owned.Contains(i.name) || i.Stacks).OrderBy(_ => rng.Next()).Take(run.Shop.itemsShown).Select(i => i.name).ToList();
         }
 
         static void Done(RunState run, string heroId)
@@ -262,6 +285,7 @@ namespace MTGFabric.Campaign
             if (run.choices.Count > 0) return;
             run.rewards.Clear();
             run.shelves.Clear();
+            run.prices.Clear();
             run.shopCards.Clear();
             run.shopItems.Clear();
             run.room = null;

@@ -629,7 +629,7 @@ namespace MTGFabric.App
             }
             host.Run.joinCode = campaignCode;
             // Reward choices come from Scryfall (Standard cards); names only, the run stores names.
-            host.FindCards = (query, done) => Cards.CardData.Instance.Search(query, found => done(found.Select(c => Cards.CardData.Front(c.name)).ToList()));
+            host.FindCards = (query, done) => Cards.CardData.Instance.Search(query, found => done(found.Select(c => (Cards.CardData.Front(c.name), c.rarity)).ToList()));
             // A won fight's booster packs come from Forge's own generator (any set, real rarities), a few seconds each time.
             host.MakePacks = (count, done) =>
             {

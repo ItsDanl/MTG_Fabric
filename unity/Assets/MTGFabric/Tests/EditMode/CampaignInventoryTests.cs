@@ -113,7 +113,7 @@ namespace MTGFabric.Tests
         {
             var keys = Rooms.Stalls.Select(s => s.key).ToList();
             CollectionAssert.AreEquivalent(new[] { "Creatures", "Instants", "Sorceries", "Artifacts", "Enchantments", "Lands", "Planeswalkers" }, keys);
-            Assert.AreEqual(30, Rooms.ShopShelf);
+            Assert.AreEqual(10, new ShopRules().cardsPerStall);
             var run = Run();
             run.status = RunState.Status.Map;
             Rooms.OpenShop(run);
@@ -123,6 +123,65 @@ namespace MTGFabric.Tests
             Assert.IsTrue(Rooms.Buy(run, "ana", "Shock"), "a card on any stall can be bought");
             Assert.AreEqual(Rooms.SoldPrefix + "Shock", run.shelves["Instants"][0]);
             Assert.IsFalse(Rooms.Buy(run, "ana", "Not On A Shelf"));
+        }
+
+        [Test]
+        public void ShopCardsArePricedByRarity()
+        {
+            var rules = new ShopRules();
+            Assert.AreEqual(10, rules.CardPrice("common"));
+            Assert.AreEqual(20, rules.CardPrice("uncommon"));
+            Assert.AreEqual(40, rules.CardPrice("rare"));
+            Assert.AreEqual(70, rules.CardPrice("mythic"));
+            Assert.AreEqual(20, rules.CardPrice(null), "unknown rarity (an old save): the uncommon price");
+            var rng = new System.Random(4);
+            for (int i = 0; i < 200; i++)
+            {
+                int p = rules.CardPrice("rare", rng);
+                Assert.That(p, Is.InRange(36, 44), "the wobble stays within 10%");
+            }
+            rules.discountPercent = 50;
+            Assert.AreEqual(20, rules.CardPrice("rare"), "a sale halves every price");
+            Assert.AreEqual(1, rules.Discounted(1), "never free");
+        }
+
+        [Test]
+        public void StallsHoldTenCardsAndChargeTheirPrice()
+        {
+            var run = Run();
+            run.status = RunState.Status.Map;
+            Rooms.OpenShop(run);
+            run.Shop.jitterPercent = 0;
+            var found = Enumerable.Range(1, 25).Select(i => ("Card " + i, i <= 20 ? "common" : "mythic")).ToList();
+            found.Add(("Card 1", "common")); // a duplicate is stocked once
+            Rooms.Stock(run, "Instants", found, new System.Random(1));
+            Assert.AreEqual(10, run.shelves["Instants"].Count);
+            CollectionAssert.AllItemsAreUnique(run.shelves["Instants"]);
+            Rooms.Stock(run, "Lands", new[] { ("Mana Confluence", "mythic") }, new System.Random(1));
+            Assert.AreEqual(70, Rooms.CardPrice(run, "Mana Confluence"));
+            run.gold = 69;
+            Assert.IsFalse(Rooms.Buy(run, "ana", "Mana Confluence"), "too expensive");
+            run.gold = 100;
+            Assert.IsTrue(Rooms.Buy(run, "ana", "Mana Confluence"));
+            Assert.AreEqual(30, run.gold);
+
+            run.Shop.cardsPerStall = 12; // a roguelike effect: bigger stalls
+            Rooms.Stock(run, "Creatures", found, new System.Random(2));
+            Assert.AreEqual(12, run.shelves["Creatures"].Count);
+        }
+
+        [Test]
+        public void EquipmentShowsThreeItemsAtFirst()
+        {
+            var run = Run();
+            var all = Enumerable.Range(1, 9).Select(i => new Item { name = "Thing " + i, slot = "Body", price = 30 }).ToList();
+            Rooms.StockItems(run, all, new System.Random(3));
+            Assert.AreEqual(3, run.shopItems.Count);
+            run.Shop.itemsShown = 5;
+            Rooms.StockItems(run, all, new System.Random(3));
+            Assert.AreEqual(5, run.shopItems.Count);
+            run.Shop.discountPercent = 10;
+            Assert.AreEqual(27, Rooms.ItemPrice(run, all[0]));
         }
 
         [Test]

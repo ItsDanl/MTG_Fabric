@@ -575,8 +575,9 @@ namespace MTGFabric.UI
             var t = Ui.Text(body, "Shop", 40, Theme.Gold, TextAlignmentOptions.TopLeft);
             if (Theme.Display != null) t.font = Theme.Display;
             Ui.Anchor(t.rectTransform, 0, 0.9f, 0.5f, 1);
-            string won = run.lastGold > 0 ? $"<color=#E8B85A>+{run.lastGold} gold</color>   ·   " : "";
-            var a = Ui.Text(body, won + $"Cards {Rooms.ShopCardPrice} gold" + (shopTab == GearStall ? "   ·   equip gear in DECK › EQUIPMENT" : ""),
+            string won = run.lastGold > 0 ? $"<color=#E8B85A>+{run.lastGold} gold</color>" : "";
+            string hint = shopTab == GearStall ? "equip gear in DECK › EQUIPMENT" : "";
+            var a = Ui.Text(body, won + (won.Length > 0 && hint.Length > 0 ? "   ·   " : "") + hint,
                 16, Theme.TextDim, TextAlignmentOptions.BottomLeft);
             Ui.Anchor(a.rectTransform, 0, 0.86f, 0.75f, 0.92f);
 
@@ -611,7 +612,10 @@ namespace MTGFabric.UI
         /// <summary>The shop tab being looked at (a card type from <see cref="Rooms.Stalls"/>, or Equipment).</summary>
         string shopTab = "Creatures";
 
-        /// <summary>One card stall: its cards in a 10 × 3 grid (hover to read, click to buy); a spinner while stocking.</summary>
+        /// <summary>
+        /// One card stall: its cards in a grid of two rows (or more past 20 cards), each with its price under it (hover
+        /// to read, click to buy); a spinner while stocking.
+        /// </summary>
         void CardStallView(RectTransform shelf, RunState run, string key)
         {
             if (!run.shelves.TryGetValue(key, out var cards))
@@ -624,20 +628,24 @@ namespace MTGFabric.UI
             if (cards.Count == 0) { Empty(shelf); return; }
             Canvas.ForceUpdateCanvases();
             var size = shelf.rect.size;
-            const int columns = 10, rows = 3;
-            float cardH = Mathf.Min((size.y - (rows - 1) * 10) / rows, (size.x - (columns - 1) * 10) / columns * 349f / 250f);
+            int columns = Mathf.Clamp(Mathf.CeilToInt(cards.Count / 2f), 1, 10);
+            int rows = Mathf.CeilToInt(cards.Count / (float)columns);
+            const float gap = 10, tagRoom = 18; // each row leaves room for the price tags hanging under its cards
+            float cardH = Mathf.Min((size.y - (rows - 1) * gap) / rows - tagRoom, (size.x - (columns - 1) * gap) / columns * 349f / 250f);
             var grid = shelf.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(cardH * 250f / 349f, cardH);
-            grid.spacing = new Vector2(10, 10);
+            grid.spacing = new Vector2(gap, gap + tagRoom);
             grid.childAlignment = TextAnchor.MiddleCenter;
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = columns;
-            bool afford = run.gold >= Rooms.ShopCardPrice;
             foreach (string entry in cards)
             {
                 bool sold = entry.StartsWith(Rooms.SoldPrefix);
                 string name = sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry;
+                int price = Rooms.CardPrice(run, name);
+                bool afford = run.gold >= price;
                 var frame = CardFrame(shelf, name, grid.cellSize.x);
+                if (!sold) PriceTag(frame.rectTransform, price, afford);
                 var card = CardStateFor(name);
                 var rt = frame.rectTransform;
                 Hover.Attach(frame.gameObject, () => { Sfx.Play("hover"); hoveredShopCard = name; preview.Show(card, rt, null); },
@@ -650,6 +658,30 @@ namespace MTGFabric.UI
                 if (afford) Ui.Clickable(frame.gameObject, () => { preview.Hide(); Sfx.Play("confirm"); session.Buy(name); });
                 else Ui.GetOrAdd<CanvasGroup>(frame.gameObject).alpha = 0.5f;
             }
+        }
+
+        /// <summary>
+        /// A card's price: a dark pill with a gold coin, hanging from the card's bottom edge (red when the team can't
+        /// afford it). Rarer cards cost more (<see cref="ShopRules"/>).
+        /// </summary>
+        static void PriceTag(RectTransform card, int price, bool afford)
+        {
+            float w = card.sizeDelta.x;
+            var tag = Ui.Round(Ui.Panel(card, "Price", new Color(0.06f, 0.05f, 0.04f, 0.95f), false));
+            var rt = tag.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            float h = Mathf.Clamp(w * 0.16f, 20, 30);
+            rt.sizeDelta = new Vector2(Mathf.Clamp(w * 0.46f, 56, 96), h);
+            rt.anchoredPosition = new Vector2(0, -h * 0.15f);
+            var rim = tag.gameObject.AddComponent<Outline>();
+            rim.effectColor = afford ? Theme.GoldDeep : new Color(0.55f, 0.16f, 0.14f);
+            rim.effectDistance = new Vector2(1.5f, -1.5f);
+            string coin = Icons.Mana(Icons.CounterGlyph("Gold") ?? "", "#E8B85A");
+            var t = Ui.Text(rt, coin + " " + (afford ? price.ToString() : "<color=#F87171>" + price + "</color>"), h * 0.62f, Color.white, TextAlignmentOptions.Center);
+            Ui.Stretch(t.rectTransform);
+            t.fontStyle = FontStyles.Bold;
+            t.raycastTarget = false;
         }
 
         /// <summary>The equipment stall: campaign gear in a grid. Bought gear goes to my gear (equip it in the deck builder).</summary>
@@ -674,7 +706,7 @@ namespace MTGFabric.UI
                 string hp = item.maxHp != 0 ? "  " + Icons.Game(Icons.Heart, "#F87171") + (item.maxHp > 0 ? "+" : "") + item.maxHp : "";
                 string text = $"<b>{item.name}</b>  <size=80%><color=#8A93A6>{item.slot}</color>{hp}</size>\n" +
                               $"<size=80%><color=#C9CED8>{item.about}</color></size>\n" +
-                              (sold ? "<color=#8A93A6>Sold</color>" : $"<color=#E8B85A>{item.price} gold</color>");
+                              (sold ? "<color=#8A93A6>Sold</color>" : $"<color=#E8B85A>{Rooms.ItemPrice(run, item)} gold</color>");
                 string itemName = item.name;
                 var b = Ui.Button(shelf, text, () => { Sfx.Play("confirm"); session.BuyItem(itemName); }, 15, "Item " + item.name);
                 var label = b.GetComponentInChildren<TextMeshProUGUI>();
@@ -684,7 +716,7 @@ namespace MTGFabric.UI
                 label.fontSizeMin = 10;
                 label.fontSizeMax = 15;
                 b.GetComponent<Image>().color = new Color(0.05f, 0.07f, 0.1f, 0.9f);
-                b.interactable = !sold && run.gold >= item.price;
+                b.interactable = !sold && run.gold >= Rooms.ItemPrice(run, item);
             }
         }
 
