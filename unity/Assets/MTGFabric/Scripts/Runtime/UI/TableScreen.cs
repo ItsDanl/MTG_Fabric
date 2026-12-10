@@ -300,6 +300,7 @@ namespace MTGFabric.UI
             cancelButton = Ui.Button(actions, "Cancel", () =>
             {
                 if (DeclaringBlocks) ClearBlocks(); // Forge's button is off while blocking: ours clears the blocks
+                else if (session.Buttons.cancel.label == "End Turn") AskEndTurn(); // easy to hit by mistake: ask first
                 else session.PressCancel();
             }, 16, "Cancel");
             Ui.Size(cancelButton, -1, 40);
@@ -700,6 +701,7 @@ namespace MTGFabric.UI
             zoneAnchors.Clear();
             if (s != null)
             {
+                ArrivedOnBattlefield(int.MinValue); // remember which cards were on the battlefield before this state
                 pool.Begin();
                 RefreshOpponents(s);
                 RefreshMe(s);
@@ -929,6 +931,10 @@ namespace MTGFabric.UI
             if (attacking || blocking) text = "";
             CardWidget.SelectableIcon = attacking ? Icons.Game(Icons.Sword) : blocking ? Icons.Game(Icons.Shield) : null;
 
+            // The commander rule's long question ("Apply replacement effect of X to X? If a commander would be put into
+            // its owner's graveyard or exile..."): one plain line.
+            if (text.StartsWith("Apply replacement effect") && text.IndexOf("command zone", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                text = "Send commander to command zone?";
             text = text.Replace("card(s)", "cards");
             text = System.Text.RegularExpressions.Regex.Replace(text, @"\b1 cards\b", "1 card"); // Forge: "Select 1 cards"
             // The Pay 2 life button says it: Forge's "click on your life total" sentence goes.
@@ -985,6 +991,10 @@ namespace MTGFabric.UI
             Ui.SetLabel(okButton, ContextLabel(p?.message ?? "", b.ok.label));
             okButton.interactable = live && b.ok.enabled;
             okGlow.gameObject.SetActive(okButton.interactable);
+            // Colours say what the buttons do, live: Pass gold, Resolve green; Cancel red.
+            bool resolve = ContextLabel(p?.message ?? "", b.ok.label) == "Resolve";
+            okButton.GetComponent<Image>().color = resolve ? new Color(0.45f, 1f, 0.55f) : Color.white; // tints the gold to green
+            okGlow.color = resolve ? new Color(0.3f, 0.85f, 0.4f, 0.55f) : new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.55f);
             if (DeclaringBlocks)
             {
                 Ui.SetLabel(cancelButton, "Clear blocks");
@@ -994,6 +1004,11 @@ namespace MTGFabric.UI
             {
                 Ui.SetLabel(cancelButton, SecondLabel(b.cancel.label));
                 cancelButton.interactable = live && b.cancel.enabled;
+            }
+            {
+                bool cancel = !DeclaringBlocks && SecondLabel(b.cancel.label) == "Cancel";
+                cancelButton.GetComponent<Image>().color = cancel ? new Color(0.62f, 0.13f, 0.14f, 0.95f) : new Color(0.06f, 0.08f, 0.11f, 0.85f);
+                Ui.GetOrAdd<Outline>(cancelButton.gameObject).effectColor = cancel ? new Color(1f, 0.45f, 0.45f, 0.6f) : new Color(1, 1, 1, 0.16f);
             }
             payLifeButton.gameObject.SetActive(live && CanPayLife());
 
@@ -1008,6 +1023,38 @@ namespace MTGFabric.UI
                 yieldPillText.text = Icons.Game(Icons.Hourglass) + "  " + (y == "turn" ? (myTurn ? "Ending your turn" : "Passing this turn")
                     : y == "stack" ? "Resolving the stack" : "Passing to your stop") + "   <color=#8A93A6>×</color>";
             }
+        }
+
+        RectTransform endTurnAsk;
+
+        /// <summary>"End turn" sits where Cancel was a moment ago: a popup asks before it passes the whole turn.</summary>
+        void AskEndTurn()
+        {
+            if (endTurnAsk != null) return;
+            bool mine = session.State != null && session.Me != null && session.State.activePlayerId == session.Me.id;
+            var dim = Ui.Panel(root, "End Turn?", new Color(0, 0, 0, 0.55f));
+            endTurnAsk = Stage.Layer(Ui.Stretch(dim.rectTransform), 85);
+            System.Action close = () => { if (endTurnAsk != null) Object.Destroy(endTurnAsk.gameObject); endTurnAsk = null; };
+            Ui.Clickable(dim.gameObject, () => close()); // a click outside: no
+            var box = Ui.Round(Ui.Panel(endTurnAsk, "Box", new Color(0.05f, 0.06f, 0.08f, 1f)));
+            box.rectTransform.anchorMin = box.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            box.rectTransform.sizeDelta = new Vector2(520, 220);
+            var edge = box.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.7f);
+            edge.effectDistance = new Vector2(2, -2);
+            var q = Ui.Text(box.rectTransform, mine ? "Pass to end step?" : "Pass the rest of this turn?", 34, Theme.Gold, TextAlignmentOptions.Center);
+            if (Theme.Display != null) q.font = Theme.Display;
+            Ui.Anchor(q.rectTransform, 0, 0.5f, 1, 1);
+            var row = Ui.Rect(box.rectTransform, "Buttons");
+            Ui.Anchor(row, 0.05f, 0.1f, 0.95f, 0.45f);
+            Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter);
+            var no = Ui.Button(row, "Keep playing", () => close(), 22, "End turn: no");
+            Theme.Ghost(no);
+            Ui.Size(no, 200, 60);
+            var yes = Ui.Primary(Ui.Button(row, mine ? "End turn" : "Pass", () => { close(); session.PressCancel(); }, 22, "End turn: yes"));
+            Ui.Size(yes, 200, 60);
+            Juice.Appear(box.gameObject, 0.9f);
+            Sfx.Play("open");
         }
 
         /// <summary>Forge is taking a payment that can use life (Phyrexian mana): its prompt says so.</summary>
@@ -1360,11 +1407,17 @@ namespace MTGFabric.UI
             piles.sizeDelta = PilesSize(scale);
             float w = CardWidget.BaseWidth * scale, h = CardWidget.BaseHeight * scale;
             int id = p.id;
+            // Another player's commanders stand left of their library, face up, always (no hovering to find out who
+            // they're playing). Dimmed while not in the command zone; their tax and the commander damage each one
+            // has dealt to me on small plates.
+            float shift = p.id != session.Me?.id ? CommanderPiles(piles, p, scale) : 0;
+            piles.sizeDelta += new Vector2(shift, 0);
 
             // Library: one edge per 6 cards (up to 12), each a little higher, then the back on top.
             var lib = Ui.Rect(piles, "Library");
             lib.anchorMin = lib.anchorMax = lib.pivot = Vector2.zero;
             lib.sizeDelta = new Vector2(w, h);
+            lib.anchoredPosition = new Vector2(shift, 0);
             var shadow = Ui.Panel(lib, "Shadow", new Color(0, 0, 0, 0.55f), false);
             shadow.sprite = Theme.Soft;
             shadow.type = Image.Type.Sliced;
@@ -1412,7 +1465,7 @@ namespace MTGFabric.UI
             // Graveyard: the top card, face up, with a thin stack under it.
             var gy = Ui.Rect(piles, "Graveyard");
             gy.anchorMin = gy.anchorMax = gy.pivot = Vector2.zero;
-            gy.anchoredPosition = new Vector2(w + PileGap, 0);
+            gy.anchoredPosition = new Vector2(shift + w + PileGap, 0);
             gy.sizeDelta = new Vector2(w, h);
             System.Action open = () => { viewPlayerId = id; viewZone = "graveyard"; Refresh(); };
             var topCard = p.graveyard.Count > 0 ? p.graveyard[p.graveyard.Count - 1] : null;
@@ -1451,6 +1504,57 @@ namespace MTGFabric.UI
             }
             PileCount(gy, p.graveyard.Count, w);
             zoneAnchors[(id, "graveyard")] = gy;
+        }
+
+        /// <summary>
+        /// A player's commanders as cards at the left of their piles. Returns the width they take.
+        /// </summary>
+        float CommanderPiles(RectTransform piles, PlayerState p, float scale)
+        {
+            var commanders = p.commanderIds.Select(session.FindCard).Where(x => x != null && !x.faceDown).ToList();
+            if (commanders.Count == 0) return 0;
+            float w = CardWidget.BaseWidth * scale, h = CardWidget.BaseHeight * scale;
+            var me = session.Me;
+            for (int i = 0; i < commanders.Count; i++)
+            {
+                var c = commanders[i];
+                var holder = Ui.Rect(piles, "Commander " + c.id);
+                holder.anchorMin = holder.anchorMax = holder.pivot = Vector2.zero;
+                holder.sizeDelta = new Vector2(w, h);
+                holder.anchoredPosition = new Vector2(i * (w + PileGap), 0);
+                bool home = p.command.Any(x => x.id == c.id);
+                var shown = c.Face();
+                var cw = CardWidget.Create(holder, shown, session.HighlightFor(c.id), scale, _ => { }, _ =>
+                {
+                    if (session.HighlightFor(c.id) == CardHighlight.Selectable) ClickCard(c);
+                    else { viewPlayerId = p.id; viewZone = "command"; Refresh(); }
+                });
+                var crt = (RectTransform)cw.transform;
+                crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
+                crt.anchoredPosition = Vector2.zero;
+                if (!home) Ui.GetOrAdd<CanvasGroup>(cw.gameObject).alpha = 0.55f; // on the battlefield, in a graveyard...
+                // Plates under the card: tax (gold) and the damage it has dealt to me (red).
+                p.commanderCasts.TryGetValue(c.id.ToString(), out int casts);
+                int toMe = me?.commanderDamageTaken.FirstOrDefault(d => d.commanderId == c.id)?.damage ?? 0;
+                var notes = new List<string>();
+                if (casts > 0) notes.Add("<color=#E2C275>+" + 2 * casts + "</color>");
+                if (toMe > 0) notes.Add(Icons.Game(Icons.CrossedSwords, "#F87171") + "<color=#F87171>" + toMe + "</color>");
+                if (notes.Count > 0)
+                {
+                    var plate = Ui.Round(Ui.Panel(holder, "Notes", new Color(0.04f, 0.04f, 0.05f, 0.95f), false));
+                    plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = new Vector2(0.5f, 0);
+                    plate.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                    plate.rectTransform.sizeDelta = new Vector2(Mathf.Max(w * 0.9f, 44), 20);
+                    var t = Ui.Text(plate.rectTransform, string.Join("  ", notes), 14, Color.white, TextAlignmentOptions.Center);
+                    Ui.Stretch(t.rectTransform);
+                    t.fontStyle = FontStyles.Bold;
+                    t.raycastTarget = false;
+                    if (toMe > 0)
+                        Tooltip.Attach(plate, "<b>" + c.name + "</b>\n<color=#C9CED8>Has dealt you " + toMe + " commander damage (21 loses).</color>");
+                    plate.raycastTarget = toMe > 0;
+                }
+            }
+            return commanders.Count * (w + PileGap);
         }
 
         /// <summary>The number of cards in a pile, on a small plate at its foot.</summary>
@@ -1516,7 +1620,7 @@ namespace MTGFabric.UI
         {
             var me = session.Me;
             if (me != null && me.hand.Any(c => c.id == cardId)) { Sfx.Play("draw"); return Get(libraryAnchors, me.id) ?? Get(playerAnchors, me.id); }
-            if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId))) Landed(cardId);
+            if (ArrivedOnBattlefield(cardId)) Landed(cardId);
             var card = session.FindCard(cardId);
             return card == null ? null : Get(playerAnchors, card.controllerId);
         }
@@ -1568,10 +1672,31 @@ namespace MTGFabric.UI
         /// <summary>A card changed place on the table: entering the battlefield (e.g. from the hand) makes a sound.</summary>
         void Moved(int cardId)
         {
-            if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId)) && !landedRecently.Contains(cardId)) Landed(cardId);
+            if (ArrivedOnBattlefield(cardId)) Landed(cardId);
         }
 
         readonly HashSet<int> landedRecently = new HashSet<int>();
+        StateMessage battlefieldSeen;
+        HashSet<int> battlefieldBefore = new HashSet<int>(), battlefieldNow = new HashSet<int>();
+
+        /// <summary>
+        /// The card is on the battlefield now and wasn't in the state before, and hasn't landed yet: only then it
+        /// slams down. A widget made again for a card already there (a pile splitting, an equipment attaching, the
+        /// view changing) used to land again each time: cards bounced and jiggled over and over.
+        /// </summary>
+        bool ArrivedOnBattlefield(int cardId)
+        {
+            var s = session.State;
+            if (s == null) return false;
+            if (!ReferenceEquals(s, battlefieldSeen))
+            {
+                battlefieldSeen = s;
+                battlefieldBefore = battlefieldNow;
+                battlefieldNow = new HashSet<int>(s.players.SelectMany(p => p.battlefield).Select(c => c.id));
+                landedRecently.Clear();
+            }
+            return battlefieldNow.Contains(cardId) && !battlefieldBefore.Contains(cardId) && !landedRecently.Contains(cardId);
+        }
 
         /// <summary>A permanent arrives: it slams down as its slide ends, and a gold ring bursts out under it.</summary>
         void Landed(int cardId)
@@ -1686,13 +1811,13 @@ namespace MTGFabric.UI
                 lastDamage.TryGetValue(c.id, out int before);
                 if (c.damage > before && cardAnchors.TryGetValue(c.id, out var at) && at != null)
                 {
+                    // The power/toughness box changes live (toughness left, in red) and pops; no floating number.
                     var w = at.GetComponent<CardWidget>();
                     if (w != null)
                     {
                         w.Shake();
-                        Juice.Punch(w.Motion, 0.12f);
+                        w.PopPowerToughness();
                     }
-                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center), before - c.damage);
                     ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.3f, 0f);
                     Sfx.Play("damage");
                 }
@@ -1981,8 +2106,17 @@ namespace MTGFabric.UI
             }
             foreach (var kv in p.commanderCasts)
                 if (kv.Value > 0) sb.Append("    ").Append(Icons.Game(Icons.Crown, "#E2C275")).Append(" +").Append(2 * kv.Value);
+            // Commander damage taken, by whom: "⚔ 7 Ana" (the commander's owner; with two commanders, the commander).
             foreach (var cd in p.commanderDamageTaken)
-                sb.Append("    ").Append(Icons.Game(Icons.CrossedSwords, "#F87171")).Append(' ').Append(cd.damage);
+            {
+                var source = session.FindCard(cd.commanderId);
+                var owner = source == null ? null : session.FindPlayer(source.ownerId);
+                bool partners = owner != null && owner.commanderIds.Count > 1;
+                string from = source == null ? "" : partners ? source.name.Split(',', ' ')[0]
+                    : owner == null ? "" : owner.id == session.Me?.id ? "you" : Short(owner.name);
+                sb.Append("    ").Append(Icons.Game(Icons.CrossedSwords, "#F87171")).Append(" <b>").Append(cd.damage).Append("</b>")
+                  .Append(from.Length > 0 ? " <size=80%><color=#F8A1A1>" + from + "</color></size>" : "");
+            }
             var t = Ui.Text(col, sb.ToString(), 18, Theme.Text, TextAlignmentOptions.TopLeft, "Player " + id);
             t.rectTransform.anchorMin = new Vector2(0, 1);
             t.rectTransform.anchorMax = new Vector2(1, 1);
@@ -2809,7 +2943,7 @@ namespace MTGFabric.UI
         /// The game's end isn't rushed: the board stays as it ended for a moment (the last hit lands, the life hits 0),
         /// then Victory / Defeat; its buttons come a beat later, so a click already on its way can't skip the moment.
         /// </summary>
-        const float GameOverPause = 2.5f, GameOverButtonsDelay = 1f;
+        const float GameOverPause = 4f, GameOverButtonsDelay = 2.5f; // the user: 2.5 / 1 was still too fast
         float gameOverSeenAt = -1;
 
         void RefreshGameOver()

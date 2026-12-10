@@ -112,6 +112,7 @@ namespace MTGFabric.App
                 if (setup != null)
                 {
                     settings.DeckFiles = setup.DeckFiles.ToList();
+                    PrefetchDecks(settings.DeckFiles); // card pictures load while the engine starts
                     settings.ConfigFile = setup.Save(Path.Combine(Application.persistentDataPath, "Games"));
                 }
             }
@@ -356,10 +357,27 @@ namespace MTGFabric.App
             menu.Hide();
             joinMessage = new JObject { ["type"] = "join", ["name"] = playerName, ["code"] = code };
             if (deckFile != null) joinMessage["deckText"] = File.ReadAllText(deckFile);
+            if (deckFile != null) PrefetchDecks(new[] { deckFile });
             if (claim != null) joinMessage["claim"] = claim;
             inviteCode = null;
             waitingText = "Waiting for the host to start the game...";
             Connect(host, port);
+        }
+
+        /// <summary>Starts downloading the pictures of every card in these decks (behind anything on screen).</summary>
+        static void PrefetchDecks(IEnumerable<string> files)
+        {
+            foreach (string file in files)
+            {
+                try
+                {
+                    if (string.IsNullOrEmpty(file) || !File.Exists(file)) continue;
+                    var deck = Cards.DeckModel.Load(file);
+                    // Commanders first: they're on the table from the start.
+                    Cards.CardImages.Instance.Prefetch(deck.Commanders.Concat(deck.Main).Select(e => (e.Name, e.Printing)));
+                }
+                catch (Exception e) { Debug.LogWarning("[MTG Fabric] Prefetch " + file + ": " + e.Message); }
+            }
         }
 
         static string NewJoinCode()

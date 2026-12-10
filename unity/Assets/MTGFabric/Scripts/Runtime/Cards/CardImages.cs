@@ -19,7 +19,13 @@ namespace MTGFabric.Cards
         static CardImages instance;
         readonly Dictionary<string, Texture2D> memory = new Dictionary<string, Texture2D>();
         readonly Dictionary<string, List<Action<Texture2D>>> waiting = new Dictionary<string, List<Action<Texture2D>>>();
+        // Two lines: cards on screen now (first), and cards fetched ahead of time (a deck at the start of a game).
         readonly Queue<(string key, string name, string set, bool face)> queue = new Queue<(string, string, string, bool)>();
+        readonly Queue<(string key, string name, string set, bool face)> later = new Queue<(string, string, string, bool)>();
+        /// <summary>Downloads at once. Scryfall allows about 10 requests a second; each worker waits for its answer
+        /// and then a moment, so three stay under that while loading about three times faster than one.</summary>
+        const int Workers = 3;
+        readonly HashSet<string> ahead = new HashSet<string>();
         readonly HashSet<string> failed = new HashSet<string>();
         string folder;
 
@@ -41,7 +47,7 @@ namespace MTGFabric.Cards
         {
             folder = Path.Combine(Application.persistentDataPath, "CardImages");
             Directory.CreateDirectory(folder);
-            StartCoroutine(DownloadLoop());
+            for (int i = 0; i < Workers; i++) StartCoroutine(DownloadLoop());
         }
 
         /// <summary>Calls <paramref name="onReady"/> with the image (now if in memory, later after loading). Never called on failure.</summary>
@@ -66,6 +72,7 @@ namespace MTGFabric.Cards
                 if (File.Exists(path)) StartCoroutine(LoadFromDisk(key, name, slot, path, face));
                 else queue.Enqueue((key, name, slot, face));
             }
+            else if (ahead.Remove(key)) queue.Enqueue((key, name, art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode, face)); // fetched ahead, needed now: jump the line
             list.Add(onReady);
         }
 
@@ -86,8 +93,9 @@ namespace MTGFabric.Cards
             var wait = new WaitForSecondsRealtime(SecondsBetweenRequests);
             while (true)
             {
-                if (queue.Count == 0) { yield return null; continue; }
-                var (key, name, set, face) = queue.Dequeue();
+                if (queue.Count == 0 && later.Count == 0) { yield return null; continue; }
+                var (key, name, set, face) = queue.Count > 0 ? queue.Dequeue() : later.Dequeue();
+                if (memory.ContainsKey(key)) continue; // fetched ahead and asked for again: already here
                 Texture2D tex = null;
                 bool busy = false;
                 if (set == ArtSuffix || (set != null && set.EndsWith(SmallTag)))
@@ -181,6 +189,24 @@ namespace MTGFabric.Cards
                 }
                 if (tex == null) { failed.Add(key); waiting.Remove(key); continue; }
                 Ready(key, tex);
+            }
+        }
+
+        /// <summary>
+        /// Fetches pictures ahead of time (cards that will show soon, e.g. your deck when a game starts), behind
+        /// anything on screen. Cached ones are left on disk until shown (they load fast from there).
+        /// </summary>
+        public void Prefetch(IEnumerable<(string name, string set)> cards)
+        {
+            foreach (var (name0, set0) in cards)
+            {
+                if (string.IsNullOrEmpty(name0)) continue;
+                string setCode = PreferredPrintings.Get(name0) ?? set0;
+                string key = Key(name0, setCode);
+                if (memory.ContainsKey(key) || failed.Contains(key) || waiting.ContainsKey(key) || File.Exists(FilePath(key))) continue;
+                waiting[key] = new List<Action<Texture2D>>();
+                ahead.Add(key);
+                later.Enqueue((key, name0, setCode, false));
             }
         }
 

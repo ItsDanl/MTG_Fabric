@@ -90,6 +90,13 @@ namespace MTGFabric.UI
 
         /// <summary>The layer that moves the card's visuals (for animations and hand poses).</summary>
         public RectTransform Motion => motion;
+        RectTransform ptPlate;
+        /// <summary>The power/toughness box pops (damage just changed it: the new toughness is already in red).</summary>
+        public void PopPowerToughness()
+        {
+            if (ptPlate == null) return;
+            Juice.Punch(ptPlate, 0.45f);
+        }
         /// <summary>The card's body, which lifts on hover and turns when tapped: things drawn on the card belong here.</summary>
         public RectTransform Turn => turn;
 
@@ -278,6 +285,15 @@ namespace MTGFabric.UI
                     inner.gameObject.SetActive(false);
                     frame.color = new Color(0.04f, 0.04f, 0.05f); // the printed card has its own border
                 });
+            }
+
+            if (card.faceDown)
+            {
+                // Face down: the card's back, as a real face-down card looks (not a text box).
+                art.texture = TableArt.CardBack.texture;
+                art.enabled = true;
+                inner.gameObject.SetActive(false);
+                frame.color = new Color(0.04f, 0.04f, 0.05f);
             }
 
             if (card.token && !card.faceDown) TokenSash(frame.rectTransform, w, h);
@@ -593,15 +609,19 @@ namespace MTGFabric.UI
             if (card.IsCreature && !card.faceDown)
             {
                 // Over the printed P/T box: the real power/toughness, green where raised and red where lowered from the
-                // printed values (Arena colours them too). Damage doesn't change toughness, so it isn't subtracted here
-                // (Arena does, which misleads); it has its own red "-N" badge beside the box.
+                // printed values (Arena colours them too). Damage marked this turn shows as the toughness it has left, in
+                // red (the user's choice: the box itself tells how close it is to dying).
                 var plate = Ui.Round(Ui.Panel(badges, "PT", new Color(0.04f, 0.04f, 0.05f, 0.94f), false));
+                ptPlate = plate.rectTransform;
                 plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = plate.rectTransform.pivot = new Vector2(1, 0);
                 plate.rectTransform.sizeDelta = new Vector2(w * 0.36f, h * 0.11f);
                 plate.rectTransform.anchoredPosition = new Vector2(-w * 0.03f, h * 0.025f);
                 var o = plate.gameObject.AddComponent<Outline>();
                 o.effectColor = new Color(1, 1, 1, 0.25f);
-                var pt = Ui.Text(plate.transform, Changed(card.power, card.basePower) + "/" + Changed(card.toughness, card.baseToughness), Mathf.Max(11, h * 0.08f), Color.white, TextAlignmentOptions.Center);
+                string toughness = card.damage > 0 && card.toughness.HasValue
+                    ? "<color=#F87171>" + (card.toughness.Value - card.damage) + "</color>"
+                    : Changed(card.toughness, card.baseToughness);
+                var pt = Ui.Text(plate.transform, Changed(card.power, card.basePower) + "/" + toughness, Mathf.Max(11, h * 0.08f), Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(pt.rectTransform);
                 pt.fontStyle = FontStyles.Bold;
                 pt.textWrappingMode = TextWrappingModes.NoWrap;
@@ -609,19 +629,11 @@ namespace MTGFabric.UI
                 pt.raycastTarget = false;
                 if (card.damage > 0)
                 {
-                    // Damage marked this turn: a red edge on the P/T box and a red "-N" beside it.
+                    // Damage marked this turn: the box's edge turns red too; hover it for the numbers.
                     o.effectColor = new Color(0.97f, 0.44f, 0.44f, 0.9f);
-                    float hurtSize = Mathf.Max(20, h * 0.13f);
-                    var hurt = Circle(badges, new Vector2(1, 0),
-                        new Vector2(-w * 0.03f - w * 0.36f - hurtSize * 0.45f, h * 0.025f + h * 0.055f), hurtSize,
-                        new Color(0.6f, 0.08f, 0.08f, 0.95f), new Color(1, 0.6f, 0.6f, 0.8f));
-                    var ht = Ui.Text(hurt, "-" + card.damage, hurtSize * 0.5f, Color.white, TextAlignmentOptions.Center);
-                    Ui.Stretch(ht.rectTransform);
-                    ht.fontStyle = FontStyles.Bold;
-                    ht.textWrappingMode = TextWrappingModes.NoWrap;
-                    ht.overflowMode = TextOverflowModes.Overflow;
-                    ht.raycastTarget = false;
-                    Tooltip.Attach(hurt.GetComponent<Image>(), "<b>" + card.damage + " damage</b>\n<color=#C9CED8>Marked on it this turn; it dies if damage reaches its toughness. Removed at the end of the turn.</color>");
+                    plate.raycastTarget = true;
+                    Tooltip.Attach(plate, "<b>" + card.damage + " damage</b>\n<color=#C9CED8>" + (card.toughness ?? 0) + " toughness, " +
+                        (card.toughness.HasValue ? card.toughness.Value - card.damage : 0) + " left this turn. The damage wears off at the end of the turn.</color>");
                 }
             }
         }

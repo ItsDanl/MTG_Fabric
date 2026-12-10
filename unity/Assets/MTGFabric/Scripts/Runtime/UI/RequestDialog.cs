@@ -69,7 +69,14 @@ namespace MTGFabric.UI
             if (about == null && abilityCards.Count == 1) about = session.FindCard(abilityCards[0]);
             if (about == null && r.kind == "assignCombatDamage") about = session.FindCard(r.attackerId);
             var col = Stage.Column(root, about);
-            Stage.Title(col, !string.IsNullOrEmpty(r.title) ? r.title : DefaultTitle(r.kind), r.message);
+            string title = !string.IsNullOrEmpty(r.title) ? r.title : DefaultTitle(r.kind), message = r.message;
+            // The commander rule's long question: one plain line.
+            if ((message ?? "").StartsWith("Apply replacement effect") && message.IndexOf("command zone", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                title = "Send commander to command zone?";
+                message = null;
+            }
+            Stage.Title(col, title, message);
 
             switch (r.kind)
             {

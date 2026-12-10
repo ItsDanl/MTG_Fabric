@@ -66,19 +66,23 @@ namespace MTGFabric.UI
         static Sprite cardBack;
 
         /// <summary>
-        /// The back of a card: deep blue with a gold frame and a gold diamond in a ring. Libraries and the
-        /// opponents' hands show it.
+        /// The back of a card (our own design, at a printed card's 63 × 88 mm shape and a real card's look: a thick
+        /// near-black border, a warm bronze field with a fine grain, a double gold frame and a gold compass star in a
+        /// ring). Libraries, opponents' hands and face-down cards show it.
         /// </summary>
         public static Sprite CardBack
         {
             get
             {
                 if (cardBack != null) return cardBack;
-                const int w = 100, h = 140, radius = 7;
-                Color inner = Theme.Hex("#1B2C4A"), outer = Theme.Hex("#0B1324"), gold = Theme.Gold, rim = Theme.Hex("#2A1C10");
-                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                const int w = 252, h = 352, radius = 14;
+                Color border = Theme.Hex("#0E0A07"), fieldIn = Theme.Hex("#5A3A1E"), fieldOut = Theme.Hex("#241508");
+                Color gold = Theme.Hex("#D9A54A"), goldDark = Theme.Hex("#7A5222");
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
                 var px = new Color32[w * h];
                 var box = new Vector4(0.5f, 0.5f, w - 0.5f, h - 0.5f);
+                var rng = new System.Random(11);
+                const float borderWidth = 13; // a printed card's black border
                 for (int y = 0; y < h; y++)
                     for (int x = 0; x < w; x++)
                     {
@@ -86,20 +90,45 @@ namespace MTGFabric.UI
                         float d = RoundedBox(fx, fy, box, radius);
                         float alpha = Mathf.Clamp01(0.5f - d);
                         float u = (fx - w / 2f) / (w / 2f), v = (fy - h / 2f) / (h / 2f);
-                        var c = Color.Lerp(inner, outer, Mathf.Clamp01(Mathf.Sqrt(u * u + v * v) * 0.8f));
-                        if (d > -5) c = rim; // dark outer border, like a printed card's
-                        float frame = 1 - Mathf.Abs(d + 8f) / 1.1f; // gold frame line
-                        if (frame > 0) c = Color.Lerp(c, gold, frame * 0.8f);
-                        // Centre: a ring and a diamond.
-                        float r = Mathf.Sqrt(u * u * (w * w) + v * v * (h * h * 0.55f)) / w;
-                        float ring = 1 - Mathf.Abs(r - 0.36f) / 0.025f;
-                        if (ring > 0) c = Color.Lerp(c, gold, ring * 0.7f);
-                        float diamond = Mathf.Abs(u) * 1.0f + Mathf.Abs(v) * 1.25f;
-                        if (diamond < 0.24f) c = Color.Lerp(c, gold, Mathf.Clamp01((0.24f - diamond) / 0.04f) * 0.85f);
-                        px[y * w + x] = new Color(c.r, c.g, c.b, alpha);
+                        // The field: warm bronze, darker to the edges, with a fine grain.
+                        float dist = Mathf.Sqrt(u * u * 0.9f + v * v * 0.7f);
+                        var c = Color.Lerp(fieldIn, fieldOut, Mathf.Clamp01(dist * 0.95f));
+                        float grain = (float)rng.NextDouble() * 0.06f - 0.03f;
+                        c = new Color(c.r + grain, c.g + grain * 0.8f, c.b + grain * 0.6f);
+                        // Faint diagonal weave, like a printed pattern.
+                        float weave = Mathf.Sin((fx + fy) * 0.35f) * Mathf.Sin((fx - fy) * 0.35f);
+                        c = Color.Lerp(c, fieldOut, Mathf.Clamp01(weave) * 0.12f);
+                        if (d > -borderWidth) c = border;
+                        // Two gold frame lines inside the border.
+                        float line1 = 1 - Mathf.Abs(d + borderWidth + 3f) / 1.4f;
+                        float line2 = 1 - Mathf.Abs(d + borderWidth + 9f) / 0.9f;
+                        if (line1 > 0) c = Color.Lerp(c, gold, line1 * 0.9f);
+                        if (line2 > 0) c = Color.Lerp(c, goldDark, line2 * 0.9f);
+                        // Centre: a ring with a compass star in it.
+                        float px0 = fx - w / 2f, py0 = fy - h / 2f;
+                        float r = Mathf.Sqrt(px0 * px0 + py0 * py0);
+                        float ring = 1 - Mathf.Abs(r - 70f) / 2.2f;
+                        float ring2 = 1 - Mathf.Abs(r - 62f) / 1.1f;
+                        if (ring2 > 0) c = Color.Lerp(c, goldDark, ring2 * 0.9f);
+                        if (ring > 0) c = Color.Lerp(c, gold, ring * 0.95f);
+                        // Star: 4 long points and 4 short ones (a compass rose), by angle.
+                        float ang = Mathf.Atan2(py0, px0);
+                        float longPt = Mathf.Pow(Mathf.Abs(Mathf.Cos(2 * ang)), 8);
+                        float shortPt = Mathf.Pow(Mathf.Abs(Mathf.Sin(2 * ang)), 8);
+                        float reach = 12 + 46 * longPt + 22 * shortPt;
+                        if (r < reach)
+                        {
+                            float edge = Mathf.Clamp01((reach - r) / 2f);
+                            // Lit on one side of each point, shaded on the other: a bevelled metal star.
+                            float side = Mathf.Sin(4 * ang) > 0 ? 1f : 0.72f;
+                            c = Color.Lerp(c, gold * side, edge);
+                        }
+                        // A soft dark halo around the emblem, so it stands off the field.
+                        if (r > 72 && r < 92) c = Color.Lerp(c, fieldOut, (1 - Mathf.Abs(r - 82) / 10f) * 0.35f);
+                        px[y * w + x] = new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), alpha);
                     }
                 tex.SetPixels32(px);
-                tex.Apply(false, true);
+                tex.Apply(true, true);
                 return cardBack = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
             }
         }
