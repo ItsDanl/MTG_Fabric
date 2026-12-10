@@ -846,7 +846,9 @@ namespace MTGFabric.UI
         void RefreshPreparing(StateMessage s)
         {
             string asked = session.Prompt?.message ?? "";
-            bool show = (s == null || s.turn == 0) && session.GameOver == null && session.PendingRequest == null
+            // Only once the game has a state: before that the waiting screen and the online lobby are showing, and
+            // this (on a higher layer) covered them, so the lobby's buttons (Copy invite, READY) couldn't be clicked.
+            bool show = s != null && s.turn == 0 && session.GameOver == null && session.PendingRequest == null
                         && !Decision() && !session.Buttons.ok.enabled
                         && (asked.Length == 0 || asked.StartsWith("Waiting")); // never over a question
             if (preparing == null && show)

@@ -39,7 +39,7 @@ namespace MTGFabric.UI
             var bg = Ui.Panel(canvas, "Lobby", Color.white);
             bg.sprite = Theme.TableSurface();
             root = Ui.Stretch(bg.rectTransform);
-            Stage.Layer(root, 40);
+            Stage.Layer(root, 85); // over the table and its views until the game starts (under the Esc menu)
 
             title = Ui.Text(root, "LOBBY", 40, Theme.Gold, TextAlignmentOptions.Center);
             if (Theme.Display != null) title.font = Theme.Display;
