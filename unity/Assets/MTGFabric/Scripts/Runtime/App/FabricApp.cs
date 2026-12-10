@@ -69,6 +69,7 @@ namespace MTGFabric.App
             Game.Preferences.ApplyAtStartup();
             logDirectory = Path.Combine(Application.persistentDataPath, "Logs");
             NetLog.Folder = logDirectory;
+            CrashLog.Start(logDirectory); // errors log, "last run crashed" check, header in Player.log
             NetLog.Write("---- MTG Fabric started (" + Application.version + ")");
             EnsureCameraAndEventSystem();
             BuildCanvas();

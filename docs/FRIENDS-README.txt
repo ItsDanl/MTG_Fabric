@@ -52,7 +52,8 @@ IF SOMETHING GOES WRONG
   can be slow while antivirus checks the files.
 - Friends can't connect: check the address and code, that the host allowed Java in the firewall, and
   (over the internet) that everyone is connected in Tailscale.
-- Logs for whoever made the game: %USERPROFILE%\AppData\LocalLow\MTG Fabric\MTG Fabric\Logs
-  (paste that into the Explorer address bar). Send the newest forge-server and protocol files.
+- The game crashes or won't start: double-click "Collect logs.cmd" in the game folder. It puts every
+  log in one zip on your Desktop ("MTG Fabric logs ...zip"): send that file. If the game does start,
+  Settings > Help > Collect logs does the same.
 
 Licences and source code: see the LICENSES and source folders.

@@ -81,6 +81,9 @@ namespace MTGFabric.UI
             SoundTools();
             foreach (var e in Sfx.Events) SoundRow(e.id, e.name, e.when);
 
+            Section("HELP");
+            LogsRow();
+
             Section("DEVELOPER");
             Stage.Switch(list, "Developer mode (Test table on the Play page)", Preferences.DevMode,
                 x => { Preferences.DevMode = x; Redraw(); DevModeChanged?.Invoke(); });
@@ -215,6 +218,40 @@ namespace MTGFabric.UI
             brt.offsetMin = new Vector2(4, 9);
             brt.offsetMax = new Vector2(-12, -9);
             if (isNew) Tooltip.Attach(b.GetComponent<Image>(), "<b>Downloads and installs it</b>\n<color=#C9CED8>The game closes and opens again by itself. Your decks and runs are kept.</color>");
+        }
+
+        string logsStatus;
+
+        /// <summary>Collect logs: one zip on the Desktop with every log, to send when something went wrong.</summary>
+        void LogsRow()
+        {
+            var row = Ui.Round(Ui.Panel(list, "Collect logs", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            Ui.Size(row, -1, 60);
+            string state = logsStatus ?? (Engine.CrashLog.LastRunCrashed != null
+                ? "<color=#E5A04D>the game didn't close normally last time</color>"
+                : "<color=#8A93A6>for crashes and bugs</color>");
+            var t = Ui.Text(row.transform, "Logs  <size=15>" + state + "</size>", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            Ui.Anchor(t.rectTransform, 0, 0, 0.78f, 1);
+            t.rectTransform.offsetMin = new Vector2(20, 0);
+            var b = Ui.Button(row.transform, "Collect", () =>
+            {
+                try
+                {
+                    string zip = Engine.CrashLog.Collect();
+                    logsStatus = "<color=#4CC38A>on your Desktop: " + System.IO.Path.GetFileName(zip) + "</color>";
+                    Application.OpenURL("file:///" + System.IO.Path.GetDirectoryName(zip).Replace('\\', '/'));
+                }
+                catch (Exception e) { logsStatus = "<color=#E5A04D>couldn't collect (" + e.Message + ")</color>"; }
+                Redraw();
+            }, 16, "Collect logs");
+            Theme.Ghost(b);
+            var brt = (RectTransform)b.transform;
+            Ui.Anchor(brt, 0.8f, 0, 1, 1);
+            brt.offsetMin = new Vector2(4, 9);
+            brt.offsetMax = new Vector2(-12, -9);
+            Tooltip.Attach(b.GetComponent<Image>(), "<b>Puts every log in one zip on your Desktop</b>\n<color=#C9CED8>Send it to whoever helps you. It holds logs only: no decks, saves or passwords.</color>");
         }
 
         static int VolumeIndex(float v) => v <= 0 ? 0 : v < 0.25f ? 1 : v < 0.5f ? 2 : 3;
