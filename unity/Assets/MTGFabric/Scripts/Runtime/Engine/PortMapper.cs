@@ -185,6 +185,7 @@ namespace MTGFabric.Engine
             req.ContentType = "text/xml; charset=\"utf-8\"";
             req.Headers.Add("SOAPACTION", "\"" + serviceType + "#" + action + "\"");
             req.Timeout = req.ReadWriteTimeout = 4000;
+            req.KeepAlive = false; // no pooled connections: a leftover one can block the next request for good
             byte[] data = Encoding.UTF8.GetBytes(body);
             req.ContentLength = data.Length;
             using (var s = req.GetRequestStream()) s.Write(data, 0, data.Length);
@@ -195,6 +196,7 @@ namespace MTGFabric.Engine
             }
             catch (WebException e) when (e.Response != null)
             {
+                using (e.Response)
                 using (var r = new StreamReader(e.Response.GetResponseStream()))
                 {
                     string error = r.ReadToEnd();
@@ -208,6 +210,7 @@ namespace MTGFabric.Engine
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.Timeout = req.ReadWriteTimeout = 3000;
+            req.KeepAlive = false;
             using (var resp = req.GetResponse())
             using (var r = new StreamReader(resp.GetResponseStream())) return r.ReadToEnd();
         }

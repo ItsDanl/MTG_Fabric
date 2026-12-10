@@ -149,11 +149,22 @@ namespace MTGFabric.App
                 hostNetReady = false;
                 waitingText = HostWaitingText();
                 string gameExe = Firewall.GameExe, javaExe = settings.JavaExecutable;
+                int game = ++hostGame;
+                // The router can be slow or never answer: after a few seconds the code is made without it (it still
+                // has this PC's own and Tailscale addresses), and updated if the router answers later.
+                inviteDeadline = Time.realtimeSinceStartup + InviteWait;
                 System.Threading.Tasks.Task.Run(() =>
                 {
-                    firewallBlocked = !Firewall.IsOpen(gameExe, javaExe);
-                    hostNet = PortMapper.Open(port);
-                    hostNetReady = true;
+                    try
+                    {
+                        bool blocked = !Firewall.IsOpen(gameExe, javaExe);
+                        var net = PortMapper.Open(port);
+                        if (game != hostGame) { PortMapper.Close(net, port); return; } // that game is gone: undo
+                        firewallBlocked = blocked;
+                        hostNet = net;
+                    }
+                    catch (Exception e) { NetLog.Write("Hosting: router/firewall check failed: " + e.Message); }
+                    finally { if (game == hostGame) hostNetReady = true; }
                 });
             }
             server = new ForgeServerProcess();
@@ -164,6 +175,11 @@ namespace MTGFabric.App
         // Hosting: the router's answer, the invite code built from it, and what the waiting screen says.
         PortMapper.Result hostNet;
         volatile bool hostNetReady;
+        /// <summary>Which hosted game the background router check belongs to (an old one's answer is ignored).</summary>
+        volatile int hostGame;
+        /// <summary>When the invite code is made without the router's answer (0 = not waiting).</summary>
+        float inviteDeadline;
+        const float InviteWait = 6;
         int hostFriends, hostPort;
         string hostJoinCode, inviteCode;
 
@@ -215,9 +231,11 @@ namespace MTGFabric.App
             menu?.Tick();
             Updater.Tick();
             UpdateCampaign();
+            if (inviteDeadline > 0 && inviteCode == null && Time.realtimeSinceStartup > inviteDeadline) hostNetReady = true;
             if (hostNetReady)
             {
                 hostNetReady = false;
+                inviteDeadline = 0;
                 try { inviteCode = BuildInvite(); }
                 catch (Exception e) { Debug.LogWarning("[MTG Fabric] Invite code: " + e.Message); }
                 waitingText = HostWaitingText();
@@ -788,6 +806,8 @@ namespace MTGFabric.App
             int port = hostPort;
             hostNet = null;
             inviteCode = null;
+            inviteDeadline = 0;
+            hostGame++; // a router check still running belongs to the old game
             if (net != null && net.Mapped) System.Threading.Tasks.Task.Run(() => PortMapper.Close(net, port));
             connection?.Dispose();
             connection = null;
