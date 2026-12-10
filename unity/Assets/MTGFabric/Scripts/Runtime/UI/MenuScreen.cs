@@ -160,13 +160,7 @@ namespace MTGFabric.UI
             Ui.HRow(tabRow, 8, 0, TextAnchor.MiddleCenter, true);
 
             Heading(playPage, "YOUR DECK", 0.86f);
-            var edit = Ui.Button(playPage, Icons.Game(Icons.Cards) + "  Edit", () => { if (myDeck != null) editor.Open(myDeck); }, 15, "Edit deck");
-            Theme.Ghost(edit);
-            var editRt = (RectTransform)edit.transform; // sits on the heading line, right edge
-            editRt.anchorMin = editRt.anchorMax = editRt.pivot = new Vector2(1, 0.86f);
-            editRt.pivot = new Vector2(1, 0);
-            editRt.anchoredPosition = Vector2.zero;
-            editRt.sizeDelta = new Vector2(110, 34);
+            // No Edit button here: decks are edited on the Decks page.
             deckList = HScroll(playPage, "Decks", 0.47f, 0.85f);
 
             // VS AI: the table you know (mode, opponents, their decks, difficulty) and PLAY.
