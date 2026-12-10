@@ -303,3 +303,14 @@ must stay free to receive the reply. (Running actions on the reader thread cause
 - Hidden information: no screen ever received another player's hand.
 - 2026-11-24 (Windows): visibility follows Forge's rules; opponents' hand cards are only sent while Forge reveals them
   (checked by `scripted_human.py`), library cards only during searches (Unity `SearchesTheLibraryThroughTheCardPicker`).
+
+## Lobby (online games, v2)
+
+An online game (one with a join code, not a Campaign fight) waits in a lobby once screens connect.
+`join` may come without `deckText`.
+
+- Server → client `{"type":"lobby","mode":"Commander","you":2,"seats":[{"seat":1,"name":"Host","deckName":"..","commander":"..","ready":true,"connected":true,"ai":false}, ...]}`,
+  sent to every screen whenever someone joins, picks a deck or changes ready. Empty seats have `"name":"Waiting for a player"`.
+- Client → server `{"type":"lobbyDeck","deckText":"..","deckName":"..","commander":".."}`: the deck to play (clears ready).
+- Client → server `{"type":"ready","ready":true}`.
+- Server → client `{"type":"lobbyStart"}` when every player has a deck and is ready; the game follows as usual.
