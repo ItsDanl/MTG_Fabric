@@ -62,7 +62,7 @@ namespace MTGFabric.UI
             g.spacing = new Vector2(16, 16);
             g.childAlignment = TextAnchor.UpperCenter;
             Ui.CenterGrid(g, view);
-            scroll.scrollSensitivity = 40;
+            scroll.scrollSensitivity = Ui.ScrollSpeed;
             var spinner = Ui.Spinner(root, 56);
             Ui.Anchor(spinner, 0.5f, 0.45f, 0.5f, 0.45f);
             spinner.sizeDelta = new Vector2(56, 56);

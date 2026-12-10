@@ -567,6 +567,9 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A vertical scroll view; returns the content transform (which has a VerticalLayoutGroup).</summary>
+        /// <summary>Pixels a list moves per mouse-wheel notch (Unity's 1, and our old 30, took far too many turns).</summary>
+        public const float ScrollSpeed = 90;
+
         public static RectTransform ScrollList(Transform parent, string name, out ScrollRect scroll)
         {
             var viewport = Panel(parent, name, new Color(0, 0, 0, 0.001f));
@@ -574,7 +577,7 @@ namespace MTGFabric.UI
             scroll = viewport.gameObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 30;
+            scroll.scrollSensitivity = Ui.ScrollSpeed;
             var content = Rect(viewport.transform, "Content");
             content.anchorMin = new Vector2(0, 1);
             content.anchorMax = new Vector2(1, 1);

@@ -30,7 +30,7 @@ namespace MTGFabric.UI
             head.rectTransform.offsetMin = new Vector2(16, -70);
             head.rectTransform.offsetMax = new Vector2(-16, -14);
             list = Ui.ScrollList(page, "Settings", out var scroll);
-            scroll.scrollSensitivity = 30;
+            scroll.scrollSensitivity = Ui.ScrollSpeed;
             var view = (RectTransform)list.parent;
             Ui.Stretch(view, 16, 16, 16, 84);
             view.anchorMax = new Vector2(0.62f, 1);

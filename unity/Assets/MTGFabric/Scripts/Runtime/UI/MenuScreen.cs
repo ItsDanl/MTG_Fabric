@@ -39,6 +39,7 @@ namespace MTGFabric.UI
         public void Tick()
         {
             settings?.Tick();
+            editor?.Tick(); // P over a card: change its art
             // A gold dot on Settings while an update is waiting.
             bool update = Engine.Updater.GameNew || Engine.Updater.EngineNew;
             if (update != settingsDot && navButtons.TryGetValue("Settings", out var nav))
@@ -325,6 +326,7 @@ namespace MTGFabric.UI
             Ui.Anchor(view, 0, y0, 1, y1);
             view.gameObject.AddComponent<RectMask2D>();
             var scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.scrollSensitivity = Ui.ScrollSpeed;
             scroll.vertical = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             var hit = view.gameObject.AddComponent<Image>();
@@ -579,6 +581,7 @@ namespace MTGFabric.UI
             go.transform.SetParent(parent, false);
             var input = go.GetComponent<TMP_InputField>();
             input.lineType = multiline ? TMP_InputField.LineType.MultiLineNewline : TMP_InputField.LineType.SingleLine;
+            if (multiline) input.scrollSensitivity = 6; // lines per wheel notch (Unity's 1: a pasted deck took ages)
             input.textComponent.alignment = multiline ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.MidlineLeft;
             input.textComponent.fontSize = 14;
             var ph = (TextMeshProUGUI)input.placeholder;

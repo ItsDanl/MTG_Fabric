@@ -164,7 +164,7 @@ namespace MTGFabric.UI
 
             var left = Glass(root, "Deck", 0, 0.36f);
             list = Ui.ScrollList(left, "Cards", out var scroll);
-            scroll.scrollSensitivity = 30;
+            scroll.scrollSensitivity = Ui.ScrollSpeed;
             Ui.Stretch((RectTransform)list.parent, 6, 6, 6, 42);
             BuildViews(left);
             list.parent.GetComponent<Image>().color = Color.clear;
@@ -175,7 +175,7 @@ namespace MTGFabric.UI
             mid.offsetMax = new Vector2(-10, -78);
             // The middle shows the deck's stats; pointing at a card shows that card here instead.
             statsContent = Ui.ScrollList(mid, "Stats", out var statsScroll);
-            statsScroll.scrollSensitivity = 30;
+            statsScroll.scrollSensitivity = Ui.ScrollSpeed;
             stats = (RectTransform)statsContent.parent;
             Ui.Stretch(stats);
             stats.GetComponent<Image>().color = Color.clear;
@@ -209,7 +209,7 @@ namespace MTGFabric.UI
             Ui.Size(go, 130);
             BuildChips(right);
             results = Ui.ScrollList(right, "Results", out var rscroll);
-            rscroll.scrollSensitivity = 30;
+            rscroll.scrollSensitivity = Ui.ScrollSpeed;
             Ui.Stretch((RectTransform)results.parent, 10, 10, 10, 136);
             results.parent.GetComponent<Image>().color = Color.clear;
             UnityEngine.Object.DestroyImmediate(results.GetComponent<VerticalLayoutGroup>()); // one layout group per object
@@ -757,9 +757,9 @@ namespace MTGFabric.UI
             sr.viewport = boardViewport;
             sr.horizontal = sr.vertical = true;
             sr.movementType = ScrollRect.MovementType.Clamped;
-            sr.scrollSensitivity = 30;
+            sr.scrollSensitivity = Ui.ScrollSpeed;
             grid = Ui.ScrollList(panel, "Grid", out var gridScroll);
-            gridScroll.scrollSensitivity = 30;
+            gridScroll.scrollSensitivity = Ui.ScrollSpeed;
             Ui.Stretch((RectTransform)grid.parent, 6, 6, 6, 42);
             grid.parent.GetComponent<Image>().color = Color.clear;
             grid.GetComponent<VerticalLayoutGroup>().spacing = 4;
@@ -919,7 +919,7 @@ namespace MTGFabric.UI
             title.characterSpacing = 4;
             Ui.Anchor(title.rectTransform, 0.05f, 0.9f, 0.95f, 0.97f);
             var gridHolder = Ui.ScrollList(artPopup, "Printings", out var scroll);
-            scroll.scrollSensitivity = 30;
+            scroll.scrollSensitivity = Ui.ScrollSpeed;
             Ui.Anchor((RectTransform)gridHolder.parent, 0.04f, 0.04f, 0.96f, 0.88f);
             gridHolder.parent.GetComponent<Image>().color = Color.clear;
             UnityEngine.Object.DestroyImmediate(gridHolder.GetComponent<VerticalLayoutGroup>());
