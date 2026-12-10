@@ -708,6 +708,7 @@ namespace MTGFabric.UI
                 pool.End(ExitTarget, EntrySource, Moved);
                 LifeChanges(s);
                 DamageChanges(s);
+                MillChanges(s);
             }
             RefreshSpotlight(s);
             RefreshCasting(s);
@@ -1518,6 +1519,50 @@ namespace MTGFabric.UI
             if (session.State.players.Any(p => p.battlefield.Any(c => c.id == cardId))) Landed(cardId);
             var card = session.FindCard(cardId);
             return card == null ? null : Get(playerAnchors, card.controllerId);
+        }
+
+        StateMessage millSeen;
+        readonly HashSet<int> millVisible = new HashSet<int>();
+        readonly Dictionary<int, int> millLibrary = new Dictionary<int, int>();
+
+        /// <summary>
+        /// Milling: cards that reach a graveyard straight from the library (never seen anywhere before, and the
+        /// library got smaller by as many) fly off the library, turn over and land on the graveyard, one after another.
+        /// </summary>
+        void MillChanges(StateMessage s)
+        {
+            if (ReferenceEquals(s, millSeen)) return; // the same state redrawn (a viewer opened...): nothing moved
+            bool first = millSeen == null;
+            millSeen = s;
+            if (!first)
+            {
+                float delay = 0;
+                foreach (var p in s.players)
+                {
+                    if (!millLibrary.TryGetValue(p.id, out int before)) continue;
+                    int fewer = before - p.libraryCount;
+                    if (fewer <= 0) continue;
+                    var milled = p.graveyard.Where(c => !millVisible.Contains(c.id)).Take(Mathf.Min(fewer, 8)).ToList();
+                    if (milled.Count == 0) continue;
+                    var from = Get(libraryAnchors, p.id) ?? Get(playerAnchors, p.id);
+                    var to = Get(zoneAnchors, (p.id, "graveyard"));
+                    foreach (var c in milled)
+                    {
+                        MillFlight.Spawn(fxLayer, c, from, to, delay);
+                        delay += 0.12f;
+                    }
+                }
+            }
+            // What was seen this time (every zone but the library), for the next state.
+            millVisible.Clear();
+            millLibrary.Clear();
+            foreach (var p in s.players)
+            {
+                millLibrary[p.id] = p.libraryCount;
+                foreach (var zone in new[] { p.hand, p.battlefield, p.graveyard, p.exile, p.command })
+                    foreach (var c in zone) millVisible.Add(c.id);
+            }
+            foreach (var item in s.stack) if (item.source != null) millVisible.Add(item.source.id);
         }
 
         /// <summary>A card changed place on the table: entering the battlefield (e.g. from the hand) makes a sound.</summary>

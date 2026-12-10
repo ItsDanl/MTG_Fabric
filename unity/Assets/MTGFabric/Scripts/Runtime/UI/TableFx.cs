@@ -184,3 +184,69 @@ namespace MTGFabric.UI
         }
     }
 }
+
+namespace MTGFabric.UI
+{
+    /// <summary>
+    /// A milled card: it peels off the top of the library face down, flips over in flight and lands on the graveyard.
+    /// Drawn over the table, never blocks clicks; several mills in a row fly one after another.
+    /// </summary>
+    public sealed class MillFlight : MonoBehaviour
+    {
+        public static void Spawn(RectTransform layer, MTGFabric.Protocol.CardState card, RectTransform from, RectTransform to, float delay)
+        {
+            if (layer == null || from == null || to == null || card == null) return;
+            var rt = Ui.Rect(layer, "Mill " + card.id);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = Vector2.zero;
+            var group = rt.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            group.interactable = false;
+            group.alpha = 0;
+            var f = rt.gameObject.AddComponent<MillFlight>();
+            f.StartCoroutine(f.Fly(card, from, to, delay));
+        }
+
+        System.Collections.IEnumerator Fly(MTGFabric.Protocol.CardState card, RectTransform from, RectTransform to, float delay)
+        {
+            if (delay > 0) yield return new WaitForSecondsRealtime(delay);
+            if (from == null || to == null) { Destroy(gameObject); yield break; }
+            var rt = (RectTransform)transform;
+            // As big as the library pile it leaves (a pile on the table, or a small zone button).
+            float height = Mathf.Max(from.rect.height, 90);
+            float scale = height / CardWidget.BaseHeight;
+            var back = Ui.Panel(rt, "Back", Color.white, false);
+            back.sprite = TableArt.CardBack;
+            back.rectTransform.sizeDelta = new Vector2(CardWidget.BaseWidth * scale, CardWidget.BaseHeight * scale);
+            var face = CardWidget.Create(rt, card, MTGFabric.Game.CardHighlight.None, scale, _ => { }, _ => { });
+            var frt = (RectTransform)face.transform;
+            frt.anchorMin = frt.anchorMax = new Vector2(0.5f, 0.5f);
+            frt.anchoredPosition = Vector2.zero;
+            face.gameObject.SetActive(false);
+            Sfx.Play("draw");
+
+            var group = GetComponent<CanvasGroup>();
+            Vector3 a = from.TransformPoint(from.rect.center), b = to.TransformPoint(to.rect.center);
+            const float time = 0.5f;
+            for (float t = 0; t < time; t += Time.unscaledDeltaTime)
+            {
+                if (to == null) break;
+                b = to.TransformPoint(to.rect.center);
+                float k = t / time, ease = 1 - (1 - k) * (1 - k);
+                var p = Vector3.Lerp(a, b, ease);
+                p.y += Mathf.Sin(k * Mathf.PI) * height * 0.35f * rt.lossyScale.y; // a small hop over the table
+                rt.position = p;
+                // Turns over halfway: the back narrows to nothing, the face widens out of it.
+                float turn = Mathf.Abs(Mathf.Cos(k * Mathf.PI));
+                bool showFace = k >= 0.5f;
+                back.gameObject.SetActive(!showFace);
+                face.gameObject.SetActive(showFace);
+                rt.localScale = new Vector3(Mathf.Max(0.04f, turn), 1, 1) * Mathf.Lerp(1, 0.9f, k);
+                rt.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(k * Mathf.PI) * -8);
+                group.alpha = Mathf.Min(1, k * 6) * (k > 0.85f ? (1 - k) / 0.15f : 1);
+                yield return null;
+            }
+            Destroy(gameObject);
+        }
+    }
+}
