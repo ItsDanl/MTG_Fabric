@@ -90,6 +90,8 @@ namespace MTGFabric.UI
 
         /// <summary>The layer that moves the card's visuals (for animations and hand poses).</summary>
         public RectTransform Motion => motion;
+        /// <summary>The card's body, which lifts on hover and turns when tapped: things drawn on the card belong here.</summary>
+        public RectTransform Turn => turn;
 
         /// <summary>Creates and binds a card (for one-off use, e.g. in popups).</summary>
         public static CardWidget Create(Transform parent, CardState card, CardHighlight highlight, float scale,

@@ -2382,7 +2382,12 @@ namespace MTGFabric.UI
                     cardAnchors[attached[k].id] = rt;
                 }
                 if (attached.Count > 0) AttachmentTags(hostCell, attached, scale);
-                else if (hostCell.Find("Attachment tags") is Transform gone) Object.Destroy(gone.gameObject); // aura left
+                else // an aura or equipment left: its tag goes (on the host's body, or in its cell from before)
+                {
+                    var hostBody = hostCell.GetComponent<CardWidget>()?.Turn;
+                    if (hostBody != null && hostBody.Find("Attachment tags") is Transform goneBody) Object.Destroy(goneBody.gameObject);
+                    if (hostCell.Find("Attachment tags") is Transform gone) Object.Destroy(gone.gameObject);
+                }
             }
         }
 
@@ -2395,7 +2400,13 @@ namespace MTGFabric.UI
         {
             var old = hostCell.Find("Attachment tags");
             if (old != null) Object.Destroy(old.gameObject);
-            var col = Ui.Rect(hostCell, "Attachment tags");
+            // On the card's body, not its cell: the body lifts when hovered and turns when tapped, and the tags must
+            // move with it (in the cell they stayed behind, so the pointer missed them and the previews fought).
+            var host = hostCell.GetComponent<CardWidget>();
+            var body = host != null && host.Turn != null ? host.Turn : hostCell;
+            var oldOnBody = body.Find("Attachment tags");
+            if (oldOnBody != null) Object.Destroy(oldOnBody.gameObject);
+            var col = Ui.Rect(body, "Attachment tags");
             // Inside the card's own face (the cell can be wider than the card), under its name line.
             col.anchorMin = col.anchorMax = new Vector2(0.5f, 0.5f);
             col.pivot = new Vector2(0.5f, 1);
@@ -2422,7 +2433,16 @@ namespace MTGFabric.UI
                 t.textWrappingMode = TextWrappingModes.NoWrap;
                 t.overflowMode = TextOverflowModes.Ellipsis;
                 t.raycastTarget = false;
-                Hover.Attach(tag.gameObject, () => preview.ShowAtPointer(card, LiveInfo(card)), () => preview.Hide());
+                var tagRect = tag.rectTransform;
+                // Beside the tag, like any card (not at the pointer); leaving the tag for the rest of the host card
+                // shows the host again.
+                Hover.Attach(tag.gameObject, () => { Sfx.Play("hover"); preview.Show(card, tagRect, LiveInfo(card)); }, () =>
+                {
+                    preview.Hide();
+                    if (host != null && host.Card != null &&
+                        RectTransformUtility.RectangleContainsScreenPoint(hostCell, Input.mousePosition, null))
+                        ShowPreview(host);
+                });
             }
         }
 
