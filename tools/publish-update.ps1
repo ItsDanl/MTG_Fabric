@@ -38,9 +38,16 @@ function Release-Exists($tag) { return (Quietly { gh release view $tag --repo $R
 Write-Host "1/3 Game $($v.game) ..."
 $full = "MTG-Fabric-full-$($v.game).zip"
 Copy-Item $fullZip.FullName (Join-Path $dist $full) -Force
-Run-Gh release create "game-$($v.game)" $gameZip (Join-Path $dist $full) --repo $Repo --title "Game $($v.game)" `
-    --notes "Update: Settings > Updates in the game. New players: download $full, unzip, run MTG Fabric.exe."
-if ($LASTEXITCODE -ne 0) { throw "Couldn't create the game release." }
+if (Release-Exists "game-$($v.game)") {
+    # A run that stopped halfway (e.g. after this release): upload its files again and carry on.
+    Write-Host "  release exists: uploading its files again"
+    Run-Gh release upload "game-$($v.game)" $gameZip (Join-Path $dist $full) --repo $Repo --clobber
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't upload the game files." }
+} else {
+    Run-Gh release create "game-$($v.game)" $gameZip (Join-Path $dist $full) --repo $Repo --title "Game $($v.game)" `
+        --notes "Update: Settings > Updates in the game. New players: download $full, unzip, run MTG Fabric.exe."
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't create the game release." }
+}
 
 Write-Host "2/3 Engine $($v.engine) ..."
 if (Release-Exists "engine-$($v.engine)") { Write-Host "  already published" }
