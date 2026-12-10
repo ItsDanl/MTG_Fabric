@@ -225,6 +225,9 @@ namespace MTGFabric.Game
                 case FxMessage fx:
                     Fx?.Invoke(fx);
                     break;
+                case LobbyMessage lobby:
+                    Lobby = lobby;
+                    break;
                 case EmoteMessage em:
                     if (!MuteEmotes || MyPlayerIds.Contains(em.playerId)) Emote?.Invoke(em.playerId, em.emote);
                     break;
@@ -337,6 +340,11 @@ namespace MTGFabric.Game
         public bool UseMana(string color) => Send(ProtocolParser.UseMana(color));
         public bool AlphaStrike() => Send(ProtocolParser.AlphaStrike());
         public bool Undo() => Send(ProtocolParser.Undo());
+        public bool SendLobbyDeck(string deckText, string deckName, string commander) => Send(ProtocolParser.LobbyDeck(deckText, deckName, commander));
+        public bool SendReady(bool ready) => Send(ProtocolParser.Ready(ready));
+
+        /// <summary>The lobby before an online game (null otherwise, and once the game has a state).</summary>
+        public LobbyMessage Lobby { get; private set; }
         public bool Concede() => Send(ProtocolParser.Concede());
         public bool ReorderHand(int cardId, int index) =>
             Send(ProtocolParser.Action("reorderHand", o => { o["cardId"] = cardId; o["index"] = index; }));

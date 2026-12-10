@@ -142,6 +142,14 @@ public class HumanGameServer {
         Map<GameSetup.Seat, ClientConnection> bySeat = new LinkedHashMap<>();
         Map<GameSetup.Seat, JsonObject> helloBySeat = new LinkedHashMap<>();
         boolean claims = humanSeats.stream().anyMatch(x -> x.claim != null);
+        // An online game (a join code, not a Campaign fight): everyone waits in a lobby, picks a deck there and says
+        // ready; the game starts when every player is ready.
+        final boolean lobby = code != null && !claims;
+        final Object lobbyLock = new Object();
+        Runnable broadcastLobby = () -> {
+            if (!lobby) return;
+            synchronized (lobbyLock) { sendLobby(setup, humanSeats, bySeat, joins); }
+        };
         {
             System.out.println("READY - waiting for " + humans + " player screen(s) on " + address.getHostAddress() + ":" + port + " ...");
             for (int i = 0; i < humans; i++) {
@@ -165,7 +173,7 @@ public class HumanGameServer {
                         String claim = join.has("claim") ? join.get("claim").getAsString() : "";
                         seat = humanSeats.stream().filter(x -> claim.equals(x.claim) && !bySeat.containsKey(x)).findFirst().orElse(null);
                     }
-                    if (join == null || seat == null || (code != null && !code.equalsIgnoreCase(sent)) || (seat.deck == null && !join.has("deckText"))) {
+                    if (join == null || seat == null || (code != null && !code.equalsIgnoreCase(sent)) || (!lobby && seat.deck == null && !join.has("deckText"))) {
                         JsonObject err = new JsonObject();
                         err.addProperty("type", "error");
                         err.addProperty("title", "Could not join");
@@ -175,12 +183,44 @@ public class HumanGameServer {
                         i--; // the seat is still free
                         continue;
                     }
-                    joins.put(seat, join);
+                    synchronized (lobbyLock) { joins.put(seat, join); }
                 }
-                bySeat.put(seat, c);
-                helloBySeat.put(seat, hello);
+                synchronized (lobbyLock) {
+                    bySeat.put(seat, c);
+                    helloBySeat.put(seat, hello);
+                }
+                c.lobbyChanged = broadcastLobby;
+                broadcastLobby.run();
                 System.out.println("Player screen " + (i + 1) + " connected");
             }
+        }
+
+        // The lobby: wait until every player has a deck and is ready (they can change decks until then).
+        if (lobby) {
+            System.out.println("Lobby: waiting for every player to pick a deck and be ready ...");
+            while (true) {
+                boolean all = true;
+                synchronized (lobbyLock) {
+                    for (GameSetup.Seat seat : humanSeats) {
+                        ClientConnection c = bySeat.get(seat);
+                        if (c == null || !c.ready || lobbyDeckText(seat, c, joins.get(seat)) == null) all = false;
+                    }
+                }
+                if (all) break;
+                Thread.sleep(150);
+            }
+            // The decks picked in the lobby are the ones played (they replace a deck file chosen in the menu).
+            for (GameSetup.Seat seat : humanSeats) {
+                ClientConnection c = bySeat.get(seat);
+                if (c.lobbyDeck == null) continue;
+                JsonObject join = joins.computeIfAbsent(seat, k -> new JsonObject());
+                join.add("deckText", c.lobbyDeck.get("deckText"));
+                seat.deck = null;
+            }
+            JsonObject go = new JsonObject();
+            go.addProperty("type", "lobbyStart");
+            for (ClientConnection c : bySeat.values()) c.send(go);
+            System.out.println("Lobby: everyone is ready");
         }
 
         for (GameSetup.Seat seat : humanSeats) { clients.add(bySeat.get(seat)); hellos.add(helloBySeat.get(seat)); }
@@ -299,5 +339,55 @@ public class HumanGameServer {
         for (ClientConnection c : clients) c.send(over);
         Thread.sleep(500);
         System.exit(0);
+    }
+
+    /** The deck text a lobby seat would play: picked in the lobby, else sent with the join, else its deck file. */
+    static String lobbyDeckText(GameSetup.Seat seat, ClientConnection c, JsonObject join) {
+        if (c != null && c.lobbyDeck != null && c.lobbyDeck.has("deckText")) return c.lobbyDeck.get("deckText").getAsString();
+        if (join != null && join.has("deckText")) return join.get("deckText").getAsString();
+        return seat.deck;
+    }
+
+    /** Tells every screen in the lobby who is at the table: names, decks, ready, empty seats, AI seats. */
+    static void sendLobby(GameSetup setup, List<GameSetup.Seat> humanSeats, Map<GameSetup.Seat, ClientConnection> bySeat,
+                          Map<GameSetup.Seat, JsonObject> joins) {
+        com.google.gson.JsonArray seats = new com.google.gson.JsonArray();
+        int n = 0;
+        for (GameSetup.Seat seat : setup.seats) {
+            n++;
+            JsonObject o = new JsonObject();
+            o.addProperty("seat", n);
+            ClientConnection c = bySeat.get(seat);
+            JsonObject join = joins.get(seat);
+            if (!seat.human) {
+                o.addProperty("ai", true);
+                o.addProperty("name", seat.name != null ? seat.name : "AI");
+                if (seat.deck != null) o.addProperty("deckName", new File(seat.deck).getName().replaceFirst("\\.[^.]+$", ""));
+                o.addProperty("ready", true);
+            } else {
+                o.addProperty("connected", c != null && c.isOpen());
+                o.addProperty("name", join != null && join.has("name") ? join.get("name").getAsString() : c == null ? "Waiting for a player" : "Player " + n);
+                JsonObject picked = c == null ? null : c.lobbyDeck;
+                if (picked != null) {
+                    if (picked.has("deckName")) o.add("deckName", picked.get("deckName"));
+                    if (picked.has("commander")) o.add("commander", picked.get("commander"));
+                } else if (join != null && join.has("deckText")) o.addProperty("deckName", "Their deck");
+                else if (seat.deck != null && c != null) o.addProperty("deckName", new File(seat.deck).getName().replaceFirst("\\.[^.]+$", ""));
+                o.addProperty("ready", c != null && c.ready);
+            }
+            seats.add(o);
+        }
+        int index = 0;
+        for (GameSetup.Seat seat : humanSeats) {
+            index++;
+            ClientConnection c = bySeat.get(seat);
+            if (c == null) continue;
+            JsonObject m = new JsonObject();
+            m.addProperty("type", "lobby");
+            m.addProperty("mode", setup.mode);
+            m.add("seats", seats);
+            m.addProperty("you", setup.seats.indexOf(seat) + 1); // your seat number
+            c.send(m);
+        }
     }
 }

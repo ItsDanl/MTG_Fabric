@@ -502,38 +502,63 @@ namespace MTGFabric.UI
         /// </summary>
         void BuildPhaseStrip(RectTransform centre)
         {
-            var strip = Ui.Rect(centre, "Phases");
-            strip.anchorMin = strip.anchorMax = new Vector2(0.5f, SeamY);
-            strip.sizeDelta = new Vector2(PhaseGroups.Length * PipWidth + 110, 44);
-            Ui.HRow(strip, 0, 0, TextAnchor.MiddleCenter);
-            turnText = Ui.Text(strip, "", 15, Theme.TextDim, TextAlignmentOptions.MidlineRight);
+            // A dark glass pill centred on the seam: the pips (and their names) sit in it, the middle of the pill on
+            // the middle of the screen. The turn number stands outside its left end, so it never pushes the pips off
+            // centre (it used to share the row and shifted every pip to the right).
+            float width = PhaseGroups.Length * PipWidth + 24, height = 62;
+            var pill = Ui.Round(Ui.Panel(centre, "Phases", new Color(0.03f, 0.04f, 0.06f, 0.92f), false));
+            var strip = pill.rectTransform;
+            strip.anchorMin = strip.anchorMax = strip.pivot = new Vector2(0.5f, SeamY);
+            strip.pivot = new Vector2(0.5f, 0.5f);
+            strip.sizeDelta = new Vector2(width, height);
+            strip.anchoredPosition = Vector2.zero;
+            var rim = pill.gameObject.AddComponent<Outline>();
+            rim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
+            rim.effectDistance = new Vector2(1, -1);
+            Ui.Glow(strip, new Color(0, 0, 0, 0.55f), 16, new Vector2(0, -4));
+            var row = Ui.Rect(strip, "Pips");
+            Ui.Stretch(row, 12, 0, 12, 0);
+            Ui.HRow(row, 0, 0, TextAnchor.MiddleCenter);
+
+            turnText = Ui.Text(centre, "", 16, Theme.TextDim, TextAlignmentOptions.MidlineRight, "Turn");
             if (Theme.Display != null) turnText.font = Theme.Display;
             turnText.characterSpacing = 4;
-            Ui.Size(turnText, 110);
+            turnText.textWrappingMode = TextWrappingModes.NoWrap;
+            turnText.rectTransform.anchorMin = turnText.rectTransform.anchorMax = new Vector2(0.5f, SeamY);
+            turnText.rectTransform.pivot = new Vector2(1, 0.5f);
+            turnText.rectTransform.sizeDelta = new Vector2(260, 40);
+            turnText.rectTransform.anchoredPosition = new Vector2(-width / 2 - 14, 0);
+
             fullControlTag = Ui.Text(centre, "", 13, Theme.AutoTap, TextAlignmentOptions.Bottom, "Full Control");
             fullControlTag.rectTransform.anchorMin = fullControlTag.rectTransform.anchorMax = new Vector2(0.5f, SeamY);
             fullControlTag.rectTransform.pivot = new Vector2(0.5f, 0);
             fullControlTag.rectTransform.sizeDelta = new Vector2(400, 20);
-            fullControlTag.rectTransform.anchoredPosition = new Vector2(0, 24);
+            fullControlTag.rectTransform.anchoredPosition = new Vector2(0, height / 2 + 6);
             fullControlTag.characterSpacing = 6;
             fullControlTag.fontStyle = FontStyles.Bold;
             foreach (var group in PhaseGroups)
             {
-                var cell = Ui.Rect(strip, "Phase " + group.label);
-                Ui.Size(cell, PipWidth, 44);
+                var cell = Ui.Rect(row, "Phase " + group.label);
+                Ui.Size(cell, PipWidth, height);
+                // Pip in the upper part, its name under it: the pair is centred in the pill.
                 var pip = Ui.Panel(cell, "Pip", Theme.Steel);
                 pip.sprite = Theme.Circle;
-                pip.rectTransform.anchorMin = pip.rectTransform.anchorMax = new Vector2(0.5f, 1);
-                pip.rectTransform.pivot = new Vector2(0.5f, 1);
-                pip.rectTransform.sizeDelta = new Vector2(28, 28);
-                var icon = Ui.Text(pip.transform, Icons.Game(group.icon), 15, Theme.TextDim, TextAlignmentOptions.Center);
+                pip.rectTransform.anchorMin = pip.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                pip.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                pip.rectTransform.sizeDelta = new Vector2(30, 30);
+                pip.rectTransform.anchoredPosition = new Vector2(0, 8);
+                var icon = Ui.Text(pip.transform, Icons.Game(group.icon), 16, Theme.TextDim, TextAlignmentOptions.Center);
                 Ui.Stretch(icon.rectTransform);
                 icon.overflowMode = TextOverflowModes.Overflow;
-                var label = Ui.Text(cell, group.label.ToUpperInvariant(), 11, Theme.TextDim, TextAlignmentOptions.Bottom);
+                icon.raycastTarget = false;
+                var label = Ui.Text(cell, group.label.ToUpperInvariant(), 11, Theme.TextDim, TextAlignmentOptions.Center);
                 label.characterSpacing = 2;
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.overflowMode = TextOverflowModes.Overflow;
-                Ui.Stretch(label.rectTransform, 0, -6, 0, 0);
+                label.raycastTarget = false;
+                label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                label.rectTransform.sizeDelta = new Vector2(PipWidth, 14);
+                label.rectTransform.anchoredPosition = new Vector2(0, -19);
                 pips.Add((pip, icon, label));
                 var steps = group.steps.Where(st => System.Array.IndexOf(GameSession.StopPhases, st) >= 0).ToArray();
                 if (steps.Length == 0) continue;
@@ -788,8 +813,8 @@ namespace MTGFabric.UI
             if (s == null) { turnText.text = ""; return; }
             var active = session.FindPlayer(s.activePlayerId);
             bool mine = active != null && session.MyPlayerIds.Contains(active.id);
-            turnText.text = "TURN " + s.turn + "   " +
-                (s.dayTime == "day" ? "<color=#FCD34D>DAY</color>   " : s.dayTime == "night" ? "<color=#93C5FD>NIGHT</color>   " : "");
+            turnText.text = (s.dayTime == "day" ? "<color=#FCD34D>DAY</color>  ·  " : s.dayTime == "night" ? "<color=#93C5FD>NIGHT</color>  ·  " : "")
+                + "TURN " + s.turn;
             fullControlTag.text = session.FullControl ? (session.FullControlLocked ? "FULL CONTROL  ·  LOCKED" : "FULL CONTROL") : "";
             for (int i = 0; i < PhaseGroups.Length; i++)
             {

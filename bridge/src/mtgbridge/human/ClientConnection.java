@@ -39,6 +39,12 @@ public class ClientConnection {
     /** The screen's "join" message (name, deck text, join code); completed with null if it disconnects first. */
     public final CompletableFuture<JsonObject> joined = new CompletableFuture<>();
 
+    /** Lobby (before an online game): the deck this player picked ({"deckText","deckName","commander"}) and whether
+     *  they are ready. {@link #lobbyChanged} runs after either changes. */
+    public volatile JsonObject lobbyDeck;
+    public volatile boolean ready;
+    public volatile Runnable lobbyChanged = () -> {};
+
     private final Map<Integer, CompletableFuture<JsonObject>> pending = new ConcurrentHashMap<>();
     private final Map<Integer, JsonObject> pendingMessages = new ConcurrentSkipListMap<>(); // re-sent on rejoin, in order
     private final Map<String, JsonObject> lastScreen = new ConcurrentHashMap<>();           // openView, prompt, buttons, selection
@@ -149,6 +155,13 @@ public class ClientConnection {
                 String type = msg.has("type") ? msg.get("type").getAsString() : "";
                 if (type.equals("join")) {
                     joined.complete(msg);
+                } else if (type.equals("lobbyDeck")) {
+                    lobbyDeck = msg;
+                    ready = false; // a new deck: ready again when you are
+                    lobbyChanged.run();
+                } else if (type.equals("ready")) {
+                    ready = msg.has("ready") && msg.get("ready").getAsBoolean();
+                    lobbyChanged.run();
                 } else if (type.equals("reply")) {
                     CompletableFuture<JsonObject> f = pending.get(msg.get("requestId").getAsInt());
                     if (f != null) f.complete(msg);

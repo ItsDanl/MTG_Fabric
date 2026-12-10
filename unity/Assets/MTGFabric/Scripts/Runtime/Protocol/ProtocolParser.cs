@@ -52,6 +52,7 @@ namespace MTGFabric.Protocol
                 case "log": msg = json.ToObject<LogMessage>(Serializer); break;
                 case "emote": msg = json.ToObject<EmoteMessage>(Serializer); break;
                 case "fx": msg = json.ToObject<FxMessage>(Serializer); break;
+                case "lobby": msg = json.ToObject<LobbyMessage>(Serializer); break;
                 case "devBoard": msg = json.ToObject<DevBoardMessage>(Serializer); break;
                 case "message":
                 case "error":
@@ -88,6 +89,15 @@ namespace MTGFabric.Protocol
         public static string UseMana(string color) => Action("useMana", o => o["color"] = color);
         public static string AlphaStrike() => Action("alphaStrike");
         public static string Undo() => Action("undo");
+
+        /// <summary>Lobby: the deck I'll play (its text, name and commander, for the others to see).</summary>
+        public static string LobbyDeck(string deckText, string deckName, string commander) =>
+            new JObject { ["type"] = "lobbyDeck", ["deckText"] = deckText, ["deckName"] = deckName, ["commander"] = commander }
+                .ToString(Newtonsoft.Json.Formatting.None);
+
+        /// <summary>Lobby: I'm ready (or not any more).</summary>
+        public static string Ready(bool ready) =>
+            new JObject { ["type"] = "ready", ["ready"] = ready }.ToString(Newtonsoft.Json.Formatting.None);
         public static string Concede() => Action("concede");
 
         public static string SetPhaseStops(IEnumerable<string> myTurn, IEnumerable<string> othersTurns) =>

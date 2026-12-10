@@ -143,6 +143,7 @@ namespace MTGFabric.App
                 joinMessage = new JObject { ["type"] = "join", ["name"] = "Host", ["code"] = settings.JoinCode };
                 // Ask the router to open the port (UPnP) in the background; the invite code follows when it answers.
                 hostFriends = setup.Friends;
+                hosting = true;
                 hostPort = port;
                 hostJoinCode = settings.JoinCode;
                 inviteCode = null;
@@ -182,6 +183,9 @@ namespace MTGFabric.App
         float inviteDeadline;
         const float InviteWait = 6;
         int hostFriends, hostPort;
+        /// <summary>This PC is hosting the online game being set up (its lobby shows the invite code).</summary>
+        bool hosting;
+        LobbyScreen lobbyScreen;
         string hostJoinCode, inviteCode;
 
         string HostWaitingText()
@@ -264,6 +268,7 @@ namespace MTGFabric.App
                 }
             }
 
+            lobbyScreen?.Tick(session);
             if (session != null)
             {
                 session.Pump();
@@ -553,6 +558,9 @@ namespace MTGFabric.App
             var bg = Ui.Panel(canvas.transform, "Status", Color.white);
             bg.sprite = Theme.TableSurface();
             statusScreen = Ui.Stretch(bg.rectTransform);
+            // Online games: the lobby (seats, decks, ready, the invite) over the waiting screen until the game starts.
+            lobbyScreen = new LobbyScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath),
+                () => hosting ? (inviteCode ?? "") : null, () => { CleanUp(); ShowMenu(); });
             var title = Ui.Text(statusScreen, "MTG FABRIC", 64, Theme.Gold, TextAlignmentOptions.Center, "Title");
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 14;
@@ -825,6 +833,7 @@ namespace MTGFabric.App
             hostNet = null;
             inviteCode = null;
             inviteDeadline = 0;
+            hosting = false;
             hostGame++; // a router check still running belongs to the old game
             if (net != null && net.Mapped) System.Threading.Tasks.Task.Run(() => PortMapper.Close(net, port));
             connection?.Dispose();

@@ -206,7 +206,7 @@ namespace MTGFabric.UI
             hostFriendsRow = CardRow(host, 120);
             hostAiRow = CardRow(host, 176);
             hostDifficultyRow = CardRow(host, 232);
-            var hostB = Ui.Primary(Ui.Button(host, "HOST", () => ChooseDeck("HOST", Host), 24, "Host game"));
+            var hostB = Ui.Primary(Ui.Button(host, "HOST", Host, 24, "Host game")); // decks are picked in the lobby
             CardButton(hostB);
             var join = Card(onlinePane, "Join", 0.515f, 1);
             Ui.Anchor(join, 0.515f, 0.3f, 1, 0.78f);
@@ -220,7 +220,7 @@ namespace MTGFabric.UI
             Ui.Anchor(joinStatus.rectTransform, 0, 1, 1, 1);
             joinStatus.rectTransform.offsetMin = new Vector2(24, -216);
             joinStatus.rectTransform.offsetMax = new Vector2(-24, -176);
-            var joinB = Ui.Primary(Ui.Button(join, "JOIN", () => ChooseDeck("JOIN", Join), 24, "Join game"));
+            var joinB = Ui.Primary(Ui.Button(join, "JOIN", Join, 24, "Join game")); // decks are picked in the lobby
             CardButton(joinB);
             HowToConnect(onlinePane, 0.78f);
 
@@ -994,7 +994,6 @@ namespace MTGFabric.UI
         /// <summary>Joins with the invite code: every address in it is tried, best first.</summary>
         void Join()
         {
-            if (myDeck == null) return;
             var decoded = InviteCode.Decode(inviteField.text, out string error);
             if (decoded == null || decoded.Addresses.Count == 0)
             {
@@ -1005,7 +1004,7 @@ namespace MTGFabric.UI
             string name = nameField.text.Trim().Length > 0 ? nameField.text.Trim() : "Friend";
             PlayerPrefs.SetString("PlayerName", name);
             string hosts = string.Join(",", decoded.Addresses.OrderBy(InviteCode.Rank).Select(a => a.ToString()));
-            onJoin(hosts, decoded.Port, decoded.JoinCode, myDeck, name);
+            onJoin(hosts, decoded.Port, decoded.JoinCode, null, name); // the deck is picked in the lobby
         }
 
         // ---- Play page pieces ----

@@ -288,6 +288,22 @@ namespace MTGFabric.Protocol
     }
 
     /// <summary>A coin flip (fx "coin": player, heads) or a dice roll (fx "dice": sides, results) to animate.</summary>
+    /// <summary>Before an online game: everyone at the table (sent again whenever someone joins, picks a deck or is ready).</summary>
+    public sealed class LobbyMessage : ServerMessage
+    {
+        public string mode;
+        public List<LobbySeat> seats = new List<LobbySeat>();
+        /// <summary>Your seat number (1-based, as in <see cref="LobbySeat.seat"/>).</summary>
+        public int you;
+    }
+
+    public sealed class LobbySeat
+    {
+        public int seat;
+        public string name, deckName, commander;
+        public bool ready, ai, connected;
+    }
+
     public sealed class FxMessage : ServerMessage
     {
         public string fx;
