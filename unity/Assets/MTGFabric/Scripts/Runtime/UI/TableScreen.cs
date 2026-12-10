@@ -49,7 +49,22 @@ namespace MTGFabric.UI
         readonly Dictionary<BoardView, Image> viewButtons = new Dictionary<BoardView, Image>();
         RectTransform spotlight, fxLayer, promptBanner, decision, banner, gameOverPanel;
         /// <summary>Shadowed table edges; a gold edge glow and a livelier prompt while the game waits on you.</summary>
-        Image vignette, edgeGlow, bannerGlow;
+        Image vignette, edgeGlow, bannerGlow, turnGlow;
+
+        static Sprite bottomFade;
+        /// <summary>A vertical fade: full at the bottom, gone at the top (eased).</summary>
+        static Sprite BottomFade()
+        {
+            if (bottomFade != null) return bottomFade;
+            var tex = new Texture2D(4, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 64; y++)
+            {
+                float a = Mathf.Pow(1 - y / 63f, 2.2f);
+                for (int x = 0; x < 4; x++) tex.SetPixel(x, y, new Color(1, 1, 1, a));
+            }
+            tex.Apply();
+            return bottomFade = Sprite.Create(tex, new Rect(0, 0, 4, 64), new Vector2(0.5f, 0.5f));
+        }
         Outline bannerEdge;
         bool awaitingMe;
         string lastBannerText = "";
@@ -189,6 +204,13 @@ namespace MTGFabric.UI
             edgeGlow = Ui.Panel(root, "Your Move Glow", Color.clear, false);
             edgeGlow.sprite = Theme.Vignette;
             Ui.Stretch(edgeGlow.rectTransform);
+            // Your turn: a warm gold light rising from the bottom of the screen for the whole turn (calmer than the
+            // edge glow, which means "the game waits on you").
+            turnGlow = Ui.Panel(root, "Your Turn Glow", Color.clear, false);
+            turnGlow.sprite = BottomFade();
+            turnGlow.rectTransform.anchorMin = Vector2.zero;
+            turnGlow.rectTransform.anchorMax = new Vector2(1, 0.22f);
+            turnGlow.rectTransform.offsetMin = turnGlow.rectTransform.offsetMax = Vector2.zero;
 
             // Table view: every board on one pannable, zoomable table. Windows view: opponents as windows.
             var viewport = Ui.Panel(centre, "Table View", new Color(0, 0, 0, 0.001f));
@@ -586,6 +608,8 @@ namespace MTGFabric.UI
         //  Per-frame (keyboard, flash)
         // ------------------------------------------------------------------
 
+        bool wasAsking;
+
         public void Tick()
         {
             flash.enabled = Time.time < flashUntil;
@@ -593,6 +617,11 @@ namespace MTGFabric.UI
             RefreshGameOver();
             CheckBlock();
             UpdatePlaymat();
+            // The OK / Cancel buttons are off while a question is open. When it closes (answered, e.g. after an undo
+            // asked "are you sure?") Forge may send nothing new, so nothing would turn them back on: Space still
+            // passed, the button didn't. Redraw the buttons whenever a question opens or closes.
+            bool asking = requestDialog.IsOpen;
+            if (asking != wasAsking) { wasAsking = asking; RefreshPrompt(); }
             // Every frame (a question opens after the table's redraw): a view over a card being previewed drops the
             // preview, which belongs to the table underneath. A preview placed at the pointer (dialog rows) stays.
             var view = TopView();
@@ -617,6 +646,15 @@ namespace MTGFabric.UI
             var g = edgeGlow.color;
             float a = Mathf.MoveTowards(g.a, target, Time.unscaledDeltaTime * 1.6f);
             edgeGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, a);
+            if (turnGlow != null)
+            {
+                var st = session.State;
+                bool myTurn = st != null && !st.gameOver && session.MyPlayerIds.Contains(st.activePlayerId);
+                float slow = 0.5f + 0.5f * Mathf.Sin(t * 1.3f);
+                float want = myTurn ? 0.32f + 0.08f * slow : 0;
+                float now = Mathf.MoveTowards(turnGlow.color.a, want, Time.unscaledDeltaTime * 1.2f);
+                turnGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, now);
+            }
             if (bannerEdge != null)
                 bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, awaitingMe ? 0.55f + 0.45f * wave : 0.45f);
             if (bannerGlow != null)
@@ -708,8 +746,9 @@ namespace MTGFabric.UI
                 return;
             }
 
-            var cards = viewZone == "exile" ? viewed.exile : viewed.graveyard;
-            string title = (viewed.id == session.Me?.id ? "Your" : Short(viewed.name) + "'s") + " " + (viewZone == "exile" ? "exile" : "graveyard");
+            var cards = viewZone == "exile" ? viewed.exile : viewZone == "command" ? viewed.command : viewZone == "hand" ? viewed.hand : viewed.graveyard;
+            string zoneName = viewZone == "exile" ? "exile" : viewZone == "command" ? "command zone" : viewZone == "hand" ? "hand" : "graveyard";
+            string title = (viewed.id == session.Me?.id ? "Your" : Short(viewed.name) + "'s") + " " + zoneName;
             ShowPopup(null, title + "  ·  " + cards.Count, cards, row => Stage.Primary(row, "Close", () => { viewPlayerId = -1; Refresh(); }));
         }
 
@@ -1352,6 +1391,21 @@ namespace MTGFabric.UI
             else Tooltip.Attach(top, "<b>Library</b>  " + p.libraryCount);
             PileCount(lib, p.libraryCount, w);
             libraryAnchors[id] = trt;
+            // A top card this player may see (revealed to all, or "look at the top card any time"): face up on the
+            // pile, glowing when it can be played from there (Future Sight, Bolas's Citadel...); click to play it.
+            var revealed = p.libraryTopId.HasValue ? p.library.FirstOrDefault(c => c.id == p.libraryTopId.Value) : null;
+            if (revealed != null && layers > 0)
+            {
+                var holder = Ui.Rect(lib, "Top Card");
+                holder.anchorMin = holder.anchorMax = holder.pivot = Vector2.zero;
+                holder.sizeDelta = new Vector2(w, h);
+                holder.anchoredPosition = trt.anchoredPosition;
+                var cw = CardWidget.Create(holder, revealed, session.HighlightFor(revealed.id), scale, _ => { }, _ => ClickCard(revealed));
+                var crt = (RectTransform)cw.transform;
+                crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
+                crt.anchoredPosition = Vector2.zero;
+                top.gameObject.SetActive(false);
+            }
 
             // Graveyard: the top card, face up, with a thin stack under it.
             var gy = Ui.Rect(piles, "Graveyard");
@@ -1387,7 +1441,8 @@ namespace MTGFabric.UI
                 holder.anchorMin = holder.anchorMax = holder.pivot = Vector2.zero;
                 holder.sizeDelta = new Vector2(w, h);
                 holder.anchoredPosition = new Vector2(0, under * rise);
-                var cw = CardWidget.Create(holder, topCard, CardHighlight.None, scale, _ => { }, _ => open());
+                bool playable = p.graveyard.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable);
+                var cw = CardWidget.Create(holder, topCard, playable ? CardHighlight.Playable : CardHighlight.None, scale, _ => { }, _ => open());
                 var crt = (RectTransform)cw.transform;
                 crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
                 crt.anchoredPosition = Vector2.zero;
@@ -1902,20 +1957,45 @@ namespace MTGFabric.UI
                 var b = Ui.Button(row, Icons.Game(icon) + " " + count, () => { viewPlayerId = id; viewZone = zone; Refresh(); }, 15, label + " " + id);
                 Ui.Size(b, 58, 30);
                 Theme.Ghost(b);
+                // Something in it can be played (flashback, cards exiled "you may play this turn"...): it glows blue.
+                var inZone = zone == "exile" ? p.exile : p.graveyard;
+                if (inZone.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable))
+                {
+                    var lit = b.gameObject.AddComponent<Outline>();
+                    lit.effectColor = new Color(0.23f, 0.51f, 0.96f, 0.95f);
+                    lit.effectDistance = new Vector2(2, -2);
+                }
                 zoneAnchors[(id, zone)] = (RectTransform)b.transform;
                 if (count == 0) Ui.GetOrAdd<CanvasGroup>(b.gameObject).alpha = 0.35f; // empty: quiet, but still the anchor for cards going there
             }
-            if (p.id != session.Me?.id && p.command.Count > 0)
+            // An opponent's hand cards I may see (Telepathy, "play with your hand revealed", a card looked at): a chip.
+            if (session.IsOpponent(p) && p.hand.Count > 0)
             {
-                // Their command zone as one medallion: a crown (commanders) with a count, the first card on hover.
-                var first = p.command[0];
-                int commanders = p.command.Count(c => p.commanderIds.Contains(c.id));
-                string text = commanders > 0 ? Icons.Game(Icons.Crown, "#E2C275") + (commanders > 1 ? " " + commanders : "") : Icons.Game(Icons.Skull, "#F87171");
+                var seen = Ui.Button(row, Icons.Game(Icons.Cards, "#93C5FD") + " " + p.hand.Count, () => { viewPlayerId = id; viewZone = "hand"; Refresh(); }, 15, "Hand " + id);
+                Ui.Size(seen, 58, 30);
+                Theme.Ghost(seen);
+                Tooltip.Attach(seen.GetComponent<Image>(), "<b>Revealed hand</b>\n<color=#C9CED8>Cards in their hand you can see.</color>");
+            }
+            // The command zone: everything in it (commanders, emblems, the Monarch, the Initiative, dungeons, the Ring...).
+            // My own commanders already stand on the pedestal: mine shows only when something else is there.
+            bool meToo = p.id == session.Me?.id;
+            var shown = meToo ? p.command.Where(c => !p.commanderIds.Contains(c.id)).ToList() : p.command;
+            if (shown.Count > 0)
+            {
+                var first = shown[0];
+                int commanders = shown.Count(c => p.commanderIds.Contains(c.id));
+                string text = (commanders > 0 ? Icons.Game(Icons.Crown, "#E2C275") : Icons.Game(Icons.Book, "#E2C275")) + (shown.Count > 1 ? " " + shown.Count : "");
                 var chip = Ui.Button(row, text, null, 16, "Command " + first.id);
-                Ui.Size(chip, commanders > 1 ? 50 : 32, 30).minWidth = 32;
+                Ui.Size(chip, shown.Count > 1 ? 50 : 32, 30).minWidth = 32;
                 chip.GetComponent<Image>().color = new Color(0.3f, 0.23f, 0.08f, 0.95f);
                 Hover.Attach(chip.gameObject, () => Inspect(first), () => Inspect(null));
-                chip.onClick.AddListener(() => ClickCard(first)); // e.g. an opponent's commander as a target
+                chip.onClick.AddListener(() =>
+                {
+                    // A card in it being asked for (e.g. an opponent's commander as a target): pick it. Otherwise look.
+                    var wanted = shown.FirstOrDefault(c => session.HighlightFor(c.id) == CardHighlight.Selectable);
+                    if (wanted != null) ClickCard(wanted);
+                    else { viewPlayerId = id; viewZone = "command"; Refresh(); }
+                });
             }
         }
 
@@ -3043,7 +3123,7 @@ namespace MTGFabric.UI
             float k = at.lossyScale.x / Mathf.Max(0.0001f, ((RectTransform)feed.parent).lossyScale.x);
             feed.anchoredPosition += new Vector2(at.rect.width * 0.6f * k, top ? -at.rect.height * 0.75f * k : at.rect.height * 0.6f * k);
 
-            var pill = Ui.Round(Ui.Panel(feed, "Event", new Color(0.04f, 0.05f, 0.08f, 0.9f), false));
+            var pill = Ui.Round(Ui.Panel(feed, "Event", new Color(0.04f, 0.05f, 0.08f, 1f), false)); // opaque: readable over any card
             var t = Ui.Text(pill.transform, Icons.Symbols(line), 15, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.richText = true;
             t.textWrappingMode = TextWrappingModes.NoWrap;
@@ -3081,7 +3161,7 @@ namespace MTGFabric.UI
             if (title == message || message.StartsWith(title + " ")) title = ""; // Forge often repeats the card name
 
             bool error = n.type == "error";
-            var box = Ui.Round(Ui.Panel(toasts, "Notice", Theme.Glass));
+            var box = Ui.Round(Ui.Panel(toasts, "Notice", new Color(Theme.Glass.r, Theme.Glass.g, Theme.Glass.b, 1f))); // opaque
             box.transform.SetAsFirstSibling();
             var pad = box.gameObject.AddComponent<VerticalLayoutGroup>();
             pad.padding = new RectOffset(18, 14, 10, 10);

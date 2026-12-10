@@ -155,6 +155,15 @@ public class StateJson {
         o.add("hand", cards(p.getHand(), viewers));
         // Usually empty; holds library cards Forge lets the viewer see (searches, "look at the top N").
         o.add("library", viewers == null ? new JsonArray() : cards(p.getLibrary(), viewers));
+        // The top card, when the viewer may see it ("play with the top card of your library revealed", "you may look
+        // at the top card of your library any time", Future Sight...): the table shows it face up on the library.
+        if (viewers != null && p.getLibrary() != null) {
+            for (CardView top : p.getLibrary()) {
+                if (top.canBeShownToAny(viewers) && top.getName() != null && !top.getName().isEmpty())
+                    o.addProperty("libraryTopId", top.getId());
+                break; // only the top card (Forge keeps the library top first)
+            }
+        }
 
         // Mana pool (floating mana), e.g. {"G": 2, "C": 1}. Needed for manual mana tapping.
         JsonObject pool = new JsonObject();

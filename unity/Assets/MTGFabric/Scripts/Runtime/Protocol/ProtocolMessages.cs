@@ -57,6 +57,9 @@ namespace MTGFabric.Protocol
         public string name = "";
         public int life;
         public int libraryCount;
+        /// <summary>The library's top card when this player may see it ("play with the top card revealed", "look at the
+        /// top card any time"): it is in <see cref="library"/> and the table shows it face up. Null otherwise.</summary>
+        public int? libraryTopId;
         public int handCount;
         /// <summary>Out of the game (conceded or died); a team game goes on without them.</summary>
         public bool lost;

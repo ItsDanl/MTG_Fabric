@@ -38,6 +38,7 @@ namespace MTGFabric.UI
         /// <summary>The middle column (and the "about" card on the left when there is one).</summary>
         public static RectTransform Column(RectTransform root, CardState about)
         {
+            PeekButton(root);
             if (about != null && !about.faceDown)
             {
                 var holder = Ui.Rect(root, "About");
@@ -52,6 +53,54 @@ namespace MTGFabric.UI
             Ui.Anchor(col, side ? 0.22f : 0.08f, 0.05f, side ? 0.96f : 0.92f, 0.92f);
             Ui.VCol(col, 14, 0).childAlignment = TextAnchor.UpperCenter;
             return col;
+        }
+
+        /// <summary>
+        /// An eye in the top-right corner of a centre-stage view: hold it to look at the table underneath (the view
+        /// fades out, nothing on the table can be clicked), let go to come back. For a library search or a long choice
+        /// when you want to check the board first.
+        /// </summary>
+        static void PeekButton(RectTransform root)
+        {
+            var group = Ui.GetOrAdd<CanvasGroup>(root.gameObject);
+            group.alpha = 1; // a redraw never stays faded
+            var eye = Ui.Round(Ui.Panel(root, "Peek", new Color(0.05f, 0.07f, 0.1f, 0.95f)));
+            var rt = eye.rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
+            rt.sizeDelta = new Vector2(64, 64);
+            rt.anchoredPosition = new Vector2(-24, -24);
+            var rim = eye.gameObject.AddComponent<Outline>();
+            rim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.6f);
+            rim.effectDistance = new Vector2(1.5f, -1.5f);
+            // An eye drawn from shapes: a gold almond (a squashed ring) and a pupil.
+            var white = Ui.Panel(rt, "Eye", Theme.Gold, false);
+            white.sprite = Theme.Circle;
+            white.rectTransform.sizeDelta = new Vector2(38, 22);
+            var iris = Ui.Panel(rt, "Iris", new Color(0.05f, 0.07f, 0.1f), false);
+            iris.sprite = Theme.Circle;
+            iris.rectTransform.sizeDelta = new Vector2(14, 14);
+            var pupil = Ui.Panel(rt, "Pupil", Theme.Gold, false);
+            pupil.sprite = Theme.Circle;
+            pupil.rectTransform.sizeDelta = new Vector2(5, 5);
+            // The eye stays visible and clickable while the rest of the view is faded.
+            Ui.GetOrAdd<CanvasGroup>(eye.gameObject).ignoreParentGroups = true;
+            eye.gameObject.AddComponent<PeekHold>().view = group;
+            Tooltip.Attach(eye, "<b>Look at the table</b>\n<color=#C9CED8>Hold to see the board under this choice.</color>");
+        }
+
+        /// <summary>Fades a view out while the pointer is held down on it (see <see cref="PeekButton"/>).</summary>
+        sealed class PeekHold : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
+        {
+            public CanvasGroup view;
+            public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) => Set(true);
+            public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) => Set(false);
+            void OnDisable() => Set(false);
+            void Set(bool peeking)
+            {
+                if (view == null) return;
+                view.alpha = peeking ? 0 : 1;
+                // Clicks stay blocked: the faded view's backdrop still covers the table (look, don't touch).
+            }
         }
 
         /// <summary>Big title; Forge's longer text (e.g. the ability's rules) muted below it. Forge's "(123)" ids removed.</summary>
