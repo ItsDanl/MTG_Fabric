@@ -217,7 +217,8 @@ namespace MTGFabric.UI
 
             var frame = Ui.Panel(cell, "Frame", FrameColor(card));
             Ui.Round(frame);
-            frame.pixelsPerUnitMultiplier = 3.2f / Mathf.Max(0.5f, scale); // corner radius follows the card size
+            // A printed card's corners: a radius of about 4.5% of its width (the rounded sprite's corner is 12 px).
+            frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1f, w * 0.045f));
             frame.rectTransform.sizeDelta = new Vector2(w, h);
             frame.gameObject.AddComponent<Mask>(); // rounded corners for the art too
             turn.localRotation = Quaternion.Euler(0, 0, GetComponent<HandCard>() == null ? shownTapAngle : 0);

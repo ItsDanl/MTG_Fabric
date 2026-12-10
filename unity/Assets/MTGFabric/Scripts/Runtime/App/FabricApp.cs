@@ -394,8 +394,7 @@ namespace MTGFabric.App
             if (Input.GetKeyDown(KeyCode.F2)) table.ToggleDevTools(); // works while typing in its search box too
             if (PrintingPicker.IsOpen) return; // it handles Esc itself
             if (table.RequestOpen) return;
-            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null &&
-                EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>() != null) return;
+            if (Ui.Typing()) return;
             // P over a card: choose the art you want to see for it (saved, used everywhere).
             if (Input.GetKeyDown(KeyCode.P) && table.HoveredCardName != null) { PrintingPicker.Show(canvas.transform, table.HoveredCardName); return; }
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);

@@ -61,6 +61,7 @@ namespace MTGFabric.UI
             g.cellSize = new Vector2(146, 204 + 26); // Scryfall's small image, shown at its own size
             g.spacing = new Vector2(16, 16);
             g.childAlignment = TextAnchor.UpperCenter;
+            Ui.CenterGrid(g, view);
             scroll.scrollSensitivity = 40;
             var spinner = Ui.Spinner(root, 56);
             Ui.Anchor(spinner, 0.5f, 0.45f, 0.5f, 0.45f);
@@ -73,8 +74,9 @@ namespace MTGFabric.UI
                 spinner.gameObject.SetActive(false);
                 if (prints.Count == 0)
                 {
-                    var none = Ui.Text(grid, "No other printings found.", 20, Theme.TextDim, TextAlignmentOptions.Center);
-                    Ui.Size(none, 400, 60);
+                    // In the middle of the screen (in the grid it sat in the top-left corner).
+                    var none = Ui.Text(root, "No other printings found.", 22, Theme.TextDim, TextAlignmentOptions.Center);
+                    Ui.Anchor(none.rectTransform, 0.2f, 0.4f, 0.8f, 0.5f);
                     return;
                 }
                 var shown = all ? prints : prints.Take(FirstPage).ToList();
@@ -85,13 +87,14 @@ namespace MTGFabric.UI
                     string printing = CardImages.Printing(p.set, p.collector_number);
                     bool current = string.Equals(printing, mine, StringComparison.OrdinalIgnoreCase);
                     var cell = Ui.Rect(grid, printing);
-                    var frame = Ui.Round(Ui.Panel(cell, "Frame", new Color(0.05f, 0.06f, 0.08f, 1)));
+                    var frame = Ui.Panel(cell, "Frame", new Color(0.05f, 0.06f, 0.08f, 1));
                     frame.rectTransform.anchorMin = Vector2.zero;
                     frame.rectTransform.anchorMax = Vector2.one;
                     frame.rectTransform.offsetMin = new Vector2(0, 26);
                     frame.rectTransform.offsetMax = Vector2.zero;
+                    Ui.RoundCorners(frame, g.cellSize.x); // the picture gets a printed card's rounded corners
                     var img = Ui.Rect(frame.transform, "Image").gameObject.AddComponent<RawImage>();
-                    Ui.Stretch(img.rectTransform, 2, 2, 2, 2);
+                    Ui.Stretch(img.rectTransform);
                     img.raycastTarget = false;
                     img.enabled = false;
                     CardImages.Instance.Get(p.name, printing, tex => { if (img != null) { img.texture = tex; img.enabled = true; } }, exact: true, small: true);

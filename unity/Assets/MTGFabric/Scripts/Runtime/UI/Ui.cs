@@ -588,6 +588,71 @@ namespace MTGFabric.UI
             return content;
         }
 
+        /// <summary>
+        /// A grid that sits in the middle of its scroll view: as many columns as fit, the spare width split evenly
+        /// on both sides (a flexible grid starts at the left edge).
+        /// </summary>
+        /// <summary>True while a text box has the keyboard (its caret is blinking), not merely selected.</summary>
+        public static bool Typing()
+        {
+            var selected = UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;
+            var input = selected != null ? selected.GetComponent<TMP_InputField>() : null;
+            return input != null && input.isFocused;
+        }
+
+        /// <summary>Keeps a grid centred in its view: again whenever the view's width changes (the first layout pass
+        /// can measure 0, which left grids hugging the left edge).</summary>
+        sealed class GridCentre : MonoBehaviour
+        {
+            public GridLayoutGroup grid;
+            float width = -1, height = -1;
+            int count = -1;
+            void LateUpdate()
+            {
+                if (grid == null) return;
+                var r = ((RectTransform)transform).rect;
+                int n = grid.transform.childCount; // pictures arrive after the view opens
+                if (Mathf.Abs(r.width - width) < 0.5f && Mathf.Abs(r.height - height) < 0.5f && n == count) return;
+                width = r.width;
+                height = r.height;
+                count = n;
+                Centre(grid, (RectTransform)transform);
+            }
+        }
+
+        public static void CenterGrid(GridLayoutGroup grid, RectTransform view)
+        {
+            GetOrAdd<GridCentre>(view.gameObject).grid = grid;
+            Canvas.ForceUpdateCanvases();
+            Centre(grid, view);
+        }
+
+        static void Centre(GridLayoutGroup grid, RectTransform view)
+        {
+            Canvas.ForceUpdateCanvases();
+            float width = view.rect.width;
+            if (width <= 0) return;
+            int columns = Mathf.Max(1, Mathf.FloorToInt((width + grid.spacing.x) / (grid.cellSize.x + grid.spacing.x)));
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = columns;
+            int side = Mathf.Max(0, Mathf.FloorToInt((width - (columns * grid.cellSize.x + (columns - 1) * grid.spacing.x)) / 2));
+            // Up and down too: a few printings sit in the middle of the view, where your eyes already are, not at
+            // its top edge. A full view scrolls from the top as before.
+            int n = grid.transform.childCount, rows = Mathf.Max(1, Mathf.CeilToInt(n / (float)columns));
+            float used = rows * grid.cellSize.y + (rows - 1) * grid.spacing.y + 18;
+            int top = n == 0 ? 6 : Mathf.Max(6, Mathf.FloorToInt((view.rect.height - used) / 2));
+            grid.padding = new RectOffset(side, side, top, 12);
+            grid.childAlignment = TextAnchor.UpperLeft;
+        }
+
+        /// <summary>Rounded corners like a printed card's, for a picture inside <paramref name="frame"/> (a mask).</summary>
+        public static void RoundCorners(Image frame, float cardWidth)
+        {
+            Round(frame);
+            frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1, cardWidth * 0.045f)); // ~4.5% of the width
+            if (frame.GetComponent<Mask>() == null) frame.gameObject.AddComponent<Mask>();
+        }
+
         public static void Clear(Transform t)
         {
             for (int i = t.childCount - 1; i >= 0; i--)

@@ -53,6 +53,24 @@ namespace MTGFabric.UI
             Juice.Appear(root.gameObject, 0.99f);
             Build();
             root.gameObject.SetActive(false);
+            // Art picked anywhere (P, the art button): the deck's cards show it at once.
+            PreferredPrintings.Changed += _ => { if (root != null && root.gameObject.activeSelf && deck != null) { Redraw(); RedrawBoard(); } };
+        }
+
+        // What the pointer is on, for P (change art): a card of the deck, or a search result.
+        DeckModel.Entry hoveredEntry;
+        string hoveredName;
+
+        /// <summary>Each frame while the editor is open: P over a card opens its art (as in games).</summary>
+        public void Tick()
+        {
+            if (root == null || !root.gameObject.activeSelf || !Input.GetKeyDown(KeyCode.P)) return;
+            if (artPopup != null || PrintingPicker.IsOpen) return;
+            // Only while actually typing in a box: after a search the box stays "selected" (clicking a card doesn't
+            // take that away), which used to turn P off for good.
+            if (Ui.Typing()) return;
+            if (hoveredEntry != null) PickArt(hoveredEntry);
+            else if (hoveredName != null) PrintingPicker.Show(root.parent, hoveredName);
         }
 
         /// <summary>Closes the editor without saving (the menu is being reset).</summary>
@@ -163,10 +181,15 @@ namespace MTGFabric.UI
             stats.GetComponent<Image>().color = Color.clear;
             statsContent.GetComponent<VerticalLayoutGroup>().spacing = 4;
             statsContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(8, 8, 4, 12);
-            preview = Ui.Rect(mid, "Image").gameObject.AddComponent<RawImage>();
-            var fit = preview.gameObject.AddComponent<AspectRatioFitter>();
+            // The big preview: card-shaped, with a printed card's rounded corners (a mask around the picture).
+            var previewFrame = Ui.Panel(mid, "Preview", Color.white, false);
+            var fit = previewFrame.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fit.aspectRatio = CardWidget.BaseWidth / CardWidget.BaseHeight;
+            Ui.RoundCorners(previewFrame, 420);
+            previewFrame.GetComponent<Mask>().showMaskGraphic = false;
+            preview = Ui.Rect(previewFrame.transform, "Image").gameObject.AddComponent<RawImage>();
+            Ui.Stretch(preview.rectTransform);
             preview.raycastTarget = false;
             preview.enabled = false;
 
@@ -311,12 +334,14 @@ namespace MTGFabric.UI
             Hover.Attach(row.gameObject, () =>
             {
                 row.color = RowHover;
+                hoveredEntry = e;
                 ShowToolbar(e, view);
                 ShowProblems(e.Name);
                 CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; ShowPreview(true); });
             }, () =>
             {
                 row.color = Row;
+                if (hoveredEntry == e) hoveredEntry = null;
                 ShowPreview(false);
                 if (toolbar.parent == row.transform) ParkToolbar();
             });
@@ -815,11 +840,13 @@ namespace MTGFabric.UI
             }
             Hover.Attach(w.gameObject, () =>
             {
+                hoveredEntry = e;
                 BoardTools(e, owner, w, scale);
                 ShowProblems(e.Name);
                 CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; ShowPreview(true); });
             }, () =>
             {
+                if (hoveredEntry == e) hoveredEntry = null;
                 ShowPreview(false);
                 if (toolbar.parent == w.Motion) ParkToolbar(); // the pointer left the card (its tools are inside it)
             });
@@ -900,6 +927,7 @@ namespace MTGFabric.UI
             grid.cellSize = new Vector2(CardWidget.BaseWidth * 2f, CardWidget.BaseHeight * 2f + 26);
             grid.spacing = new Vector2(14, 14);
             grid.childAlignment = TextAnchor.UpperCenter;
+            Ui.CenterGrid(grid, (RectTransform)gridHolder.parent);
             var spinner = Ui.Spinner(artPopup, 56);
             spinner.anchorMin = spinner.anchorMax = new Vector2(0.5f, 0.5f);
             CardData.Instance.Printings(e.Name, prints =>
@@ -912,12 +940,12 @@ namespace MTGFabric.UI
                     bool current = string.Equals(e.Set, p.set, StringComparison.OrdinalIgnoreCase)
                                    && (e.Number == null || e.Number == p.collector_number);
                     var cell = Ui.Rect(gridHolder, p.set + " " + p.collector_number);
-                    var frame = Ui.Round(Ui.Panel(cell, "Frame", new Color(0.05f, 0.06f, 0.08f, 1)));
+                    var frame = Ui.Panel(cell, "Frame", new Color(0.05f, 0.06f, 0.08f, 1));
                     frame.rectTransform.anchorMin = new Vector2(0, 0);
                     frame.rectTransform.anchorMax = new Vector2(1, 1);
                     frame.rectTransform.offsetMin = new Vector2(0, 26);
                     frame.rectTransform.offsetMax = Vector2.zero;
-                    frame.gameObject.AddComponent<Mask>();
+                    Ui.RoundCorners(frame, grid.cellSize.x);
                     var img = Ui.Rect(frame.transform, "Image").gameObject.AddComponent<RawImage>();
                     Ui.Stretch(img.rectTransform);
                     img.raycastTarget = false;
@@ -941,6 +969,9 @@ namespace MTGFabric.UI
                         e.Set = print.set.ToUpperInvariant();
                         e.Number = print.collector_number;
                         UnityEngine.Object.Destroy(artPopup.gameObject);
+                        // The art you picked is also your art for this card everywhere (a P choice made earlier would
+                        // otherwise still win, and the deck showed no change); it redraws the deck's cards.
+                        PreferredPrintings.Set(e.Name, e.Printing);
                         CardImages.Instance.Get(e.Name, e.Printing, tex => { preview.texture = tex; ShowPreview(true); });
                         Status("Art: " + e.Name + " (" + e.Set + ")");
                         UpdateValidate();
@@ -952,8 +983,8 @@ namespace MTGFabric.UI
         /// <summary>The big preview in the middle while the pointer is on a search result.</summary>
         void ShowOnHover(GameObject go, string cardName, string set)
         {
-            Hover.Attach(go, () => CardImages.Instance.Get(cardName, set, tex => { preview.texture = tex; ShowPreview(true); }),
-                () => ShowPreview(false));
+            Hover.Attach(go, () => { hoveredName = cardName; CardImages.Instance.Get(cardName, set, tex => { preview.texture = tex; ShowPreview(true); }); },
+                () => { if (hoveredName == cardName) hoveredName = null; ShowPreview(false); });
         }
 
         /// <summary>

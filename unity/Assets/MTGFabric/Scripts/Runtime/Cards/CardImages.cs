@@ -90,7 +90,6 @@ namespace MTGFabric.Cards
 
         IEnumerator DownloadLoop()
         {
-            var wait = new WaitForSecondsRealtime(SecondsBetweenRequests);
             while (true)
             {
                 if (queue.Count == 0 && later.Count == 0) { yield return null; continue; }
@@ -109,8 +108,8 @@ namespace MTGFabric.Cards
                     {
                         req.SetRequestHeader("User-Agent", UserAgent);
                         req.SetRequestHeader("Accept", "image/*");
+                        if (ScryfallGate.IsApi(req.url)) yield return ScryfallGate.Turn(); // one queue with CardData
                         yield return req.SendWebRequest();
-                        yield return wait;
                         if (req.result == UnityWebRequest.Result.Success)
                         {
                             tex = DownloadHandlerTexture.GetContent(req);
@@ -140,8 +139,8 @@ namespace MTGFabric.Cards
                     using (var info = UnityWebRequest.Get(Url(lookup, lookupSet).Replace("format=image&version=normal", "format=json")))
                     {
                         info.SetRequestHeader("User-Agent", UserAgent);
+                        if (ScryfallGate.IsApi(info.url)) yield return ScryfallGate.Turn(); // one queue with CardData
                         yield return info.SendWebRequest();
-                        yield return wait;
                         if (info.result == UnityWebRequest.Result.Success) exact = ExactImage(info.downloadHandler.text, lookup);
                     }
                 }
@@ -152,8 +151,8 @@ namespace MTGFabric.Cards
                     using (var info = UnityWebRequest.Get(json))
                     {
                         info.SetRequestHeader("User-Agent", UserAgent);
+                        if (ScryfallGate.IsApi(info.url)) yield return ScryfallGate.Turn(); // one queue with CardData
                         yield return info.SendWebRequest();
-                        yield return wait;
                         if (info.result == UnityWebRequest.Result.Success) exact = ExactImage(info.downloadHandler.text, lookup);
                     }
                 }
@@ -164,8 +163,8 @@ namespace MTGFabric.Cards
                     {
                         req.SetRequestHeader("User-Agent", UserAgent);
                         req.SetRequestHeader("Accept", "image/*");
+                        if (ScryfallGate.IsApi(req.url)) yield return ScryfallGate.Turn(); // one queue with CardData
                         yield return req.SendWebRequest();
-                        yield return wait;
                         if (req.result == UnityWebRequest.Result.Success)
                         {
                             tex = DownloadHandlerTexture.GetContent(req);

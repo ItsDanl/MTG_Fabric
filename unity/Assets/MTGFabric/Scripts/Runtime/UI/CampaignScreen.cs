@@ -110,7 +110,7 @@ namespace MTGFabric.UI
                 DrawNetBar();
             }
             if (deckOpen && root.gameObject.activeInHierarchy && !EscapeMenu.HasKeyboard) DeckKeys();
-            else if (hoveredShopCard != null && Input.GetKeyDown(KeyCode.P) && !PrintingPicker.IsOpen) PrintingPicker.Show(root.parent, hoveredShopCard);
+            else if (hoveredShopCard != null && Input.GetKeyDown(KeyCode.P) && !PrintingPicker.IsOpen && !Ui.Typing()) PrintingPicker.Show(root.parent, hoveredShopCard);
             // Only the lobby shows the invite: elsewhere this would rebuild the screen every frame
             // (restarting every appear animation, so the reward cards never became visible).
             if (session.IsHost && session.Run?.status == RunState.Status.Lobby &&

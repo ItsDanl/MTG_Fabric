@@ -156,9 +156,12 @@ namespace MTGFabric.Cards
             var results = new List<CardInfo>();
             string url = "https://api.scryfall.com/cards/search?unique=prints&order=released&dir=desc&q="
                          + UnityWebRequest.EscapeURL("!\"" + cardName + "\" game:paper");
+            for (int attempt = 0; attempt < 4; attempt++)
             using (var req = UnityWebRequest.Get(url))
             {
                 yield return Send(req);
+                // Scryfall busy ("429 Too Many Requests"): wait and ask again, rather than "no other printings".
+                if (req.responseCode == 429) { yield return new WaitForSecondsRealtime(1f + attempt); continue; }
                 if (req.result == UnityWebRequest.Result.Success)
                 {
                     foreach (var card in JObject.Parse(req.downloadHandler.text)["data"] ?? new JArray())
@@ -170,6 +173,7 @@ namespace MTGFabric.Cards
                     searches[key] = results;
                 }
                 else Debug.LogWarning("[MTG Fabric] Scryfall printings: " + req.error);
+                break;
             }
             done(results);
         }
@@ -178,9 +182,11 @@ namespace MTGFabric.Cards
         {
             var results = new List<CardInfo>();
             string url = "https://api.scryfall.com/cards/search?order=edhrec&unique=cards&q=" + UnityWebRequest.EscapeURL(query);
+            for (int attempt = 0; attempt < 4; attempt++)
             using (var req = UnityWebRequest.Get(url))
             {
                 yield return Send(req);
+                if (req.responseCode == 429) { yield return new WaitForSecondsRealtime(1f + attempt); continue; } // Scryfall busy: again
                 if (req.result == UnityWebRequest.Result.Success)
                 {
                     foreach (var card in JObject.Parse(req.downloadHandler.text)["data"] ?? new JArray()) results.Add(Store(card));
@@ -188,14 +194,14 @@ namespace MTGFabric.Cards
                 }
                 else if (req.responseCode == 404) searches[query] = results; // no results is an answer too
                 else Debug.LogWarning("[MTG Fabric] Scryfall search: " + req.error);
+                break;
             }
             done(results);
         }
 
         IEnumerator Send(UnityWebRequest req)
         {
-            while (Time.realtimeSinceStartup < nextRequestAt) yield return null;
-            nextRequestAt = Time.realtimeSinceStartup + Spacing;
+            yield return ScryfallGate.Turn(); // shared with the picture downloads (CardImages)
             req.SetRequestHeader("User-Agent", UserAgent);
             req.SetRequestHeader("Accept", "application/json");
             yield return req.SendWebRequest();
