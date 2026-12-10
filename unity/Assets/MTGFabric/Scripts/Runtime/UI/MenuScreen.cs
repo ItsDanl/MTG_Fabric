@@ -22,7 +22,11 @@ namespace MTGFabric.UI
         readonly Action<GameSetup> onStart;
         readonly Action<string, int, string, string, string> onJoin; // host, port, code, deck file, player name
         int friends = 1, onlineAi;
-        bool online, testing;
+        /// <summary>The Play page's tab: "ai", "overlord", "online" or "test" (developer mode).</summary>
+        string playMode = "ai";
+        TextMeshProUGUI modeLine;
+        RectTransform overlordPane, bossSeat, alliesRow, allies, deckChooser;
+        readonly List<string> allyDecks = new List<string>();
         RectTransform testPane, boardList;
         string board; // Test table: the chosen board file (null = an empty table)
         RectTransform tabRow, aiPane, onlinePane, hostModeRow, hostFriendsRow, hostAiRow, hostDifficultyRow;
@@ -40,6 +44,7 @@ namespace MTGFabric.UI
         {
             settings?.Tick();
             editor?.Tick(); // P over a card: change its art
+            if (deckChooser != null && UnityEngine.Input.GetKeyDown(KeyCode.Escape)) { UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; }
             // A gold dot on Settings while an update is waiting.
             bool update = Engine.Updater.GameNew || Engine.Updater.EngineNew;
             if (update != settingsDot && navButtons.TryGetValue("Settings", out var nav))
@@ -51,7 +56,7 @@ namespace MTGFabric.UI
         }
 
         bool settingsDot;
-        RectTransform deckList, opponents, modeRow, countRow, difficultyRow, playPage, decksPage, tiles, importPopup;
+        RectTransform opponents, countRow, difficultyRow, playPage, decksPage, tiles, importPopup;
         RawImage backdrop;
         readonly Dictionary<string, DeckModel> models = new Dictionary<string, DeckModel>();
         readonly Dictionary<string, Button> navButtons = new Dictionary<string, Button>();
@@ -89,6 +94,7 @@ namespace MTGFabric.UI
         {
             editor?.Hide();
             importPopup?.gameObject.SetActive(false);
+            if (deckChooser != null) { UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; }
         }
 
         /// <summary>
@@ -116,6 +122,9 @@ namespace MTGFabric.UI
         }
 
         public void Hide() => root.gameObject.SetActive(false);
+
+        /// <summary>A chooser over the page (Esc closes it, not the app menu).</summary>
+        public bool OverlayOpen => deckChooser != null;
 
         void Build()
         {
@@ -150,61 +159,79 @@ namespace MTGFabric.UI
             NavButton(nav, "Decks", Icons.Cards, () => ShowPage(decksPage));
             NavButton(nav, "Settings", Icons.Cog, () => ShowPage(settingsPage));
 
-            // Play page: two tabs (VS AI / ONLINE) over one shared deck row; each tab has its own options and button.
+            // Play page: a tab per way to play (VS AI · OVERLORD · ONLINE · TEST in developer mode). Each tab sets up
+            // its table; its big button then asks which of your decks to bring (ChooseDeck), so the page itself is
+            // all about the table: who you play against.
             playPage = Ui.Rect(root, "Play page");
             Juice.Appear(playPage.gameObject, 0.985f);
             Ui.Stretch(playPage, 320, 0, 40, 0);
             tabRow = Ui.Rect(playPage, "Tabs");
             Ui.Anchor(tabRow, 0.5f, 0.925f, 0.5f, 0.925f);
-            tabRow.sizeDelta = new Vector2(480, 52);
+            tabRow.sizeDelta = new Vector2(640, 52);
             Ui.HRow(tabRow, 8, 0, TextAnchor.MiddleCenter, true);
+            modeLine = Ui.Text(playPage, "", 17, Theme.TextDim, TextAlignmentOptions.Center, "Mode line");
+            Ui.Anchor(modeLine.rectTransform, 0, 0.83f, 1, 0.88f);
 
-            Heading(playPage, "YOUR DECK", 0.86f);
-            // No Edit button here: decks are edited on the Decks page.
-            deckList = HScroll(playPage, "Decks", 0.47f, 0.85f);
-
-            // VS AI: the table you know (mode, opponents, their decks, difficulty) and PLAY.
+            // VS AI: how many opponents, then their seats (big, click one to choose its deck).
             aiPane = Ui.Stretch(Ui.Rect(playPage, "VS AI"));
-            Heading(aiPane, "TABLE", 0.44f);
-            modeRow = Strip(aiPane, 0.36f, 0.42f, 0, 0.5f);
-            countRow = Strip(aiPane, 0.36f, 0.42f, 0.52f, 0.86f);
-            opponents = Ui.Rect(aiPane, "Opponent decks");
-            Ui.Anchor(opponents, 0, 0.04f, 0.7f, 0.32f);
-            Ui.HRow(opponents, 22, 0, TextAnchor.MiddleLeft);
-            difficultyRow = Strip(aiPane, 0.27f, 0.33f, 0.52f, 0.86f);
-            var start = Ui.Primary(Ui.Button(aiPane, "PLAY", Start, 34, "Start game"));
+            CentredHeading(aiPane, "OPPONENTS", 0.79f);
+            countRow = Strip(aiPane, 0.72f, 0.78f, 0.4f, 0.6f);
+            opponents = Ui.Rect(aiPane, "Opponent seats");
+            Ui.Anchor(opponents, 0, 0.2f, 1, 0.7f);
+            Ui.HRow(opponents, 40, 0, TextAnchor.MiddleCenter);
+            var start = Ui.Primary(Ui.Button(aiPane, "PLAY", () => ChooseDeck("PLAY", Start), 34, "Start game"));
             BigButton(start);
+
+            // OVERLORD: the boss (always the Overlord deck), its difficulty, and your allies.
+            overlordPane = Ui.Stretch(Ui.Rect(playPage, "Overlord"));
+            bossSeat = Ui.Rect(overlordPane, "Boss");
+            Ui.Anchor(bossSeat, 0, 0.3f, 0.36f, 0.8f);
+            Ui.HRow(bossSeat, 0, 0, TextAnchor.MiddleCenter);
+            CentredHeading(overlordPane, "DIFFICULTY", 0.79f, 0.4f, 1);
+            difficultyRow = Strip(overlordPane, 0.72f, 0.78f, 0.52f, 0.88f);
+            CentredHeading(overlordPane, "YOUR ALLIES", 0.64f, 0.4f, 1);
+            alliesRow = Strip(overlordPane, 0.57f, 0.63f, 0.6f, 0.8f);
+            allies = Ui.Rect(overlordPane, "Ally seats");
+            Ui.Anchor(allies, 0.4f, 0.18f, 1, 0.55f);
+            Ui.HRow(allies, 30, 0, TextAnchor.MiddleCenter);
+            var fight = Ui.Primary(Ui.Button(overlordPane, "PLAY", () => ChooseDeck("PLAY", Start), 34, "Start Overlord"));
+            BigButton(fight);
 
             // ONLINE: host (mode, friends, AI) on the left, join (invite code, name) on the right.
             onlinePane = Ui.Stretch(Ui.Rect(playPage, "Online"));
             var host = Card(onlinePane, "Host", 0, 0.485f);
-            hostModeRow = CardRow(host, 24);
-            hostFriendsRow = CardRow(host, 80);
-            hostAiRow = CardRow(host, 136);
-            hostDifficultyRow = CardRow(host, 192);
-            var hostB = Ui.Primary(Ui.Button(host, "HOST", Host, 24, "Host game"));
+            Ui.Anchor(host, 0, 0.3f, 0.485f, 0.78f);
+            CardText(host, "HOST", null);
+            hostModeRow = CardRow(host, 64);
+            hostFriendsRow = CardRow(host, 120);
+            hostAiRow = CardRow(host, 176);
+            hostDifficultyRow = CardRow(host, 232);
+            var hostB = Ui.Primary(Ui.Button(host, "HOST", () => ChooseDeck("HOST", Host), 24, "Host game"));
             CardButton(hostB);
             var join = Card(onlinePane, "Join", 0.515f, 1);
-            inviteField = Input(join, "Invite code", false);
-            Field(inviteField, 24);
+            Ui.Anchor(join, 0.515f, 0.3f, 1, 0.78f);
+            CardText(join, "JOIN A FRIEND", null);
+            inviteField = Input(join, "Invite code from your friend", false);
+            Field(inviteField, 64);
             nameField = Input(join, "Your name", false);
-            Field(nameField, 80);
+            Field(nameField, 120);
             nameField.text = PlayerPrefs.GetString("PlayerName", "");
             joinStatus = Ui.Text(join, "", 15, Theme.TextDim, TextAlignmentOptions.TopLeft, "Status");
             Ui.Anchor(joinStatus.rectTransform, 0, 1, 1, 1);
-            joinStatus.rectTransform.offsetMin = new Vector2(24, -176);
-            joinStatus.rectTransform.offsetMax = new Vector2(-24, -136);
-            var joinB = Ui.Primary(Ui.Button(join, "JOIN", Join, 24, "Join game"));
+            joinStatus.rectTransform.offsetMin = new Vector2(24, -216);
+            joinStatus.rectTransform.offsetMax = new Vector2(-24, -176);
+            var joinB = Ui.Primary(Ui.Button(join, "JOIN", () => ChooseDeck("JOIN", Join), 24, "Join game"));
             CardButton(joinB);
-            HowToConnect(onlinePane);
+            HowToConnect(onlinePane, 0.78f);
 
             // TEST (Developer mode): pick a saved board (content/devtests) and start a table with the tools on.
             testPane = Ui.Stretch(Ui.Rect(playPage, "Test table"));
             var boards = Card(testPane, "Boards", 0, 0.7f);
+            Ui.Anchor(boards, 0, 0.04f, 0.7f, 0.8f);
             boardList = Ui.ScrollList(boards, "Board list", out _);
             Ui.Stretch((RectTransform)boardList.parent, 16, 16, 16, 16);
             boardList.parent.GetComponent<Image>().color = Color.clear;
-            var test = Ui.Primary(Ui.Button(testPane, "TEST", StartTest, 34, "Start test table"));
+            var test = Ui.Primary(Ui.Button(testPane, "TEST", () => ChooseDeck("TEST", StartTest), 34, "Start test table"));
             BigButton(test);
 
             // Campaign page: host a run (new, or resume the saved one) or join a friend's with the invite code.
@@ -276,7 +303,7 @@ namespace MTGFabric.UI
             Juice.Appear(settingsPage.gameObject, 0.985f);
             Ui.Stretch(settingsPage, 300, 0, 20, 0);
             settings = new SettingsPage(settingsPage);
-            settings.DevModeChanged += Redraw;
+            settings.DevModeChanged += () => { Reload(); RedrawTiles(); }; // dev test decks show only in developer mode
 
             ShowPage(playPage);
         }
@@ -301,6 +328,15 @@ namespace MTGFabric.UI
             var t = Ui.Text(page, text, 14, Theme.TextDim, TextAlignmentOptions.BottomLeft, "Heading");
             t.characterSpacing = 10;
             Ui.Anchor(t.rectTransform, 0, y, 1, y);
+            t.rectTransform.sizeDelta = new Vector2(0, 24);
+        }
+
+        /// <summary>A section heading centred over part of the page (x0-x1).</summary>
+        static void CentredHeading(RectTransform page, string text, float y, float x0 = 0, float x1 = 1)
+        {
+            var t = Ui.Text(page, text, 14, Theme.TextDim, TextAlignmentOptions.Bottom, "Heading");
+            t.characterSpacing = 10;
+            Ui.Anchor(t.rectTransform, x0, y, x1, y);
             t.rectTransform.sizeDelta = new Vector2(0, 24);
         }
 
@@ -417,22 +453,28 @@ namespace MTGFabric.UI
         /// <summary>A tile's card sits above its label; the selected one is lifted.</summary>
         static float TileY(bool selected) => 30 + (selected ? 14 : 0);
 
-        /// <summary>An AI seat: its commander's portrait in a ring, role and deck below. Click to change the deck.</summary>
-        void Seat(RectTransform parent, string role, string file, Action onClick)
+        /// <summary>
+        /// A seat at the table: its commander's portrait in a ring, the role and deck below. Click it to choose the
+        /// deck (it grows under the pointer to say so); the boss's seat is fixed (red ring, larger).
+        /// </summary>
+        void Seat(RectTransform parent, string role, string file, bool boss, Action onClick)
         {
             var model = file == null ? null : Model(file);
+            float ringSize = boss ? 260 : 200;
             var cell = Ui.Rect(parent, "Seat " + role);
-            Ui.Size(cell, 150, 190);
-            var ring = Ui.Panel(cell, "Ring", role == "Overlord" ? Theme.Hex("#B83A2E") : Theme.Steel);
+            Ui.Size(cell, ringSize + 50, ringSize + 90);
+            var ring = Ui.Panel(cell, "Ring", boss ? Theme.Hex("#B83A2E") : Theme.Gold);
             ring.sprite = Theme.Circle;
             var r = ring.rectTransform;
-            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 1);
-            r.sizeDelta = new Vector2(112, 112);
-            r.anchoredPosition = new Vector2(0, -4);
+            // Ring and name as one group in the middle of the seat (the row may make the cell taller).
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 0.5f);
+            r.sizeDelta = new Vector2(ringSize, ringSize);
+            r.anchoredPosition = new Vector2(0, 40);
+            Ui.Glow(r, new Color(0, 0, 0, 0.6f), 18, new Vector2(0, -6)).sprite = Theme.Dot; // a round shadow
             var face = Ui.Panel(ring.transform, "Face", new Color(0.1f, 0.12f, 0.16f), false);
             face.sprite = Theme.Circle;
             face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            face.rectTransform.sizeDelta = new Vector2(104, 104);
+            face.rectTransform.sizeDelta = new Vector2(ringSize - 8, ringSize - 8);
             face.gameObject.AddComponent<Mask>();
             var art = Ui.Rect(face.transform, "Art").gameObject.AddComponent<RawImage>();
             Ui.Stretch(art.rectTransform);
@@ -447,15 +489,21 @@ namespace MTGFabric.UI
                     art.uvRect = new Rect(0.19f, 0.445f, 0.62f, 0.445f);
                     art.enabled = true;
                 });
-            var label = Ui.Text(cell, "<b>" + role.ToUpperInvariant() + "</b>" + NLS + "<size=14><color=#8A93A6>" + (model?.Name ?? "-") + "</color></size>",
-                15, Theme.Text, TextAlignmentOptions.Top, "Label");
+            var label = Ui.Text(cell, "<b>" + role.ToUpperInvariant() + "</b>" + NLS + "<size=15><color=#C9CED8>" + (model?.Name ?? "-") + "</color></size>"
+                + (commander != null ? NLS + "<size=13><color=#8A93A6>" + commander.Name + "</color></size>" : ""),
+                17, boss ? Theme.Hex("#F87171") : Theme.Gold, TextAlignmentOptions.Top, "Label");
             label.characterSpacing = 2;
-            label.rectTransform.anchorMin = new Vector2(0, 0);
-            label.rectTransform.anchorMax = new Vector2(1, 0);
-            label.rectTransform.pivot = new Vector2(0.5f, 0);
-            label.rectTransform.sizeDelta = new Vector2(0, 66);
-            Ui.Clickable(ring.gameObject, onClick);
-            Tooltip.Attach(ring, Tip(role, "Click to change this player's deck."));
+            label.rectTransform.anchorMin = new Vector2(0, 0.5f);
+            label.rectTransform.anchorMax = new Vector2(1, 0.5f);
+            label.rectTransform.pivot = new Vector2(0.5f, 1);
+            label.rectTransform.sizeDelta = new Vector2(0, 80);
+            label.rectTransform.anchoredPosition = new Vector2(0, 40 - ringSize / 2 - 10);
+            if (onClick == null) return;
+            Juice.HoverGrow(cell.gameObject, 1.05f);
+            var hit = cell.gameObject.AddComponent<Image>();
+            hit.color = Color.clear;
+            Ui.Clickable(cell.gameObject, onClick);
+            Tooltip.Attach(hit, Tip(role, "Click to choose this player's deck."));
         }
 
         void ShowPage(RectTransform page)
@@ -485,7 +533,7 @@ namespace MTGFabric.UI
         void RedrawTiles()
         {
             Ui.Clear(tiles);
-            foreach (string file in allDecks)
+            foreach (string file in allDecks.Where(d => Preferences.DevMode || !DeckLegality.IsDevDeck(d, repoRoot))) // test decks: developer mode only
             {
                 string f = file;
                 var tile = DeckTile(tiles, f, false, () => editor.Open(f), "Tile " + DeckLibrary.DisplayName(f));
@@ -600,7 +648,8 @@ namespace MTGFabric.UI
         void Reload()
         {
             allDecks = DeckLibrary.List(repoRoot);
-            decks = allDecks.Where(d => DeckLegality.Playable(d, repoRoot)).ToList();
+            // Developer test decks only in developer mode (the Overlord still finds its own deck in allDecks).
+            decks = allDecks.Where(d => DeckLegality.Playable(d, repoRoot) && (Preferences.DevMode || !DeckLegality.IsDevDeck(d, repoRoot))).ToList();
             models.Clear(); // decks may have been edited or imported
             // Decks Forge hasn't judged yet (new, imported or edited) are checked in the background, then appear.
             DeckLegality.CheckUnchecked(allDecks.Where(d => !DeckLegality.IsDevDeck(d, repoRoot)),
@@ -610,9 +659,11 @@ namespace MTGFabric.UI
                     Reload();
                     if (decksPage.gameObject.activeSelf) RedrawTiles();
                 });
+            if (myDeck == null) myDeck = PlayerPrefs.GetString("MyDeck", null); // the deck you played last time
             if (myDeck == null || !decks.Contains(myDeck)) myDeck = decks.FirstOrDefault();
             if (aiDecks.Count == 0) SetOpponents(1);
             for (int i = 0; i < aiDecks.Count; i++) if (!decks.Contains(aiDecks[i])) aiDecks[i] = Pick(i + 1);
+            for (int i = 0; i < allyDecks.Count; i++) if (!decks.Contains(allyDecks[i])) allyDecks[i] = Pick(i + 1);
             Redraw();
         }
 
@@ -628,13 +679,8 @@ namespace MTGFabric.UI
 
         void Redraw()
         {
-            if (deckList == null) return;
-            Ui.Clear(deckList);
-            foreach (string d in decks)
-            {
-                string deck = d;
-                DeckTile(deckList, d, d == myDeck, () => { myDeck = deck; Redraw(); }, "Deck " + DeckLibrary.DisplayName(d));
-            }
+            if (opponents == null) return;
+            // Behind everything: your deck's commander (the one you last played).
             var mine = myDeck == null ? null : Model(myDeck).Commanders.FirstOrDefault();
             backdrop.enabled = false;
             if (mine != null)
@@ -644,34 +690,60 @@ namespace MTGFabric.UI
                     backdrop.color = new Color(0.55f, 0.55f, 0.6f);
                     backdrop.enabled = true;
                 });
-            Ui.Clear(modeRow);
-            Choice(modeRow, "Commander", !overlord, () => { overlord = false; SetOpponents(Math.Max(1, aiDecks.Count)); }, TipCommander);
-            Choice(modeRow, "Eldrazi Overlord", overlord, () =>
-            {
-                overlord = true;
-                // The boss plays the three-commander Overlord deck by default.
-                string boss = decks.FirstOrDefault(d => DeckLibrary.DisplayName(d) == "eldrazi-overlord");
-                if (boss != null && aiDecks.Count > 0) aiDecks[0] = boss;
-                Redraw();
-            }, TipOverlord);
+
+            // Tabs, and one plain line on what this way of playing is.
+            Ui.Clear(tabRow);
+            if (!Preferences.DevMode && playMode == "test") playMode = "ai";
+            Tab(tabRow, "VS AI", playMode == "ai", () => { playMode = "ai"; Redraw(); }, null);
+            Tab(tabRow, "OVERLORD", playMode == "overlord", () => { playMode = "overlord"; Redraw(); }, null);
+            Tab(tabRow, "ONLINE", playMode == "online", () => { playMode = "online"; Redraw(); }, null);
+            if (Preferences.DevMode) Tab(tabRow, "TEST", playMode == "test", () => { playMode = "test"; Redraw(); }, null);
+            tabRow.sizeDelta = new Vector2(Preferences.DevMode ? 800 : 620, 52);
+            modeLine.text = playMode == "ai" ? "Commander, free-for-all, against the computer. Last player standing wins."
+                : playMode == "overlord" ? "Co-op: you and your allies share one turn against the Eldrazi Overlord."
+                : playMode == "online" ? "Play with friends: host a table and send the invite code, or join theirs."
+                : "Developer tools: start from a saved board.";
+            aiPane.gameObject.SetActive(playMode == "ai");
+            overlordPane.gameObject.SetActive(playMode == "overlord");
+            onlinePane.gameObject.SetActive(playMode == "online");
+            testPane.gameObject.SetActive(playMode == "test");
+            if (playMode == "test") DrawBoards();
+
+            // VS AI: 1-3 opponents, each a seat you can click to choose its deck.
             Ui.Clear(countRow);
             for (int n = 1; n <= 3; n++)
             {
                 int count = n;
-                string label = overlord ? (n - 1) + (n == 2 ? " ally" : " allies") : n + (n == 1 ? " opponent" : " opponents");
-                Choice(countRow, label, aiDecks.Count == n, () => SetOpponents(count));
+                Choice(countRow, n.ToString(), aiDecks.Count == n, () => SetOpponents(count), Tip(n + (n == 1 ? " opponent" : " opponents"), "Computer players at the table."));
             }
-            // Tabs.
-            Ui.Clear(tabRow);
-            if (!Preferences.DevMode) testing = false;
-            Tab(tabRow, "VS AI", !online && !testing, () => { online = false; testing = false; Redraw(); }, null);
-            Tab(tabRow, "ONLINE", online && !testing, () => { online = true; testing = false; Redraw(); }, null);
-            if (Preferences.DevMode) Tab(tabRow, "TEST", testing, () => { testing = true; Redraw(); }, null);
-            tabRow.sizeDelta = new Vector2(Preferences.DevMode ? 640 : 480, 52);
-            aiPane.gameObject.SetActive(!online && !testing);
-            onlinePane.gameObject.SetActive(online && !testing);
-            testPane.gameObject.SetActive(testing);
-            if (testing) DrawBoards();
+            Ui.Clear(opponents);
+            for (int i = 0; i < aiDecks.Count; i++)
+            {
+                int index = i;
+                Seat(opponents, "AI " + (i + 1), aiDecks[i], false, () => ChooseSeatDeck("AI " + (index + 1), aiDecks[index], d => { aiDecks[index] = d; Redraw(); }));
+            }
+
+            // OVERLORD: the boss always plays its own deck; difficulty; 0-2 allies.
+            Ui.Clear(bossSeat);
+            Seat(bossSeat, "The Overlord", BossDeck, true, null);
+            Ui.Clear(difficultyRow);
+            foreach (string d in GameSetup.OverlordDifficulties.Keys)
+            {
+                string level = d;
+                Choice(difficultyRow, level, difficulty == level, () => { difficulty = level; Redraw(); }, TipDifficulty(level));
+            }
+            Ui.Clear(alliesRow);
+            for (int n = 0; n <= 2; n++)
+            {
+                int count = n;
+                Choice(alliesRow, n.ToString(), allyDecks.Count == n, () => { SetAllies(count); Redraw(); });
+            }
+            Ui.Clear(allies);
+            for (int i = 0; i < allyDecks.Count; i++)
+            {
+                int index = i;
+                Seat(allies, "Ally " + (i + 1), allyDecks[i], false, () => ChooseSeatDeck("Ally " + (index + 1), allyDecks[index], d => { allyDecks[index] = d; Redraw(); }));
+            }
 
             // Host: mode, friends (1-3), AI players (as many as the table has room for: 4 seats).
             // Four seats at most. In Overlord the boss takes one, so AI here are your allies.
@@ -699,28 +771,104 @@ namespace MTGFabric.UI
             }
             Ui.Clear(hostDifficultyRow);
             hostDifficultyRow.gameObject.SetActive(overlord);
+            RowLabel(hostDifficultyRow, "Boss", Tip("Difficulty", "How strong the Overlord starts."));
             foreach (string d in GameSetup.OverlordDifficulties.Keys)
             {
                 string level = d;
                 Choice(hostDifficultyRow, level, difficulty == level, () => { difficulty = level; Redraw(); }, TipDifficulty(level));
             }
-            Ui.Clear(difficultyRow);
-            difficultyRow.gameObject.SetActive(overlord);
-            foreach (string d in GameSetup.OverlordDifficulties.Keys)
+        }
+
+        /// <summary>The Overlord's deck: always the three-commander Overlord deck (a developer deck, so it is found among
+        /// all decks, shown or not).</summary>
+        string BossDeck => allDecks.FirstOrDefault(d => DeckLibrary.DisplayName(d) == "eldrazi-overlord") ?? Pick(1);
+
+        void SetAllies(int n)
+        {
+            while (allyDecks.Count > n) allyDecks.RemoveAt(allyDecks.Count - 1);
+            while (allyDecks.Count < n) allyDecks.Add(Pick(allyDecks.Count + 1));
+        }
+
+        // ---- Choosing decks: yours (after the big button) and a computer seat's ----
+
+        /// <summary>
+        /// Which of your decks to bring: every deck as a tile (the last one you played is chosen), then the button
+        /// that starts (PLAY, HOST, JOIN, TEST). Back closes it. No decks yet: a way to the Decks page.
+        /// </summary>
+        void ChooseDeck(string go, Action then)
+        {
+            DeckPicker("CHOOSE YOUR DECK", myDeck, go, d => { myDeck = d; PlayerPrefs.SetString("MyDeck", d); Redraw(); then(); });
+        }
+
+        /// <summary>A computer seat's deck: click a tile and it's chosen.</summary>
+        void ChooseSeatDeck(string seat, string current, Action<string> set)
+        {
+            DeckPicker(seat.ToUpperInvariant() + "  ·  DECK", current, null, set);
+        }
+
+        /// <param name="go">The confirm button's label; null = a click on a tile chooses at once.</param>
+        void DeckPicker(string title, string current, string go, Action<string> chosen)
+        {
+            if (deckChooser != null) UnityEngine.Object.Destroy(deckChooser.gameObject);
+            var dim = Ui.Panel(root, "Deck chooser", new Color(0.01f, 0.015f, 0.02f, 0.94f));
+            deckChooser = Ui.Stretch(dim.rectTransform);
+            Juice.Appear(deckChooser.gameObject, 0.97f);
+            var t = Ui.Text(deckChooser, title, 30, Theme.Gold, TextAlignmentOptions.Center);
+            if (Theme.Display != null) t.font = Theme.Display;
+            t.characterSpacing = 10;
+            Ui.Anchor(t.rectTransform, 0, 0.86f, 1, 0.95f);
+            Ui.Flourishes(t, 220);
+            System.Action close = () => { if (deckChooser != null) UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; };
+            string selected = current != null && decks.Contains(current) ? current : decks.FirstOrDefault();
+
+            var gridHolder = Ui.ScrollList(deckChooser, "Decks", out var scroll);
+            scroll.scrollSensitivity = Ui.ScrollSpeed;
+            Ui.Anchor((RectTransform)gridHolder.parent, 0.05f, 0.16f, 0.95f, 0.84f);
+            gridHolder.parent.GetComponent<Image>().color = Color.clear;
+            UnityEngine.Object.DestroyImmediate(gridHolder.GetComponent<VerticalLayoutGroup>());
+            var grid = gridHolder.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(TileWidth + 20, TileWidth * 1.4f + 70);
+            grid.spacing = new Vector2(18, 18);
+            Ui.CenterGrid(grid, (RectTransform)gridHolder.parent);
+
+            var bar = Ui.Rect(deckChooser, "Buttons");
+            Ui.Anchor(bar, 0.05f, 0.04f, 0.95f, 0.13f);
+            Ui.HRow(bar, 16, 0, TextAnchor.MiddleRight);
+            var back = Ui.Button(bar, "Back", () => close(), 20, "Deck chooser: back");
+            Theme.Ghost(back);
+            Ui.Size(back, 180, 64);
+            Button confirm = null;
+            if (go != null)
             {
-                string level = d;
-                Choice(difficultyRow, level, difficulty == level, () => { difficulty = level; Redraw(); }, TipDifficulty(level));
+                confirm = Ui.Primary(Ui.Button(bar, go, () => { if (selected == null) return; close(); chosen(selected); }, 30, "Deck chooser: " + go));
+                Ui.Size(confirm, 300, 80);
+                confirm.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
             }
-            Ui.Clear(opponents);
-            for (int i = 0; i < aiDecks.Count; i++)
+
+            void Fill()
             {
-                int index = i;
-                string role = overlord ? (i == 0 ? "Overlord" : "Ally " + i) : "AI " + (i + 1);
-                Seat(opponents, role, aiDecks[i], () =>
+                Ui.Clear(gridHolder);
+                foreach (string d in decks)
                 {
-                    aiDecks[index] = decks[(decks.IndexOf(aiDecks[index]) + 1) % decks.Count];
-                    Redraw();
-                });
+                    string deck = d;
+                    DeckTile(gridHolder, d, d == selected, () =>
+                    {
+                        if (go == null) { close(); chosen(deck); return; } // a seat: chosen at once
+                        if (deck == selected) { close(); chosen(deck); return; } // a second click on your choice: go
+                        selected = deck;
+                        Fill();
+                    }, "Choose " + DeckLibrary.DisplayName(d));
+                }
+                if (confirm != null) confirm.interactable = selected != null;
+            }
+            Fill();
+            if (decks.Count == 0)
+            {
+                var none = Ui.Button(deckChooser, "No decks yet  ·  Import or build one on the Decks page", () => { close(); ShowPage(decksPage); }, 20, "No decks");
+                Theme.Ghost(none);
+                var rt = (RectTransform)none.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(640, 70);
             }
         }
 
@@ -745,10 +893,17 @@ namespace MTGFabric.UI
 
         void Start()
         {
-            if (myDeck == null || aiDecks.Any(d => d == null)) return;
-            onStart(overlord
-                ? GameSetup.Overlord(myDeck, aiDecks.Skip(1), aiDecks[0], difficulty)
-                : GameSetup.Commander(myDeck, aiDecks));
+            if (myDeck == null) return;
+            if (playMode == "overlord")
+            {
+                if (BossDeck == null || allyDecks.Any(d => d == null)) return;
+                onStart(GameSetup.Overlord(myDeck, allyDecks, BossDeck, difficulty));
+            }
+            else
+            {
+                if (aiDecks.Any(d => d == null)) return;
+                onStart(GameSetup.Commander(myDeck, aiDecks));
+            }
         }
 
         /// <summary>Campaign: host a run (true = resume the saved one). Set by the app.</summary>
@@ -831,8 +986,7 @@ namespace MTGFabric.UI
             var ai = Enumerable.Range(1, onlineAi).Select(Pick).Where(d => d != null).ToList();
             if (overlord)
             {
-                string boss = decks.FirstOrDefault(d => DeckLibrary.DisplayName(d) == "eldrazi-overlord") ?? Pick(1);
-                onStart(GameSetup.Overlord(myDeck, ai, boss, difficulty, friends));
+                onStart(GameSetup.Overlord(myDeck, ai, BossDeck, difficulty, friends));
             }
             else onStart(GameSetup.Commander(myDeck, ai, friends));
         }
@@ -914,12 +1068,12 @@ namespace MTGFabric.UI
         }
 
         /// <summary>"How to connect" above the Host / Join cards: opens the online help (same Wi-Fi, Tailscale, ports).</summary>
-        void HowToConnect(RectTransform page)
+        void HowToConnect(RectTransform page, float y = 0.44f)
         {
             var b = Ui.Button(page, "How to connect", () => OnlineHelp.Show(canvasRoot), 17, "How to connect");
             Theme.Ghost(b);
             var rt = (RectTransform)b.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(1, 0.44f);
+            rt.anchorMin = rt.anchorMax = new Vector2(1, y);
             rt.pivot = new Vector2(1, 0);
             rt.anchoredPosition = new Vector2(0, 12);
             rt.sizeDelta = new Vector2(200, 40);

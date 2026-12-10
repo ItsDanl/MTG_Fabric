@@ -636,6 +636,8 @@ namespace MTGFabric.UI
             float width = view.rect.width;
             if (width <= 0) return;
             int columns = Mathf.Max(1, Mathf.FloorToInt((width + grid.spacing.x) / (grid.cellSize.x + grid.spacing.x)));
+            // Fewer items than fit in a row: the row is only as wide as they are, so it centres.
+            if (grid.transform.childCount > 0) columns = Mathf.Min(columns, grid.transform.childCount);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = columns;
             int side = Mathf.Max(0, Mathf.FloorToInt((width - (columns * grid.cellSize.x + (columns - 1) * grid.spacing.x)) / 2));

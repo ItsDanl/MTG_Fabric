@@ -48,8 +48,7 @@ namespace MTGFabric.UI
             UpdateRow(true);
 
             Section("SOUND");
-            Segments("Sound effects", new[] { "Off", "Low", "Medium", "High" }, VolumeIndex(Preferences.Volume),
-                i => { Preferences.Volume = new[] { 0f, 0.18f, 0.35f, 0.6f }[i]; Sfx.Play("click"); });
+            VolumeSlider("Sound effects");
 
             Section("DISPLAY");
             Segments("Window", new[] { "Window", "Full screen" }, Preferences.Fullscreen ? 1 : 0,
@@ -234,6 +233,73 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A labelled row of choices (the menu's segmented style); picking one saves and redraws.</summary>
+        /// <summary>
+        /// A volume slider (0-100%): drag or click along it; the level plays a click as you let go, so you hear it.
+        /// The volume itself is 0 to 1 (100% is full volume; the old "High" was 60%).
+        /// </summary>
+        void VolumeSlider(string label)
+        {
+            var row = Ui.Round(Ui.Panel(list, "Option " + label, new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            Ui.Size(row, -1, 60);
+            var t = Ui.Text(row.transform, label, 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            t.raycastTarget = false;
+            t.rectTransform.anchorMin = new Vector2(0, 0);
+            t.rectTransform.anchorMax = new Vector2(0.45f, 1);
+            t.rectTransform.offsetMin = new Vector2(20, 0);
+            t.rectTransform.offsetMax = Vector2.zero;
+            var value = Ui.Text(row.transform, "", 18, Theme.Gold, TextAlignmentOptions.MidlineRight);
+            value.raycastTarget = false;
+            value.rectTransform.anchorMin = new Vector2(1, 0);
+            value.rectTransform.anchorMax = new Vector2(1, 1);
+            value.rectTransform.pivot = new Vector2(1, 0.5f);
+            value.rectTransform.sizeDelta = new Vector2(70, 0);
+            value.rectTransform.anchoredPosition = new Vector2(-16, 0);
+
+            // The slider: a dark track, a gold fill, a round gold handle.
+            var area = Ui.Rect(row.transform, "Slider");
+            area.anchorMin = new Vector2(0.45f, 0.5f);
+            area.anchorMax = new Vector2(1, 0.5f);
+            area.offsetMin = new Vector2(8, -14);
+            area.offsetMax = new Vector2(-96, 14);
+            var track = Ui.Round(Ui.Panel(area, "Track", new Color(0.02f, 0.03f, 0.04f, 1)));
+            track.rectTransform.anchorMin = new Vector2(0, 0.5f);
+            track.rectTransform.anchorMax = new Vector2(1, 0.5f);
+            track.rectTransform.sizeDelta = new Vector2(0, 8);
+            var fillArea = Ui.Rect(area, "Fill Area");
+            fillArea.anchorMin = new Vector2(0, 0.5f);
+            fillArea.anchorMax = new Vector2(1, 0.5f);
+            fillArea.sizeDelta = new Vector2(0, 8);
+            var fill = Ui.Round(Ui.Panel(fillArea, "Fill", Theme.Gold, false));
+            fill.rectTransform.anchorMin = Vector2.zero;
+            fill.rectTransform.anchorMax = new Vector2(0, 1);
+            fill.rectTransform.sizeDelta = Vector2.zero;
+            var handleArea = Ui.Rect(area, "Handle Area");
+            Ui.Stretch(handleArea);
+            var handle = Ui.Panel(handleArea, "Handle", Theme.Gold);
+            handle.sprite = Theme.Circle;
+            handle.rectTransform.sizeDelta = new Vector2(24, 0);
+            var edge = handle.gameObject.AddComponent<Outline>();
+            edge.effectColor = Theme.GoldDeep;
+            edge.effectDistance = new Vector2(1.5f, -1.5f);
+            var slider = area.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle.rectTransform;
+            slider.targetGraphic = handle;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = 0;
+            slider.maxValue = 1;
+            slider.value = Preferences.Volume;
+            value.text = Mathf.RoundToInt(slider.value * 100) + "%";
+            float lastClick = -1;
+            slider.onValueChanged.AddListener(v =>
+            {
+                Preferences.Volume = v;
+                value.text = Mathf.RoundToInt(v * 100) + "%";
+                // Hear the new level as you drag (a click now and then, not one per pixel).
+                if (Time.unscaledTime - lastClick > 0.15f) { lastClick = Time.unscaledTime; Sfx.Play("click"); }
+            });
+        }
+
         void Segments(string label, string[] options, int selected, Action<int> pick)
         {
             var row = Ui.Round(Ui.Panel(list, "Option " + label, new Color(0.06f, 0.08f, 0.11f, 0.92f)));

@@ -444,6 +444,7 @@ namespace MTGFabric.App
             if (table != null) return;
             if (typing || wasTyping || PrintingPicker.IsOpen || PackOpening.IsOpen) return;
             if (campaignScreen != null && campaignScreen.DeckOpen) return;
+            if (menu != null && menu.OverlayOpen) return; // the deck chooser closes itself
             OpenAppMenu();
         }
 
