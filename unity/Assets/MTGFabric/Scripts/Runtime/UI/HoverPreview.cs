@@ -204,7 +204,7 @@ namespace MTGFabric.UI
             // A face-down card I may look at (my morph, a card exiled face down for me): preview what it really is.
             if (card != null && card.faceDown && card.peek && card.back != null)
             {
-                var real = (CardState)card.back.MemberwiseClone();
+                var real = card.back.Copy();
                 real.back = null;
                 liveInfo = "<color=#93C5FD>Face down: only you can see what it is.</color>\n" + liveInfo;
                 card = real;

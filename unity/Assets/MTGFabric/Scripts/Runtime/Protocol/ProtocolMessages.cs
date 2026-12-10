@@ -145,6 +145,9 @@ namespace MTGFabric.Protocol
 
         public bool IsCreature => power.HasValue && toughness.HasValue;
 
+        /// <summary>A shallow copy (the same lists), to change a field or two for showing.</summary>
+        public CardState Copy() => (CardState)MemberwiseClone();
+
         /// <summary>The card itself, without its place on the table (not tapped, not summoning sick): how a card is
         /// shown off the battlefield, e.g. as the source of a stack item or what a question is about.</summary>
         public CardState Face()
