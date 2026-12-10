@@ -201,6 +201,14 @@ namespace MTGFabric.UI
 
         void ShowCore(CardState card, RectTransform near, string liveInfo, bool hand)
         {
+            // A face-down card I may look at (my morph, a card exiled face down for me): preview what it really is.
+            if (card != null && card.faceDown && card.peek && card.back != null)
+            {
+                var real = (CardState)card.back.MemberwiseClone();
+                real.back = null;
+                liveInfo = "<color=#93C5FD>Face down: only you can see what it is.</color>\n" + liveInfo;
+                card = real;
+            }
             if (card == null || near == null || card.faceDown || HandCard.Held) { Hide(); return; }
             if (faceHolder != null && faceHolder.gameObject.activeSelf && (cardId != card.id || cardName != card.name))
                 faceHolder.gameObject.SetActive(false); // a real card after an encounter card

@@ -785,7 +785,8 @@ namespace MTGFabric.UI
             if (s == null) { turnText.text = ""; return; }
             var active = session.FindPlayer(s.activePlayerId);
             bool mine = active != null && session.MyPlayerIds.Contains(active.id);
-            turnText.text = "TURN " + s.turn + "   ";
+            turnText.text = "TURN " + s.turn + "   " +
+                (s.dayTime == "day" ? "<color=#FCD34D>DAY</color>   " : s.dayTime == "night" ? "<color=#93C5FD>NIGHT</color>   " : "");
             fullControlTag.text = session.FullControl ? (session.FullControlLocked ? "FULL CONTROL  ·  LOCKED" : "FULL CONTROL") : "";
             for (int i = 0; i < PhaseGroups.Length; i++)
             {
@@ -1927,8 +1928,11 @@ namespace MTGFabric.UI
             sb.Append(Icons.Game(Icons.Book)).Append(' ').Append(p.libraryCount).Append("</color></size>");
             foreach (var kv in p.counters)
             {
-                if (kv.Key == "POISON") sb.Append("    ").Append(Icons.Game(Icons.Poison, "#A3E635")).Append(" <b>").Append(kv.Value).Append("</b>");
-                else sb.Append("    ").Append(kv.Key.ToLowerInvariant()).Append(' ').Append(kv.Value);
+                if (kv.Key == "POISON") { sb.Append("    ").Append(Icons.Game(Icons.Poison, "#A3E635")).Append(" <b>").Append(kv.Value).Append("</b>"); continue; }
+                // Energy, experience, rad, tickets...: the counter's symbol where the Mana font has one, else its name.
+                string name = kv.Key.Length > 0 ? kv.Key.Substring(0, 1) + kv.Key.Substring(1).ToLowerInvariant() : kv.Key;
+                string glyph = name == "Energy" ? "\ue907" : Icons.CounterGlyph(name); // {E}: the Mana font's energy symbol
+                sb.Append("    ").Append(glyph != null ? Icons.Mana(glyph, "#E2C275") : name.ToLowerInvariant()).Append(' ').Append(kv.Value);
             }
             foreach (var kv in p.commanderCasts)
                 if (kv.Value > 0) sb.Append("    ").Append(Icons.Game(Icons.Crown, "#E2C275")).Append(" +").Append(2 * kv.Value);
@@ -1944,6 +1948,11 @@ namespace MTGFabric.UI
             t.overflowMode = TextOverflowModes.Overflow;
             t.raycastTarget = true; // the text itself receives the click (a GameObject can hold only one Graphic)
             Ui.Clickable(t.gameObject, () => session.ClickPlayer(id));
+            // This turn's limits, as Forge's player panel has them: hand size, lands played, cards drawn.
+            Tooltip.Attach(t, "<b>" + (p.id == session.Me?.id ? "You" : Short(p.name)) + "</b>\n<color=#C9CED8>" +
+                Icons.Game(Icons.Cards) + " hand limit " + p.handLimit + "\n" +
+                "Lands this turn " + p.landsPlayed + " / " + p.landLimit + "\n" +
+                "Cards drawn this turn " + p.drawnThisTurn + "</color>");
 
             var row = Ui.Rect(col, "Zones");
             row.anchorMin = new Vector2(0, 1);

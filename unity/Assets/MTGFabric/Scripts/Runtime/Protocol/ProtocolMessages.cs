@@ -37,6 +37,8 @@ namespace MTGFabric.Protocol
         public bool gameOver;
         /// <summary>A player is putting cards on the bottom after a mulligan (Forge's GameView.isMulligan).</summary>
         public bool mulligan;
+        /// <summary>"day" or "night" once a daybound card has made it day; null before that.</summary>
+        public string dayTime;
         public List<PlayerState> players = new List<PlayerState>();
         public List<StackItemState> stack = new List<StackItemState>();
         public List<CombatEntry> combat = new List<CombatEntry>();
@@ -60,6 +62,9 @@ namespace MTGFabric.Protocol
         /// <summary>The library's top card when this player may see it ("play with the top card revealed", "look at the
         /// top card any time"): it is in <see cref="library"/> and the table shows it face up. Null otherwise.</summary>
         public int? libraryTopId;
+        /// <summary>This turn's limits: hand size ("7" or "unlimited"), lands played of how many, cards drawn.</summary>
+        public string handLimit = "7", landLimit = "1";
+        public int landsPlayed, drawnThisTurn;
         public int handCount;
         /// <summary>Out of the game (conceded or died); a team game goes on without them.</summary>
         public bool lost;
@@ -117,6 +122,8 @@ namespace MTGFabric.Protocol
 
         /// <summary>The other side of a double-faced / modal / adventure / split card (null for normal cards).</summary>
         public CardState back;
+        /// <summary>Face down, but I may look at it: <see cref="back"/> is its real face (only in my snapshot).</summary>
+        public bool peek;
 
         /// <summary>The same card with its other side shown first (and this side as its back); itself if it has none.</summary>
         public CardState Flipped()

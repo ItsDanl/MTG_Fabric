@@ -49,6 +49,9 @@ public class StateJson {
         root.addProperty("activePlayerId", active == null ? -1 : active.getId());
         root.addProperty("gameOver", game.isGameOver());
         root.addProperty("mulligan", game.isMulligan()); // Forge: a player is putting cards on the bottom after a mulligan
+        // Day / night (daybound and nightbound cards): only once a card has made it day.
+        if (game.getGame() != null && !game.getGame().isNeitherDayNorNight())
+            root.addProperty("dayTime", game.getGame().isDay() ? "day" : "night");
 
         // Collect every commander in the game, so we can report commander damage per player.
         List<CardView> allCommanders = new ArrayList<>();
@@ -124,6 +127,11 @@ public class StateJson {
         o.addProperty("life", p.getLife());
         if (p.getHasLost()) o.addProperty("lost", true); // out of the game (team games go on without them)
         o.addProperty("libraryCount", sizeOf(p.getLibrary()));
+        // This turn's limits, as Forge's player panel shows them.
+        o.addProperty("handLimit", p.getMaxHandString());   // "7", or "unlimited"
+        o.addProperty("landsPlayed", p.getNumLandThisTurn());
+        o.addProperty("landLimit", p.getMaxLandString());   // "1", or "unlimited"
+        o.addProperty("drawnThisTurn", p.getNumDrawnThisTurn());
 
         // Commander damage this player has TAKEN from each commander (only non-zero entries).
         JsonArray cmdDamage = new JsonArray();
@@ -190,12 +198,16 @@ public class StateJson {
                     || c.getCurrentState().getName().isEmpty())) {
                 continue;
             }
-            arr.add(card(c));
+            arr.add(card(c, viewers));
         }
         return arr;
     }
 
-    static JsonObject card(CardView c) {
+    static JsonObject card(CardView c) { return card(c, null); }
+
+    /** @param viewers who will see it: a face-down card they may look at (their own morph, a card exiled face down
+     *                 "you may look at", foretold) carries its real face as its back, so hovering it shows what it is. */
+    static JsonObject card(CardView c, List<PlayerView> viewers) {
         JsonObject o = new JsonObject();
         o.addProperty("id", c.getId());
         CardStateView state = c.getCurrentState();
@@ -222,9 +234,11 @@ public class StateJson {
         }
         // The other side of a double-faced, modal, adventure or split card (what Forge calls its alternate state),
         // so the screen can show both sides. Only for cards whose face is visible anyway.
-        if (!hidden && c.hasAlternateState()) {
+        boolean peek = hidden && viewers != null && c.canFaceDownBeShownToAny(viewers);
+        if ((!hidden || peek) && c.hasAlternateState()) {
             CardStateView alt = c.getAlternateState();
-            if (alt != null && alt.getName() != null && !alt.getName().isEmpty() && !alt.getName().equals(state.getName())) {
+            if (alt != null && alt.getName() != null && !alt.getName().isEmpty() && (hidden || !alt.getName().equals(state.getName()))) {
+                if (peek) o.addProperty("peek", true); // only this viewer's snapshot: the real card is its back
                 JsonObject back = new JsonObject();
                 back.addProperty("id", c.getId());
                 back.addProperty("name", alt.getName());
