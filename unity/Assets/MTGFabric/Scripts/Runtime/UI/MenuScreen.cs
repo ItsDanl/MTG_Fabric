@@ -264,7 +264,7 @@ namespace MTGFabric.UI
             decksTitle.characterSpacing = 10;
             decksTitle.fontStyle = FontStyles.Bold;
             Ui.Size(decksTitle, -1, -1, 1);
-            Ui.Size(Ui.Button(head, "Import from Moxfield", () => { importPopup.gameObject.SetActive(true); importPopup.SetAsLastSibling(); }, 18), 230);
+            Ui.Size(Ui.Button(head, "Import Deck", () => { importPopup.gameObject.SetActive(true); importPopup.SetAsLastSibling(); }, 18), 230);
             var newDeck = Ui.Primary(Ui.Button(head, "New deck", () => editor.Open(null), 18));
             Ui.Size(newDeck, 160);
             tiles = Ui.ScrollList(decksPage, "Tiles", out _);
@@ -522,8 +522,8 @@ namespace MTGFabric.UI
 
         void BuildImportPopup()
         {
-            var box = Popup("Import popup", "Import from Moxfield",
-                "In Moxfield: Export, copy the list (any of its text exports) and paste it below.", 0.3f, 0.12f, 0.7f, 0.88f, out importPopup);
+            var box = Popup("Import popup", "Import Deck",
+                "Paste a deck list: Moxfield, Archidekt, MTG Arena or any list of lines like \"1 Sol Ring\".", 0.3f, 0.12f, 0.7f, 0.88f, out importPopup);
             importName = Input(box, "Deck name", false);
             Ui.Size(importName.GetComponent<RectTransform>(), -1, 40, -1, 0);
             importText = Input(box, "Paste the deck list here", true);

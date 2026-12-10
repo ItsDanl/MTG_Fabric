@@ -46,5 +46,23 @@ namespace MTGFabric.Tests
             Assert.AreEqual(1, again.Sideboard.Count);
             Assert.AreEqual(deck.ToText(), again.ToText());
         }
+    
+        [Test]
+        public void ImportAddsOrReplaces_ExportWithOrWithoutPrintings()
+        {
+            var deck = DeckModel.Parse("d", "Commander\n1 Atraxa, Praetors' Voice\nDeck\n1 Sol Ring (C21) 263\n2 Forest");
+            var more = DeckModel.Parse("x", "1 Sol Ring\n3 Forest\n1 Arcane Signet");
+            deck.AddCards(more);
+            Assert.AreEqual(2, deck.Main.Find(e => e.Name == "Sol Ring").Count, "an extra copy of a card already there");
+            Assert.AreEqual(5, deck.Main.Find(e => e.Name == "Forest").Count);
+            Assert.IsNotNull(deck.Main.Find(e => e.Name == "Arcane Signet"));
+            Assert.AreEqual("C21", deck.Main.Find(e => e.Name == "Sol Ring").Set, "the printing already chosen stays");
+            StringAssert.Contains("Sol Ring (C21) 263", deck.ToText(true));
+            StringAssert.DoesNotContain("(C21)", deck.ToText(false));
+            deck.ReplaceCards(more);
+            Assert.AreEqual(0, deck.Commanders.Count);
+            Assert.AreEqual(3, deck.Main.Count);
+            Assert.AreEqual("d", deck.Name, "the deck keeps its name");
+        }
     }
 }

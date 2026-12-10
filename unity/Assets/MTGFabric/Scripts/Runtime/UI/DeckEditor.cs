@@ -154,9 +154,12 @@ namespace MTGFabric.UI
             checkSpinner.gameObject.SetActive(false);
             statusText = Ui.Text(top, "", 15, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
             Ui.Size(statusText, -1, -1, 1);
-            var copy = Ui.Button(top, "Copy text", () => { GUIUtility.systemCopyBuffer = deck.ToText(); Status("Copied."); }, 16);
-            Theme.Ghost(copy);
-            Ui.Size(copy, 120);
+            var import = Ui.Button(top, "Import", OpenImport, 16, "Import into deck");
+            Theme.Ghost(import);
+            Ui.Size(import, 110);
+            var export = Ui.Button(top, "Export", OpenExport, 16, "Export deck");
+            Theme.Ghost(export);
+            Ui.Size(export, 110);
             validate = Ui.Button(top, "Validate", Validate, 18, "Validate");
             Ui.Size(validate, 150);
             var save = Ui.Primary(Ui.Button(top, "Save", () => Save(), 18));
@@ -906,6 +909,95 @@ namespace MTGFabric.UI
         // ------------------------------------------------------------------
 
         RectTransform artPopup;
+
+        // ------------------------------------------------------------------
+        //  Import (replace the deck, or add to it) and export (with or without printings), as EDHPlay has
+        // ------------------------------------------------------------------
+
+        RectTransform transferPopup;
+
+        /// <summary>A centred box over the editor: title, the content, a button row. A click outside closes it.</summary>
+        RectTransform TransferBox(string title, float height, out RectTransform buttons)
+        {
+            CloseTransfer();
+            var dim = Ui.Panel(root, title, new Color(0, 0, 0, 0.78f));
+            transferPopup = Ui.Stretch(dim.rectTransform);
+            Ui.Clickable(dim.gameObject, CloseTransfer);
+            var box = Ui.Round(Ui.Panel(transferPopup, "Box", new Color(0.05f, 0.07f, 0.1f, 1f))).rectTransform;
+            box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
+            box.sizeDelta = new Vector2(720, height);
+            var edge = box.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
+            edge.effectDistance = new Vector2(1, -1);
+            Ui.VCol(box, 12, 24);
+            var t = Ui.Text(box, title.ToUpperInvariant(), 26, Theme.Gold, TextAlignmentOptions.Left);
+            if (Theme.Display != null) t.font = Theme.Display;
+            Ui.Size(t, -1, 36, -1, 0);
+            buttons = Ui.Rect(box, "Buttons");
+            Juice.Appear(transferPopup.gameObject);
+            return box;
+        }
+
+        void CloseTransfer()
+        {
+            if (transferPopup != null) UnityEngine.Object.Destroy(transferPopup.gameObject);
+            transferPopup = null;
+        }
+
+        void OpenImport()
+        {
+            var box = TransferBox("Import", 560, out var buttons);
+            var input = MenuScreen.Input(box, "Paste a deck list (Moxfield, Archidekt, MTG Arena...)", true);
+            Ui.Size(input.GetComponent<RectTransform>(), -1, -1, -1, 1);
+            buttons.SetAsLastSibling();
+            Ui.Size(buttons, -1, 52, -1, 0);
+            Ui.HRow(buttons, 10, 0, TextAnchor.MiddleRight);
+            Theme.Ghost(Ui.Button(buttons, "Cancel", CloseTransfer, 18));
+            void Apply(bool replace)
+            {
+                var pasted = DeckModel.Parse(deck.Name, input.text ?? "");
+                int cards = pasted.Total + pasted.Sideboard.Sum(e => e.Count);
+                if (cards == 0) { Status("Nothing to import: paste a list with lines like \"1 Sol Ring\"."); return; }
+                if (replace) deck.ReplaceCards(pasted); else deck.AddCards(pasted);
+                CloseTransfer();
+                Redraw();
+                RedrawBoard();
+                UpdateValidate();
+                Status((replace ? "Replaced with " : "Added ") + cards + (cards == 1 ? " card." : " cards.") + " Save to keep it.");
+            }
+            var add = Ui.Button(buttons, "Add to deck", () => Apply(false), 18, "Import: add");
+            Theme.Ghost(add);
+            Ui.Size(add, 180);
+            var replaceButton = Ui.Primary(Ui.Button(buttons, "Replace deck", () => Apply(true), 18, "Import: replace"));
+            Ui.Size(replaceButton, 200);
+            input.ActivateInputField();
+        }
+
+        void OpenExport()
+        {
+            var box = TransferBox("Export", 230, out var buttons);
+            var note = Ui.Text(box, "Copies the list, ready to paste into Moxfield, Archidekt or a friend's MTG Fabric.", 16, Theme.TextDim, TextAlignmentOptions.TopLeft);
+            Ui.Size(note, -1, 48, -1, 0);
+            buttons.SetAsLastSibling();
+            Ui.Size(buttons, -1, 52, -1, 0);
+            Ui.HRow(buttons, 10, 0, TextAnchor.MiddleRight);
+            Theme.Ghost(Ui.Button(buttons, "Cancel", CloseTransfer, 18));
+            var names = Ui.Button(buttons, "Copy without printings", () =>
+            {
+                GUIUtility.systemCopyBuffer = deck.ToText(false);
+                CloseTransfer();
+                Status("Copied (names only).");
+            }, 18, "Export: names");
+            Theme.Ghost(names);
+            Ui.Size(names, 250);
+            var full = Ui.Primary(Ui.Button(buttons, "Copy with printings", () =>
+            {
+                GUIUtility.systemCopyBuffer = deck.ToText(true);
+                CloseTransfer();
+                Status("Copied with printings.");
+            }, 18, "Export: printings"));
+            Ui.Size(full, 250);
+        }
 
         void PickArt(DeckModel.Entry e)
         {

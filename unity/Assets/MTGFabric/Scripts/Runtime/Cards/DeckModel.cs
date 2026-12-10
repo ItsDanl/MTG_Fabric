@@ -62,7 +62,10 @@ namespace MTGFabric.Cards
 
         public static DeckModel Load(string file) => Parse(Path.GetFileNameWithoutExtension(file), File.ReadAllText(file));
 
-        public string ToText()
+        public string ToText() => ToText(true);
+
+        /// <param name="printings">With each card's printing ("(SET) 123"), or names only (any printing).</param>
+        public string ToText(bool printings)
         {
             var sb = new StringBuilder();
             void Section(string header, List<Entry> entries)
@@ -73,8 +76,8 @@ namespace MTGFabric.Cards
                 foreach (var e in entries)
                 {
                     sb.Append(e.Count).Append(' ').Append(e.Name);
-                    if (e.Set != null) sb.Append(" (").Append(e.Set).Append(')');
-                    if (e.Set != null && e.Number != null) sb.Append(' ').Append(e.Number);
+                    if (printings && e.Set != null) sb.Append(" (").Append(e.Set).Append(')');
+                    if (printings && e.Set != null && e.Number != null) sb.Append(' ').Append(e.Number);
                     sb.Append('\n');
                 }
             }
@@ -82,6 +85,30 @@ namespace MTGFabric.Cards
             Section("Deck", Main);
             Section("Sideboard", Sideboard);
             return sb.ToString();
+        }
+
+        /// <summary>Replaces every card with <paramref name="other"/>'s (the name stays).</summary>
+        public void ReplaceCards(DeckModel other)
+        {
+            Commanders.Clear(); Main.Clear(); Sideboard.Clear();
+            AddCards(other);
+        }
+
+        /// <summary>Adds <paramref name="other"/>'s cards: a card already in the same section gets the extra copies.</summary>
+        public void AddCards(DeckModel other)
+        {
+            void Merge(List<Entry> into, List<Entry> from)
+            {
+                foreach (var e in from)
+                {
+                    var have = into.FirstOrDefault(x => x.Name.Equals(e.Name, StringComparison.OrdinalIgnoreCase));
+                    if (have != null) { if (into != Commanders) have.Count += e.Count; }
+                    else into.Add(new Entry { Count = e.Count, Name = e.Name, Set = e.Set, Number = e.Number });
+                }
+            }
+            Merge(Commanders, other.Commanders);
+            Merge(Main, other.Main);
+            Merge(Sideboard, other.Sideboard);
         }
 
         /// <summary>Adds one copy to the main deck (or a new entry).</summary>
