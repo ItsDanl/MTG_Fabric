@@ -44,6 +44,8 @@ public class ClientConnection {
     public volatile JsonObject lobbyDeck;
     public volatile boolean ready;
     public volatile Runnable lobbyChanged = () -> {};
+    /** Lobby: the host pressed Start (only set on the host's seat). */
+    public volatile Runnable startAsked = () -> {};
 
     private final Map<Integer, CompletableFuture<JsonObject>> pending = new ConcurrentHashMap<>();
     private final Map<Integer, JsonObject> pendingMessages = new ConcurrentSkipListMap<>(); // re-sent on rejoin, in order
@@ -162,6 +164,8 @@ public class ClientConnection {
                 } else if (type.equals("ready")) {
                     ready = msg.has("ready") && msg.get("ready").getAsBoolean();
                     lobbyChanged.run();
+                } else if (type.equals("lobbyStart")) {
+                    startAsked.run();
                 } else if (type.equals("reply")) {
                     CompletableFuture<JsonObject> f = pending.get(msg.get("requestId").getAsInt());
                     if (f != null) f.complete(msg);

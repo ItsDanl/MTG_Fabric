@@ -313,4 +313,11 @@ An online game (one with a join code, not a Campaign fight) waits in a lobby onc
   sent to every screen whenever someone joins, picks a deck or changes ready. Empty seats have `"name":"Waiting for a player"`.
 - Client → server `{"type":"lobbyDeck","deckText":"..","deckName":"..","commander":".."}`: the deck to play (clears ready).
 - Client → server `{"type":"ready","ready":true}`.
-- Server → client `{"type":"lobbyStart"}` when every player has a deck and is ready; the game follows as usual.
+- `lobby` also carries `"canStart":true` once everyone present has a deck and is ready, the host is there and there
+  are at least two players (people or AI).
+- Client → server `{"type":"lobbyStart"}` (host only, i.e. the screen on the host's PC): start now with the players here.
+- Server → client `{"type":"lobbyStart"}` when the game starts: every seat taken and everyone ready, or the host pressed
+  start. Seats nobody took are dropped (an Overlord's life is recounted: 30 per hero). The game follows as usual.
+- Players can join until the game starts (first free seat; the host's seat is for the host's own screen). A player who
+  disconnects frees their seat. If the host disconnects, everyone gets `{"type":"error","title":"The host left",..}`
+  and the engine stops. A join after the start, with the wrong code or to a full table gets an `error` and is closed.

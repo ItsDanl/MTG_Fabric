@@ -21,7 +21,7 @@ namespace MTGFabric.UI
         readonly string repoRoot;
         readonly Action<GameSetup> onStart;
         readonly Action<string, int, string, string, string> onJoin; // host, port, code, deck file, player name
-        int friends = 1, onlineAi;
+        int friends = 3, onlineAi; // online: four seats by default (you + 3); the host can start before they're all taken
         /// <summary>The Play page's tab: "ai", "overlord", "online" or "test" (developer mode).</summary>
         string playMode = "ai";
         TextMeshProUGUI modeLine;
@@ -754,7 +754,7 @@ namespace MTGFabric.UI
             Choice(hostModeRow, "Commander", !overlord, () => { overlord = false; Redraw(); }, TipCommander);
             Choice(hostModeRow, "Eldrazi Overlord", overlord, () => { overlord = true; Redraw(); }, TipOverlord);
             Ui.Clear(hostFriendsRow);
-            RowLabel(hostFriendsRow, "Friends", Tip("Friends", "People joining with your invite code. Each brings their own deck."));
+            RowLabel(hostFriendsRow, "Friends", Tip("Friends", "Seats for people joining with your invite code. Each brings their own deck. In the lobby you can start once everyone there is ready, even if a seat is still empty."));
             for (int n = 1; n <= (overlord ? 2 : 3); n++)
             {
                 int count = n;

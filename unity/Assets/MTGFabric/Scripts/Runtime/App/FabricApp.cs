@@ -282,6 +282,29 @@ namespace MTGFabric.App
             }
         }
 
+        /// <summary>The "lobby closed" screen is up (a joined game ended before it began).</summary>
+        bool closedShown;
+
+        /// <summary>
+        /// Leaving the lobby. The host's engine is stopped a moment later, so it can tell the others the host left
+        /// (they see "The host left" and go back to their menu instead of waiting to reconnect).
+        /// </summary>
+        void LeaveLobby()
+        {
+            var engine = server;
+            server = null;
+            connection?.Dispose();
+            connection = null;
+            ShowMenu();
+            if (engine != null) StartCoroutine(StopLater(engine));
+        }
+
+        static System.Collections.IEnumerator StopLater(ForgeServerProcess engine)
+        {
+            yield return new WaitForSecondsRealtime(1.2f);
+            engine.Dispose();
+        }
+
         string lastHost;
         int lastPort;
         float reconnectUntil, nextAttemptAt;
@@ -293,6 +316,20 @@ namespace MTGFabric.App
         /// </summary>
         void HandleLostConnection()
         {
+            // Before the game began (waiting, or in the lobby) there is no seat to take back: say why it closed.
+            if (session.State == null && server == null)
+            {
+                if (!closedShown)
+                {
+                    closedShown = true;
+                    var why = session.LastError;
+                    ShowStatus("<b>" + (why?.title ?? "The lobby closed") + "</b>\n\n<size=20><color=#C9CED8>" +
+                               Escape(why?.message ?? "The connection to the host was lost.") + "</color></size>");
+                    statusSpinner.gameObject.SetActive(false);
+                    Ui.Size(Ui.Primary(Ui.Button(statusScreen.Find("Buttons"), "Menu", ShowMenu, 20)), 220, 56);
+                }
+                return;
+            }
             bool serverGone = server != null && server.Status == ServerStatus.Exited;
             if (!session.CanRejoin || serverGone)
             {
@@ -335,6 +372,7 @@ namespace MTGFabric.App
             lastPort = port;
             reconnectUntil = 0;
             connectStarted = true;
+            closedShown = false;
             if (host != "127.0.0.1") NetLog.Write($"Game: connecting to {host}:{port}");
             ShowWaiting();
             OpenProtocolLog();
@@ -561,7 +599,7 @@ namespace MTGFabric.App
             statusScreen = Ui.Stretch(bg.rectTransform);
             // Online games: the lobby (seats, decks, ready, the invite) over the waiting screen until the game starts.
             lobbyScreen = new LobbyScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath),
-                () => hosting ? (inviteCode ?? "") : null, () => { CleanUp(); ShowMenu(); });
+                () => hosting ? (inviteCode ?? "") : null, LeaveLobby);
             var title = Ui.Text(statusScreen, "MTG FABRIC", 64, Theme.Gold, TextAlignmentOptions.Center, "Title");
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 14;

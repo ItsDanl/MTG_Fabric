@@ -214,6 +214,7 @@ namespace MTGFabric.Game
                         case "alertUser": AlertUser?.Invoke(); break;
                         case "message":
                         case "error":
+                            if (n.type == "error") LastError = n;
                             AddHistory((n.type == "error" ? "Error: " : "") + n.message);
                             Notice?.Invoke(n);
                             break;
@@ -342,6 +343,9 @@ namespace MTGFabric.Game
         public bool Undo() => Send(ProtocolParser.Undo());
         public bool SendLobbyDeck(string deckText, string deckName, string commander) => Send(ProtocolParser.LobbyDeck(deckText, deckName, commander));
         public bool SendReady(bool ready) => Send(ProtocolParser.Ready(ready));
+        public bool SendLobbyStart() => Send(ProtocolParser.LobbyStart());
+        /// <summary>The last "error" the server sent (e.g. "The host left" before the lobby closes).</summary>
+        public NoticeMessage LastError { get; private set; }
 
         /// <summary>The lobby before an online game (null otherwise, and once the game has a state).</summary>
         public LobbyMessage Lobby { get; private set; }

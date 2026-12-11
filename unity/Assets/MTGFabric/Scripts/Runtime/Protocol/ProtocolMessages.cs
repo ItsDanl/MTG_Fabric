@@ -295,6 +295,8 @@ namespace MTGFabric.Protocol
         public List<LobbySeat> seats = new List<LobbySeat>();
         /// <summary>Your seat number (1-based, as in <see cref="LobbySeat.seat"/>).</summary>
         public int you;
+        /// <summary>The host may start now: everyone present is ready (more players can still join until then).</summary>
+        public bool canStart;
     }
 
     public sealed class LobbySeat

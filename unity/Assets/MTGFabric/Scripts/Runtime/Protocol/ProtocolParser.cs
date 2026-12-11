@@ -95,6 +95,10 @@ namespace MTGFabric.Protocol
             new JObject { ["type"] = "lobbyDeck", ["deckText"] = deckText, ["deckName"] = deckName, ["commander"] = commander }
                 .ToString(Newtonsoft.Json.Formatting.None);
 
+        /// <summary>Lobby (host only): start with the players who are here.</summary>
+        public static string LobbyStart() =>
+            new JObject { ["type"] = "lobbyStart" }.ToString(Newtonsoft.Json.Formatting.None);
+
         /// <summary>Lobby: I'm ready (or not any more).</summary>
         public static string Ready(bool ready) =>
             new JObject { ["type"] = "ready", ["ready"] = ready }.ToString(Newtonsoft.Json.Formatting.None);

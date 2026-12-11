@@ -13,14 +13,15 @@ namespace MTGFabric.UI
 {
     /// <summary>
     /// Before an online game: everyone waits here. The table's seats (who joined, their deck and commander, ready or
-    /// not), your own deck to pick, READY, and for the host the invite code to copy. The game starts as soon as
-    /// every player is ready (the engine decides; this screen only shows and sends).
+    /// not), your own deck to pick, READY, and for the host the invite code to copy. The game starts when every seat
+    /// is taken and everyone is ready, or when the host presses START once everyone here is ready (friends can keep
+    /// joining until then). The engine decides; this screen only shows and sends.
     /// </summary>
     public sealed class LobbyScreen
     {
         readonly RectTransform root, seats, decks, inviteRow;
         readonly TextMeshProUGUI title, sub, hint, inviteText;
-        readonly Button readyButton, copyButton;
+        readonly Button readyButton, copyButton, startButton;
         readonly string repoRoot;
         readonly Func<string> invite;   // the host's invite code ("" while it's being made); null for players who joined
         readonly Action leave;
@@ -111,6 +112,22 @@ namespace MTGFabric.UI
             rrt.sizeDelta = new Vector2(300, 84);
             rrt.anchoredPosition = new Vector2(-40, 30);
             readyButton.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
+            // START (host): appears next to READY once everyone here is ready; seats nobody took are left out.
+            startButton = Ui.Button(root, Icons.Game(Icons.CrossedSwords) + "  START", () =>
+            {
+                if (session == null) return;
+                session.SendLobbyStart();
+                startButton.interactable = false;
+                Sfx.Play("confirm");
+            }, 30, "Start game");
+            startButton.GetComponent<Image>().color = Theme.Hex("#4CC38A");
+            var srt = (RectTransform)startButton.transform;
+            srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(1, 0);
+            srt.sizeDelta = new Vector2(300, 84);
+            srt.anchoredPosition = new Vector2(-360, 30);
+            startButton.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
+            Tooltip.Attach(startButton.GetComponent<Image>(), "<b>Start with the players here</b>\n<color=#C9CED8>Empty seats are left out. Without it, the game starts by itself when every seat is taken and everyone is ready.</color>");
+            startButton.gameObject.SetActive(false);
             root.gameObject.SetActive(false);
         }
 
@@ -172,11 +189,19 @@ namespace MTGFabric.UI
                 });
             }
 
-            int waiting = lobby.seats.Count(x => !x.ai && !x.ready);
-            hint.text = waiting == 0 ? "Everyone is ready. Starting..."
-                : lobby.seats.Any(x => !x.ai && !x.connected && x.name.StartsWith("Waiting"))
-                    ? "Waiting for players to join. Send them the invite code."
-                    : "The game starts when everyone is ready  ·  " + waiting + " to go";
+            bool host = invite?.Invoke() != null;
+            int empty = lobby.seats.Count(x => !x.ai && !x.connected && (x.name ?? "").StartsWith("Waiting"));
+            int notReady = lobby.seats.Count(x => !x.ai && x.connected && !x.ready);
+            if (notReady == 0 && empty == 0) hint.text = "Everyone is ready. Starting...";
+            else if (lobby.canStart)
+                hint.text = host ? "Everyone here is ready  ·  START now, or wait for more players"
+                                 : "Everyone here is ready  ·  waiting for the host to start";
+            else if (notReady > 0) hint.text = "Waiting for everyone to be ready  ·  " + notReady + " to go";
+            else hint.text = "Waiting for players to join. Send them the invite code.";
+            bool showStart = host && lobby.canStart && empty > 0;
+            if (showStart && !startButton.gameObject.activeSelf) Juice.Punch(startButton.transform);
+            startButton.gameObject.SetActive(showStart);
+            startButton.interactable = true;
             Ui.SetLabel(readyButton, ready ? "NOT READY" : "READY");
             readyButton.interactable = myDeck != null;
             readyButton.GetComponent<Image>().color = ready ? new Color(0.62f, 0.62f, 0.62f) : Color.white;
