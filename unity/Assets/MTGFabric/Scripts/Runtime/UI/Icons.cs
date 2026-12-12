@@ -182,7 +182,7 @@ namespace MTGFabric.UI
             return Symbol.Replace(text, m => Render(m.Groups[1].Value) ?? m.Value);
         }
 
-        static string ManaGlyph(string symbol)
+        public static string ManaGlyph(string symbol)
         {
             switch (symbol)
             {

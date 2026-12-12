@@ -289,7 +289,7 @@ namespace MTGFabric.UI
             if (k >= 1) { hitAge = -1; hitFlash.color = new Color(1, 0.4f, 0.35f, 0); return; }
             hitFlash.transform.localRotation = turn != null ? turn.localRotation : Quaternion.identity;
             if (flashTint.HasValue) { var c = flashTint.Value; hitFlash.color = new Color(c.r, c.g, c.b, 0.5f * (1 - k) * (1 - k)); return; }
-            hitFlash.color = new Color(1, Mathf.Lerp(0.95f, 0.35f, k), Mathf.Lerp(0.9f, 0.3f, k), 0.75f * (1 - k) * (1 - k));
+            hitFlash.color = new Color(1, Mathf.Lerp(0.95f, 0.35f, k), Mathf.Lerp(0.9f, 0.3f, k), 0.55f * (1 - k) * (1 - k));
         }
 
         float slamAge = -1;

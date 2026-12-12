@@ -386,7 +386,7 @@ namespace MTGFabric.UI
             }
         }
 
-        public static void Spawn(RectTransform layer, Vector3 from, RectTransform target, Color color, float delay, float size, System.Action onHit = null, System.Action onLand = null)
+        public static void Spawn(RectTransform layer, Vector3 from, RectTransform target, Color color, float delay, float size, System.Action onHit = null, System.Action onLand = null, string symbol = null)
         {
             if (layer == null || target == null) return;
             var rt = Ui.Rect(layer, "Mana Orb");
@@ -402,10 +402,12 @@ namespace MTGFabric.UI
             orb.onHit = onHit;
             orb.onLand = onLand;
             orb.flight = onHit != null ? Anim.Strike : Anim.ManaFlight;
+            orb.symbol = symbol;
             // Above flying cards and lifted hand cards: an orb is never hidden behind what it flies over.
             var c = rt.gameObject.AddComponent<Canvas>();
             c.overrideSorting = true;
             c.sortingOrder = 35;
+            c.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.Normal | AdditionalCanvasShaderChannels.Tangent;
         }
 
         System.Action onHit, onLand;
@@ -413,6 +415,8 @@ namespace MTGFabric.UI
 
         RectTransform layer, target;
         Color color;
+        string symbol;
+        TMPro.TextMeshProUGUI mark;
         float delay, size, age, trailAt;
         Vector3 from, control;
         UnityEngine.UI.Image glow, core;
@@ -427,6 +431,13 @@ namespace MTGFabric.UI
             core.sprite = Theme.Circle;
             core.raycastTarget = false;
             core.rectTransform.sizeDelta = Vector2.one * size;
+            if (!string.IsNullOrEmpty(symbol))
+            {
+                // The mana's own symbol on the orb (a white sun, a green tree...): which mana it is, at a glance.
+                mark = Ui.Text(core.transform, Icons.Mana(symbol), size * 0.68f, new Color(0.1f, 0.08f, 0.06f, 0f), TMPro.TextAlignmentOptions.Center, "Symbol");
+                mark.raycastTarget = false;
+                Ui.Stretch(mark.rectTransform);
+            }
             var to = target.TransformPoint(target.rect.center);
             lastTo = to;
             control = Anim.ArcControl(from, to, 0.22f);
@@ -482,6 +493,7 @@ namespace MTGFabric.UI
         {
             glow.color = new Color(color.r, color.g, color.b, 1f * a);
             core.color = new Color(Mathf.Lerp(color.r, 1, 0.55f), Mathf.Lerp(color.g, 1, 0.55f), Mathf.Lerp(color.b, 1, 0.55f), a);
+            if (mark != null) mark.alpha = 0.9f * a;
         }
 
         /// <summary>One fading dot of an orb's trail.</summary>
@@ -690,7 +702,7 @@ namespace MTGFabric.UI
         UnityEngine.UI.Image[] strokes;
         Color color;
         float age, length;
-        const float Rake = 0.07f, Fade = 0.26f;
+        const float Rake = 0.07f, Fade = 0.3f;
 
         public static void Spawn(RectTransform layer, Vector3 world, Color color, float length = 150f, float angle = -35f)
         {
@@ -732,7 +744,7 @@ namespace MTGFabric.UI
                 float k = Mathf.Clamp01((age - i * 0.02f) / Rake);
                 float fade = Mathf.Clamp01((age - Rake) / Fade);
                 float len = length * (i == 1 ? 1f : 0.8f) * Anim.OutCubic(k);
-                strokes[i].rectTransform.sizeDelta = new Vector2(len, 18f * (1f - 0.6f * fade));
+                strokes[i].rectTransform.sizeDelta = new Vector2(len, 26f * (1f - 0.6f * fade));
                 float a = (k > 0 ? 1f : 0f) * (1f - fade);
                 strokes[i].color = new Color(color.r, color.g, color.b, a);
                 var core = strokes[i].transform.GetChild(0).GetComponent<UnityEngine.UI.Image>();

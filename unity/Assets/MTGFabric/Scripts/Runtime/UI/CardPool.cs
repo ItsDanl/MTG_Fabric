@@ -419,13 +419,13 @@ namespace MTGFabric.UI
             if (local < Hit)
             {
                 float k = local / Hit;
-                SetVeil(new Color(0.6f, 0.04f, 0.04f, 0.7f * (1 - 0.5f * k)));
+                SetVeil(new Color(0.6f, 0.04f, 0.04f, 0.42f * (1 - 0.4f * k)));
                 transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
                 return;
             }
             float drain = Anim.OutCubic(Mathf.Clamp01((local - Hit) / Drain));
             float crumble = Mathf.Clamp01((local - Hit - Drain) / Crumble);
-            SetVeil(Color.Lerp(new Color(0.6f, 0.04f, 0.04f, 0.35f), new Color(0.1f, 0.08f, 0.08f, 0.72f), drain));
+            SetVeil(Color.Lerp(new Color(0.6f, 0.04f, 0.04f, 0.25f), new Color(0.1f, 0.08f, 0.08f, 0.62f), drain));
             transform.position = from + Vector3.down * 10f * drain * transform.lossyScale.y;
             transform.localScale = Scaled(Vector3.one * (1f - 0.05f * drain - 0.12f * Anim.InQuad(crumble)));
             if (group != null) group.alpha = 1f - Anim.InQuad(crumble);

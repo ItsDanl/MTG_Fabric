@@ -106,6 +106,7 @@ namespace MTGFabric.UI
             public RectTransform Piles, HandBacks;
         }
         readonly Dictionary<int, RectTransform> cardAnchors = new Dictionary<int, RectTransform>();
+        readonly Dictionary<int, RectTransform> previousAnchors = new Dictionary<int, RectTransform>();
         readonly Dictionary<int, RectTransform> playerAnchors = new Dictionary<int, RectTransform>();
         readonly Dictionary<int, RectTransform> libraryAnchors = new Dictionary<int, RectTransform>();
         readonly Dictionary<int, RectTransform> stackAnchors = new Dictionary<int, RectTransform>();
@@ -823,6 +824,10 @@ namespace MTGFabric.UI
             RefreshHistory();
             RefreshPicker(); // before the prompt: the banner hides under it
             RefreshPrompt();
+            // Where each card was shown last state: a card that splits off a pile (one of two lands tapped) comes out
+            // of that pile, not in from the player's portrait as if it had just been played.
+            previousAnchors.Clear();
+            foreach (var kv in cardAnchors) previousAnchors[kv.Key] = kv.Value;
             cardAnchors.Clear();
             playerAnchors.Clear();
             stackAnchors.Clear();
@@ -1872,6 +1877,8 @@ namespace MTGFabric.UI
                 var shown = spotlight.Find("Card");
                 if (shown != null) return (RectTransform)shown;
             }
+            if (battlefieldBefore.Contains(cardId) && previousAnchors.TryGetValue(cardId, out var pile) && pile != null && pile.gameObject.activeInHierarchy)
+                return pile;
             var card = session.FindCard(cardId); // (landing: see Moved, called once its flight has started)
             return card == null ? null : Get(playerAnchors, card.controllerId);
         }
@@ -2231,7 +2238,7 @@ namespace MTGFabric.UI
             {
                 // Straight forward in its own lane (several attackers at one portrait never converge into a pile).
                 float dir = Mathf.Sign(toWorld.y - fromWorld.y);
-                world = new Vector3(0, dir * w.CardHeight * 0.34f * lossy, 0);
+                world = new Vector3(0, dir * w.CardHeight * 0.5f * lossy, 0);
             }
             else
             {
@@ -2260,9 +2267,9 @@ namespace MTGFabric.UI
                         if (target == null) return;
                         Juice.Punch(target, 0.35f);
                         Vector3 at = target.TransformPoint(target.rect.center);
-                        ImpactRing.Spawn(fxLayer, at, 220f, 0f, new Color(1f, 0.35f, 0.25f, 1f));
-                        Sparks.Burst(fxLayer, at, new Color(1f, 0.55f, 0.25f, 1f), 16, 40f, 40f, 16f);
-                        ClawMark.Spawn(fxLayer, at, new Color(1f, 0.3f, 0.2f, 1f), 150f, blowIndex % 2 == 0 ? -35f : 35f);
+                        ImpactRing.Spawn(fxLayer, at, 170f, 0f, new Color(1f, 0.35f, 0.25f, 1f));
+                        Sparks.Burst(fxLayer, at, new Color(1f, 0.55f, 0.25f, 1f), 8, 40f, 40f, 14f);
+                        ClawMark.Spawn(fxLayer, at, new Color(1f, 0.3f, 0.2f, 1f), 180f, blowIndex % 2 == 0 ? -35f : 35f);
                         ScreenShake.Play(tableRoot, 7f);
                         // Each blow shows its own damage the moment it lands.
                         // Fanned out along the table edge so a volley of blows never prints on one spot.
@@ -2286,7 +2293,6 @@ namespace MTGFabric.UI
                             if (lastBlowNumber.TryGetValue(playerId, out var previous) && previous != null) previous.Dismiss();
                             lastBlowNumber[playerId] = FloatingNumber.Spawn(fxLayer, LifeNumberAt(target), -blow, 80, 24f).Lasting(0.7f);
                         }
-                        ImpactRing.Spawn(fxLayer, at, 120f, 0.05f, new Color(1f, 0.9f, 0.8f, 1f));
                         Sfx.Play("hit");
                     });
                 });
@@ -2386,7 +2392,7 @@ namespace MTGFabric.UI
                     }
                     // On the card that was hit, where it is drawn (a blocker may still be mid-swing), above its stats.
                     Vector3 hitAt = w != null ? w.Motion.position : at.TransformPoint(at.rect.center);
-                    FloatingNumber.Spawn(fxLayer, hitAt + Vector3.up * (w != null ? w.CardHeight * w.transform.lossyScale.y * 0.12f : 0f), before - c.damage, 84, 22f).Follow(w != null ? w.Motion : null);
+                    FloatingNumber.Spawn(fxLayer, hitAt + Vector3.up * (w != null ? w.CardHeight * w.transform.lossyScale.y * 0.12f : 0f), before - c.damage, 84, 22f).Lasting(0.7f).Follow(w != null ? w.Motion : null);
                     Anim.Mark("damage");
                     ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.3f, 0f);
                     Sfx.Play("damage");
@@ -2437,7 +2443,7 @@ namespace MTGFabric.UI
                         if (hit == null || fxLayer == null) return;
                         var card = (hit == spotlightCardSpot ? spotlight : hit).GetComponentInChildren<CardWidget>();
                         if (card != null) { card.HitFlash(Color.Lerp(color, Color.white, 0.55f)); Juice.Punch(card.transform, 0.06f); }
-                    });
+                    }, Icons.ManaGlyph(ManaColor(c).ToString()));
                     manaLandsAt = Mathf.Max(manaLandsAt, Anim.Now + delay + 0.06f + Anim.ManaFlight);
                     delay += 0.06f;
                 }
