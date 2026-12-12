@@ -63,10 +63,10 @@ namespace MTGFabric.UI
 
         /// <param name="exitTarget">Where a card that left the table went (e.g. its owner's graveyard button), or null.</param>
         /// <param name="entrySource">Where a newly shown card comes from (e.g. its owner's library), or null.</param>
-        /// <param name="flipOnEntry">New cards that start face down and turn over on the way (your draws).</param>
+        /// <param name="entered">Called for each new card once its flight is set up (e.g. a draw turns it face down).</param>
         /// <param name="exitStyle">How a card that left the table goes (dies to the graveyard, exiled, warped away...).</param>
         public void End(Func<int, RectTransform> exitTarget, Func<int, RectTransform> entrySource, Action<int> moved = null,
-            Func<int, bool> flipOnEntry = null, Func<int, FlyingCard.Style> exitStyle = null)
+            Action<CardWidget> entered = null, Func<int, FlyingCard.Style> exitStyle = null)
         {
             Canvas.ForceUpdateCanvases(); // lay out first, then compare positions
             var gone = new List<int>();
@@ -82,6 +82,7 @@ namespace MTGFabric.UI
                     {
                         var ghost = FlyingCard.Launch(fxLayer, w, target, leaving++ * Anim.Stagger);
                         if (ghost != null && exitStyle != null) ghost.Mode = exitStyle(kv.Key);
+                        if (ghost != null) Anim.Mark("leave-" + ghost.Mode);
                     }
                     UnityEngine.Object.Destroy(w.gameObject);
                     gone.Add(kv.Key);
@@ -105,7 +106,7 @@ namespace MTGFabric.UI
                         float myHeight = w.CardHeight * w.transform.lossyScale.y;
                         float scale = myHeight > 1 ? Mathf.Clamp(fromHeight / myHeight, 0.3f, 2.6f) : 1f;
                         w.SlideFrom(from.TransformPoint(from.rect.center), scale, entering++ * Anim.Stagger);
-                        if (flipOnEntry != null && flipOnEntry(kv.Key)) w.FlipOnTheWay();
+                        entered?.Invoke(w);
                     }
                     moved?.Invoke(kv.Key); // e.g. the landing slam, timed to the end of the flight
                 }
@@ -142,6 +143,7 @@ namespace MTGFabric.UI
             ghost.fxLayer = fxLayer;
             ghost.size = new Vector2(w.CardHeight * 100f / 140f, w.CardHeight);
             ghost.FromHeight = w.CardHeight * visual.lossyScale.y;
+            Anim.Busy(delay + 0.7f); // prelude + flight: the next big moment waits for it
             return ghost;
         }
 
@@ -159,12 +161,16 @@ namespace MTGFabric.UI
         static readonly Color ExileLight = new Color(0.85f, 0.95f, 1f), WarpViolet = new Color(0.62f, 0.38f, 1f);
 
         /// <summary>The beat before it leaves, so you see it happen where it was (a death, an exile flare).</summary>
-        float Prelude => Mode == Style.Dies ? 0.16f : Mode == Style.Exiled ? 0.18f : Mode == Style.Warped ? 0.22f : 0f;
+        float Prelude => Mode == Style.Dies ? 0.26f : Mode == Style.Exiled ? 0.16f : Mode == Style.Warped ? 0.2f : 0f;
 
         void Start()
         {
             group = Ui.GetOrAdd<CanvasGroup>(gameObject); // a dimmed hand card already has one
             group.blocksRaycasts = false;
+            // Drawn above the board (and cards lifted for their own flights): the card leaving is the hero.
+            var c = Ui.GetOrAdd<Canvas>(gameObject);
+            c.overrideSorting = true;
+            c.sortingOrder = 27;
             from = transform.position;
             startTilt = transform.localEulerAngles.z;
             if (Target != null && FromHeight > 1)
@@ -189,7 +195,7 @@ namespace MTGFabric.UI
             if (!started)
             {
                 started = true;
-                if (Mode == Style.Exiled) ImpactRing.Spawn(fxLayer, from, FromHeight * 1.4f, 0f, ExileLight);
+                if (Mode == Style.Exiled) ImpactRing.Spawn(fxLayer, from, FromHeight * 1.2f, 0.05f, ExileLight);
                 if (Mode == Style.Warped) ImpactRing.Spawn(fxLayer, from, FromHeight * 1.5f, 0f, WarpViolet);
                 if (Mode == Style.Dies) Sfx.Play("damage");
             }
@@ -201,12 +207,20 @@ namespace MTGFabric.UI
                 switch (Mode)
                 {
                     case Style.Dies:
-                        SetVeil(new Color(0.05f, 0.02f, 0.02f, 0.55f * k));
-                        transform.position = from + new Vector3(Mathf.Sin(local * 70f) * 4f * (1 - k), 0, 0) * transform.lossyScale.x;
+                        // The killing blow flashes red, then the life drains out of it: it darkens and sags a little.
+                        // A white impact flash, then the colour drains to ash (red is for targets, never for death).
+                        SetVeil(k < 0.2f
+                            ? new Color(1f, 1f, 1f, 0.75f * (1 - k / 0.2f))
+                            : new Color(0.16f, 0.15f, 0.16f, 0.72f * Anim.OutCubic((k - 0.2f) / 0.8f)));
+                        transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
+                        transform.localScale = Vector3.one * (1f - 0.05f * Anim.OutCubic(k));
                         break;
                     case Style.Exiled:
+                        // Bathed in white light, it lifts off the table and turns pale before being pulled away.
                         SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, 0.8f * Anim.OutCubic(k)));
-                        transform.localScale = Vector3.one * (1f + 0.06f * Anim.OutCubic(k));
+                        transform.localScale = Vector3.one * (1f + 0.08f * Anim.OutCubic(k));
+                        transform.position = from + Vector3.up * 18f * Anim.OutCubic(k) * transform.lossyScale.y;
+                        if (group != null) group.alpha = 1f - 0.25f * k;
                         break;
                     case Style.Warped:
                         SetVeil(new Color(WarpViolet.r, WarpViolet.g, WarpViolet.b, 0.6f * k));
@@ -217,12 +231,13 @@ namespace MTGFabric.UI
                 return;
             }
             Vector3 to = Target.TransformPoint(Target.rect.center);
+            if (control == Vector3.zero && Mode == Style.Exiled) from = transform.position; // continue from the lift
             if (control == Vector3.zero) control = Anim.ArcControl(from, to, Mode == Style.Exiled ? 0.05f : 0.15f);
             float t = Mathf.Clamp01((local - pre) / (Mode == Style.Exiled || Mode == Style.Warped ? Anim.Flight * 0.85f : Anim.Flight));
             float e = Mode == Style.Exiled || Mode == Style.Warped ? Anim.InCubic(t) * 0.5f + Anim.InOutCubic(t) * 0.5f : Anim.InOutCubic(t);
             transform.position = Anim.Arc(from, control, to, e);
-            float lift = Mode == Style.Plain || Mode == Style.Dies ? 1f + 0.06f * Anim.Bump(Mathf.Min(1, t * 1.6f)) : 1f;
-            float s = Mathf.Lerp(Mode == Style.Exiled ? 1.06f : 1f, endScale, e) * lift;
+            float lift = Mode == Style.Plain ? 1f + 0.06f * Anim.Bump(Mathf.Min(1, t * 1.6f)) : 1f;
+            float s = Mathf.Lerp(Mode == Style.Exiled ? 1.06f : Mode == Style.Dies ? 0.95f : 1f, endScale, e) * lift;
             if (Mode == Style.Warped)
             {
                 // Twisting away into the rift: spins and narrows as it goes.
@@ -234,9 +249,10 @@ namespace MTGFabric.UI
                 transform.localScale = Vector3.one * s;
                 transform.localRotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(startTilt, 0, e) + Mathf.Sin(t * Mathf.PI) * -6f);
             }
-            if (Mode == Style.Dies) SetVeil(new Color(0.05f, 0.02f, 0.02f, 0.55f));
+            if (Mode == Style.Dies) SetVeil(new Color(0.16f, 0.15f, 0.16f, 0.72f));
             if (Mode == Style.Exiled) SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.8f, 1f, t)));
-            if (group != null) group.alpha = t < 0.75f ? 1f : 1f - (t - 0.75f) / 0.25f;
+            float fadeFrom = Mode == Style.Exiled ? 0.75f : 1f;
+            if (group != null) group.alpha = fadeFrom * (t < 0.75f ? 1f : 1f - (t - 0.75f) / 0.25f);
             if (t >= 1f)
             {
                 if (Mode != Style.Plain) ImpactRing.Spawn(fxLayer, to, Target.rect.height * Target.lossyScale.y * 1.6f, 0f,

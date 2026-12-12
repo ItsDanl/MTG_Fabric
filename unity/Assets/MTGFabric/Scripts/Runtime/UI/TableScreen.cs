@@ -484,7 +484,7 @@ namespace MTGFabric.UI
         }
 
         // Layout fractions of the screen height: the hand below HandTop, the seam (phase strip) at SeamY.
-        const float HandTop = 0.14f, SeamY = 0.555f, HeroWidth = 236, HeroHeight = 118;
+        const float HandTop = 0.165f, SeamY = 0.555f, HeroWidth = 236, HeroHeight = 118;
         /// <summary>
         /// Size of the table's own things (cards, badges, the main button) against their first design: 0.7 = 30%
         /// smaller, which leaves room for big boards. Popups and menus keep their size.
@@ -546,7 +546,7 @@ namespace MTGFabric.UI
             Ui.Stretch(row, 12, 0, 12, 0);
             Ui.HRow(row, 0, 0, TextAnchor.MiddleCenter);
 
-            turnText = Ui.Text(centre, "", 16, Theme.TextDim, TextAlignmentOptions.MidlineRight, "Turn");
+            turnText = Ui.Text(centre, "", 19, Theme.Text, TextAlignmentOptions.MidlineRight, "Turn");
             if (Theme.Display != null) turnText.font = Theme.Display;
             turnText.characterSpacing = 4;
             turnText.textWrappingMode = TextWrappingModes.NoWrap;
@@ -577,7 +577,7 @@ namespace MTGFabric.UI
                 Ui.Stretch(icon.rectTransform);
                 icon.overflowMode = TextOverflowModes.Overflow;
                 icon.raycastTarget = false;
-                var label = Ui.Text(cell, group.label.ToUpperInvariant(), 11, Theme.TextDim, TextAlignmentOptions.Center);
+                var label = Ui.Text(cell, group.label.ToUpperInvariant(), 13, Theme.TextDim, TextAlignmentOptions.Center);
                 label.characterSpacing = 2;
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.overflowMode = TextOverflowModes.Overflow;
@@ -810,7 +810,7 @@ namespace MTGFabric.UI
                 RefreshMe(s);
                 RefreshStack(s);
                 PlaceAttachments(s);
-                pool.End(ExitTarget, EntrySource, Moved, id => drawnNow.Contains(id), ExitStyle);
+                pool.End(ExitTarget, EntrySource, Moved, Entered, ExitStyle);
                 LifeChanges(s);
                 DamageChanges(s);
                 MillChanges(s);
@@ -1741,6 +1741,19 @@ namespace MTGFabric.UI
         static bool IsWarp(CardState c) =>
             (c.keywords != null && c.keywords.Any(k => k.StartsWith("Warp"))) || (c.text != null && c.text.Contains("Warp {"));
 
+        /// <summary>
+        /// A new card's flight is set up: a draw starts face down, takes a little longer (you follow it into your
+        /// hand), and at the start of a turn waits for the turn banner to finish its entrance.
+        /// </summary>
+        void Entered(CardWidget w)
+        {
+            if (!drawnNow.Contains(w.CardId)) return;
+            w.FlipOnTheWay();
+            w.FlightLength(Anim.Draw);
+            var s = session.State;
+            if (s != null && s.turn != bannerTurn) w.DelayFlight(0.38f); // overlaps the banner's close
+        }
+
         /// <summary>Cards drawn in this refresh (they fly off the library face down and turn over).</summary>
         readonly HashSet<int> drawnNow = new HashSet<int>();
 
@@ -1753,6 +1766,7 @@ namespace MTGFabric.UI
                 Sfx.Play("draw");
                 var library = Get(libraryAnchors, me.id);
                 if (library != null) drawnNow.Add(cardId); // turns face up on the way
+                Anim.Mark("draw");
                 return library ?? Get(playerAnchors, me.id);
             }
             // A permanent spell resolving: it comes down from the spotlight, where it was shown on the stack.
@@ -1850,6 +1864,7 @@ namespace MTGFabric.UI
             {
                 if (w == null || at == null) return;
                 w.Slam();
+                Anim.Mark("land");
                 ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.5f, 0f);
                 Sfx.Play("play");
             });
@@ -1871,6 +1886,72 @@ namespace MTGFabric.UI
         /// as the last swing lands, so the numbers and deaths come with the hits.
         /// </summary>
         public float Before(StateMessage current, StateMessage next)
+        {
+            float resolve = ResolveStrike(current, next);
+            float combat = CombatBefore(current, next);
+            // A new turn waits until cards still leaving (a warp exile at end of turn, a death) have landed,
+            // then a short breath, so the turn banner never plays on top of them.
+            float turn = current != null && next != null && next.turn != current.turn ? Anim.BusyLeft + (Anim.BusyLeft > 0 ? 0.12f : 0) : 0;
+            // A new spell or ability takes the spotlight only after the last one has finished leaving it.
+            int curTop = current != null && current.stack.Count > 0 ? current.stack[0].id : -1;
+            int nextTop = next != null && next.stack.Count > 0 ? next.stack[0].id : -1;
+            float stack = nextTop >= 0 && nextTop != curTop && Anim.BusyLeft > 0 ? Anim.BusyLeft + 0.1f : 0;
+            return Mathf.Max(Mathf.Max(resolve, combat), Mathf.Max(turn, stack));
+        }
+
+        int lastStrikeItem = -1;
+
+        /// <summary>
+        /// A spell or ability with targets is about to resolve (it is gone from the next state): its effect shoots
+        /// from the spotlight to each target first, and the result is applied as it hits. Cause, then effect.
+        /// </summary>
+        float ResolveStrike(StateMessage current, StateMessage next)
+        {
+            if (current == null || current.stack.Count == 0) return 0;
+            var top = current.stack[0];
+            if (top.id == lastStrikeItem || next.stack.Any(x => x.id == top.id)) return 0;
+            if (top.targetCardIds.Count + top.targetPlayerIds.Count == 0) return 0;
+            if (!stackAnchors.TryGetValue(top.id, out var from) || from == null || !from.gameObject.activeInHierarchy) return 0;
+            lastStrikeItem = top.id;
+            var color = KindColor(StackText.KindOf(top));
+            if (top.source != null) color = SpellColor(top.source, color);
+            var origin = from.TransformPoint(from.rect.center);
+            int n = 0;
+            foreach (int id in top.targetCardIds)
+            {
+                var to = Get(cardAnchors, id);
+                if (to == null) continue;
+                var w = to.GetComponent<CardWidget>();
+                ManaOrb.Spawn(fxLayer, origin, to, color, n++ * 0.05f, 46, () =>
+                {
+                    if (w == null) return;
+                    w.HitFlash();
+                    w.Shake();
+                    Sfx.Play("hit");
+                });
+            }
+            foreach (int id in top.targetPlayerIds)
+            {
+                var to = Get(playerAnchors, id);
+                if (to == null) continue;
+                ManaOrb.Spawn(fxLayer, origin, to, color, n++ * 0.05f, 46, () => { if (to != null) Juice.Punch(to, 0.2f); Sfx.Play("hit"); });
+            }
+            if (n == 0) return 0;
+            if (spotlight != null) Juice.Punch(spotlight, 0.08f); // the spell lets go
+            Anim.Mark("resolve-strike");
+            return 0.09f + Anim.Strike + 0.05f * (n - 1) + 0.06f; // + a beat to see the hit before the result
+        }
+
+        /// <summary>The colour of a spell's effect: its own colour (red for Lightning Bolt...), else the kind's.</summary>
+        static Color SpellColor(CardState c, Color fallback)
+        {
+            string cost = c.manaCost ?? "";
+            foreach (char m in "RWBUG")
+                if (cost.Contains("{" + m + "}") || cost.Contains(m + "}")) return ManaOrb.ColorOf(m);
+            return fallback;
+        }
+
+        float CombatBefore(StateMessage current, StateMessage next)
         {
             // Forge often sends no state for the damage step itself (nobody stops there): the next state can already
             // be after combat. So: the last state with a combat, followed by the damage step or by no combat at all.
@@ -1906,6 +1987,7 @@ namespace MTGFabric.UI
             }
             if (i == 0) return 0;
             holdAfterSwing = true;
+            Anim.Mark("combat-damage");
             Sfx.Play("spell");
             return CardWidget.StrikeHit + StrikeGap * (i - 1);
         }
@@ -1916,6 +1998,9 @@ namespace MTGFabric.UI
         {
             if (holdAfterSwing) { holdAfterSwing = false; if (!now.gameOver) return DamageHold; }
             if (before == null || now.gameOver) return 0;
+            // A new turn: the banner gets the stage. Nothing else moves until it has been read (it is closing
+            // by the time the game goes on).
+            if (now.turn != before.turn && now.turn > 0) return BannerHold;
             // Their attack comes in: a beat to see the attackers lean in before anything else (your own clicks
             // while declaring attackers are never held).
             bool theirs = session.Me != null && now.activePlayerId != session.Me.id;
@@ -1923,7 +2008,7 @@ namespace MTGFabric.UI
             return 0;
         }
 
-        const float StrikeGap = 0.22f, DamageHold = 1.1f, AttackHold = 0.55f;
+        const float BannerHold = 0.6f, StrikeGap = 0.22f, DamageHold = 1.1f, AttackHold = 0.55f;
         string lastSwing;
         bool holdAfterSwing;
 
@@ -1969,7 +2054,10 @@ namespace MTGFabric.UI
                     {
                         w.Shake();
                         w.PopPowerToughness();
+                        w.HitFlash();
                     }
+                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center), before - c.damage, 40);
+                    Anim.Mark("damage");
                     ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.3f, 0f);
                     Sfx.Play("damage");
                 }
@@ -2011,7 +2099,8 @@ namespace MTGFabric.UI
                     var color = ManaOrb.ColorOf(ManaColor(c));
                     var source = at.TransformPoint(at.rect.center);
                     ImpactRing.Spawn(fxLayer, source, Mathf.Max(at.rect.width, 60) * 1.1f, delay, color); // the land flares as it gives its mana
-                    ManaOrb.Spawn(fxLayer, source, target, color, delay, Mathf.Clamp(at.rect.width * 0.34f, 22, 36));
+                    if (delay == 0) Anim.Mark("mana");
+                    ManaOrb.Spawn(fxLayer, source, target, color, delay, Mathf.Clamp(at.rect.width * 0.4f, 28, 40));
                     delay += 0.06f;
                 }
             tappedBefore.Clear();
@@ -2162,7 +2251,7 @@ namespace MTGFabric.UI
                 }
             }
 
-            FillRows(myRows, me, true, true, 1.75f * TableScale);
+            FillRows(myRows, me, true, true, 2.1f * TableScale);
             RefreshPiles(myPiles, me, PileScale);
 
             // Command zone: commanders waiting to be cast, with their tax.
@@ -2206,7 +2295,7 @@ namespace MTGFabric.UI
             }
         }
 
-        const float HandScale = 1.3f * TableScale;
+        const float HandScale = 1.55f * TableScale; // bigger hand: cards read without hovering
 
         /// <summary>Commander tax over the command zone, e.g. "+2" (above the card, which sits partly below the screen).</summary>
         static void TaxBadge(RectTransform zone, string tax)
@@ -2539,6 +2628,7 @@ namespace MTGFabric.UI
                 spotlightItemId = top.id;
                 Sfx.Play("spell"); // something new on the stack
                 SendOffSpotlight(s);
+                Anim.Mark("stack");
                 Ui.Clear(spotlight);
                 BuildSpotlight(s, top, out var w);
                 StackOptions(top);
@@ -2592,6 +2682,7 @@ namespace MTGFabric.UI
             var w = holder != null && holder.childCount > 0 ? holder.GetChild(0).GetComponent<CardWidget>() : null;
             if (target == null || w == null) return;
             FlyingCard.Launch(fxLayer, w, target);
+            Anim.Mark("resolve-to-pile");
         }
 
         const float SpotCardWidth = CardWidget.BaseWidth * 2.4f + 24;
@@ -2992,12 +3083,14 @@ namespace MTGFabric.UI
             foreach (var item in s.stack)
             {
                 stackAnchors.TryGetValue(item.id, out var from);
-                foreach (int id in item.targetCardIds) arrows.Draw(from, Get(cardAnchors, id), TargetArrow);
-                foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow);
-                foreach (int id in item.targetStackIds) arrows.Draw(from, Get(stackAnchors, id), TargetArrow);
+                foreach (int id in item.targetCardIds) arrows.Draw(from, Get(cardAnchors, id), TargetArrow, 0.16f, false, Anim.Showcase + 0.05f);
+                foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow, 0.16f, false, Anim.Showcase + 0.05f);
+                foreach (int id in item.targetStackIds) arrows.Draw(from, Get(stackAnchors, id), TargetArrow, 0.16f, false, Anim.Showcase + 0.05f);
             }
             int n = 0;
-            foreach (var a in s.combat)
+            // Once the blows have landed (damage step, end of combat) the arrows have said their piece: clear them.
+            bool fought = IsDamageStep(s.phase) || s.phase == "COMBAT_END";
+            foreach (var a in fought ? Enumerable.Empty<CombatEntry>() : s.combat)
             {
                 var attacker = Get(cardAnchors, a.attackerId);
                 // Neighbouring arrows bow to alternate sides (and a little more each pair), so they don't overlap.
@@ -3161,30 +3254,42 @@ namespace MTGFabric.UI
         void ShowBanner(string text, Color color)
         {
             if (banner != null) Object.Destroy(banner.gameObject);
-            // A dark ribbon across the table with gold hairlines, the words in carved capitals.
-            // The table dims for a moment so the ribbon never sits on top of lit cards.
-            var scrim = Ui.Panel(root, "Turn Banner", new Color(0, 0, 0, 0.55f), false);
+            // A dark ribbon across the table with gold hairlines, the words in carved capitals. It sweeps open from
+            // the middle, the words settle in, holds just long enough to read, then closes: about one second, and
+            // the table only dims lightly behind it (you keep seeing your cards).
+            var scrim = Ui.Panel(root, "Turn Banner", new Color(0, 0, 0, 0), false);
             Ui.Stretch(scrim.rectTransform);
-            var band = Ui.Panel(scrim.transform, "Ribbon", new Color(0.02f, 0.03f, 0.04f, 0.9f), false);
-            band.sprite = Theme.Seam;
-            banner = band.rectTransform;
-            banner.anchorMin = new Vector2(0, 0.62f);
-            banner.anchorMax = new Vector2(1, 0.62f);
-            banner.sizeDelta = new Vector2(0, 104);
+            var band = Ui.Panel(scrim.transform, "Ribbon", new Color(0.02f, 0.03f, 0.04f, 0.88f), false);
+            band.sprite = Theme.Soft; // soft edges: a band of shadow, not a hard box
+            band.type = Image.Type.Sliced;
+            var ribbon = band.rectTransform;
+            ribbon.anchorMin = new Vector2(0, 0.62f);
+            ribbon.anchorMax = new Vector2(1, 0.62f);
+            ribbon.sizeDelta = new Vector2(0, 104);
+            var lines = new List<RectTransform>();
             foreach (float edge in new[] { 0f, 1f })
             {
-                var line = Ui.Panel(banner, "Hairline", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.8f), false);
+                var line = Ui.Panel(ribbon, "Hairline", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.8f), false);
                 line.sprite = Theme.Seam;
                 line.rectTransform.anchorMin = new Vector2(0.1f, edge);
                 line.rectTransform.anchorMax = new Vector2(0.9f, edge);
                 line.rectTransform.sizeDelta = new Vector2(0, 3);
+                lines.Add(line.rectTransform);
             }
-            var t = Ui.Text(banner, text.ToUpperInvariant(), 46, color, TextAlignmentOptions.Center);
+            var t = Ui.Text(ribbon, text.ToUpperInvariant(), 60, color, TextAlignmentOptions.Center);
             if (Theme.Display != null) t.font = Theme.Display;
             t.fontStyle = FontStyles.Bold;
             t.characterSpacing = 6;
             Ui.Stretch(t.rectTransform);
-            scrim.gameObject.AddComponent<FadeOut>().Duration = 1.3f;
+            var group = scrim.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            // Above flying cards (25) and lifted hand cards (30): nothing passes through the banner.
+            var layerCanvas = scrim.gameObject.AddComponent<Canvas>();
+            layerCanvas.overrideSorting = true;
+            layerCanvas.sortingOrder = 40;
+            group.interactable = false;
+            Anim.Mark("turn-banner");
+            scrim.gameObject.AddComponent<TurnBannerMotion>().Init(scrim, ribbon, t, group);
             banner = scrim.rectTransform;
         }
 
@@ -3860,7 +3965,8 @@ namespace MTGFabric.UI
             feed.position = at.position;
             // The badges are drawn smaller than their layout size (TableScale): measure the portrait as it is shown.
             float k = at.lossyScale.x / Mathf.Max(0.0001f, ((RectTransform)feed.parent).lossyScale.x);
-            feed.anchoredPosition += new Vector2(at.rect.width * 0.6f * k, top ? -at.rect.height * 0.75f * k : at.rect.height * 0.6f * k);
+            // Right of the portrait and clear of its life total and name: never over the most important number.
+            feed.anchoredPosition += new Vector2(at.rect.width * 1.15f * k, top ? -at.rect.height * 1.05f * k : at.rect.height * 0.9f * k);
 
             var pill = Ui.Round(Ui.Panel(feed, "Event", new Color(0.04f, 0.05f, 0.08f, 1f), false)); // opaque: readable over any card
             var t = Ui.Text(pill.transform, Icons.Symbols(line), 15, Theme.Text, TextAlignmentOptions.MidlineLeft);
@@ -3986,6 +4092,47 @@ namespace MTGFabric.UI
     }
 
     /// <summary>Draws a card above the rest of the table for a while (a swinging attacker crossing other cards).</summary>
+    /// <summary>The turn banner's timing: open 0.14 s, hold 0.42 s, close 0.16 s (see <see cref="Anim"/>).</summary>
+    public sealed class TurnBannerMotion : MonoBehaviour
+    {
+        Image scrim;
+        RectTransform ribbon;
+        TextMeshProUGUI text;
+        CanvasGroup group;
+        float age;
+        const float Open = 0.14f, Hold = 0.42f, Close = 0.16f;
+
+        public void Init(Image scrim, RectTransform ribbon, TextMeshProUGUI text, CanvasGroup group)
+        {
+            this.scrim = scrim;
+            this.ribbon = ribbon;
+            this.text = text;
+            this.group = group;
+            Apply(0);
+        }
+
+        void Update()
+        {
+            age += Anim.Dt;
+            Apply(age);
+            if (age >= Open + Hold + Close) Destroy(gameObject);
+        }
+
+        void Apply(float a)
+        {
+            float open = Anim.OutCubic(a / Open);
+            float close = a > Open + Hold ? Anim.InCubic((a - Open - Hold) / Close) : 0f;
+            ribbon.localScale = new Vector3(open, 1f - 0.35f * close, 1);
+            scrim.color = new Color(0, 0, 0, 0.32f * open * (1 - close));
+            // The words arrive spaced out and draw together as they settle (then drift a touch while held).
+            float settle = Anim.OutQuint(Mathf.Clamp01((a - 0.03f) / 0.26f));
+            text.transform.localScale = Vector3.one * Mathf.Lerp(1.08f, 1f, settle);
+            text.characterSpacing = Mathf.Lerp(28f, 6f, settle) + 2f * Mathf.Clamp01((a - Open) / Hold);
+            text.alpha = settle * (1 - close);
+            group.alpha = 1 - close * close;
+        }
+    }
+
     public sealed class DrawOnTop : MonoBehaviour
     {
         float until;

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,7 +15,20 @@ namespace MTGFabric.UI
             dragLayer = Ui.Stretch(Ui.Rect(layer, "Drag"));
         }
 
-        public void Clear() => Ui.Clear(layer);
+        // When each arrow (by its ends and colour) first appeared, so an arrow grows out once when it is new and
+        // simply stays when the table is redrawn. Arrows no longer drawn are forgotten at the next clear.
+        readonly Dictionary<string, float> born = new Dictionary<string, float>();
+        readonly HashSet<string> drawn = new HashSet<string>();
+        float pendingBorn = -1;
+
+        public void Clear()
+        {
+            var gone = new List<string>();
+            foreach (var k in born.Keys) if (!drawn.Contains(k)) gone.Add(k);
+            foreach (var k in gone) born.Remove(k);
+            drawn.Clear();
+            Ui.Clear(layer);
+        }
 
         /// <summary>The arrow that follows the pointer while dragging a card.</summary>
         public void DrawDrag(RectTransform from, Vector2 screenPoint, Camera cam)
@@ -34,8 +48,18 @@ namespace MTGFabric.UI
         /// <paramref name="bend"/>: how far the curve bows (negative = the other way, so several arrows don't overlap);
         /// <paramref name="flow"/>: light runs along it toward the target (attacks and blocks).
         /// </summary>
-        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false) =>
+        /// <paramref name="delay"/>: a new arrow waits this long before growing out (e.g. until the spell has
+        /// arrived in the spotlight, so cause comes before effect).
+        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false, float delay = 0)
+        {
+            if (from == null || to == null) return;
+            string key = from.GetInstanceID() + ">" + to.GetInstanceID() + ":" + ColorUtility.ToHtmlStringRGB(color);
+            drawn.Add(key);
+            if (!born.TryGetValue(key, out float t)) born[key] = t = Anim.Now + delay;
+            pendingBorn = t;
             Draw(from, to, color, layer, bend, flow);
+            pendingBorn = -1;
+        }
 
         /// <summary>A small label pill on the arrow layer next to an element (cleared with the arrows).</summary>
         public RectTransform Label(RectTransform near, string text, Color fill, Vector2 offset)
@@ -64,12 +88,18 @@ namespace MTGFabric.UI
             Vector2 a = layer.InverseTransformPoint(from.TransformPoint(from.rect.center));
             Vector2 b = layer.InverseTransformPoint(to.TransformPoint(to.rect.center));
             if ((b - a).magnitude < 30) return;
+            // Stop at the target's edge, not its middle: the head never covers what it points at (a life total,
+            // the card's art). Pointer targets (dragging) have no size and keep their point.
+            float k = to.lossyScale.x / Mathf.Max(0.0001f, layer.lossyScale.x);
+            float radius = Mathf.Min(to.rect.width, to.rect.height) * 0.5f * k;
+            if (radius > 1 && (b - a).magnitude > radius + 40) b -= (b - a).normalized * (radius + 4);
             // A wide faint pass for the glow, then the ribbon itself (with a big head).
-            Ribbon(layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), 18, 46, bend, false);
-            Ribbon(layer, a, b, color, 6, 18, bend, flow);
+            var glow = Ribbon(layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), 18, 46, bend, false);
+            var line = Ribbon(layer, a, b, color, 6, 18, bend, flow);
+            glow.Born = line.Born = pendingBorn;
         }
 
-        static void Ribbon(RectTransform layer, Vector2 a, Vector2 b, Color color, float startWidth, float endWidth, float bend, bool flow)
+        static ArrowGraphic Ribbon(RectTransform layer, Vector2 a, Vector2 b, Color color, float startWidth, float endWidth, float bend, bool flow)
         {
             var go = Ui.Rect(layer, "Arrow").gameObject;
             go.AddComponent<CanvasRenderer>(); // not added automatically for a custom Graphic created from code
@@ -80,6 +110,7 @@ namespace MTGFabric.UI
             g.Bend = bend;
             g.Flow = flow;
             g.Set(a, b, startWidth, endWidth);
+            return g;
         }
     }
 
@@ -92,9 +123,15 @@ namespace MTGFabric.UI
         public float Bend = 0.16f;
         /// <summary>Bands of light run along the arrow toward its head.</summary>
         public bool Flow;
+        /// <summary>When the arrow starts growing out from its source (negative: shown at once).</summary>
+        public float Born = -1;
+        const float Grow = 0.2f;
+
+        float Grown => Born < 0 ? 1 : Anim.OutCubic(Mathf.Clamp01((Anim.Now - Born) / Grow));
 
         void Update()
         {
+            if (Born >= 0 && Anim.Now - Born < Grow + 0.05f) { SetVerticesDirty(); }
             if (!Flow) return;
             phase += Anim.Dt * 1.4f;
             SetVerticesDirty();
@@ -109,6 +146,16 @@ namespace MTGFabric.UI
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
+            float grown = Grown;
+            if (grown <= 0.01f) return;
+            Vector2 fullTo = to;
+            to = Vector2.Lerp(from, fullTo, grown); // growing out toward the target
+            Populate(vh);
+            to = fullTo;
+        }
+
+        void Populate(VertexHelper vh)
+        {
             Vector2 d = to - from;
             float length = d.magnitude;
             if (length < 1) return;

@@ -199,7 +199,6 @@ namespace MTGFabric.UI
                 flipBack = Ui.Panel(motion, "Flip Back", Color.white, false);
                 flipBack.sprite = TableArt.CardBack;
                 flipBack.raycastTarget = false;
-                Ui.Round(flipBack);
             }
             flipBack.rectTransform.sizeDelta = cardSize.y > 0 ? cardSize : new Vector2(BaseWidth, BaseHeight);
             flipBack.transform.SetAsLastSibling();
@@ -224,6 +223,32 @@ namespace MTGFabric.UI
             if (flipBack != null) flipBack.gameObject.SetActive(false);
         }
 
+        Image hitFlash;
+        float hitAge = -1;
+
+        /// <summary>A hit: the card flashes red-white and fades back (with <see cref="Shake"/> and the damage number).</summary>
+        public void HitFlash()
+        {
+            if (hitFlash == null)
+            {
+                hitFlash = Ui.Panel(motion, "Hit Flash", new Color(1, 0.4f, 0.35f, 0), false);
+                hitFlash.raycastTarget = false;
+            }
+            hitFlash.rectTransform.sizeDelta = cardSize.y > 0 ? cardSize : new Vector2(BaseWidth, BaseHeight);
+            hitFlash.transform.SetAsLastSibling();
+            hitAge = 0;
+        }
+
+        void HitStep()
+        {
+            if (hitAge < 0 || hitFlash == null) return;
+            hitAge += Anim.Dt;
+            float k = hitAge / 0.28f;
+            if (k >= 1) { hitAge = -1; hitFlash.color = new Color(1, 0.4f, 0.35f, 0); return; }
+            hitFlash.transform.localRotation = turn != null ? turn.localRotation : Quaternion.identity;
+            hitFlash.color = new Color(1, Mathf.Lerp(0.95f, 0.35f, k), Mathf.Lerp(0.9f, 0.3f, k), 0.75f * (1 - k) * (1 - k));
+        }
+
         float slamAge = -1;
 
         /// <summary>The landing of a permanent: it comes down a touch big, presses into the felt and settles.</summary>
@@ -236,6 +261,18 @@ namespace MTGFabric.UI
             float t = slamAge / Anim.Land;
             if (t >= 1f) { slamAge = -1; return 1f; }
             return 1f + 0.08f * (1f - Anim.OutCubic(t)) - 0.035f * Anim.Bump(t);
+        }
+
+        /// <summary>Holds the coming flight back a moment (e.g. a draw waiting for the turn banner).</summary>
+        public void DelayFlight(float seconds)
+        {
+            if (Flying) flyStart += seconds;
+        }
+
+        /// <summary>Uses a longer flight than the default (e.g. a draw, which should be followed by eye).</summary>
+        public void FlightLength(float seconds)
+        {
+            if (Flying) flyLength = seconds;
         }
 
         /// <summary>Runs once when the current flight lands (e.g. the slam of a permanent arriving). Right away if not flying.</summary>
@@ -268,7 +305,7 @@ namespace MTGFabric.UI
                 return;
             }
             // Launch briskly, settle softly: you see it travel, and it eases into place.
-            float e = Anim.OutCubic(t);
+            float e = flyLift > 0 ? 0.55f * Anim.OutCubic(t) + 0.45f * Anim.InOutCubic(t) : Anim.OutCubic(t);
             Vector2 pos = Anim.Arc(flyFrom, flyControl, Vector2.zero, e);
             // Lean into the direction of travel (like a card flicked across a table), easing upright as it lands.
             float vx = (pos.x - lastFlyPos.x) / Mathf.Max(0.001f, Anim.Dt);
@@ -286,6 +323,7 @@ namespace MTGFabric.UI
             float t = Anim.Smooth(Ease);
             FlightStep(out float flyScale, out float flyLean);
             float slam = SlamScale();
+            HitStep();
             motion.localScale = new Vector3(flyScale * slam * flipWidth, flyScale * slam, 1);
             motion.localRotation = Quaternion.Euler(0, 0, flyLean);
             float shake = 0;
@@ -309,7 +347,8 @@ namespace MTGFabric.UI
             motion.anchoredPosition = motionOffset + new Vector2(shake, 0) + Lift + leanNow + StrikeOffset();
             if (!Mathf.Approximately(shownTapAngle, tapAngle))
             {
-                shownTapAngle = Mathf.Lerp(shownTapAngle, tapAngle, t);
+                // Tapping is a crisp quarter turn (about 0.16 s), not a long slow tail.
+                shownTapAngle = Mathf.MoveTowards(Mathf.Lerp(shownTapAngle, tapAngle, Anim.Smooth(18f)), tapAngle, 240f * Anim.Dt);
                 if (Mathf.Abs(shownTapAngle - tapAngle) < 0.5f) shownTapAngle = tapAngle;
                 if (GetComponent<HandCard>() == null && turn != null)
                 {

@@ -20,6 +20,7 @@ for i in $(seq 1 120); do grep -q READY /tmp/forge.log && break; sleep 1; done
 grep -q READY /tmp/forge.log || { echo "Forge did not start"; tail /tmp/forge.log; exit 1; }
 FR=/tmp/frames/$NAME; rm -rf $FR; mkdir -p $FR ~/cap
 EXTRA_ENV="MTGFABRIC_CAPTURE=Z:\\tmp\\frames\\$NAME MTGFABRIC_SHOWCASE=$WB MTGFABRIC_SERVER_PORT=$PORT ${THINK:+MTGFABRIC_THINK=$THINK}" ~/tools/run-game.sh > /tmp/game.log 2>&1 &
+(sleep 20; DISPLAY=:99 xdotool mousemove 1250 40) &
 sleep $SECS
 pkill -f "MTG Fabric.exe"; pkill -f HumanGameServer
 ffmpeg -loglevel error -y -framerate 30 -i $FR/f%06d.png -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p ~/cap/$NAME.mp4

@@ -223,24 +223,38 @@ namespace MTGFabric.UI
     public sealed class FloatingNumber : MonoBehaviour
     {
         float age;
+        TextMeshProUGUI text;
+        Vector3 start;
 
-        public static void Spawn(RectTransform layer, Vector3 worldPosition, int delta)
+        public static void Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34)
         {
-            var t = Ui.Text(layer, (delta > 0 ? "+" : "") + delta, 34, delta < 0 ? new Color(1f, 0.38f, 0.38f) : new Color(0.45f, 0.9f, 0.55f), TextAlignmentOptions.Center, "Life change");
+            var t = Ui.Text(layer, (delta > 0 ? "+" : "") + delta, size, delta < 0 ? new Color(1f, 0.32f, 0.3f) : new Color(0.45f, 0.95f, 0.55f), TextAlignmentOptions.Center, "Life change");
             t.fontStyle = FontStyles.Bold;
-            t.rectTransform.sizeDelta = new Vector2(120, 50);
+            t.rectTransform.sizeDelta = new Vector2(160, 60);
             t.transform.position = worldPosition;
-            t.gameObject.AddComponent<FloatingNumber>();
+            t.raycastTarget = false;
+            // A dark edge so it reads on any card or felt.
+            t.outlineWidth = 0.22f;
+            t.outlineColor = new Color32(20, 8, 8, 230);
+            var f = t.gameObject.AddComponent<FloatingNumber>();
+            f.text = t;
+            f.start = worldPosition;
+            f.Update();
         }
 
         void Update()
         {
             age += Anim.Dt;
-            transform.position += Vector3.up * 40 * Anim.Dt * transform.lossyScale.y;
-            GetComponent<TextMeshProUGUI>().alpha = 1 - age / 1.4f;
-            if (age > 1.4f) Destroy(gameObject);
+            // Punches in big (the hit), settles, rises gently and fades out: 1.1 s in all, readable but never lingering.
+            float pop = Anim.OutBack(Mathf.Clamp01(age / 0.16f), 2.2f);
+            transform.localScale = Vector3.one * Mathf.Lerp(1.8f, 1f, pop);
+            float rise = Anim.OutCubic(Mathf.Clamp01(age / 1.1f));
+            transform.position = start + Vector3.up * 46f * rise * transform.lossyScale.y;
+            text.alpha = age < 0.7f ? 1f : 1f - (age - 0.7f) / 0.4f;
+            if (age > 1.1f) Destroy(gameObject);
         }
     }
+
     /// <summary>Keeps this rect over another one (same parent), grown by <see cref="Padding"/> on each side.</summary>
     public sealed class FollowRect : MonoBehaviour
     {

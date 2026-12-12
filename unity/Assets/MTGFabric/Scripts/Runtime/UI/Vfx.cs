@@ -385,7 +385,7 @@ namespace MTGFabric.UI
             }
         }
 
-        public static void Spawn(RectTransform layer, Vector3 from, RectTransform target, Color color, float delay, float size)
+        public static void Spawn(RectTransform layer, Vector3 from, RectTransform target, Color color, float delay, float size, System.Action onHit = null)
         {
             if (layer == null || target == null) return;
             var rt = Ui.Rect(layer, "Mana Orb");
@@ -398,7 +398,16 @@ namespace MTGFabric.UI
             orb.delay = delay;
             orb.size = size;
             orb.from = from;
+            orb.onHit = onHit;
+            orb.flight = onHit != null ? Anim.Strike : Anim.ManaFlight;
+            // Above flying cards and lifted hand cards: an orb is never hidden behind what it flies over.
+            var c = rt.gameObject.AddComponent<Canvas>();
+            c.overrideSorting = true;
+            c.sortingOrder = 35;
         }
+
+        System.Action onHit;
+        float flight;
 
         RectTransform layer, target;
         Color color;
@@ -409,10 +418,9 @@ namespace MTGFabric.UI
         void Start()
         {
             glow = Ui.Panel(transform, "Glow", new Color(color.r, color.g, color.b, 0), false);
-            glow.sprite = Theme.Soft;
-            glow.type = UnityEngine.UI.Image.Type.Sliced;
+            glow.sprite = Theme.Dot; // a soft radial halo
             glow.raycastTarget = false;
-            glow.rectTransform.sizeDelta = Vector2.one * size * 3.2f;
+            glow.rectTransform.sizeDelta = Vector2.one * size * 3.4f;
             core = Ui.Panel(transform, "Core", new Color(1, 1, 1, 0), false);
             core.sprite = Theme.Circle;
             core.raycastTarget = false;
@@ -437,19 +445,20 @@ namespace MTGFabric.UI
                 SetAlpha(1);
                 return;
             }
-            float t = Mathf.Clamp01((local - pop) / Anim.ManaFlight);
+            float t = Mathf.Clamp01((local - pop) / flight);
             // Slow to leave, then pulled in fast: reads as being drawn into the spell.
             float e = Anim.InOutCubic(t) * 0.6f + Anim.InCubic(t) * 0.4f;
             transform.position = Anim.Arc(from, control, to, e);
             transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.7f, e);
             if (Anim.Now >= trailAt)
             {
-                trailAt = Anim.Now + 0.025f;
-                Trail.Spawn(layer, transform.position, color, size * 0.7f * transform.localScale.x);
+                trailAt = Anim.Now + 0.016f;
+                Trail.Spawn(layer, transform.position, color, size * 1.3f * transform.localScale.x);
             }
             if (t >= 1f)
             {
-                ImpactRing.Spawn(layer, to, size * 3.2f, 0f, color);
+                ImpactRing.Spawn(layer, to, size * (onHit != null ? 5f : 3.2f), 0f, color);
+                onHit?.Invoke();
                 Destroy(gameObject);
             }
         }
@@ -470,7 +479,7 @@ namespace MTGFabric.UI
             public static void Spawn(RectTransform layer, Vector3 at, Color color, float size)
             {
                 var i = Ui.Panel(layer, "Mana Trail", color, false);
-                i.sprite = Theme.Circle;
+                i.sprite = Theme.Dot;
                 i.raycastTarget = false;
                 i.transform.position = at;
                 i.rectTransform.sizeDelta = Vector2.one * size;
@@ -484,7 +493,7 @@ namespace MTGFabric.UI
                 age += Anim.Dt;
                 float k = age / 0.2f;
                 if (k >= 1) { Destroy(gameObject); return; }
-                img.color = new Color(color.r, color.g, color.b, 0.55f * (1 - k));
+                img.color = new Color(color.r, color.g, color.b, 0.8f * (1 - k));
                 transform.localScale = Vector3.one * (1 - 0.6f * k);
             }
         }

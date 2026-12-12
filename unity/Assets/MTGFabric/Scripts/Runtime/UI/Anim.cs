@@ -25,11 +25,26 @@ namespace MTGFabric.UI
         // ------------------------------------------------------------------
 
         static bool capture;
+        static string markers;
+        static int captureFrame;
+
+        /// <summary>Capture rig only: notes "frame event" in markers.txt so recordings can be cut at each moment.</summary>
+        public static void Mark(string what)
+        {
+            if (markers == null) return;
+            try { File.AppendAllText(markers, captureFrame + " " + what + "\n"); } catch (IOException) { }
+        }
 
         /// <summary>Seconds since the game started, for animations (never paused).</summary>
         public static float Now => capture ? Time.time : Time.unscaledTime;
 
         /// <summary>Seconds since the last frame, for animations (never paused). Capped, so a hitch never teleports things.</summary>
+        /// <summary>Until when a "hero" animation (a card leaving, a spell flying) is still playing. Big moments
+        /// such as the turn banner wait for it, so only one important thing happens at a time.</summary>
+        public static float BusyUntil;
+        public static void Busy(float seconds) => BusyUntil = Mathf.Max(BusyUntil, Now + seconds);
+        public static float BusyLeft => Mathf.Max(0, BusyUntil - Now);
+
         public static float Dt => Mathf.Min(capture ? Time.deltaTime : Time.unscaledDeltaTime, 0.1f);
 
         /// <summary>Waits <paramref name="seconds"/> on the animation clock (use instead of WaitForSecondsRealtime).</summary>
@@ -54,6 +69,7 @@ namespace MTGFabric.UI
             var go = new GameObject("Frame capture");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.AddComponent<FrameCapture>().Folder = folder;
+            markers = Path.Combine(folder, "markers.txt");
         }
 
         sealed class FrameCapture : MonoBehaviour
@@ -64,6 +80,7 @@ namespace MTGFabric.UI
             {
                 // Skip the boot frames; then one numbered PNG per frame (ffmpeg turns them into a 30 fps video).
                 if (Time.frameCount < 5) return;
+                captureFrame = frame;
                 ScreenCapture.CaptureScreenshot(Path.Combine(Folder, "f" + (frame++).ToString("000000") + ".png"));
             }
         }
@@ -89,7 +106,9 @@ namespace MTGFabric.UI
         /// <summary>A spell arriving on the stack showcase.</summary>
         public const float Showcase = 0.3f;
         /// <summary>Mana flowing from a land to the spell being paid for.</summary>
-        public const float ManaFlight = 0.32f;
+        public const float ManaFlight = 0.34f;
+        /// <summary>A spell's effect shooting from the stack to its target.</summary>
+        public const float Strike = 0.2f;
         /// <summary>An attacker sliding forward when declared.</summary>
         public const float Attack = 0.24f;
         /// <summary>Panels and popups opening/closing.</summary>
