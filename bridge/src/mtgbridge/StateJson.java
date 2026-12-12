@@ -47,6 +47,9 @@ public class StateJson {
         root.addProperty("phase", game.getPhase() == null ? "" : game.getPhase().name());
         PlayerView active = game.getPlayerTurn();
         root.addProperty("activePlayerId", active == null ? -1 : active.getId());
+        // Who Forge is waiting on to act or pass right now (responding to a spell or trigger, or acting in a phase).
+        forge.game.player.Player priority = game.getGame() == null ? null : game.getGame().getPhaseHandler().getPriorityPlayer();
+        root.addProperty("priorityPlayerId", priority == null ? -1 : priority.getId());
         root.addProperty("gameOver", game.isGameOver());
         root.addProperty("mulligan", game.isMulligan()); // Forge: a player is putting cards on the bottom after a mulligan
         // Day / night (daybound and nightbound cards): only once a card has made it day.

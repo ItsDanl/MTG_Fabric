@@ -203,6 +203,7 @@ Same as v1, plus:
 - `library`: normally empty; holds the library cards Forge currently lets you see, e.g. during a search
   ("Select a card from your library") or "look at the top N". Forge then lists them in `selection.selectableCardIds`,
   so the client must be able to show and click cards from any zone, not only the battlefield and hand.
+- `priorityPlayerId` (top level): who Forge is waiting on to act or pass right now (`PhaseHandler.getPriorityPlayer`), -1 if none.
 - `manaPool`: floating mana, e.g. `{"G":2,"C":1}` (keys W U B R G C).
 - `mulligan`: true while a player puts cards on the bottom after a mulligan (Forge's `GameView.isMulligan`).
 - `mulliganDeciderId` (only before turn 1, only while a human is being asked): the player Forge is asking Keep / Mulligan
@@ -297,6 +298,7 @@ An invalid or missing answer falls back to the default / minimum.
 | `setPhaseStops` | `myTurn:[...]`, `othersTurns:[...]` | Which phases stop for you (PhaseType names). Default: `MAIN1`, `MAIN2` on your turn; `END_OF_TURN` on others'. Other phases are auto-passed. Attacks, blocks, targets and questions always stop. |
 | `reorderHand` | `cardId`, `index` | Move a card in your hand (Forge keeps the order) |
 | `setAutoPass` | `enabled` | Pass priority automatically whenever you have nothing you could do (default on, like Arena) |
+| `setPassAfterCast` | `enabled` | Arena-style: pass priority once right after your own spell or ability goes on the stack (Forge gives the caster priority first). Client default on, off under full control |
 | `passUntilEndOfTurn` | | Pass now and keep passing until the end of the turn (Forge's End Turn without its undo step) |
 | `passUntilStackEmpty` | | Pass now and keep passing until the stack is empty (Forge's stack yield; interrupts still stop it) |
 | `emote` | `emote`: one of `hello`, `gg`, `nice`, `thinking`, `oops`, `wow` | Sent to every screen as `{"type":"emote","playerId":0,"emote":"gg"}` |

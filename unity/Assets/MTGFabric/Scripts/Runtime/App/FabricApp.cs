@@ -530,6 +530,7 @@ namespace MTGFabric.App
             var items = new List<EscapeMenu.Item>
             {
                 new EscapeMenu.Item("Resume", null, EscapeMenu.Kind.Primary),
+                new EscapeMenu.Item("Settings", t.ShowSettings),
                 new EscapeMenu.Item("Auto-pass", t.ShowAutoPass),
                 new EscapeMenu.Item("How to play", t.ToggleHelp),
                 new EscapeMenu.Item("Playing online", () => OnlineHelp.Show(canvas.transform)),

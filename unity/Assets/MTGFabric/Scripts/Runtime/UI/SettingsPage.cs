@@ -15,6 +15,12 @@ namespace MTGFabric.UI
     {
         readonly RectTransform page, list;
 
+        /// <summary>
+        /// The game being played, when Settings is opened from inside a game: changes to passing, auto-pass and the
+        /// opponent pause apply to it straight away (they are saved for later games either way).
+        /// </summary>
+        public GameSession Live;
+
         /// <summary>Developer mode was switched (the menu shows or hides the Test table).</summary>
         public event System.Action DevModeChanged;
 
@@ -61,15 +67,17 @@ namespace MTGFabric.UI
 
             Section("OPPONENTS");
             Segments("Pause after each opponent action", Preferences.SpeedNames, Preferences.OpponentSpeed,
-                i => Preferences.OpponentSpeed = i);
+                i => { Preferences.OpponentSpeed = i; Live?.SetPacing(Preferences.ReadTimeMs); });
 
             Section("PASSING");
             Stage.Switch(list, "Pass automatically when I have nothing to do", Preferences.AutoPass,
-                x => { Preferences.AutoPass = x; Redraw(); });
+                x => { Preferences.AutoPass = x; Live?.SetAutoPass(x); Redraw(); });
+            Stage.Switch(list, "Pass right after I cast a spell (hold Ctrl to keep priority)", Preferences.PassAfterCast,
+                x => { Preferences.PassAfterCast = x; Live?.SetPassAfterCast(x); Redraw(); });
             Note("When you pass to the end of the turn or resolve the whole stack, stop if:");
             var y = Preferences.Yields;
             void Yield(string label, bool on, Action<bool> set) =>
-                Stage.Switch(list, label, on, x => { set(x); Preferences.Yields = y; Redraw(); });
+                Stage.Switch(list, label, on, x => { set(x); Preferences.Yields = y; if (Live != null) Live.SetYieldOptions(y); Redraw(); });
             Yield("An opponent casts a spell", y.opponentSpell, x => y.opponentSpell = x);
             Yield("Creatures attack you", y.attackers, x => y.attackers = x);
             Yield("Something targets you or your permanents", y.targeting, x => y.targeting = x);

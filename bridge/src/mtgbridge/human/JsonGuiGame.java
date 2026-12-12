@@ -219,6 +219,34 @@ public class JsonGuiGame extends AbstractGuiGame {
                 && h.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputConfirm)
             m.addProperty("question", true);
         client.send(m);
+        passAfterOwnPlay();
+    }
+
+    /** Arena-style: after you cast a spell or your ability goes on the stack, you pass priority (setPassAfterCast). */
+    private volatile boolean passAfterCast = false;
+    /** Stack items this screen already passed for (each item once: a later priority with it on top is a real stop). */
+    private final Set<Integer> passedOwnStackIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Forge gives the caster priority first after a spell or ability goes on the stack (the rules allow responding to
+     * your own spell). Arena passes it for you, so friends don't have to press Resolve after every play. When this
+     * player gets priority with their own new item on top, pass once for it, shortly after, and only if Forge is
+     * still waiting on that same priority. Full control (Ctrl) turns this off on the client.
+     */
+    private void passAfterOwnPlay() {
+        if (!passAfterCast || !(getGameController() instanceof forge.player.PlayerControllerHuman h)) return;
+        Object input = h.getInputQueue().getInput();
+        if (!(input instanceof forge.gamemodes.match.input.InputPassPriority)) return;
+        GameView gv = getGameView();
+        if (gv == null || gv.getStack() == null) return;
+        StackItemView top = null;
+        for (StackItemView item : gv.getStack()) { top = item; break; } // top of the stack first
+        if (top == null) return;
+        PlayerView by = top.getActivatingPlayer();
+        if (by == null || !myPlayerIds.contains(by.getId()) || !passedOwnStackIds.add(top.getId())) return;
+        IDLE_CHECK.schedule(() -> {
+            if (h.getInputQueue().getInput() == input) h.selectButtonOk();
+        }, 60, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -879,6 +907,7 @@ public class JsonGuiGame extends AbstractGuiGame {
                 m.addProperty("emote", emote);
                 for (JsonGuiGame screen : SCREENS) screen.client.send(m);
             }
+            case "setPassAfterCast" -> passAfterCast = a.get("enabled").getAsBoolean();
             case "setPacing" -> readTimeMs = Math.max(0, a.get("readTimeMs").getAsInt()); // 0 = no pauses
             case "setPhaseStops" -> {
                 stopsOnMyTurn = phases(a.getAsJsonArray("myTurn"));

@@ -60,6 +60,8 @@ namespace MTGFabric.Protocol
         public int turn;
         public string phase = "";
         public int activePlayerId = -1;
+        /// <summary>Who Forge is waiting on to act or pass right now (-1 = nobody / an older engine).</summary>
+        public int priorityPlayerId = -1;
         /// <summary>This seat's active yield: "turn" (until end of turn), "stack" (until the stack is empty), "marker", or null.</summary>
         public string yield;
         public bool gameOver;

@@ -442,6 +442,7 @@ namespace MTGFabric.Game
         public HashSet<string> MyTurnStops { get; } = new HashSet<string> { "MAIN1", "MAIN2" };
         public HashSet<string> OpponentTurnStops { get; } = new HashSet<string> { "END_OF_TURN" };
         public bool AutoPass { get; private set; } = Preferences.AutoPass;
+        public bool PassAfterCast { get; private set; } = Preferences.PassAfterCast;
         public bool FullControl { get; private set; }
 
         public void ToggleStop(bool myTurn, string phase)
@@ -456,6 +457,16 @@ namespace MTGFabric.Game
             AutoPass = enabled;
             SendStops();
         }
+
+        /// <summary>Arena-style: pass right after your own spell or ability goes on the stack (Settings › Passing).</summary>
+        public void SetPassAfterCast(bool enabled)
+        {
+            PassAfterCast = enabled;
+            SendStops();
+        }
+
+        /// <summary>How long the engine pauses after each opponent action (Settings › Opponents), changed mid-game.</summary>
+        public void SetPacing(int readTimeMs) => Send(ProtocolParser.Action("setPacing", o => o["readTimeMs"] = readTimeMs));
 
         /// <summary>Full control locked on (Ctrl+Shift) rather than held (Ctrl).</summary>
         public bool FullControlLocked { get; set; }
@@ -474,6 +485,7 @@ namespace MTGFabric.Game
                 ? ProtocolParser.SetPhaseStops(StopPhases, StopPhases)
                 : ProtocolParser.SetPhaseStops(MyTurnStops, OpponentTurnStops));
             Send(ProtocolParser.Action("setAutoPass", o => o["enabled"] = AutoPass && !FullControl));
+            Send(ProtocolParser.Action("setPassAfterCast", o => o["enabled"] = PassAfterCast && !FullControl));
             if (notify) Changed?.Invoke();
         }
 

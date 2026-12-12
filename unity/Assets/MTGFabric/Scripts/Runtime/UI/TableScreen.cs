@@ -39,6 +39,7 @@ namespace MTGFabric.UI
         RectTransform yieldPill;
         TextMeshProUGUI yieldPillText;
         YieldOptionsPanel yieldOptions;
+        GameSettingsPanel gameSettings;
         RequestDialog requestDialog;
         RectTransform noticeLayer, picker;
         Arrows arrows;
@@ -138,6 +139,8 @@ namespace MTGFabric.UI
         public System.Action OpenMenu;
         /// <summary>For the Esc menu: Auto-pass settings, conceding (while you're still in), leaving.</summary>
         public void ShowAutoPass() => yieldOptions.Open();
+        /// <summary>The Settings page over the game (gear › Settings, Esc › Settings).</summary>
+        public void ShowSettings() => gameSettings.Open();
         public bool CanConcede => session.IsConnected && session.GameOver == null && session.Me != null && !session.Me.lost;
         public void Concede() => session.Concede();
         public void Leave() => onMenu();
@@ -397,7 +400,7 @@ namespace MTGFabric.UI
             helpRt.anchoredPosition = new Vector2(-64, -10);
             gearMenu = Ui.Round(Ui.Panel(root, "Settings Menu", Theme.Glass)).rectTransform;
             gearMenu.anchorMin = gearMenu.anchorMax = gearMenu.pivot = new Vector2(1, 1);
-            gearMenu.sizeDelta = new Vector2(200, 7 * 44 + 16);
+            gearMenu.sizeDelta = new Vector2(200, 8 * 44 + 16);
             gearMenu.anchoredPosition = new Vector2(-12, -60);
             Ui.VCol(gearMenu, 4, 8);
             foreach (BoardView v in System.Enum.GetValues(typeof(BoardView)))
@@ -419,6 +422,7 @@ namespace MTGFabric.UI
             }, 16, "Concede");
             Ui.Size(concede, -1, 40);
             Ui.Size(Ui.Button(gearMenu, "Auto-pass", () => { ToggleGearMenu(); yieldOptions.Open(); }, 16, "Yield Options"), -1, 40);
+            Ui.Size(Ui.Button(gearMenu, "Settings", () => { ToggleGearMenu(); gameSettings.Open(); }, 16, "Game Settings"), -1, 40);
             Button mute = null;
             mute = Ui.Button(gearMenu, "Mute emotes", () =>
             {
@@ -462,6 +466,7 @@ namespace MTGFabric.UI
             Ui.Stretch(noticeLayer);
             Stage.Layer(noticeLayer, Stage.ToastLayer);
             yieldOptions = new YieldOptionsPanel(root, session);
+            gameSettings = new GameSettingsPanel(root, session);
             ApplyView();
             preview = HoverPreview.Create(root);
             CardWidget.HoverStarted += ShowPreview;
@@ -656,6 +661,7 @@ namespace MTGFabric.UI
             CheckBlock();
             UpdatePlaymat();
             awayBanner.Tick();
+            UpdatePriorityMark();
             // The OK / Cancel buttons are off while a question is open. When it closes (answered, e.g. after an undo
             // asked "are you sure?") Forge may send nothing new, so nothing would turn them back on: Space still
             // passed, the button didn't. Redraw the buttons whenever a question opens or closes.
@@ -670,6 +676,55 @@ namespace MTGFabric.UI
             // so a quick second click (on an OK that is no longer there) doesn't land on the hand or board underneath.
             if (lastTopView != null && view == null) clicksBlockedUntil = Time.unscaledTime + 0.45f;
             lastTopView = view;
+        }
+
+        Image priorityGlow;
+        RectTransform priorityBadge;
+        static readonly Color PriorityColor = new Color(0.49f, 0.83f, 0.99f); // sky blue: not gold (whose turn) nor green (targets)
+
+        /// <summary>
+        /// Who Forge is waiting on right now (state.priorityPlayerId): a pulsing blue halo around that player's
+        /// portrait and an hourglass on its corner. Gold still marks whose turn it is; blue moves to each player who
+        /// gets the chance to respond to a spell or trigger. Rebuilt whenever the portraits are redrawn.
+        /// </summary>
+        void UpdatePriorityMark()
+        {
+            var s = session.State;
+            int id = s != null && s.turn > 0 && session.GameOver == null ? s.priorityPlayerId : -1;
+            RectTransform at = null;
+            if (id >= 0) playerAnchors.TryGetValue(id, out at);
+            bool show = at != null && at.gameObject.activeInHierarchy;
+            if (!show)
+            {
+                if (priorityGlow != null) priorityGlow.gameObject.SetActive(false);
+                if (priorityBadge != null) priorityBadge.gameObject.SetActive(false);
+                return;
+            }
+            if (priorityGlow == null || priorityGlow.transform.parent != at)
+            {
+                if (priorityGlow != null) Object.Destroy(priorityGlow.gameObject);
+                if (priorityBadge != null) Object.Destroy(priorityBadge.gameObject);
+                priorityGlow = Ui.Panel(at, "Priority Glow", PriorityColor, false);
+                priorityGlow.sprite = Theme.Soft;
+                priorityGlow.type = Image.Type.Sliced;
+                Ui.Stretch(priorityGlow.rectTransform, -22, -22, -22, -22);
+                priorityGlow.transform.SetAsFirstSibling(); // under the portrait
+                var badge = Ui.Round(Ui.Panel(at, "Priority Badge", new Color(0.04f, 0.09f, 0.14f, 0.96f)));
+                priorityBadge = badge.rectTransform;
+                priorityBadge.anchorMin = priorityBadge.anchorMax = new Vector2(0, 1);
+                priorityBadge.sizeDelta = new Vector2(28, 28);
+                var outline = badge.gameObject.AddComponent<Outline>();
+                outline.effectColor = PriorityColor;
+                outline.effectDistance = new Vector2(1, -1);
+                var icon = Ui.Text(priorityBadge, Icons.Game(Icons.Hourglass, "#7DD3FC"), 16, Color.white, TextAlignmentOptions.Center);
+                Ui.Stretch(icon.rectTransform);
+                Tooltip.Attach(badge, "<b>Priority</b>\nThe game is waiting for this player to act, or to respond to what is on the stack.");
+            }
+            priorityGlow.gameObject.SetActive(true);
+            priorityBadge.gameObject.SetActive(true);
+            priorityBadge.SetAsLastSibling(); // over the portrait
+            float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.2f);
+            priorityGlow.color = new Color(PriorityColor.r, PriorityColor.g, PriorityColor.b, 0.35f + 0.35f * wave);
         }
 
         /// <summary>
@@ -1914,6 +1969,7 @@ namespace MTGFabric.UI
         RectTransform TopView()
         {
             if (help != null && help.IsOpen) return help.Root;
+            if (gameSettings != null && gameSettings.IsOpen) return gameSettings.Root;
             if (yieldOptions != null && yieldOptions.IsOpen) return yieldOptions.Root;
             if (requestDialog != null && requestDialog.IsOpen) return requestDialog.Root;
             if (picker != null && picker.gameObject.activeSelf) return picker;
@@ -1957,6 +2013,7 @@ namespace MTGFabric.UI
         public void Cancel()
         {
             if (help != null && help.IsOpen) { help.Hide(); return; }
+            if (gameSettings != null && gameSettings.IsOpen) { gameSettings.Close(); return; }
             if (yieldOptions != null && yieldOptions.IsOpen) { yieldOptions.Close(); return; }
             if (viewPlayerId >= 0) { viewPlayerId = -1; Refresh(); return; }
             if (gearMenu.gameObject.activeSelf) { ToggleGearMenu(); return; }
@@ -2384,11 +2441,46 @@ namespace MTGFabric.UI
             picker.SetAsLastSibling();
             // Clickable only when you can pick it (a counterspell's target); otherwise clicks go to the cards under it.
             spotlightSeeThrough.Solid = session.Selection.selectableStackIds.Contains(top.id);
+            SpotlightWaiting(s);
             stackAnchors[top.id] = (RectTransform)spotlight.Find("Card");
         }
 
         const float SpotCardWidth = CardWidget.BaseWidth * 2.4f + 24;
         const float SpotTextWidth = 300;
+        /// <summary>
+        /// Over the spotlight: who has to answer the spell or ability now ("Waiting for Bob to respond", or "You can
+        /// respond" in gold). Forge gives every player priority in turn before it resolves; this says whose it is.
+        /// </summary>
+        void SpotlightWaiting(StateMessage s)
+        {
+            var line = spotlight.Find("Waiting") as RectTransform;
+            TextMeshProUGUI t;
+            if (line == null)
+            {
+                t = Ui.Text(spotlight, "", 17, Theme.Text, TextAlignmentOptions.Center, "Waiting");
+                line = t.rectTransform;
+                line.anchorMin = line.anchorMax = new Vector2(0.5f, 1);
+                line.pivot = new Vector2(0.5f, 0);
+                // As wide as the spotlight looks on screen (it is drawn at SpotScale, this line at full size).
+                line.sizeDelta = new Vector2((SpotCardWidth + SpotTextWidth) * SpotScale, 28);
+                t.enableAutoSizing = true;
+                t.fontSizeMin = 12;
+                t.fontSizeMax = 17;
+                line.anchoredPosition = new Vector2(0, 6);
+                line.localScale = Vector3.one / SpotScale; // readable size over the shrunken spotlight
+                t.richText = true;
+                t.raycastTarget = false;
+            }
+            else t = line.GetComponent<TextMeshProUGUI>();
+            int id = s?.priorityPlayerId ?? -1;
+            var who = id >= 0 ? session.FindPlayer(id) : null;
+            if (who == null) t.text = "";
+            else if (session.MyPlayerIds.Contains(id))
+                t.text = Icons.Game(Icons.Hourglass, "#E2C275") + " <color=#E2C275><b>You can respond</b></color>  <color=#8A93A6>or pass to let it resolve</color>";
+            else
+                t.text = Icons.Game(Icons.Hourglass, "#7DD3FC") + " Waiting for <b>" + Short(who.name) + "</b> to respond";
+        }
+
         /// <summary>The spotlight is drawn at 70% of its layout size, centred at this share of the screen height.</summary>
         const float SpotScale = 0.7f, SpotY = 0.5f;
         SeeThrough spotlightSeeThrough;

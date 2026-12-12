@@ -416,6 +416,14 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   "Dredge Golgari Thug"), also for request `confirm`s; unknown questions get Forge's text cleaned. EditMode
   `QuestionTextTests` (11, pass under .NET 8 in the cloud). Lists (kicker / buyback / entwine optional costs, modes,
   delve) already used the centred request dialog. Needs an **engine** update too (bridge jar).
+- **Priority indicator, pass after casting, Settings in game (2026-12-12, cloud, Unity + bridge not yet compiled).**
+  State has `priorityPlayerId` (StateJson); the table puts a pulsing blue halo and an hourglass on that player's
+  portrait (`UpdatePriorityMark`) and a line over the stack spotlight ("Waiting for Bob to respond" / "You can
+  respond"). Forge gives the caster priority first after every spell, so friends pressed Resolve after their own
+  plays: new action `setPassAfterCast` (`JsonGuiGame.passAfterOwnPlay`, once per own stack item, only on a
+  priority input, off under full control / Ctrl), Settings › Passing switch, default on (`Preferences.PassAfterCast`).
+  Settings opens over a game (gear › Settings, Esc › Settings: `GameSettingsPanel`); passing, yields and opponent
+  pause apply live (`SettingsPage.Live`).
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

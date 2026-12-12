@@ -34,6 +34,16 @@ namespace MTGFabric.Game
             set => PlayerPrefs.SetInt("autoPass", value ? 1 : 0);
         }
 
+        /// <summary>
+        /// Pass priority right after you cast a spell or your ability goes on the stack (Arena's default): you don't
+        /// have to press Resolve for your own plays. Hold Ctrl (full control) to keep priority for one play.
+        /// </summary>
+        public static bool PassAfterCast
+        {
+            get => PlayerPrefs.GetInt("passAfterCast", 1) == 1;
+            set => PlayerPrefs.SetInt("passAfterCast", value ? 1 : 0);
+        }
+
         /// <summary>Developer mode: shows the Test table (any board, any card) on the Play page.</summary>
         public static bool DevMode
         {
