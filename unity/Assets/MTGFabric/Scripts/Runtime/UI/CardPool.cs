@@ -241,7 +241,12 @@ namespace MTGFabric.UI
                 started = true;
                 if (Mode == Style.Exiled) { Sfx.Play("play"); LightShaft(); }
                 if (Mode == Style.Warped) { Sfx.Play("play"); Portal(); }
-                if (Mode == Style.Dies) Sfx.Play("damage");
+                if (Mode == Style.Dies)
+                {
+                    Sfx.Play("damage");
+                    // The death blow: a dark red burst under the card where it falls.
+                    if (fxLayer != null) ImpactRing.Spawn(fxLayer, from, Mathf.Max(size.x, size.y) * transform.lossyScale.y / Mathf.Max(0.0001f, fxLayer.lossyScale.y) * 1.5f, 0f, new Color(0.85f, 0.12f, 0.1f, 1f));
+                }
             }
             if (Mode == Style.Exiled || Mode == Style.Warped) { InPlaceStep(local); return; }
             float pre = Prelude;
@@ -283,7 +288,9 @@ namespace MTGFabric.UI
             float e = Mode == Style.Dies ? Anim.InQuad(t) * 0.6f + Anim.InOutCubic(t) * 0.4f : Anim.InOutCubic(t);
             transform.position = Anim.Arc(from, control, to, e);
             float lift = Mode == Style.Plain ? 1f + 0.06f * Anim.Bump(Mathf.Min(1, t * 1.6f)) : 1f;
-            float s = Mathf.Lerp(Mode == Style.Exiled ? 1.06f : Mode == Style.Dies ? 0.95f : 1f, endScale, e) * lift;
+            // A dying card stays big and readable most of the way, then shrinks into the graveyard at the end.
+            float sizeE = Mode == Style.Dies ? Anim.InCubic(e) : e;
+            float s = Mathf.Lerp(Mode == Style.Exiled ? 1.06f : Mode == Style.Dies ? 0.95f : 1f, endScale, sizeE) * lift;
             if (Mode == Style.Warped)
             {
                 // Twisting away into the rift: spins and narrows as it goes.
@@ -297,7 +304,7 @@ namespace MTGFabric.UI
             }
             if (Mode == Style.Dies) SetVeil(new Color(0.04f, 0.03f, 0.04f, 0.58f));
             if (Mode == Style.Exiled) SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.8f, 1f, t)));
-            float fadeStart = Mode == Style.Dies ? 0.6f : 0.75f;
+            float fadeStart = Mode == Style.Dies ? 0.75f : 0.75f;
             if (group != null) group.alpha = t < fadeStart ? 1f : 1f - (t - fadeStart) / (1f - fadeStart);
             if (t >= 1f)
             {

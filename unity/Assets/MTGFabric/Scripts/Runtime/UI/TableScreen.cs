@@ -1997,7 +1997,7 @@ namespace MTGFabric.UI
                     if (w == null) return;
                     w.HitFlash();
                     w.Shake();
-                    if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 76);
+                    if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 84);
                     Sfx.Play("hit");
                 });
             }
@@ -2084,7 +2084,7 @@ namespace MTGFabric.UI
                 if (dmg <= 0) return;
                 var aw = at.GetComponent<CardWidget>();
                 Vector3 pos = aw != null ? aw.Motion.position : at.TransformPoint(at.rect.center);
-                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 76); });
+                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 84); });
             }
             foreach (int b in a.blockerIds) Kill(b, new[] { a.attackerId });
             if (a.blockerIds.Count > 0) Kill(a.attackerId, a.blockerIds);
@@ -2246,7 +2246,9 @@ namespace MTGFabric.UI
                         w.PopPowerToughness();
                         w.HitFlash();
                     }
-                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center), before - c.damage, 76);
+                    // On the card that was hit, where it is drawn (a blocker may still be mid-swing), above its stats.
+                    Vector3 hitAt = w != null ? w.Motion.position : at.TransformPoint(at.rect.center);
+                    FloatingNumber.Spawn(fxLayer, hitAt + Vector3.up * (w != null ? w.CardHeight * w.transform.lossyScale.y * 0.12f : 0f), before - c.damage, 84);
                     Anim.Mark("damage");
                     ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.3f, 0f);
                     Sfx.Play("damage");
@@ -2331,7 +2333,10 @@ namespace MTGFabric.UI
                     // Big, on the portrait (art, not information), never over the name or the life total itself.
                     // Yours (at the bottom) rises off the portrait; one at the top edge only drifts a little.
                     bool top = at.position.y > root.position.y;
-                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center), p.life - before, 76, top ? 14f : 52f);
+                    // Beside the portrait, toward the table (the portrait sits in a corner: on it, half the number
+                    // was off screen or lost on the art).
+                    float side = at.rect.width * at.lossyScale.x * 0.5f + 46f * root.lossyScale.x;
+                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center) + new Vector3(side, top ? -20f * root.lossyScale.y : 20f * root.lossyScale.y, 0), p.life - before, 92, top ? 10f : 40f);
                     // The life plate punches and flashes: red for damage, green for life gained.
                     var plate = at.parent != null ? at.parent.Find("Life " + p.id) : null;
                     if (plate != null)
@@ -2877,7 +2882,7 @@ namespace MTGFabric.UI
                 spotlight.gameObject.SetActive(true);
                 Juice.Appear(spotlight.gameObject, 0.85f); // grows in (per frame, not per state message)
                 // The panel comes in with its card (never its text alone while the card waits its turn).
-                spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight * 0.85f : wait);
+                spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight + 0.02f : wait);
                 // ...but the card itself is seen the whole way: it flies in from where it was, it never fades in.
                 if (spotlightIsSpell)
                 {
@@ -3408,7 +3413,10 @@ namespace MTGFabric.UI
                         int idx = group.IndexOf(a.attackerId);
                         shift = new Vector2(group.Count > 1 ? -span / 2 + span * idx / (group.Count - 1) : 0, 0);
                     }
-                    arrows.Draw(attacker, defender, AttackArrow, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))),
+                    // Once blocks are declared, unblocked attackers' arrows step back (thinner glow, see-through):
+                    // they said their piece and must not bury the portrait and lands for the whole step.
+                    var attackColor = s.phase == "COMBAT_DECLARE_BLOCKERS" ? new Color(AttackArrow.r, AttackArrow.g, AttackArrow.b, AttackArrow.a * 0.45f) : AttackArrow;
+                    arrows.Draw(attacker, defender, attackColor, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))),
                         "atk" + a.attackerId + ">" + (a.defenderIsPlayer ? "p" : "c") + a.defenderId, shift);
                 }
                 foreach (int b in a.blockerIds) arrows.Draw(Get(cardAnchors, b), attacker, BlockArrow, -bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(Get(cardAnchors, b)))),
@@ -4491,7 +4499,8 @@ namespace MTGFabric.UI
             float settle = Anim.OutCubic(Mathf.Clamp01((a - 0.02f) / 0.24f));
             text.transform.localScale = Vector3.one * Mathf.Lerp(1.08f, 1f, settle);
             text.characterSpacing = Mathf.Lerp(28f, 6f, settle) + 2f * Mathf.Clamp01((a - Open) / Hold);
-            text.alpha = settle * (1 - close);
+            // Never words without their band: they come in as it opens and are gone before it closes.
+            text.alpha = settle * open * open * (1 - close) * (1 - close) * (1 - close);
             // The words glide in from the left, hold, and leave to the right: the turn passes on.
             text.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-120f, 0f, settle) + 160f * close, 0);
             if (Glow != null)

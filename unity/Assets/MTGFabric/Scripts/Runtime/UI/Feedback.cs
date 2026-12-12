@@ -246,7 +246,8 @@ namespace MTGFabric.UI
 
         public static void Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34, float risePixels = 46f)
         {
-            var t = Ui.Text(layer, (delta > 0 ? "+" : "") + delta, size, delta < 0 ? new Color(1f, 0.32f, 0.3f) : new Color(0.45f, 0.95f, 0.55f), TextAlignmentOptions.Center, "Life change");
+            // A bright face with a thick coloured edge (red for damage, green for gain): reads on any card or felt.
+            var t = Ui.Text(layer, (delta > 0 ? "+" : "") + delta, size, delta < 0 ? new Color(1f, 0.93f, 0.88f) : new Color(0.92f, 1f, 0.92f), TextAlignmentOptions.Center, "Life change");
             t.fontStyle = FontStyles.Bold;
             // Room for the whole number at any size (a box shorter than the line hid big numbers completely).
             t.rectTransform.sizeDelta = new Vector2(size * 4f, size * 1.6f);
@@ -255,15 +256,14 @@ namespace MTGFabric.UI
             t.transform.position = worldPosition;
             t.raycastTarget = false;
             // A dark edge so it reads on any card or felt.
-            t.outlineWidth = 0.22f;
-            t.outlineColor = new Color32(20, 8, 8, 230);
+            t.outlineWidth = 0.3f;
+            t.outlineColor = delta < 0 ? new Color32(150, 16, 12, 255) : new Color32(20, 110, 40, 255);
             // Over every card, orb and flight: a number is never hidden behind what it is about.
             var c = t.gameObject.AddComponent<Canvas>();
             c.overrideSorting = true;
             c.sortingOrder = 45;
             // A nested canvas starts with no extra shader channels; TextMesh Pro needs these or it draws nothing.
             c.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.Normal | AdditionalCanvasShaderChannels.Tangent;
-            t.outlineWidth = 0.28f;
             var f = t.gameObject.AddComponent<FloatingNumber>();
             f.text = t;
             f.start = worldPosition;
