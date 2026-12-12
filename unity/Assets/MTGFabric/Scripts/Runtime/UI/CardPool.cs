@@ -201,7 +201,7 @@ namespace MTGFabric.UI
         public const float InPlace = 0.6f;
 
         /// <summary>How long the card's slot stays taken (the row closes the gap after this).</summary>
-        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.38f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
+        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.4f : mode == Style.Exiled || mode == Style.Warped ? 0.5f : 0f;
 
         UnityEngine.UI.Image shaft;
         bool flared, sentSpark, ashed;
@@ -413,7 +413,7 @@ namespace MTGFabric.UI
         /// </summary>
         void DieStep(float local)
         {
-            const float Hit = 0.1f, Drain = 0.16f, Crumble = 0.26f, Length = Hit + Drain + Crumble;
+            const float Hit = 0.08f, Drain = 0.12f, Crumble = 0.24f, Length = Hit + Drain + Crumble;
             float scaleK = Mathf.Max(0.0001f, fxLayer != null ? fxLayer.lossyScale.y : 1f);
             float w = size.x * transform.lossyScale.x, h = size.y * transform.lossyScale.y;
             if (local < Hit)

@@ -79,6 +79,12 @@ namespace MTGFabric.UI
         readonly Dictionary<int, int> lastLife = new Dictionary<int, int>();
         // Combat damage already shown blow by blow at each portrait (its total then needs no second number).
         readonly Dictionary<int, int> blowsShown = new Dictionary<int, int>();
+        // Cards that just died: when their graveyard pile may show them (after the death has played).
+        readonly Dictionary<int, float> graveHold = new Dictionary<int, float>();
+        // A life total counting down blow by blow (what the plate shows until the last blow lands).
+        readonly Dictionary<int, int> shownLife = new Dictionary<int, int>();
+        readonly Dictionary<int, TextMeshProUGUI> lifeLabels = new Dictionary<int, TextMeshProUGUI>();
+        readonly Dictionary<int, int> lifeFloor = new Dictionary<int, int>();
         readonly HashSet<int> handIdsBefore = new HashSet<int>();
         int spotlightItemId = -1;
         RectTransform commandZone;
@@ -1645,6 +1651,25 @@ namespace MTGFabric.UI
                 var crt = (RectTransform)cw.transform;
                 crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
                 crt.anchoredPosition = Vector2.zero;
+                // A creature that just died is still crumbling on the table: the pile must not show it yet (it
+                // spoiled the death). It appears with a pulse when its last ember arrives.
+                if (!graveHold.ContainsKey(topCard.id) && battlefieldBefore.Contains(topCard.id) && !battlefieldNow.Contains(topCard.id))
+                {
+                    var st = session.State;
+                    bool spotlightLeaves = st != null && spotlightItemId != -1 && !st.stack.Any(i => i.id == spotlightItemId);
+                    graveHold[topCard.id] = Anim.Now + (spotlightLeaves ? 0.22f : 0f) + 0.58f;
+                }
+                if (graveHold.TryGetValue(topCard.id, out float until) && until > Anim.Now)
+                {
+                    var hide = holder.gameObject.AddComponent<CanvasGroup>();
+                    hide.alpha = 0f;
+                    MainThread.After(until - Anim.Now, () =>
+                    {
+                        if (hide == null) return;
+                        hide.alpha = 1f;
+                        Juice.Punch(holder, 0.25f);
+                    });
+                }
             }
             PileCount(gy, p.graveyard.Count, w);
             zoneAnchors[(id, "graveyard")] = gy;
@@ -2096,7 +2121,18 @@ namespace MTGFabric.UI
                 {
                     var card = current.players.SelectMany(p => p.battlefield).FirstOrDefault(c => c.id == a.attackerId);
                     blow = Mathf.Max(0, card?.power ?? 0);
-                    if (blow > 0) blowsShown[a.defenderId] = (blowsShown.TryGetValue(a.defenderId, out int sum) ? sum : 0) + blow;
+                    if (blow > 0)
+                    {
+                        blowsShown[a.defenderId] = (blowsShown.TryGetValue(a.defenderId, out int sum) ? sum : 0) + blow;
+                        var defender = current.players.FirstOrDefault(p => p.id == a.defenderId);
+                        if (defender != null && !shownLife.ContainsKey(a.defenderId))
+                        {
+                            shownLife[a.defenderId] = defender.life;
+                            lifeFloor[a.defenderId] = defender.life; // the blows of this combat are subtracted at each hit
+                            int who = a.defenderId;
+                            MainThread.After(4f, () => shownLife.Remove(who)); // never stuck
+                        }
+                    }
                 }
                 Swing(attacker, target, 0.6f, delay, atPlayer, a.defenderId, blow, atPlayer ? blowIndex++ : 0);
                 foreach (int b in a.blockerIds) Swing(Get(cardAnchors, b), attacker, 0.4f, delay);
@@ -2224,10 +2260,23 @@ namespace MTGFabric.UI
                         ScreenShake.Play(tableRoot, 7f);
                         // Each blow shows its own damage the moment it lands.
                         // Fanned out along the table edge so a volley of blows never prints on one spot.
+                        if (blow > 0 && shownLife.TryGetValue(playerId, out int lifeNow))
+                        {
+                            // The plate counts down with each blow (the total no longer jumps at the end).
+                            lifeNow -= blow;
+                            // Counted down to where all the blows take it: the plate shows the real total from then on.
+                            if (lifeFloor.TryGetValue(playerId, out int start) && blowsShown.TryGetValue(playerId, out int all) && lifeNow <= start - all) { lifeNow = start - all; shownLife.Remove(playerId); }
+                            else shownLife[playerId] = lifeNow;
+                            if (lifeLabels.TryGetValue(playerId, out var label) && label != null)
+                            {
+                                label.text = lifeNow.ToString();
+                                Juice.Punch(label.transform.parent, 0.35f);
+                            }
+                        }
                         if (blow > 0)
                         {
                             float k = root.lossyScale.x;
-                            var spot = LifeNumberAt(target) + new Vector3(blowIndex * 62f * k, (blowIndex % 2) * 26f * k, 0);
+                            var spot = LifeNumberAt(target) + new Vector3(blowIndex * 92f * k, (blowIndex % 2) * 40f * k, 0);
                             FloatingNumber.Spawn(fxLayer, spot, -blow, 76, 30f);
                         }
                         ImpactRing.Spawn(fxLayer, at, 120f, 0.05f, new Color(1f, 0.9f, 0.8f, 1f));
@@ -2438,9 +2487,10 @@ namespace MTGFabric.UI
         /// </summary>
         Vector3 LifeNumberAt(RectTransform at)
         {
+            // Off the portrait toward the table (above yours, below theirs): clear of the name and counts beside it.
             bool top = at.position.y > root.position.y;
-            float side = at.rect.width * at.lossyScale.x * 0.5f + 46f * root.lossyScale.x;
-            return at.TransformPoint(at.rect.center) + new Vector3(side, top ? -20f * root.lossyScale.y : 20f * root.lossyScale.y, 0);
+            float up = at.rect.height * at.lossyScale.y * 0.85f + 20f * root.lossyScale.y;
+            return at.TransformPoint(at.rect.center) + new Vector3(20f * root.lossyScale.x, top ? -up : up, 0);
         }
 
         /// <summary>The card under the pointer (P picks its art), or null.</summary>
@@ -2679,8 +2729,9 @@ namespace MTGFabric.UI
             var plateOutline = plate.gameObject.AddComponent<Outline>();
             plateOutline.effectColor = active ? new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.85f) : new Color(1, 1, 1, 0.14f);
             plateOutline.effectDistance = new Vector2(1, -1);
-            var life = Ui.Text(plate.transform, p.life.ToString(), 28, Color.white, TextAlignmentOptions.Center);
+            var life = Ui.Text(plate.transform, (shownLife.TryGetValue(id, out int counting) ? counting : p.life).ToString(), 28, Color.white, TextAlignmentOptions.Center);
             if (Theme.Display != null) life.font = Theme.Display;
+            lifeLabels[id] = life;
             life.fontStyle = FontStyles.Bold;
             life.textWrappingMode = TextWrappingModes.NoWrap;
             life.overflowMode = TextOverflowModes.Overflow; // Cinzel's tall line box is larger than the plate
@@ -3675,8 +3726,16 @@ namespace MTGFabric.UI
             // A dark ribbon across the table with gold hairlines, the words in carved capitals. It sweeps open from
             // the middle, the words settle in, holds just long enough to read, then closes: about one second, and
             // the table only dims lightly behind it (you keep seeing your cards).
-            var scrim = Ui.Panel(root, "Turn Banner", new Color(0, 0, 0, 0), false);
+            var scrim = Ui.Panel(root, "Turn Banner", new Color(0, 0, 0, 0.22f), false); // the table dims a little
             Ui.Stretch(scrim.rectTransform);
+            // A soft drop shadow under the band lifts it off the table.
+            var shadow = Ui.Panel(scrim.transform, "Shadow", new Color(0, 0, 0, 0.55f), false);
+            shadow.sprite = Theme.Soft;
+            shadow.type = Image.Type.Sliced;
+            shadow.rectTransform.anchorMin = new Vector2(0.04f, SeamY);
+            shadow.rectTransform.anchorMax = new Vector2(0.96f, SeamY);
+            shadow.rectTransform.sizeDelta = new Vector2(0, 150);
+            shadow.rectTransform.anchoredPosition = new Vector2(0, -14);
             var band = Ui.Panel(scrim.transform, "Ribbon", new Color(0.02f, 0.03f, 0.04f, 0.97f), false);
             band.sprite = Theme.Soft; // soft edges: a band of shadow, not a hard box
             band.type = Image.Type.Sliced;
@@ -3702,6 +3761,22 @@ namespace MTGFabric.UI
             tint.rectTransform.anchorMin = new Vector2(0.1f, 0.08f);
             tint.rectTransform.anchorMax = new Vector2(0.9f, 0.92f);
             tint.rectTransform.sizeDelta = Vector2.zero;
+            // A bevel: light catches the upper half of the band, the lower half falls into shade.
+            var bevel = Ui.Panel(ribbon, "Bevel", new Color(1f, 0.95f, 0.85f, 0.07f), false);
+            bevel.sprite = Theme.Soft;
+            bevel.type = Image.Type.Sliced;
+            bevel.rectTransform.anchorMin = new Vector2(0.06f, 0.52f);
+            bevel.rectTransform.anchorMax = new Vector2(0.94f, 0.96f);
+            bevel.rectTransform.sizeDelta = Vector2.zero;
+            // Gold diamonds close the hairlines at both ends.
+            foreach (float x in new[] { 0.1f, 0.9f })
+                foreach (float y in new[] { 0f, 1f })
+                {
+                    var gem = Ui.Panel(ribbon, "Gem", Theme.Gold, false);
+                    gem.rectTransform.anchorMin = gem.rectTransform.anchorMax = new Vector2(x, y);
+                    gem.rectTransform.sizeDelta = new Vector2(9, 9);
+                    gem.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+                }
             var sweep = Ui.Panel(ribbon, "Sweep", new Color(1f, 0.95f, 0.85f, 0f), false);
             sweep.sprite = Theme.Dot;
             sweep.raycastTarget = false;
