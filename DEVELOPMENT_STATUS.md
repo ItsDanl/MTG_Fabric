@@ -399,6 +399,14 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   other screens drop the "Shuffling up" cover and show their own hand with "Waiting for X to mulligan..." and
   Mulligan / Keep buttons that lock in an answer early (`TableScreen.ShowWaitingHand` / `SendEarlyChoice`): it is
   sent the moment Forge asks that player. (Applied from the mulligan thread's patch.)
+- **Stack popup no longer blocks planeswalkers; hand higher (2026-12-12, cloud, not yet compiled in Unity).** The
+  stack spotlight is drawn at 70% size, centred at half the screen height, inside a holder with `SeeThrough`
+  (TableScreen.cs): clicks pass through to the cards under it and it fades while the pointer is over it. It is
+  clickable again only when the spotlighted item can be targeted (`selectableStackIds`). "Always pass / yes / no"
+  stay full size and clickable (`CanvasGroup.ignoreParentGroups`). The top-right toasts are smaller (300 wide,
+  14 pt), sit under the gear, let clicks through (no more click-to-dismiss) and fade under the pointer. Hand cards
+  show ~65% above the screen edge (`HandHidden` 0.55 → 0.35); `HandCard.HoverLift` 120 → 95 so a lifted card ends
+  where it did.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

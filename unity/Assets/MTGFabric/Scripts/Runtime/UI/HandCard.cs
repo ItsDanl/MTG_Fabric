@@ -20,7 +20,7 @@ namespace MTGFabric.UI
         public static bool Held { get; private set; }
 
         /// <summary>How far a hovered hand card rises and how much it grows (the preview sits above it).</summary>
-        public const float HoverLift = 120f, HoverScale = 1.4f;
+        public const float HoverLift = 95f, HoverScale = 1.4f; // 95: the hand sits ~25 px higher than before, the lifted card ends where it did
         const float Ease = 18f;
         /// <summary>How far above the hand a card must be dropped to count as "play it".</summary>
         const float PlayDistance = 60f;

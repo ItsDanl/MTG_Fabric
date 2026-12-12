@@ -47,7 +47,7 @@ namespace MTGFabric.UI
         RectTransform centreArea, myBoard, tableViewport, tableContent, windowsLayer, viewTools;
         PanZoom panZoom;
         readonly Dictionary<BoardView, Image> viewButtons = new Dictionary<BoardView, Image>();
-        RectTransform spotlight, fxLayer, promptBanner, decision, banner, gameOverPanel;
+        RectTransform spotlight, spotlightHolder, fxLayer, promptBanner, decision, banner, gameOverPanel;
         /// <summary>Shadowed table edges; a gold edge glow and a livelier prompt while the game waits on you.</summary>
         Image vignette, edgeGlow, bannerGlow, turnGlow;
 
@@ -265,7 +265,7 @@ namespace MTGFabric.UI
             Ui.Stretch(commandZone);
             Ui.HRow(commandZone, -HandCell * 0.5f, 0, TextAnchor.MiddleCenter);
 
-            // Cards sit low, about half below the screen's edge as if held (Arena); hovering lifts one fully into view.
+            // Cards sit low, about a third below the screen's edge as if held (Arena); hovering lifts one fully into view.
             myHand = Ui.Rect(hand, "Cards");
             myHand.anchorMin = Vector2.zero;
             myHand.anchorMax = new Vector2(1, 0);
@@ -435,12 +435,20 @@ namespace MTGFabric.UI
             arrows = new Arrows(Ui.Stretch(Ui.Rect(root, "Arrows")));
             fxLayer = Ui.Stretch(Ui.Rect(root, "Card FX"));
             pool = new CardPool(fxLayer, _ => { }, ClickCard); // widgets preview through HoverStarted
-            spotlight = Ui.Rect(root, "Stack Spotlight");
-            Ui.Anchor(spotlight, 1, 0.4f, 1, 0.4f);
-            spotlight.pivot = new Vector2(1, 0.5f);
+            // The holder places and shrinks the spotlight (the spotlight itself plays a grow-in animation on its own
+            // scale). It sits on the right, a bit above the middle of your side, drawn smaller (SpotScale) so it covers
+            // less of the board. SeeThrough lets clicks pass to the cards under it (your planeswalkers sit at the
+            // right end of your board) and fades it while the pointer is over it.
+            spotlightHolder = Ui.Rect(root, "Stack Spotlight Holder");
+            Ui.Anchor(spotlightHolder, 1, SpotY, 1, SpotY);
+            spotlightHolder.pivot = new Vector2(1, 0.5f);
             // Card on the right, "what is this" text on the left (badge, name, who, rules text with the ability lit).
-            spotlight.sizeDelta = new Vector2(SpotCardWidth + SpotTextWidth, CardWidget.BaseHeight * 2.4f + 24);
-            spotlight.anchoredPosition = new Vector2(-24, 30); // its own place: right side, above the action button
+            spotlightHolder.sizeDelta = new Vector2(SpotCardWidth + SpotTextWidth, CardWidget.BaseHeight * 2.4f + 24);
+            spotlightHolder.anchoredPosition = new Vector2(-24, 0);
+            spotlightHolder.localScale = Vector3.one * SpotScale;
+            spotlight = Ui.Stretch(Ui.Rect(spotlightHolder, "Stack Spotlight"));
+            spotlightSeeThrough = spotlightHolder.gameObject.AddComponent<SeeThrough>();
+            spotlightSeeThrough.Area = spotlight;
             spotlight.gameObject.SetActive(false);
             picker = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
             picker.gameObject.SetActive(false);
@@ -468,7 +476,7 @@ namespace MTGFabric.UI
         /// </summary>
         const float TableScale = 0.7f;
         /// <summary>A hand card's cell (square: fits a card upright or tapped) and the share of it below the screen's edge.</summary>
-        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = 0.55f;
+        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = 0.35f;
         /// <summary>Library and graveyard piles: card size, and the gap between them.</summary>
         const float PileScale = 0.6f, OpponentPileScale = 0.45f, PileGap = 8;
         /// <summary>The hand starts after your badge and piles; your commander ends it, left of the main button.</summary>
@@ -1002,7 +1010,7 @@ namespace MTGFabric.UI
             // A new instruction drops in with a small bounce, so it is noticed even at the edge of your view.
             if (awaitingMe && promptBanner.gameObject.activeSelf && text != lastBannerText) { Juice.Punch(promptBanner, 0.14f); Sfx.Play("open"); }
             lastBannerText = promptBanner.gameObject.activeSelf ? text : "";
-            promptBanner.SetSiblingIndex(spotlight.GetSiblingIndex()); // above the board, below popups
+            promptBanner.SetSiblingIndex(spotlightHolder.GetSiblingIndex()); // above the board, below popups
             // At most 960 wide, wrapped, never cut: the box grows upward to fit.
             float width = Mathf.Clamp(promptText.GetPreferredValues(text, 9999, 0).x + 52, 320, 960);
             promptBanner.sizeDelta = new Vector2(width, promptText.GetPreferredValues(text, width - 48, 0).y + 22);
@@ -2314,6 +2322,10 @@ namespace MTGFabric.UI
             row.pivot = new Vector2(0.5f, 1);
             row.sizeDelta = new Vector2(0, 34);
             row.anchoredPosition = new Vector2(0, -6);
+            row.localScale = Vector3.one / SpotScale; // full size under the shrunken spotlight
+            // The spotlight lets clicks through (SeeThrough); these buttons must stay clickable and solid.
+            var rowGroup = row.gameObject.AddComponent<CanvasGroup>();
+            rowGroup.ignoreParentGroups = true;
             Ui.HRow(row, 6, 0, TextAnchor.MiddleCenter);
             session.AutoYields.TryGetValue(top.yieldKey, out var current);
             bool mine = session.MyPlayerIds.Contains(top.controllerId);
@@ -2366,13 +2378,18 @@ namespace MTGFabric.UI
                 spotlight.GetComponent<AppearOnEnable>().Play();
             }
             spotlight.gameObject.SetActive(true);
-            spotlight.SetAsLastSibling();
+            spotlightHolder.SetAsLastSibling();
             picker.SetAsLastSibling();
+            // Clickable only when you can pick it (a counterspell's target); otherwise clicks go to the cards under it.
+            spotlightSeeThrough.Solid = session.Selection.selectableStackIds.Contains(top.id);
             stackAnchors[top.id] = (RectTransform)spotlight.Find("Card");
         }
 
         const float SpotCardWidth = CardWidget.BaseWidth * 2.4f + 24;
         const float SpotTextWidth = 300;
+        /// <summary>The spotlight is drawn at 70% of its layout size, centred at this share of the screen height.</summary>
+        const float SpotScale = 0.7f, SpotY = 0.5f;
+        SeeThrough spotlightSeeThrough;
         GameObject sourceBeacon;
 
         static Color KindColor(StackText.Kind k) =>
@@ -3293,7 +3310,7 @@ namespace MTGFabric.UI
                 casting = null; // it arrived somewhere (still in its own zone = not played yet, keep waiting)
             castingHolder.gameObject.SetActive(limbo);
             if (!limbo) { castingShownId = -1; return; }
-            castingHolder.SetSiblingIndex(spotlight.GetSiblingIndex());
+            castingHolder.SetSiblingIndex(spotlightHolder.GetSiblingIndex());
             if (castingShownId == casting.id) return;
             castingShownId = casting.id;
             Ui.Clear(castingHolder);
@@ -3473,7 +3490,8 @@ namespace MTGFabric.UI
         /// <summary>
         /// Forge's notes (an opponent's choice, "X picked {W}", errors) as small toasts under the top-right buttons:
         /// dark glass with a gold edge (red for errors), Forge's ids removed, mana symbols as icons. They stack (newest
-        /// on top, at most four), fade after a few seconds, and a click dismisses one. Never over the board's middle.
+        /// on top, at most four) and fade after a few seconds. Clicks pass through them to the board, and they turn
+        /// see-through while the pointer is over them. Never over the board's middle.
         /// </summary>
         void ShowNotice(NoticeMessage n)
         {
@@ -3481,9 +3499,10 @@ namespace MTGFabric.UI
             {
                 toasts = Ui.Rect(noticeLayer, "Toasts");
                 toasts.anchorMin = toasts.anchorMax = toasts.pivot = new Vector2(1, 1);
-                toasts.anchoredPosition = new Vector2(-16, -76);
-                toasts.sizeDelta = new Vector2(380, 0);
-                var col = Ui.VCol(toasts, 8, 0);
+                toasts.anchoredPosition = new Vector2(-16, -60); // just under the gear and help buttons
+                toasts.sizeDelta = new Vector2(300, 0);
+                toasts.gameObject.AddComponent<SeeThrough>(); // clicks pass to the board; fades under the pointer
+                var col = Ui.VCol(toasts, 6, 0);
                 col.childControlHeight = true;
                 col.childForceExpandHeight = false;
                 toasts.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -3496,7 +3515,7 @@ namespace MTGFabric.UI
             var box = Ui.Round(Ui.Panel(toasts, "Notice", new Color(Theme.Glass.r, Theme.Glass.g, Theme.Glass.b, 1f))); // opaque
             box.transform.SetAsFirstSibling();
             var pad = box.gameObject.AddComponent<VerticalLayoutGroup>();
-            pad.padding = new RectOffset(18, 14, 10, 10);
+            pad.padding = new RectOffset(16, 12, 7, 7);
             pad.spacing = 2;
             pad.childControlHeight = pad.childControlWidth = true;
             pad.childForceExpandHeight = false;
@@ -3509,15 +3528,44 @@ namespace MTGFabric.UI
             edge.rectTransform.anchoredPosition = new Vector2(6, 0);
             if (title.Length > 0)
             {
-                var t = Ui.Text(box.transform, title.ToUpperInvariant(), 12, error ? Theme.Danger : Theme.Gold);
+                var t = Ui.Text(box.transform, title.ToUpperInvariant(), 11, error ? Theme.Danger : Theme.Gold);
                 t.characterSpacing = 3;
                 t.raycastTarget = false;
             }
-            var m = Ui.Text(box.transform, message, 16, Theme.Text);
+            var m = Ui.Text(box.transform, message, 14, Theme.Text);
             m.raycastTarget = false;
-            Ui.Clickable(box.gameObject, () => Object.Destroy(box.gameObject)); // click to dismiss
+            // No click-to-dismiss any more: the toasts let clicks through to the board (they covered planeswalkers).
             box.gameObject.AddComponent<FadeOut>().Duration = error ? 9f : 6f;
             for (int i = toasts.childCount - 1; i >= 4; i--) Object.Destroy(toasts.GetChild(i).gameObject);
+        }
+    }
+
+    /// <summary>
+    /// For information panels that float over the board (the stack spotlight, the toasts): clicks pass through to the
+    /// cards underneath, and the panel fades while the pointer is over it so you can see what it covers. Set Solid to
+    /// make it clickable and fully visible again (the spotlighted spell can be targeted).
+    /// </summary>
+    public sealed class SeeThrough : MonoBehaviour
+    {
+        /// <summary>True: blocks clicks and never fades (it is something to click right now).</summary>
+        public bool Solid;
+        /// <summary>The area that counts as "over it" (default: this object).</summary>
+        public RectTransform Area;
+        /// <summary>How visible it stays while the pointer is over it.</summary>
+        public float HoverAlpha = 0.2f;
+        CanvasGroup group;
+
+        void Awake() => group = Ui.GetOrAdd<CanvasGroup>(gameObject);
+
+        void Update()
+        {
+            group.blocksRaycasts = Solid;
+            var area = Area != null ? Area : (RectTransform)transform;
+            bool over = !Solid && area.gameObject.activeInHierarchy
+                && RectTransformUtility.RectangleContainsScreenPoint(area, Input.mousePosition, null);
+            // Ease toward the target so it doesn't flicker as the pointer crosses the edge.
+            float target = over ? HoverAlpha : 1f;
+            group.alpha = Mathf.MoveTowards(group.alpha, target, Time.unscaledDeltaTime * 6f);
         }
     }
 
