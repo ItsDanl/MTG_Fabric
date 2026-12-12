@@ -20,6 +20,34 @@ namespace MTGFabric.Protocol
         public int seat;
         /// <summary>Secret for taking this seat back after a dropped connection ("rejoin").</summary>
         public string token;
+        /// <summary>Names this game: a seat saved for rejoining belongs to exactly one game.</summary>
+        public string gameId;
+        /// <summary>The engine's process id (so the host's screen can stop a game it left, even after a restart).</summary>
+        public int enginePid;
+    }
+
+    /// <summary>
+    /// Who is at the table during the game, and who is away (their seat waits for them to rejoin).
+    /// Seats are numbered like rejoin seats: 1 = the first human seat (the host's).
+    /// </summary>
+    public sealed class PresenceMessage : ServerMessage
+    {
+        /// <summary>My own seat number.</summary>
+        public int you;
+        /// <summary>I may concede an away player's seat (I'm the host, or the host is away too).</summary>
+        public bool canConcedeAway;
+        public List<PresenceSeat> seats = new List<PresenceSeat>();
+    }
+
+    public sealed class PresenceSeat
+    {
+        public int seat;
+        public string name = "";
+        public bool connected;
+        /// <summary>Someone conceded this seat for its away player.</summary>
+        public bool conceded;
+        /// <summary>How long the player had been away when the message was sent (0 = here).</summary>
+        public int awaySeconds;
     }
 
     public sealed class OpenViewMessage : ServerMessage

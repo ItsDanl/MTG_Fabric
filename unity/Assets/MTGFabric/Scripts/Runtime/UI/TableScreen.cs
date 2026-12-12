@@ -105,6 +105,7 @@ namespace MTGFabric.UI
         readonly System.Action onMenu;
 
         readonly System.Action onRematch;
+        readonly AwayBanner awayBanner;
 
         public TableScreen(Transform canvas, GameSession session, System.Action onMenu, System.Action onRematch)
         {
@@ -115,6 +116,7 @@ namespace MTGFabric.UI
             table.sprite = Theme.TableSurface();
             root = Ui.Stretch(table.rectTransform);
             Build();
+            awayBanner = new AwayBanner(root, session); // "Waiting for Ana to rejoin" (online games)
             session.Changed += Refresh;
             session.Pace = this; // combat reads: swings play before damage lands, and the board holds a moment after
             session.Notice += ShowNotice;
@@ -643,6 +645,7 @@ namespace MTGFabric.UI
             RefreshGameOver();
             CheckBlock();
             UpdatePlaymat();
+            awayBanner.Tick();
             // The OK / Cancel buttons are off while a question is open. When it closes (answered, e.g. after an undo
             // asked "are you sure?") Forge may send nothing new, so nothing would turn them back on: Space still
             // passed, the button didn't. Redraw the buttons whenever a question opens or closes.

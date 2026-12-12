@@ -38,9 +38,18 @@ public class HumanGameServer {
 
     public static final int PROTOCOL_VERSION = 2;
 
+    /** Names this game (sent in every hello): a saved seat from an older game doesn't match a newer one. */
+    static final String GAME_ID = java.util.UUID.randomUUID().toString();
+    /** Once the game has begun, it outlives the screen that started it (see exitWhenParentDies). */
+    static volatile boolean gameStarted;
+    /** The server stops once no player screen has been connected for this long (nobody came back). */
+    static final long NOBODY_HERE_STOP_MS = 10 * 60_000;
+
     /**
      * When Unity starts this server it passes its own process id. If Unity exits or crashes without
-     * stopping us, we notice here and exit too, so no orphaned Java process keeps running (and holding the port).
+     * stopping us before the game begins, we exit too, so no orphaned Java process keeps running (and holding the port).
+     * Once the game has begun it keeps going: the host can restart and rejoin, and the other players keep their game.
+     * The server then stops by itself when the game ends or nobody has been connected for {@link #NOBODY_HERE_STOP_MS}.
      */
     static void exitWhenParentDies(long parentPid) {
         java.util.Optional<ProcessHandle> parent = ProcessHandle.of(parentPid);
@@ -49,9 +58,70 @@ public class HumanGameServer {
             System.exit(2);
         }
         parent.get().onExit().thenRun(() -> {
+            if (gameStarted) {
+                System.out.println("Parent process " + parentPid + " exited. The game goes on: its players can rejoin.");
+                return;
+            }
             System.out.println("Parent process " + parentPid + " exited. Stopping the server.");
             System.exit(3);
         });
+    }
+
+    /** Presence messages go out one at a time on their own thread (never while a seat holds its own lock). */
+    static final java.util.concurrent.ExecutorService PRESENCE = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "presence");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /**
+     * Tells every screen who is away: {"type":"presence","you":N,"canConcedeAway":bool,"seats":[{seat,name,connected,
+     * conceded,awaySeconds}]}. Seats are numbered like the rejoin seats (1 = the first human seat = the host's).
+     */
+    static void sendPresence(List<ClientConnection> clients) {
+        long now = System.currentTimeMillis();
+        com.google.gson.JsonArray seats = new com.google.gson.JsonArray();
+        for (int k = 0; k < clients.size(); k++) {
+            ClientConnection c = clients.get(k);
+            JsonObject o = new JsonObject();
+            o.addProperty("seat", k + 1);
+            o.addProperty("name", c.name != null ? c.name : "Player " + (k + 1));
+            o.addProperty("connected", c.isOpen());
+            o.addProperty("conceded", c.isConceded());
+            long since = c.awaySince();
+            o.addProperty("awaySeconds", since == 0 ? 0 : (now - since) / 1000);
+            seats.add(o);
+        }
+        for (int k = 0; k < clients.size(); k++) {
+            ClientConnection c = clients.get(k);
+            if (!c.isOpen()) continue;
+            JsonObject m = new JsonObject();
+            m.addProperty("type", "presence");
+            m.addProperty("you", k + 1);
+            m.addProperty("canConcedeAway", mayConcedeAway(clients, k));
+            m.add("seats", seats);
+            c.send(m);
+        }
+    }
+
+    /**
+     * Who may concede an away player's seat: the host (the first human seat), or anyone who is here while the host
+     * is away too (otherwise a crashed host would leave the game stuck).
+     */
+    static boolean mayConcedeAway(List<ClientConnection> clients, int k) {
+        if (!clients.get(k).isOpen()) return false;
+        return k == 0 || !clients.get(0).isOpen();
+    }
+
+    /** A screen asked to concede seat {@code seat} for its away player. Checked here; the screen only asks. */
+    static void concedeFor(List<ClientConnection> clients, int requester, int seat) {
+        if (seat < 1 || seat > clients.size() || seat - 1 == requester) return;
+        if (!mayConcedeAway(clients, requester)) {
+            System.out.println("Seat " + (requester + 1) + " may not concede for others; ignored");
+            return;
+        }
+        ClientConnection away = clients.get(seat - 1);
+        if (away.concedeWhileAway()) System.out.println("Seat " + (requester + 1) + " conceded seat " + seat + " for its away player");
     }
 
     /**
@@ -252,21 +322,40 @@ public class HumanGameServer {
                 }
             });
         }
+        // Presence: who is away, and conceding for an away player (the game waits for them otherwise).
+        for (int k = 0; k < clients.size(); k++) {
+            ClientConnection c = clients.get(k);
+            final int me = k;
+            int seatIndex = setup.seats.indexOf(setup.seats.stream().filter(x -> x.human).skip(k).findFirst().orElse(null));
+            if (seatIndex >= 0 && seatIndex < players.size()) c.name = players.get(seatIndex).getPlayer().getName();
+            c.presenceChanged = () -> PRESENCE.execute(() -> sendPresence(clients));
+            c.concedeForAsked = seat -> concedeFor(clients, me, seat);
+        }
         match.startMatch(setup.rules(), setup.variants(), players, guis, null);
+        gameStarted = true;
+        PRESENCE.execute(() -> sendPresence(clients)); // a seat may already be away
         // Coin flips and dice rolls go to every screen (animated, with sound); see FxEvents.
         Game started = null;
         for (int w = 0; w < 600 && (started = match.getGame()) == null; w++) Thread.sleep(50);
         if (started != null) started.subscribeToEvents(new FxEvents(clients));
         acceptRejoins(server, clients, hellos);
 
-        // 5) Wait for the game to end (or every human screen to disconnect)
+        // 5) Wait for the game to end. Players who leave can rejoin any time until then; the server only stops early
+        //    when nobody has been connected for NOBODY_HERE_STOP_MS, or every human seat was conceded while away.
         long start = System.currentTimeMillis();
+        long lastSomeoneHere = start;
         Game game;
         while (true) {
             game = match.getGame();
             if (game != null && game.isGameOver()) break;
+            long now = System.currentTimeMillis();
+            if (clients.stream().anyMatch(ClientConnection::isOpen)) lastSomeoneHere = now;
             if (clients.stream().noneMatch(c -> c.isOpen() || c.mayReturn())) {
                 System.out.println("All player screens are gone. Stopping.");
+                System.exit(1);
+            }
+            if (now - lastSomeoneHere > NOBODY_HERE_STOP_MS) {
+                System.out.println("Nobody has been connected for " + NOBODY_HERE_STOP_MS / 60_000 + " minutes. Stopping.");
                 System.exit(1);
             }
             Thread.sleep(200);
@@ -299,7 +388,8 @@ public class HumanGameServer {
         System.exit(0);
     }
 
-    /** The first message a screen gets: protocol version, game type, its seat number and its rejoin token. */
+    /** The first message a screen gets: protocol version, game type, its seat number, its rejoin token, the game's id
+     *  and this engine's process id (the host's screen can stop a game it left, after a restart). */
     static JsonObject hello(GameSetup setup, int seat, ClientConnection c) {
         JsonObject hello = new JsonObject();
         hello.addProperty("type", "hello");
@@ -307,6 +397,8 @@ public class HumanGameServer {
         hello.addProperty("gameType", setup.mode);
         hello.addProperty("seat", seat);
         hello.addProperty("token", c.token); // proves it's this seat when rejoining
+        hello.addProperty("gameId", GAME_ID);
+        hello.addProperty("enginePid", ProcessHandle.current().pid());
         c.send(hello);
         c.send(mtgbridge.StateJson.glossary());
         return hello;

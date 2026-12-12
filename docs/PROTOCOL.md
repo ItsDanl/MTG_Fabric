@@ -149,11 +149,24 @@ The first `--humans N` decks are human seats, assigned in the order screens conn
 `{"type":"join","name":"Ana","code":"ABC123","deckText":"Commander
 1 Omnath..."}` (`deckText` only when the seat has no deck).
 A wrong code gets an `error` and the connection is closed; the seat stays free. Decks are read (and reported) once all seats joined.
-**Reconnecting:** `hello` carries a secret `token`. If a screen's connection drops during the game, its seat waits
-(open questions stay open) for up to 3 minutes. The screen reconnects and sends `{"type":"rejoin","seat":1,"token":"..."}`
-as its first line; the server answers with `hello`, `openView`, `state`, the current `prompt`/`buttons`/`selection` and any
-open `request`s. Other connections during the game get an `error` ("Game in progress"). After 3 minutes away, open
-questions get Forge's defaults; the server stops when every seat has been gone that long.
+**Reconnecting / rejoining:** `hello` carries a secret `token`, the game's `gameId` and the engine's `enginePid`.
+If a screen's connection drops during the game, its seat waits for it **until the game ends** (no time limit, no
+auto-pass: open questions stay open and the game waits on that seat's decisions). The screen reconnects and sends
+`{"type":"rejoin","seat":1,"token":"..."}` as its first line; the server answers with `hello`, `openView`, `state`, the
+current `prompt`/`buttons`/`selection`, any open `request`s and `presence`. Other connections during the game get an
+`error` ("Game in progress"). Unity saves the seat (`rejoin.json`) so this also works after a crash or restart.
+The server stops when the game ends, when nobody has been connected for 10 minutes, or when every human seat was
+conceded while away.
+
+**Presence (who is away):** server → every connected screen whenever a screen leaves or comes back:
+`{"type":"presence","you":1,"canConcedeAway":true,"seats":[{"seat":1,"name":"..","connected":true,"conceded":false,"awaySeconds":0}, ...]}`.
+Seats are numbered like rejoin seats (1 = the first human seat, the host's). `canConcedeAway`: this screen may concede
+an away player's seat: the host, or anyone while the host is away too. Screen → server `{"type":"concedeFor","seat":2}`:
+the seat must be away; the server checks who may and ignores anything else. Forge's own concede then runs for that
+seat (open questions get defaults first); the game goes on without them, or ends.
+
+**The host's game crashing:** `--parent-pid` stops the server only while it is still starting or in the lobby. Once
+the game has begun it outlives the screen that started it, so the host can restart and rejoin.
 Each player in `state` has `opponentIds` (Forge's team-aware opponents); everyone else is an ally.
 `--parent-pid <pid>`: the server exits when that process ends (Unity passes its own pid, so a crashed client never
 leaves Java running). The server prints `READY - waiting for ...` on stdout once Forge has loaded; connect after that line.
@@ -161,7 +174,7 @@ leaves Java running). The server prints `READY - waiting for ...` on stdout once
 ## Big picture
 Forge drives the game. For each human seat it calls our screen class exactly as it would call its desktop window.
 - **Server → screen:** `hello`, `openView`, `state`, `prompt`, `buttons`, `selection`, `request`, `message`, `error`,
-  `alertUser`, `flashIncorrectAction`, `afterGameEnd`, `finishGame`, `gameOver`.
+  `alertUser`, `flashIncorrectAction`, `afterGameEnd`, `finishGame`, `gameOver`, `presence`.
 - **Screen → server:** `action` (clicks) and `reply` (answers to a `request`).
 
 Most of the game is **click-based**, like Forge desktop and Arena: Forge shows a **prompt** and **buttons**, tells you
@@ -171,7 +184,8 @@ what is **selectable**, and you respond by clicking a card/player or pressing OK
 ## Server → screen
 
 ### `hello` (first)
-`{"type":"hello","protocolVersion":2,"gameType":"Commander","seat":1}`
+`{"type":"hello","protocolVersion":2,"gameType":"Commander","seat":1,"token":"..","gameId":"..","enginePid":1234}`
+(`token`, `gameId`, `enginePid`: for rejoining, see "Reconnecting / rejoining" above.)
 
 ### `glossary` (right after hello)
 `{"type":"glossary","keywords":{"Flying":"This creature can't be blocked except by…", …}}`: Forge's reminder

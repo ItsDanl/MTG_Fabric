@@ -54,6 +54,7 @@ namespace MTGFabric.Protocol
                 case "fx": msg = json.ToObject<FxMessage>(Serializer); break;
                 case "lobby": msg = json.ToObject<LobbyMessage>(Serializer); break;
                 case "devBoard": msg = json.ToObject<DevBoardMessage>(Serializer); break;
+                case "presence": msg = json.ToObject<PresenceMessage>(Serializer); break;
                 case "message":
                 case "error":
                 case "alertUser":
@@ -103,6 +104,10 @@ namespace MTGFabric.Protocol
         public static string Ready(bool ready) =>
             new JObject { ["type"] = "ready", ["ready"] = ready }.ToString(Newtonsoft.Json.Formatting.None);
         public static string Concede() => Action("concede");
+
+        /// <summary>Concede another player's seat while they're away (only the host, or anyone while the host is away).</summary>
+        public static string ConcedeFor(int seat) =>
+            new JObject { ["type"] = "concedeFor", ["seat"] = seat }.ToString(Formatting.None);
 
         public static string SetPhaseStops(IEnumerable<string> myTurn, IEnumerable<string> othersTurns) =>
             Action("setPhaseStops", o =>
