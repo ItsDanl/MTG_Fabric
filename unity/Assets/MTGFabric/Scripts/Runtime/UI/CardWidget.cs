@@ -219,7 +219,8 @@ namespace MTGFabric.UI
         {
             if (!flipping) return 1f;
             // Turns over during the middle of the trip: back until 35%, edge-on at 50%, face from there.
-            float k = Mathf.InverseLerp(0.2f, 0.65f, e);
+            // A reveal turns over as it arrives at the top, where you are looking (a visible half-second turn).
+            float k = revealing ? Mathf.InverseLerp(0.55f, 0.98f, e) : Mathf.InverseLerp(0.2f, 0.65f, e);
             bool back = k < 0.5f;
             if (flipBack != null) flipBack.gameObject.SetActive(back);
             return Mathf.Max(0.03f, Mathf.Abs(Mathf.Cos(k * Mathf.PI)));
@@ -385,7 +386,7 @@ namespace MTGFabric.UI
             // Lean into the direction of travel (like a card flicked across a table), easing upright as it lands.
             float vx = (pos.x - lastFlyPos.x) / Mathf.Max(0.001f, Anim.Dt);
             lastFlyPos = pos;
-            float want = Mathf.Clamp(-vx * 0.004f, -9f, 9f) * (1 - e);
+            float want = Mathf.Clamp(-vx * 0.004f, -9f, 9f) * (1 - e) * (revealing ? 0.4f * (1 - t) : 1f); // a reveal arrives upright
             tilt = Mathf.Lerp(tilt, want, Anim.Smooth(30f));
             lean = tilt;
             scale = Mathf.Lerp(flyScaleFrom, revealing ? revealScale : 1f, Anim.OutCubic(t)) * (1f + flyLift * Anim.Bump(Mathf.Min(1, t * 1.3f)));

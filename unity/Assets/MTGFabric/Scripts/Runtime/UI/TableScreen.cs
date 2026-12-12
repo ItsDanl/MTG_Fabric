@@ -1774,7 +1774,7 @@ namespace MTGFabric.UI
                 Vector3 at = handTopWorld + new Vector3(side, want * 0.5f + Screen.height * 0.01f, 0);
                 at.x = root.TransformPoint(root.rect.center).x + side; // centred on the table, whatever the hand's width
                 float height = w.CardHeight * w.transform.lossyScale.y;
-                w.RevealOnTheWay(at, Mathf.Clamp(want / Mathf.Max(1f, height), 1.2f, 3.2f), 0.22f, 0.2f);
+                w.RevealOnTheWay(at, Mathf.Clamp(want / Mathf.Max(1f, height), 1.2f, 3.2f), 0.42f, 0.22f);
                 // Nothing moves on (and you can't play it) until it has been shown and is in your hand.
                 drawHoldUntil = Mathf.Max(drawHoldUntil, Anim.Now + w.FlightLeft);
                 Anim.Busy(Anim.Draw + 0.5f);
@@ -1923,7 +1923,7 @@ namespace MTGFabric.UI
             float read = topLeaves ? Mathf.Max(0f, spotlightReadable - Anim.Now) : 0f;
             // Not even drawn yet (its state and its resolution arrived back to back): give it its full showcase.
             if (topLeaves && spotlightItemId != current.stack[0].id)
-                read = Anim.Flight + ShowcaseHold + ShowcaseSettle + 0.25f + 0.05f;
+                read = Anim.Flight + 0.55f + 0.05f;
             float resolve = Mathf.Max(read, ResolveStrike(current, next, read));
             float combat = CombatBefore(current, next);
             // A new turn waits until cards still leaving (a warp exile at end of turn, a death) have landed,
@@ -2017,8 +2017,8 @@ namespace MTGFabric.UI
                     : a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : Get(cardAnchors, a.defenderId);
                 if (attacker == null || target == null) continue;
                 float delay = i * StrikeGap;
-                Swing(attacker, target, a.blockerIds.Count > 0 ? 0.55f : 0.72f, delay);
-                foreach (int b in a.blockerIds) Swing(Get(cardAnchors, b), attacker, 0.3f, delay);
+                Swing(attacker, target, a.blockerIds.Count > 0 ? 0.42f : 0.4f, delay);
+                foreach (int b in a.blockerIds) Swing(Get(cardAnchors, b), attacker, 0.25f, delay);
                 i++;
             }
             if (i == 0) return 0;
@@ -2064,7 +2064,9 @@ namespace MTGFabric.UI
             float k = to.lossyScale.x / Mathf.Max(0.0001f, from.lossyScale.x);
             float stop = Mathf.Min(to.rect.width, to.rect.height) * 0.5f * k + w.CardHeight * 0.5f + 60f / Mathf.Max(0.0001f, from.lossyScale.x / root.lossyScale.x);
             float len = offset.magnitude;
-            float reachLen = Mathf.Min(len * reach, Mathf.Max(0f, len - stop));
+            // A short, sharp lunge (never across the table, never onto the lands or the phase strip).
+            float maxReach = 2.0f * w.CardHeight;
+            float reachLen = Mathf.Min(Mathf.Min(len * reach, maxReach), Mathf.Max(0f, len - stop));
             w.Strike(len > 0.01f ? offset / len * reachLen : Vector2.zero, delay);
             Ui.GetOrAdd<DrawOnTop>(w.gameObject).For(delay + CardWidget.StrikeLength);
         }
@@ -2141,6 +2143,8 @@ namespace MTGFabric.UI
                         target = castingHolder;
                     else if (s.stack.Count > 0 && stackAnchors.TryGetValue(s.stack[0].id, out var top) && top != null && top.gameObject.activeInHierarchy)
                         target = top;
+                    else if (session.MyPlayerIds.Contains(p.id))
+                        target = spotlightHolder; // the spell is on its way to the spotlight: the mana goes there too
                     else
                         target = Get(playerAnchors, p.id);
                     if (target == null) continue;
@@ -2700,23 +2704,20 @@ namespace MTGFabric.UI
                 else if (playerAnchors.TryGetValue(top.controllerId, out var from) && from != null && myHeight > 1)
                     w.SlideFrom(from.TransformPoint(from.rect.center), from.rect.height * from.lossyScale.y / myHeight, wait);
                 // It arrives big (a showcase you can read), holds a beat, then docks to its place in the spotlight.
-                if (w.Flying)
-                {
-                    float cardW = w.CardHeight * 100f / 140f * w.transform.lossyScale.x;
-                    w.RevealOnTheWay(w.transform.position + Vector3.left * cardW * 0.4f, ShowcaseScale, ShowcaseHold, ShowcaseSettle);
-                }
-                float shown = wait + Anim.Flight + (w.Flying ? ShowcaseHold + ShowcaseSettle : 0f);
+                // Lands at its final size in one eased flight (a second scale step read as an unexplained motion);
+                // the reading time comes after it has landed.
+                float shown = wait + Anim.Flight;
                 Anim.Busy(shown);
                 spotlightArrives = Anim.Now + wait + Anim.Flight; // its target arrows grow out as it arrives
                 // Nobody resolves it before you have had time to read it (an opponent passing instantly included).
-                spotlightReadable = Anim.Now + shown + 0.25f;
+                spotlightReadable = Anim.Now + shown + 0.55f;
                 var rt = (RectTransform)w.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
                 spotlight.gameObject.SetActive(true);
                 Juice.Appear(spotlight.gameObject, 0.85f); // grows in (per frame, not per state message)
                 // The panel comes in with its card (never its text alone while the card waits its turn).
-                spotlight.GetComponent<AppearOnEnable>().Play(Mathf.Max(0f, wait - 0.05f));
+                spotlight.GetComponent<AppearOnEnable>().Play(wait + Anim.Flight * 0.6f);
             }
             spotlight.gameObject.SetActive(true);
             spotlightHolder.SetAsLastSibling();
@@ -2732,7 +2733,7 @@ namespace MTGFabric.UI
         /// <summary>When the spotlight's card lands (its target arrows grow out after that).</summary>
         float spotlightArrives, spotlightReadable;
         bool spotlightIsSpell;
-        const float ShowcaseScale = 1.4f, ShowcaseHold = 0.3f, ShowcaseSettle = 0.2f;
+        const float ShowcaseScale = 1f, ShowcaseHold = 0f, ShowcaseSettle = 0f;
 
         /// <summary>
         /// The spotlighted item left the stack. A spell that went to a graveyard or exile flies there from the
