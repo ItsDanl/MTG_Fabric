@@ -153,6 +153,19 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void AnAllyAtFullHealthTrainsInstead()
+        {
+            var run = new RunState { status = RunState.Status.Map };
+            run.heroes.Add(new Hero { id = "ana", name = "Ana", hp = 4, maxHp = 10 });
+            run.heroes.Add(new Hero { id = "ai1", name = "Ally", ai = true, hp = 10, maxHp = 10 });
+            run.hand.Add(new Encounter { id = 1, kind = Encounter.Kinds.Campfire });
+            CampaignRules.MoveTo(run, 1);
+            Rooms.Enter(run, new Random(1));
+            Assert.AreEqual(10 + Rooms.TrainMaxHp, run.Hero("ai1").maxHp);
+            Assert.AreEqual(10 + Rooms.TrainMaxHp, run.Hero("ai1").hp);
+        }
+
+        [Test]
         public void BloodAltarNeverKills()
         {
             var run = At(Encounter.Kinds.Event);

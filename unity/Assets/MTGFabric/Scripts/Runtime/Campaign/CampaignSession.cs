@@ -341,6 +341,7 @@ namespace MTGFabric.Campaign
             {
                 CampaignRules.PayEveryone(Run, CampaignRules.GoldFor(node?.kind, Run, rng)); // each hero gets it all
                 StockShop();
+                ShopForAllies();
                 // Deal the next floor now, so heroes can look ahead from the shop (the vote starts once all have left).
                 if (Run.hand.Count == 0) EncounterDeck.Deal(Run, Enemies.Load(contentRoot), contentRoot);
             }
@@ -443,23 +444,23 @@ namespace MTGFabric.Campaign
         bool makingPacks, packsOwed;
 
         /// <summary>
-        /// Keeps one pack ready for every human hero, made in the background (called every frame from
+        /// Keeps one pack ready for every hero (AI allies too), made in the background (called every frame from
         /// <see cref="Pump"/>), so a won fight hands them out the moment it ends instead of after Forge's start-up.
         /// Packs heroes are still owed (the starter packs) are made too, and handed out the moment they are ready.
         /// </summary>
         void PrepPacks()
         {
-            int humans = Run.heroes.Count(h => !h.ai);
+            int heroes = Run.heroes.Count; // every hero gets a pack, AI allies too (AllyBrain opens theirs)
             int owed = Run.status == RunState.Status.Lobby ? 0 : CampaignRules.PacksOwed(Run);
             // Starter packs first, but never the packs a won fight is waiting for.
             if (owed > 0 && !packsOwed && readyPacks.Count > 0)
             {
-                if (CampaignRules.DeliverOwedPacks(Run, readyPacks) > 0) Publish();
+                if (CampaignRules.DeliverOwedPacks(Run, readyPacks) > 0) { UpgradeAllies(); Publish(); }
                 return;
             }
-            if (MakePacks == null || makingPacks || humans == 0 || readyPacks.Count >= humans + owed) return;
+            if (MakePacks == null || makingPacks || heroes == 0 || readyPacks.Count >= heroes + owed) return;
             makingPacks = true;
-            MakePacks(humans + owed - readyPacks.Count, packs =>
+            MakePacks(heroes + owed - readyPacks.Count, packs =>
             {
                 makingPacks = false;
                 if (packs != null)
@@ -469,20 +470,68 @@ namespace MTGFabric.Campaign
                         readyPacks.Add(p);
                     }
                 // A win came before the packs were ready: hand them out now.
-                if (packsOwed && readyPacks.Count >= humans) { GivePacks(); Publish(); }
+                if (packsOwed && readyPacks.Count >= heroes) { GivePacks(); Publish(); }
             });
         }
 
-        /// <summary>A won fight: one ready pack per human hero (made now if none are ready: then they arrive in a moment).</summary>
+        /// <summary>A won fight: one ready pack per hero, AI allies too (made now if none are ready: then they arrive in a moment).</summary>
         void GivePacks()
         {
-            int humans = Run.heroes.Count(h => !h.ai);
-            if (humans == 0) return;
-            if (readyPacks.Count < humans) { packsOwed = true; PrepPacks(); return; }
+            int heroes = Run.heroes.Count; // every hero, AI allies included
+            if (heroes == 0) return;
+            if (readyPacks.Count < heroes) { packsOwed = true; PrepPacks(); return; }
             packsOwed = false;
-            var give = readyPacks.Take(humans).ToList();
-            readyPacks.RemoveRange(0, humans);
+            var give = readyPacks.Take(heroes).ToList();
+            readyPacks.RemoveRange(0, heroes);
             CampaignRules.GivePacks(Run, give);
+            UpgradeAllies();
+        }
+
+        // ---- AI allies (AllyBrain) ----
+
+        /// <summary>
+        /// Asks Forge which deck swaps an ally should make (set by the app: mtgbridge.AllyUpgrade). Gets the request
+        /// (JSON, see <see cref="AllyBrain.UpgradeRequest"/>) and calls back with Forge's answer line (null if it failed).
+        /// </summary>
+        public Action<string, Action<string>> UpgradeAlly;
+
+        /// <summary>Allies Forge is thinking about right now (one question per ally at a time).</summary>
+        readonly HashSet<string> upgrading = new HashSet<string>();
+
+        /// <summary>
+        /// After packs arrive: every AI ally opens its packs, wears its best gear, and asks Forge for up to
+        /// <see cref="AllyBrain.MaxSwapsPerFight"/> deck swaps (a few seconds in the background; made when the answer
+        /// comes, unless a fight has started by then: then they wait for the next packs).
+        /// </summary>
+        void UpgradeAllies()
+        {
+            foreach (var ally in Run.heroes.Where(h => h.ai).ToList())
+            {
+                AllyBrain.OpenAllPacks(Run, ally);
+                AllyBrain.EquipBestGear(ally, contentRoot);
+                if (UpgradeAlly == null || ally.cards.Count == 0 || !upgrading.Add(ally.id)) continue;
+                string allyId = ally.id;
+                UpgradeAlly(AllyBrain.UpgradeRequest(ally).ToString(Newtonsoft.Json.Formatting.None), answer =>
+                {
+                    upgrading.Remove(allyId);
+                    var a = Run.Hero(allyId);
+                    if (a == null || Run.status == RunState.Status.Fight || Run.status == RunState.Status.Lobby) return;
+                    int made = AllyBrain.ApplySwaps(a, AllyBrain.ParseSwaps(answer));
+                    UnityEngine.Debug.Log($"[MTG Fabric] {a.name} upgraded its deck: {made} swap(s). Forge said: {answer}");
+                    if (made > 0) Publish();
+                });
+            }
+        }
+
+        /// <summary>The shop just opened: every AI ally heals and buys gear from its own gold (see <see cref="AllyBrain.Shop"/>).</summary>
+        void ShopForAllies()
+        {
+            var all = Items.Load(contentRoot);
+            foreach (var ally in Run.heroes.Where(h => h.ai))
+            {
+                string did = AllyBrain.Shop(Run, ally, all, contentRoot);
+                if (did.Length > 0) UnityEngine.Debug.Log($"[MTG Fabric] {ally.name} at the shop: {did}.");
+            }
         }
 
         /// <summary>Which friends are connected right now (for the lobby screen).</summary>

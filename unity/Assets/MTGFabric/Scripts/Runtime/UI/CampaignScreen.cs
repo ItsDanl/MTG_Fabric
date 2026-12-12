@@ -524,7 +524,7 @@ namespace MTGFabric.UI
             string title = "Campfire", about = "";
             if (run.room == Encounter.Kinds.Event && run.eventId != null && Rooms.Events.TryGetValue(run.eventId, out var ev))
                 (title, about) = (ev.title, ev.text);
-            if (run.room == Encounter.Kinds.Campfire && run.heroes.Any(h => h.ai)) about = "AI allies rest.";
+            if (run.room == Encounter.Kinds.Campfire && run.heroes.Any(h => h.ai)) about = "AI allies rest, or train when at full health.";
 
             DrawBanner(run, node, 0.05f, 0.08f, 0.36f, 0.92f);
 

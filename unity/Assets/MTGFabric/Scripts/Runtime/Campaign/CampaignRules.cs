@@ -356,14 +356,13 @@ namespace MTGFabric.Campaign
             return true;
         }
 
-        /// <summary>A won fight's reward: one pack for every human hero (fallen ones too: they revive at 1 HP).</summary>
-        /// <summary>Booster packs every human hero starts a run with (Dan's number).</summary>
+        /// <summary>Booster packs every hero starts a run with (Dan's number).</summary>
         public const int StarterPacks = 3;
 
-        /// <summary>A new run: every human hero is owed <see cref="StarterPacks"/> (AI allies don't open packs).</summary>
+        /// <summary>A new run: every hero is owed <see cref="StarterPacks"/> (AI allies too: AllyBrain opens theirs).</summary>
         public static void OweStarterPacks(RunState run)
         {
-            foreach (var h in run.heroes) h.packsOwed = h.ai ? 0 : StarterPacks;
+            foreach (var h in run.heroes) h.packsOwed = StarterPacks; // AI allies too: they open theirs (AllyBrain)
         }
 
         /// <summary>How many packs heroes are still owed in total.</summary>
@@ -385,10 +384,11 @@ namespace MTGFabric.Campaign
             return given;
         }
 
+        /// <summary>A won fight's reward: one pack for every hero, AI allies included (fallen ones too: they revive at 1 HP).</summary>
         public static void GivePacks(RunState run, IList<Pack> packs)
         {
             int i = 0;
-            foreach (var h in run.heroes.Where(x => !x.ai))
+            foreach (var h in run.heroes) // AI allies too: they open theirs and upgrade their deck (AllyBrain)
             {
                 if (i >= packs.Count) break;
                 h.packs.Add(packs[i++]);

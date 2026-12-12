@@ -103,6 +103,46 @@ namespace MTGFabric.Tests
             Assert.AreEqual("Grizzly Bears", ana.deck.Single());
         }
 
+        static List<Item> ShopItems() => new List<Item>
+        {
+            new Item { name = "Shelf Helm", slot = "Body", maxHp = 5, price = 30 },    // on the humans' shelf: never taken
+            new Item { name = "Back Vest", slot = "Body", maxHp = 3, price = 50 },
+            new Item { name = "Pricey Plate", slot = "Body", maxHp = 8, price = 500 }, // too costly
+            new Item { name = "Ally Satchel", slot = "Bag", maxHp = 0, price = 5 },   // bags are skipped
+        };
+
+        [Test]
+        public void AnAllyHealsWhenLowThenBuysGearFromItsOwnGold()
+        {
+            var run = Run();
+            run.status = RunState.Status.Room;
+            run.room = Encounter.Kinds.Shop;
+            run.shopItems.Add("Shelf Helm");
+            var ally = run.Hero("ai");
+            ally.hp = 4; ally.maxHp = 20; ally.gold = 100;
+            run.Hero("ana").gold = 100;
+
+            string did = AllyBrain.Shop(run, ally, ShopItems(), null);
+
+            StringAssert.Contains("healed 2", did);
+            StringAssert.Contains("Back Vest", did);
+            Assert.AreEqual(100 - 2 * Rooms.ShopHealPrice - 50, ally.gold);
+            Assert.AreEqual(100, run.Hero("ana").gold, "an ally pays from its own purse only");
+            CollectionAssert.AreEquivalent(new[] { "Back Vest" }, ally.items, "bought and worn");
+            Assert.AreEqual(23, ally.maxHp);
+            Assert.AreEqual("Shelf Helm", run.shopItems.Single(), "the humans' shelf is untouched");
+        }
+
+        [Test]
+        public void AHealthyAllyWithLittleGoldSavesIt()
+        {
+            var run = Run();
+            var ally = run.Hero("ai");
+            ally.gold = 20;
+            Assert.AreEqual("", AllyBrain.Shop(run, ally, ShopItems(), null));
+            Assert.AreEqual(20, ally.gold);
+        }
+
         [Test]
         public void AnAllyWearsItsBestGearAndBags()
         {

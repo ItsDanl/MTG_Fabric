@@ -26,13 +26,13 @@ namespace MTGFabric.Tests
         };
 
         [Test]
-        public void EveryHumanStartsWithThreePacks_GivenAsTheyArrive()
+        public void EveryHeroStartsWithThreePacks_GivenAsTheyArrive()
         {
             var run = Run();
             CampaignRules.OweStarterPacks(run);
             Assert.AreEqual(3, run.Hero("ana").packsOwed);
-            Assert.AreEqual(0, run.Hero("ai").packsOwed, "AI allies don't open packs");
-            Assert.AreEqual(6, CampaignRules.PacksOwed(run));
+            Assert.AreEqual(3, run.Hero("ai").packsOwed, "AI allies get packs too (AllyBrain opens them)");
+            Assert.AreEqual(9, CampaignRules.PacksOwed(run));
 
             var made = Enumerable.Range(1, 4).Select(i => new Pack { id = "p" + i }).ToList();
             Assert.AreEqual(4, CampaignRules.DeliverOwedPacks(run, made));
@@ -41,21 +41,22 @@ namespace MTGFabric.Tests
             Assert.AreEqual(2, run.Hero("ben").packsOwed);
             Assert.IsEmpty(made);
 
-            var more = Enumerable.Range(5, 3).Select(i => new Pack { id = "p" + i }).ToList();
-            Assert.AreEqual(2, CampaignRules.DeliverOwedPacks(run, more));
+            var more = Enumerable.Range(5, 6).Select(i => new Pack { id = "p" + i }).ToList();
+            Assert.AreEqual(5, CampaignRules.DeliverOwedPacks(run, more));
             Assert.AreEqual(3, run.Hero("ben").packs.Count);
+            Assert.AreEqual(3, run.Hero("ai").packs.Count);
             Assert.AreEqual(1, more.Count, "a spare pack stays ready for the next win");
             Assert.AreEqual(0, CampaignRules.PacksOwed(run));
         }
 
         [Test]
-        public void EveryHumanHeroGetsAPackAndOpensItIntoTheirOwnCards()
+        public void EveryHeroGetsAPackAndOpensItIntoTheirOwnCards()
         {
             var run = Run();
             CampaignRules.GivePacks(run, new[] { Pack("p1"), Pack("p2"), Pack("p3") });
             Assert.AreEqual(1, run.Hero("ana").packs.Count);
             Assert.AreEqual(1, run.Hero("ben").packs.Count);
-            Assert.IsEmpty(run.Hero("ai").packs, "AI allies get no pack");
+            Assert.AreEqual(1, run.Hero("ai").packs.Count, "AI allies get a pack too");
             Assert.IsTrue(CampaignRules.OpenPack(run, "ana", "p1"));
             Assert.AreEqual(15, run.Hero("ana").cards.Count);
             Assert.IsEmpty(run.Hero("ana").packs);

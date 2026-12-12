@@ -737,6 +737,24 @@ namespace MTGFabric.App
                     done(packs);
                 }));
             };
+            // AI allies: Forge rates their cards and picks deck swaps (mtgbridge.AllyUpgrade), a few seconds in the background.
+            host.UpgradeAlly = (request, done) =>
+            {
+                ForgeServerSettings forge;
+                try { forge = ForgeServerSettings.CreateDefault(Application.dataPath); }
+                catch (InvalidOperationException) { done(null); return; }
+                string res = Path.Combine(forge.ForgeGuiDirectory, "res");
+                // The request goes in a file: a deck plus a pool is too long for a command line.
+                string file = Path.Combine(Application.temporaryCachePath, "ally-upgrade-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".json");
+                try { File.WriteAllText(file, request); }
+                catch (IOException e) { Debug.LogWarning("[MTG Fabric] Ally upgrade: can't write " + file + ": " + e.Message); done(null); return; }
+                ForgeTool.Run(forge, "mtgbridge.AllyUpgrade", new[] { res, file }, line => MainThread.Post(() =>
+                {
+                    try { File.Delete(file); } catch (IOException) { }
+                    if (line == null || !line.Contains("\"ok\":true")) Debug.LogWarning("[MTG Fabric] Ally upgrade failed: " + line);
+                    done(line);
+                }));
+            };
 
             campaign = host;
             menu.Hide();

@@ -118,7 +118,9 @@ namespace MTGFabric.Campaign
             {
                 case Encounter.Kinds.Campfire:
                     options = new[] { "rest", "train" };
-                    foreach (var ai in run.heroes.Where(h => h.ai)) CampaignRules.Heal(run, ai, RestHeal);
+                    // AI allies choose by themselves: train when at full health, else rest.
+                    foreach (var ai in run.heroes.Where(h => h.ai))
+                        if (ai.hp >= ai.maxHp) CampaignRules.RaiseMaxHp(ai, TrainMaxHp); else CampaignRules.Heal(run, ai, RestHeal);
                     break;
                 case Encounter.Kinds.Event:
                     if (node.eventId == null || !Events.ContainsKey(node.eventId))
