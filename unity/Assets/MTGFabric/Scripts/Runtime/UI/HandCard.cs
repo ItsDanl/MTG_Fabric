@@ -71,7 +71,7 @@ namespace MTGFabric.UI
 
         bool Lifted => hovered || dragPos != null;
 
-        void Update() => Apply(1f - Mathf.Exp(-Ease * Time.unscaledDeltaTime));
+        void Update() => Apply(1f - Mathf.Exp(-Ease * Anim.Dt));
 
         /// <summary>Moves the visuals a fraction of the way to where they should be (1 = snap).</summary>
         void Apply(float t)

@@ -54,6 +54,9 @@ namespace MTGFabric.App
 
         void Awake() => Instance = this;
 
+        /// <summary>Plays your seat by itself in the developer capture rig (see <see cref="Showcase"/>); null otherwise.</summary>
+        Autopilot autopilot;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
@@ -65,6 +68,7 @@ namespace MTGFabric.App
 
         void Start()
         {
+            Anim.StartCapture(); // developer capture rig only (environment variable)
             Application.runInBackground = true; // keep talking to Forge while the window is unfocused
             Game.Preferences.ApplyAtStartup();
             logDirectory = Path.Combine(Application.persistentDataPath, "Logs");
@@ -85,6 +89,15 @@ namespace MTGFabric.App
             OnlineHelp.FirewallOpen = () => Firewall.IsOpen(Firewall.GameExe, ForgeServerSettings.FindJava(ForgeServerSettings.FindRoot(Application.dataPath)));
             OnlineHelp.AllowFirewall = () => Firewall.Allow(Firewall.GameExe, ForgeServerSettings.FindJava(ForgeServerSettings.FindRoot(Application.dataPath)));
             ShowMenu();
+            var showcase = Showcase.Setup(ForgeServerSettings.FindRoot(Application.dataPath));
+            if (showcase != null && Showcase.Port > 0)
+            {
+                // Developer capture rig: Forge already runs (started by the rig), just connect to it.
+                menu.Hide();
+                lastSetup = showcase;
+                Connect("127.0.0.1", Showcase.Port);
+            }
+            else if (showcase != null) StartGame(showcase); // developer capture rig only (environment variable)
             if (Updater.CanUpdate) _ = Updater.Check(quiet: true); // the Settings nav gets a dot when something is new
             // Forge's card list for the deck builder's offline search: built once in the background, then loaded.
             try { Cards.CardIndexFile.Ensure(ForgeServerSettings.CreateDefault(Application.dataPath)); }
@@ -283,6 +296,7 @@ namespace MTGFabric.App
                 if (session.FatalError != null && session.GameOver == null)
                     HandleLostConnection();
                 table?.Tick();
+                autopilot?.Tick();
                 HandleKeyboard();
             }
         }
@@ -402,6 +416,7 @@ namespace MTGFabric.App
             session = new GameSession(connection) { JoinMessage = joinMessage };
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
             table = new TableScreen(canvas.transform, session, ShowMenu, () => StartGame(lastSetup));
+            autopilot = Showcase.Enabled ? new Autopilot(session) : null;
             if (campaign != null) table.Continue = ReturnToCampaign;
             table.OpenMenu = OpenGameMenu; // a campaign fight: back to the map after it
             if (lastSetup?.dev == true && host == "127.0.0.1")

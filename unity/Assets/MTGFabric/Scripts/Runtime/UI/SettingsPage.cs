@@ -341,7 +341,7 @@ namespace MTGFabric.UI
                 Preferences.Volume = v;
                 value.text = Mathf.RoundToInt(v * 100) + "%";
                 // Hear the new level as you drag (a click now and then, not one per pixel).
-                if (Time.unscaledTime - lastClick > 0.15f) { lastClick = Time.unscaledTime; Sfx.Play("click"); }
+                if (Anim.Now - lastClick > 0.15f) { lastClick = Anim.Now; Sfx.Play("click"); }
             });
         }
 

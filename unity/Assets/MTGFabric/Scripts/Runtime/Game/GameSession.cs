@@ -114,7 +114,7 @@ namespace MTGFabric.Game
             }
             // Pacing: the table can hold the next messages for a moment so a big moment reads (attackers swinging in,
             // combat damage landing) instead of everything arriving in one frame. Holds never drop a message.
-            float now = Pace != null ? UnityEngine.Time.unscaledTime : 0;
+            float now = Pace != null ? MTGFabric.UI.Anim.Now : 0;
             while (now >= holdUntil && connection.Incoming.TryPeek(out ServerMessage next))
             {
                 if (next is StateMessage upcoming && Pace != null && !ReferenceEquals(next, leadPlayedFor))

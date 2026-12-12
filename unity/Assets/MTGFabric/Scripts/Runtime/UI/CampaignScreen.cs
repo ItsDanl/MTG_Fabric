@@ -1444,7 +1444,7 @@ namespace MTGFabric.UI
         }
 
         float filterRedrawAt = -1;
-        void RedrawTeamSoon() => filterRedrawAt = Time.unscaledTime + 0.25f; // typing: redraw once it pauses
+        void RedrawTeamSoon() => filterRedrawAt = Anim.Now + 0.25f; // typing: redraw once it pauses
 
         /// <summary>Restores a list's scroll position after a redraw and remembers it as you scroll.</summary>
         static void Keep(ScrollRect scroll, Func<float> get, Action<float> set)
@@ -1457,7 +1457,7 @@ namespace MTGFabric.UI
         /// <summary>The deck editor's keys (from <see cref="Tick"/>).</summary>
         void DeckKeys()
         {
-            if (filterRedrawAt > 0 && Time.unscaledTime >= filterRedrawAt)
+            if (filterRedrawAt > 0 && Anim.Now >= filterRedrawAt)
             {
                 filterRedrawAt = -1;
                 bool focused = filterInput != null && filterInput.isFocused;
@@ -1890,7 +1890,7 @@ namespace MTGFabric.UI
         float revealUntil;
 
         /// <summary>True while the chosen card is being shown (the host waits before starting a fight).</summary>
-        public bool Busy => reveal != null && Time.unscaledTime < revealUntil;
+        public bool Busy => reveal != null && Anim.Now < revealUntil;
 
         /// <summary>On screen (not hidden behind a fight).</summary>
         public bool Visible => root != null && root.gameObject.activeInHierarchy;
@@ -1902,7 +1902,7 @@ namespace MTGFabric.UI
             ClearReveal();
             var scrim = Ui.Panel(root, "Reveal", new Color(0.01f, 0.01f, 0.02f, 0.93f));
             reveal = Ui.Stretch(scrim.rectTransform);
-            revealUntil = Time.unscaledTime + 1.7f;
+            revealUntil = Anim.Now + 1.7f;
             Ui.Clickable(scrim.gameObject, ClearReveal);
             var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), run.curse, CampaignRules.IsSolo(run));
             int humans = run.heroes.Count(h => !h.ai);
@@ -1933,7 +1933,7 @@ namespace MTGFabric.UI
             float age;
             void Update()
             {
-                age += Time.unscaledDeltaTime;
+                age += Anim.Dt;
                 if (age > 1.7f) Done?.Invoke();
             }
         }
@@ -1962,7 +1962,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (age < 0) return;
-            age += Time.unscaledDeltaTime;
+            age += Anim.Dt;
             float k = Mathf.Clamp01((age - delay) / 0.38f);
             if (k <= 0) return;
             if (k > 0 && group.alpha == 0) Sfx.Play("draw");
@@ -1985,7 +1985,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (age > 1) return;
-            age += Time.unscaledDeltaTime / 0.45f;
+            age += Anim.Dt / 0.45f;
             float k = Mathf.Clamp01(age);
             // Ease out with a little overshoot.
             float s = 1 + 0.08f * Mathf.Sin(k * Mathf.PI) * (1 - k) * 3 - 0.3f * Mathf.Pow(1 - k, 3);

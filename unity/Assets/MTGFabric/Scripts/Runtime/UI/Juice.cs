@@ -56,7 +56,7 @@ namespace MTGFabric.UI
             bool live = button == null || button.interactable;
             float target = !live ? 1 : down ? 0.95f : over ? 1.045f : 1;
             if (Mathf.Abs(scale - target) < 0.001f) return;
-            scale = Mathf.Lerp(scale, target, 1 - Mathf.Exp(-22 * Time.unscaledDeltaTime));
+            scale = Mathf.Lerp(scale, target, 1 - Mathf.Exp(-22 * Anim.Dt));
             transform.localScale = new Vector3(scale, scale, 1);
         }
     }
@@ -75,7 +75,7 @@ namespace MTGFabric.UI
         {
             float target = over ? Target : 1;
             if (Mathf.Abs(scale - target) < 0.001f) return;
-            scale = Mathf.Lerp(scale, target, 1 - Mathf.Exp(-18 * Time.unscaledDeltaTime));
+            scale = Mathf.Lerp(scale, target, 1 - Mathf.Exp(-18 * Anim.Dt));
             transform.localScale = new Vector3(scale, scale, 1);
         }
     }
@@ -89,7 +89,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (age < 0) return;
-            age += Time.unscaledDeltaTime;
+            age += Anim.Dt;
             const float length = 0.3f;
             float k = Mathf.Clamp01(age / length);
             // A damped overshoot: up fast, back with one small bounce.
@@ -114,7 +114,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (age < 0) return;
-            age += Time.unscaledDeltaTime;
+            age += Anim.Dt;
             float k = Mathf.Clamp01(age / 0.7f);
             img.color = Color.Lerp(new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.55f), baseColor, k * k);
             if (k >= 1) age = -1;
@@ -142,7 +142,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (age >= 1) return;
-            age = Mathf.Min(1, age + Time.unscaledDeltaTime / 0.2f);
+            age = Mathf.Min(1, age + Anim.Dt / 0.2f);
             float e = 1 - (1 - age) * (1 - age) * (1 - age); // ease out
             group.alpha = e;
             float s = Mathf.Lerp(FromScale, 1, e);

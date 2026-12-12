@@ -1,0 +1,13 @@
+#!/bin/bash
+# Lets the Windows game (under Wine) start Forge on Linux's Java: Windows paths become Unix paths,
+# and --parent-pid (a Windows process id) is dropped.
+args=()
+skip=0
+for a in "$@"; do
+  if [ $skip = 1 ]; then skip=0; continue; fi
+  if [ "$a" = "--parent-pid" ]; then skip=1; continue; fi
+  if [[ $a =~ [A-Za-z]:[\\/] ]]; then a=$(echo "$a" | sed -E 's#[Zz]:[\\/]#/#g; s#[Cc]:[\\/]#$HOME/.wine/drive_c/#g; s#\\#/#g'); fi
+  args+=("$a")
+done
+echo "$(date) java ${args[*]}" >> /tmp/java-wrap.log
+exec /usr/lib/jvm/java-21-openjdk-amd64/bin/java "${args[@]}"

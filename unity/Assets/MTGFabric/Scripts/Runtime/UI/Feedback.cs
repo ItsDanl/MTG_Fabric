@@ -55,7 +55,7 @@ namespace MTGFabric.UI
         {
             if (Volume <= 0) return;
             // The same sound many times in one moment (hovering along the hand, a board of hits) plays once.
-            float now = Time.unscaledTime;
+            float now = Anim.Now;
             if (lastPlayed.TryGetValue(name, out float last) && now - last < 0.045f) return;
             lastPlayed[name] = now;
             if (source == null)
@@ -195,7 +195,7 @@ namespace MTGFabric.UI
         void Update()
         {
             var c = image.color;
-            c.a = baseAlpha * (0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 2.2f + phase));
+            c.a = baseAlpha * (0.65f + 0.35f * Mathf.Sin(Anim.Now * 2.2f + phase));
             image.color = c;
         }
     }
@@ -211,7 +211,7 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            age += Time.unscaledDeltaTime;
+            age += Anim.Dt;
             float t = age / Duration;
             if (group != null) group.alpha = t < 0.6f ? 1 : 1 - (t - 0.6f) / 0.4f;
             transform.localScale = Vector3.one * (1 + 0.04f * t);
@@ -235,8 +235,8 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            age += Time.unscaledDeltaTime;
-            transform.position += Vector3.up * 40 * Time.unscaledDeltaTime * transform.lossyScale.y;
+            age += Anim.Dt;
+            transform.position += Vector3.up * 40 * Anim.Dt * transform.lossyScale.y;
             GetComponent<TextMeshProUGUI>().alpha = 1 - age / 1.4f;
             if (age > 1.4f) Destroy(gameObject);
         }

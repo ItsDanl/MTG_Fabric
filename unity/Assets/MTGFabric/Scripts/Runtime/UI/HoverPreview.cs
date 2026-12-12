@@ -160,7 +160,7 @@ namespace MTGFabric.UI
             image.enabled = false;
             shadow.gameObject.SetActive(false);
             if (faceHolder != null) faceHolder.gameObject.SetActive(false);
-            showAt = Time.unscaledTime;
+            showAt = Anim.Now;
             group.alpha = 0;
             panel.gameObject.SetActive(true);
         }
@@ -194,7 +194,7 @@ namespace MTGFabric.UI
             float h = layer.rect.height * HeightOfScreen;
             buildFace(faceHolder, h * CardWidget.BaseWidth / CardWidget.BaseHeight);
             foreach (var g in faceHolder.GetComponentsInChildren<UnityEngine.UI.Graphic>(true)) g.raycastTarget = false;
-            showAt = Time.unscaledTime;
+            showAt = Anim.Now;
             group.alpha = 0;
             panel.gameObject.SetActive(true);
         }
@@ -228,7 +228,7 @@ namespace MTGFabric.UI
                 string name = card.name;
                 CardImages.Instance.Get(name, card.Printing, tex => { if (cardName == name) { image.texture = tex; image.enabled = true; } },
                     face: card.back != null);
-                showAt = Time.unscaledTime + (hand ? 0 : Delay);
+                showAt = Anim.Now + (hand ? 0 : Delay);
                 group.alpha = 0;
                 placed = false;
                 panel.gameObject.SetActive(true);
@@ -285,7 +285,7 @@ namespace MTGFabric.UI
         public void HideSoon(float seconds = 0.12f)
         {
             if (!panel.gameObject.activeSelf) return;
-            if (hideAt < 0) hideAt = Time.unscaledTime + seconds;
+            if (hideAt < 0) hideAt = Anim.Now + seconds;
         }
 
         public void Hide()
@@ -303,8 +303,8 @@ namespace MTGFabric.UI
         void Update()
         {
             if (anchor == null || !anchor.gameObject.activeInHierarchy || HandCard.Held) { Hide(); return; }
-            if (hideAt > 0 && Time.unscaledTime >= hideAt) { Hide(); return; }
-            if (showAt < 0 || Time.unscaledTime < showAt) return;
+            if (hideAt > 0 && Anim.Now >= hideAt) { Hide(); return; }
+            if (showAt < 0 || Anim.Now < showAt) return;
             if (group.alpha < 1) { group.alpha = 1; panel.SetAsLastSibling(); }
             var layer = (RectTransform)panel.parent;
             float h = layer.rect.height * (inHand ? HandHeightOfScreen : besideRow ? RowHeightOfScreen : HeightOfScreen);
@@ -371,7 +371,7 @@ namespace MTGFabric.UI
             centre.y = Mathf.Clamp(centre.y, layer.rect.yMin + h / 2 + 8, layer.rect.yMax - h / 2 - 8);
             // The card under it can move (the board re-arranges as things happen): glide after it, don't jump.
             panel.anchoredPosition = placed
-                ? Vector2.Lerp(panel.anchoredPosition, centre, 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime))
+                ? Vector2.Lerp(panel.anchoredPosition, centre, 1f - Mathf.Exp(-16f * Anim.Dt))
                 : centre;
             placed = true;
 

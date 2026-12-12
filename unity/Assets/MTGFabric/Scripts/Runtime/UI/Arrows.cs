@@ -96,7 +96,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (!Flow) return;
-            phase += Time.unscaledDeltaTime * 1.4f;
+            phase += Anim.Dt * 1.4f;
             SetVerticesDirty();
         }
 

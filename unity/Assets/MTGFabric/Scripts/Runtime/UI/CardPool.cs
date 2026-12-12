@@ -117,9 +117,9 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            age += Time.unscaledDeltaTime;
+            age += Anim.Dt;
             float t = Mathf.Clamp01(age / Duration);
-            transform.position = Vector3.Lerp(transform.position, Target, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
+            transform.position = Vector3.Lerp(transform.position, Target, 1f - Mathf.Exp(-8f * Anim.Dt));
             transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.4f, t);
             if (group != null) group.alpha = 1f - t * t;
             if (t >= 1f) Destroy(gameObject);

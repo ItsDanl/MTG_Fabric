@@ -74,7 +74,7 @@ namespace MTGFabric.UI
         Vector2 StrikeOffset()
         {
             if (strikeAge < 0) return Vector2.zero;
-            strikeAge += Time.unscaledDeltaTime;
+            strikeAge += Anim.Dt;
             float t = strikeAge - strikeDelay;
             if (t <= 0) return Vector2.zero;
             if (t >= StrikeLength) { strikeAge = -1; return Vector2.zero; }
@@ -156,17 +156,17 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            float t = 1f - Mathf.Exp(-Ease * Time.unscaledDeltaTime);
+            float t = 1f - Mathf.Exp(-Ease * Anim.Dt);
             motionOffset = Vector2.Lerp(motionOffset, Vector2.zero, t);
             if (motionOffset.sqrMagnitude < 0.25f) motionOffset = Vector2.zero;
             float shake = 0;
             if (shakeAge >= 0)
             {
-                shakeAge += Time.unscaledDeltaTime;
+                shakeAge += Anim.Dt;
                 shake = shakeAge > 0.3f ? 0 : Mathf.Sin(shakeAge * 60) * 10 * (1 - shakeAge / 0.3f);
                 if (shakeAge > 0.3f) shakeAge = -1;
             }
-            leanNow = Vector2.Lerp(leanNow, Lean, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
+            leanNow = Vector2.Lerp(leanNow, Lean, 1f - Mathf.Exp(-8f * Anim.Dt));
             // Flyers used to bob up and down (a 3 px sine). On screen that read as jitter: a few pixels moving every
             // frame snap from pixel to pixel, and a card that moves under a resting pointer flickers its hover.
             // Flying is shown by the deep, offset shadow alone: the card sits still, "lifted" off the table.

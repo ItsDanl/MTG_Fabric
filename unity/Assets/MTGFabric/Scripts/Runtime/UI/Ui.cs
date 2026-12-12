@@ -422,7 +422,7 @@ namespace MTGFabric.UI
 
         sealed class Spin : MonoBehaviour
         {
-            void Update() => transform.Rotate(0, 0, -200 * Time.unscaledDeltaTime);
+            void Update() => transform.Rotate(0, 0, -200 * Anim.Dt);
         }
 
         /// <summary>Rounded corners for a panel or button.</summary>

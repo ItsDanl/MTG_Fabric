@@ -683,7 +683,7 @@ namespace MTGFabric.UI
             if (view != null && anchor != null && anchor != preview.transform.parent && !anchor.IsChildOf(view)) preview.Hide();
             // A centre-stage view just closed (e.g. a pick that answered on click): ignore table clicks for a moment,
             // so a quick second click (on an OK that is no longer there) doesn't land on the hand or board underneath.
-            if (lastTopView != null && view == null) clicksBlockedUntil = Time.unscaledTime + 0.45f;
+            if (lastTopView != null && view == null) clicksBlockedUntil = Anim.Now + 0.45f;
             lastTopView = view;
         }
 
@@ -732,7 +732,7 @@ namespace MTGFabric.UI
             priorityGlow.gameObject.SetActive(true);
             priorityBadge.gameObject.SetActive(true);
             priorityBadge.SetAsLastSibling(); // over the portrait
-            float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.2f);
+            float wave = 0.5f + 0.5f * Mathf.Sin(Anim.Now * 3.2f);
             priorityGlow.color = new Color(PriorityColor.r, PriorityColor.g, PriorityColor.b, 0.35f + 0.35f * wave);
         }
 
@@ -743,11 +743,11 @@ namespace MTGFabric.UI
         void AnimateYourMove()
         {
             if (edgeGlow == null) return;
-            float t = Time.unscaledTime;
+            float t = Anim.Now;
             float wave = 0.5f + 0.5f * Mathf.Sin(t * 2.6f);
             float target = awaitingMe ? 0.3f + 0.2f * wave : 0; // strong enough to notice on a dark table
             var g = edgeGlow.color;
-            float a = Mathf.MoveTowards(g.a, target, Time.unscaledDeltaTime * 1.6f);
+            float a = Mathf.MoveTowards(g.a, target, Anim.Dt * 1.6f);
             edgeGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, a);
             if (turnGlow != null)
             {
@@ -755,7 +755,7 @@ namespace MTGFabric.UI
                 bool myTurn = st != null && !st.gameOver && session.MyPlayerIds.Contains(st.activePlayerId);
                 float slow = 0.5f + 0.5f * Mathf.Sin(t * 1.3f);
                 float want = myTurn ? 0.32f + 0.08f * slow : 0;
-                float now = Mathf.MoveTowards(turnGlow.color.a, want, Time.unscaledDeltaTime * 1.2f);
+                float now = Mathf.MoveTowards(turnGlow.color.a, want, Anim.Dt * 1.2f);
                 turnGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, now);
             }
             if (bannerEdge != null)
@@ -1963,9 +1963,9 @@ namespace MTGFabric.UI
         {
             // The same card "entered" again because it was redrawn under the pointer: no second sound.
             int id = w.Card?.id ?? int.MinValue;
-            if (id != lastHoverSoundId || Time.unscaledTime - lastHoverSoundAt > 0.4f) Sfx.Play("hover");
+            if (id != lastHoverSoundId || Anim.Now - lastHoverSoundAt > 0.4f) Sfx.Play("hover");
             lastHoverSoundId = id;
-            lastHoverSoundAt = Time.unscaledTime;
+            lastHoverSoundAt = Anim.Now;
             HoveredCardName = w.Card != null && !w.Card.faceDown ? w.Card.name : null;
             // Under an open view (a question, a pick, a page) only that view's cards preview: a hand card the pointer
             // still rests on must not cover the question it just opened.
@@ -3341,8 +3341,8 @@ namespace MTGFabric.UI
         {
             var over = session.GameOver;
             if (over == null || gameOverPanel != null) return;
-            if (gameOverSeenAt < 0) gameOverSeenAt = Time.unscaledTime;
-            if (Time.unscaledTime - gameOverSeenAt < GameOverPause) return; // Tick calls again until it's time
+            if (gameOverSeenAt < 0) gameOverSeenAt = Anim.Now;
+            if (Anim.Now - gameOverSeenAt < GameOverPause) return; // Tick calls again until it's time
             gameOverPanel = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Game Over", new Color(0, 0, 0, 0.7f)).rectTransform));
             Juice.Appear(gameOverPanel.gameObject, 0.9f);
             bool won = !over.draw && session.Me != null && over.winner == session.Me.name;
@@ -3389,7 +3389,7 @@ namespace MTGFabric.UI
 
         void ClickCard(CardState c)
         {
-            if (Time.unscaledTime < clicksBlockedUntil) return; // a view just closed under the pointer (see Tick)
+            if (Anim.Now < clicksBlockedUntil) return; // a view just closed under the pointer (see Tick)
             lastClickedId = c.id;
             if (requestDialog.IsOpen) return;
             string zone = MyZoneOf(c.id);
@@ -3438,7 +3438,7 @@ namespace MTGFabric.UI
                 session.ClickCard(c.id);
                 session.ClickCard(pendingBlocker);
                 Sfx.Play("select");
-                blockCheck = (c.id, pendingBlocker, Time.unscaledTime);
+                blockCheck = (c.id, pendingBlocker, Anim.Now);
                 pendingBlocker = -1;
                 Refresh();
                 return true;
@@ -3494,7 +3494,7 @@ namespace MTGFabric.UI
         /// </summary>
         void CheckBlock()
         {
-            if (blockCheck == null || Time.unscaledTime - blockCheck.Value.at < 0.6f) return;
+            if (blockCheck == null || Anim.Now - blockCheck.Value.at < 0.6f) return;
             var (attackerId, blockerId, _) = blockCheck.Value;
             blockCheck = null;
             var entry = session.State?.combat?.FirstOrDefault(e => e.attackerId == attackerId);
@@ -3829,12 +3829,12 @@ namespace MTGFabric.UI
                 if (!homeKnown) { home = rt.anchoredPosition; homeKnown = true; }
                 group.alpha = 1;
                 Vector2 target = home + (over ? new Vector2(rt.rect.width * rt.localScale.x * SlideShare, 0) : Vector2.zero);
-                rt.anchoredPosition = Vector2.Lerp(rt.anchoredPosition, target, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+                rt.anchoredPosition = Vector2.Lerp(rt.anchoredPosition, target, 1f - Mathf.Exp(-14f * Anim.Dt));
                 return;
             }
             // Ease toward the target so it doesn't flicker as the pointer crosses the edge.
             float alpha = over ? HoverAlpha : 1f;
-            group.alpha = Mathf.MoveTowards(group.alpha, alpha, Time.unscaledDeltaTime * 6f);
+            group.alpha = Mathf.MoveTowards(group.alpha, alpha, Anim.Dt * 6f);
         }
 
         /// <summary>Something is shown in it (an empty holder doesn't move away from the pointer).</summary>
@@ -3855,7 +3855,7 @@ namespace MTGFabric.UI
 
         public void For(float seconds)
         {
-            until = Mathf.Max(until, Time.unscaledTime + seconds);
+            until = Mathf.Max(until, Anim.Now + seconds);
             if (canvas != null || GetComponent<Canvas>() != null) return; // already drawn on its own layer
             canvas = gameObject.AddComponent<Canvas>();
             canvas.overrideSorting = true;
@@ -3865,7 +3865,7 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            if (Time.unscaledTime < until) return;
+            if (Anim.Now < until) return;
             // The raycaster depends on the canvas: remove it first, the canvas a frame later.
             if (stage == 0 && raycaster != null) { Destroy(raycaster); stage = 1; return; }
             if (canvas != null) Destroy(canvas);

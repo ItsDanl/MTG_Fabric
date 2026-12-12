@@ -362,7 +362,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (t < 0 || t >= 1) return;
-            t = Mathf.Min(1, t + Time.unscaledDeltaTime * 3.5f);
+            t = Mathf.Min(1, t + Anim.Dt * 3.5f);
             // Squash to nothing, swap back for face, grow back.
             float s = Mathf.Abs(Mathf.Cos(t * Mathf.PI));
             if (t >= 0.5f && back.gameObject.activeSelf)

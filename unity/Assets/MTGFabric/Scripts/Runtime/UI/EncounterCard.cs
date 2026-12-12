@@ -224,7 +224,7 @@ namespace MTGFabric.UI
             if (Target < 0) return;
             if (g == null) g = GetComponent<Graphic>();
             var c = g.color;
-            c.a = Mathf.MoveTowards(c.a, Target, Time.unscaledDeltaTime * 3f);
+            c.a = Mathf.MoveTowards(c.a, Target, Anim.Dt * 3f);
             g.color = c;
             if (Mathf.Approximately(c.a, Target)) enabled = false;
         }

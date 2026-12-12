@@ -14,8 +14,8 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            if (Time.unscaledTime < next) return;
-            next = Time.unscaledTime + 0.6f + Random.value * 0.4f;
+            if (Anim.Now < next) return;
+            next = Anim.Now + 0.6f + Random.value * 0.4f;
             var t = Ui.Text(transform, "z", Size * Random.Range(0.8f, 1.2f), new Color(0.82f, 0.9f, 1f, 1f), TextAlignmentOptions.Center, "z");
             t.raycastTarget = false;
             t.fontStyle = FontStyles.Bold | FontStyles.Italic;
@@ -37,7 +37,7 @@ namespace MTGFabric.UI
 
             void Update()
             {
-                age += Time.unscaledDeltaTime;
+                age += Anim.Dt;
                 const float life = 2.2f;
                 if (age > life) { Destroy(gameObject); return; }
                 float k = age / life;
@@ -98,7 +98,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (motes == null) return;
-            float dt = Time.unscaledDeltaTime, t = Time.unscaledTime;
+            float dt = Anim.Dt, t = Anim.Now;
             float top = area.rect.yMax + 10;
             for (int i = 0; i < motes.Length; i++)
             {
@@ -120,7 +120,7 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            float t = Time.unscaledTime;
+            float t = Anim.Now;
             float zoom = 1 - 0.08f * (0.5f + 0.5f * Mathf.Sin(t * 0.05f));
             var size = new Vector2(Base.width * zoom, Base.height * zoom);
             var centre = Base.center + new Vector2(Mathf.Sin(t * 0.031f), Mathf.Cos(t * 0.023f)) * 0.03f;
@@ -146,17 +146,17 @@ namespace MTGFabric.UI
             band.sizeDelta = new Vector2(46, 30);
             band.localRotation = Quaternion.Euler(0, 0, -18);
             band.anchoredPosition = new Vector2(-80, 0);
-            next = Time.unscaledTime + Random.Range(1f, 3f);
+            next = Anim.Now + Random.Range(1f, 3f);
         }
 
         void Update()
         {
             if (band == null) return;
             float w = ((RectTransform)transform).rect.width;
-            float k = (Time.unscaledTime - next) / 0.7f;
+            float k = (Anim.Now - next) / 0.7f;
             if (k < 0) return;
             band.anchoredPosition = new Vector2(Mathf.Lerp(-80, w + 80, k), 0);
-            if (k >= 1) next = Time.unscaledTime + Random.Range(3.5f, 6f);
+            if (k >= 1) next = Anim.Now + Random.Range(3.5f, 6f);
         }
     }
 
@@ -184,7 +184,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (img == null) img = GetComponent<UnityEngine.UI.Image>();
-            age += Time.unscaledDeltaTime;
+            age += Anim.Dt;
             float k = (age - Delay) / 0.45f;
             if (k < 0) return;
             if (k >= 1) { Destroy(gameObject); return; }
@@ -217,8 +217,8 @@ namespace MTGFabric.UI
         {
             if (target == null) { Destroy(gameObject); return; }
             transform.position = target.position;
-            if (Time.unscaledTime < next) return;
-            next = Time.unscaledTime + 0.9f;
+            if (Anim.Now < next) return;
+            next = Anim.Now + 0.9f;
             var ring = Ui.Panel(transform, "Ring", new Color(tint.r, tint.g, tint.b, 0), false);
             ring.sprite = Theme.Ring;
             var r = ring.gameObject.AddComponent<ImpactRing>();
@@ -243,7 +243,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (done || Coin == null) return;
-            t += Time.unscaledDeltaTime;
+            t += Anim.Dt;
             float k = Mathf.Clamp01(t / Duration);
             float e = 1 - Mathf.Pow(1 - k, 3);                 // spins fast, then settles
             int halfTurns = LandOnA ? 10 : 11;                  // even: face A up at the end; odd: face B
@@ -299,7 +299,7 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            float a0 = Time.unscaledTime * 0.9f;
+            float a0 = Anim.Now * 0.9f;
             for (int i = 0; i < symbols.Length; i++)
             {
                 float a = a0 + i * Mathf.PI * 2 / symbols.Length;
@@ -335,12 +335,12 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            float age = Time.unscaledTime - shownAt;
+            float age = Anim.Now - shownAt;
             if (age > 5.5f)
             {
                 index = (index + 1) % Tips.Length;
                 text.text = "<color=#E8B85A>Tip</color>  " + Tips[index];
-                shownAt = Time.unscaledTime;
+                shownAt = Anim.Now;
                 age = 0;
             }
             text.alpha = Mathf.Clamp01(Mathf.Min(age / 0.4f, (5.5f - age) / 0.4f));
