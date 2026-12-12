@@ -154,12 +154,13 @@ namespace MTGFabric.UI
             ghost.fxLayer = fxLayer;
             ghost.size = new Vector2(w.CardHeight * 100f / 140f, w.CardHeight);
             ghost.FromHeight = w.CardHeight * visual.lossyScale.y;
+            ghost.TapAngle = w.ShownTapAngle;
             Anim.Busy(delay + 0.7f); // prelude + flight: the next big moment waits for it
             return ghost;
         }
 
         public RectTransform Target;
-        public float Delay, FromHeight;
+        public float Delay, FromHeight, TapAngle;
         public Style Mode;
         RectTransform fxLayer;
         Vector2 size;
@@ -207,6 +208,7 @@ namespace MTGFabric.UI
                 veil = Ui.Panel(transform, "Veil", new Color(0, 0, 0, 0), false);
                 Ui.Round(veil);
                 veil.rectTransform.sizeDelta = size;
+                veil.rectTransform.localRotation = Quaternion.Euler(0, 0, TapAngle); // over the card as it lies (tapped too)
                 veil.raycastTarget = false;
                 veil.transform.SetAsLastSibling();
             }

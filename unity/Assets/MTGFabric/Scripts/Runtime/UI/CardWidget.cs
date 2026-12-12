@@ -161,6 +161,8 @@ namespace MTGFabric.UI
 
         /// <summary>The card is still travelling to its place.</summary>
         public bool Flying => flyStart >= 0;
+        /// <summary>How far the card is turned right now (tapped = -90).</summary>
+        public float ShownTapAngle => shownTapAngle;
         /// <summary>A long flight (drawn, played, revealed), not a short hop within its row.</summary>
         public bool LongFlight => Flying && (flyLift > 0 || revealing);
 

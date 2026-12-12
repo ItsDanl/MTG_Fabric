@@ -446,7 +446,7 @@ namespace MTGFabric.UI
             age += Anim.Dt;
             float local = age - delay;
             if (local < 0) return;
-            const float pop = 0.09f;
+            const float pop = 0.06f;
             Vector3 to = Destination();
             if (local < pop)
             {

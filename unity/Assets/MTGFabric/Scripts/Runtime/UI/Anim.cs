@@ -106,7 +106,7 @@ namespace MTGFabric.UI
         /// <summary>A spell arriving on the stack showcase.</summary>
         public const float Showcase = 0.3f;
         /// <summary>Mana flowing from a land to the spell being paid for.</summary>
-        public const float ManaFlight = 0.34f;
+        public const float ManaFlight = 0.24f;
         /// <summary>A spell's effect shooting from the stack to its target.</summary>
         public const float Strike = 0.2f;
         /// <summary>An attacker sliding forward when declared.</summary>

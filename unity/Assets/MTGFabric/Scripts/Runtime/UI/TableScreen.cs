@@ -816,9 +816,9 @@ namespace MTGFabric.UI
                 DamageChanges(s);
                 MillChanges(s);
             }
-            RefreshSpotlight(s);
             RefreshCasting(s);
-            if (s != null) ManaChanges(s); // after the spotlight and the casting card: the orbs fly to them
+            if (s != null) ManaChanges(s); // before the spotlight: the spell waits for its mana to arrive
+            RefreshSpotlight(s);
             RefreshMoments(s);
             RefreshPreparing(s);
             RefreshArrows(s);
@@ -2017,7 +2017,7 @@ namespace MTGFabric.UI
                     : a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : Get(cardAnchors, a.defenderId);
                 if (attacker == null || target == null) continue;
                 float delay = i * StrikeGap;
-                Swing(attacker, target, a.blockerIds.Count > 0 ? 0.42f : 0.4f, delay);
+                Swing(attacker, target, a.blockerIds.Count > 0 ? 0.42f : 0.4f, delay, a.blockerIds.Count == 0 && a.defenderIsPlayer);
                 foreach (int b in a.blockerIds) Swing(Get(cardAnchors, b), attacker, 0.25f, delay);
                 i++;
             }
@@ -2053,7 +2053,7 @@ namespace MTGFabric.UI
         string lastSwing;
         bool holdAfterSwing;
 
-        void Swing(RectTransform from, RectTransform to, float reach, float delay)
+        void Swing(RectTransform from, RectTransform to, float reach, float delay, bool atPlayer = false)
         {
             var w = from != null ? from.GetComponent<CardWidget>() : null;
             if (w == null || to == null) return;
@@ -2067,7 +2067,10 @@ namespace MTGFabric.UI
             // A short, sharp lunge (never across the table, never onto the lands or the phase strip).
             float maxReach = 2.0f * w.CardHeight;
             float reachLen = Mathf.Min(Mathf.Min(len * reach, maxReach), Mathf.Max(0f, len - stop));
-            w.Strike(len > 0.01f ? offset / len * reachLen : Vector2.zero, delay);
+            // At a player: a straight thrust forward in its own lane (several attackers converging on one portrait
+            // piled up on top of each other); the hit lands on the portrait.
+            if (atPlayer && len > 0.01f) { w.Strike(new Vector2(offset.x * 0.08f, Mathf.Sign(offset.y) * Mathf.Min(len * 0.5f, w.CardHeight * 0.75f)), delay); }
+            else w.Strike(len > 0.01f ? offset / len * reachLen : Vector2.zero, delay);
             Ui.GetOrAdd<DrawOnTop>(w.gameObject).For(delay + CardWidget.StrikeLength);
         }
 
@@ -2141,10 +2144,8 @@ namespace MTGFabric.UI
                     RectTransform target = null;
                     if (casting != null && castingHolder != null && castingHolder.gameObject.activeInHierarchy && session.MyPlayerIds.Contains(p.id))
                         target = castingHolder;
-                    else if (s.stack.Count > 0 && stackAnchors.TryGetValue(s.stack[0].id, out var top) && top != null && top.gameObject.activeInHierarchy)
-                        target = top;
-                    else if (session.MyPlayerIds.Contains(p.id))
-                        target = spotlightHolder; // the spell is on its way to the spotlight: the mana goes there too
+                    else if (s.stack.Count > 0 || session.MyPlayerIds.Contains(p.id))
+                        target = spotlightHolder; // the spell is (or is about to be) in the spotlight: the mana goes there
                     else
                         target = Get(playerAnchors, p.id);
                     if (target == null) continue;
@@ -2153,6 +2154,7 @@ namespace MTGFabric.UI
                     ImpactRing.Spawn(fxLayer, source, Mathf.Max(at.rect.width, 60) * 1.1f, delay, color); // the land flares as it gives its mana
                     if (delay == 0) Anim.Mark("mana");
                     ManaOrb.Spawn(fxLayer, source, target, color, delay, Mathf.Clamp(at.rect.width * 0.4f, 28, 40));
+                    manaLandsAt = Mathf.Max(manaLandsAt, Anim.Now + delay + 0.06f + Anim.ManaFlight);
                     delay += 0.06f;
                 }
             tappedBefore.Clear();
@@ -2686,6 +2688,7 @@ namespace MTGFabric.UI
                 // resolved clears the spotlight before the next one flies in.
                 float wait = Anim.BusyLeft > 0 ? Anim.BusyLeft + 0.1f : 0f;
                 bool sentOff = SendOffSpotlight(s);
+                if (manaLandsAt > Anim.Now) wait = Mathf.Max(wait, manaLandsAt - Anim.Now - Anim.Flight + 0.06f);
                 if (sentOff) wait = Mathf.Max(wait, 0.24f);
                 Anim.Mark("stack");
                 Ui.Clear(spotlight);
@@ -2733,6 +2736,8 @@ namespace MTGFabric.UI
         /// <summary>When the spotlight's card lands (its target arrows grow out after that).</summary>
         float spotlightArrives, spotlightReadable;
         bool spotlightIsSpell;
+        /// <summary>When the mana just paid has all arrived (the spell lands right after its mana: cause, then effect).</summary>
+        float manaLandsAt;
         const float ShowcaseScale = 1f, ShowcaseHold = 0f, ShowcaseSettle = 0f;
 
         /// <summary>
@@ -2749,7 +2754,7 @@ namespace MTGFabric.UI
             {
                 // An ability or trigger is not a card going anywhere: its picture just fades where it was shown.
                 var h = spotlight.Find("Card");
-                var aw = h != null && h.childCount > 0 ? h.GetChild(0).GetComponent<CardWidget>() : null;
+                var aw = h != null && h.childCount > 0 ? h.GetChild(h.childCount - 1).GetComponent<CardWidget>() : null;
                 if (aw != null)
                 {
                     var ghost = aw.Motion;
@@ -2765,7 +2770,7 @@ namespace MTGFabric.UI
                 else if (p.exile.Any(c => c.id == id)) target = Get(zoneAnchors, (p.id, "exile"));
             }
             var holder = spotlight.Find("Card");
-            var w = holder != null && holder.childCount > 0 ? holder.GetChild(0).GetComponent<CardWidget>() : null;
+            var w = holder != null && holder.childCount > 0 ? holder.GetChild(holder.childCount - 1).GetComponent<CardWidget>() : null;
             if (target == null || w == null) return false;
             FlyingCard.Launch(fxLayer, w, target);
             Anim.Mark("resolve-to-pile");
@@ -2773,7 +2778,7 @@ namespace MTGFabric.UI
         }
 
         const float SpotCardWidth = CardWidget.BaseWidth * 2.4f + 24;
-        const float SpotTextWidth = 300;
+        const float SpotTextWidth = 340;
         const float SpotTargetScale = 1.3f;
 
         /// <summary>Height of the targets strip under the spotlight (0 without targets), in the spotlight's units.</summary>
@@ -2998,8 +3003,8 @@ namespace MTGFabric.UI
             var text = Ui.Text(col, body.ToString(), 15, Theme.Text, TextAlignmentOptions.TopLeft, "Rules");
             text.richText = true;
             text.enableAutoSizing = true;
-            text.fontSizeMin = 11;
-            text.fontSizeMax = 15;
+            text.fontSizeMin = 15;
+            text.fontSizeMax = 20; // readable at the spotlight's reduced size
             text.lineSpacing = 8;
             text.rectTransform.anchorMin = new Vector2(0, 0);
             text.rectTransform.anchorMax = new Vector2(1, 1);
@@ -3014,6 +3019,23 @@ namespace MTGFabric.UI
             holder.offsetMin = new Vector2(-SpotCardWidth + 12, 12);
             holder.offsetMax = new Vector2(-12, -12);
             var card = src ?? new CardState { id = -top.id, name = FirstLine(top.text) };
+            // A spell or ability it answers stays in view behind it (smaller, dimmed, up and to the left): a response
+            // never makes the first spell vanish.
+            var under = s.stack.Count > 1 ? s.stack[1] : null;
+            if (under != null)
+            {
+                var underCard = under.source?.Face() ?? new CardState { id = -under.id, name = FirstLine(under.text) };
+                var u = CardWidget.Create(holder, underCard, CardHighlight.None, 2.4f, Inspect, _ => session.ClickStackItem(under.id));
+                var urt = (RectTransform)u.transform;
+                urt.anchorMin = urt.anchorMax = new Vector2(0.5f, 0.5f);
+                urt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
+                urt.anchoredPosition = new Vector2(-CardWidget.BaseWidth * 0.9f, CardWidget.BaseHeight * 0.32f);
+                urt.localScale = Vector3.one * 0.78f;
+                urt.localRotation = Quaternion.Euler(0, 0, 6f);
+                var ug = Ui.GetOrAdd<CanvasGroup>(u.gameObject);
+                ug.alpha = 0.55f;
+                ug.blocksRaycasts = false;
+            }
             w = CardWidget.Create(holder, card, CardHighlight.None, 2.4f, Inspect, _ => session.ClickStackItem(top.id));
             if (lit >= 0) TextBoxGlow(w, tint);
             SpotlightTargets(top);

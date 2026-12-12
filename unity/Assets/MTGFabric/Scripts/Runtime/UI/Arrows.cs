@@ -92,7 +92,8 @@ namespace MTGFabric.UI
             // the card's art). Pointer targets (dragging) have no size and keep their point.
             float k = to.lossyScale.x / Mathf.Max(0.0001f, layer.lossyScale.x);
             float radius = Mathf.Min(to.rect.width, to.rect.height) * 0.5f * k;
-            if (radius > 1 && (b - a).magnitude > radius + 40) b -= (b - a).normalized * (radius + 4);
+            // The head lands on the target itself (just inside its edge), so it is never ambiguous which card is meant.
+            if (radius > 1 && (b - a).magnitude > radius + 40) b -= (b - a).normalized * (radius * 0.45f);
             // A wide faint pass for the glow, then the ribbon itself (with a big head).
             var glow = Ribbon(layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), 18, 46, bend, false);
             var line = Ribbon(layer, a, b, color, 6, 18, bend, flow);
