@@ -211,7 +211,7 @@ namespace MTGFabric.UI
             {
                 started = true;
                 if (Mode == Style.Exiled) { Sfx.Play("play"); LightShaft(); }
-                if (Mode == Style.Warped) { Sfx.Play("play"); ImpactRing.Spawn(fxLayer, from, FromHeight * 1.3f, 0f, WarpViolet); }
+                if (Mode == Style.Warped) { Sfx.Play("play"); Portal(); }
                 if (Mode == Style.Dies) Sfx.Play("damage");
             }
             if (Mode == Style.Exiled || Mode == Style.Warped) { InPlaceStep(local); return; }
@@ -225,9 +225,10 @@ namespace MTGFabric.UI
                     case Style.Dies:
                         // The killing blow flashes red, then the life drains out of it: it darkens and sags a little.
                         // A white impact flash, then the colour drains to ash (red is for targets, never for death).
+                        // A blood-dark hit, then the life drains out: darker and duller, the art still showing.
                         SetVeil(k < 0.27f
-                            ? new Color(1f, 1f, 1f, 0.9f * (1 - k / 0.27f))
-                            : new Color(0.16f, 0.15f, 0.16f, 0.72f * Anim.OutCubic((k - 0.27f) / 0.73f)));
+                            ? new Color(0.6f, 0.04f, 0.04f, 0.7f * (1 - 0.5f * k / 0.27f))
+                            : Color.Lerp(new Color(0.6f, 0.04f, 0.04f, 0.35f), new Color(0.04f, 0.03f, 0.04f, 0.58f), Anim.OutCubic((k - 0.27f) / 0.73f)));
                         transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
                         transform.localScale = Vector3.one * (1f - 0.05f * Anim.OutCubic(k));
                         break;
@@ -250,7 +251,7 @@ namespace MTGFabric.UI
             if (control == Vector3.zero && Mode == Style.Exiled) from = transform.position; // continue from the lift
             if (control == Vector3.zero) control = Anim.ArcControl(from, to, Mode == Style.Exiled ? 0.05f : 0.15f);
             float t = Mathf.Clamp01((local - pre) / (Mode == Style.Exiled || Mode == Style.Warped ? Anim.Flight * 0.85f : Anim.Flight));
-            float e = Mode == Style.Exiled || Mode == Style.Warped ? Anim.InCubic(t) * 0.5f + Anim.InOutCubic(t) * 0.5f : Anim.InOutCubic(t);
+            float e = Mode == Style.Dies ? Anim.InQuad(t) * 0.6f + Anim.InOutCubic(t) * 0.4f : Anim.InOutCubic(t);
             transform.position = Anim.Arc(from, control, to, e);
             float lift = Mode == Style.Plain ? 1f + 0.06f * Anim.Bump(Mathf.Min(1, t * 1.6f)) : 1f;
             float s = Mathf.Lerp(Mode == Style.Exiled ? 1.06f : Mode == Style.Dies ? 0.95f : 1f, endScale, e) * lift;
@@ -265,10 +266,10 @@ namespace MTGFabric.UI
                 transform.localScale = Vector3.one * s;
                 transform.localRotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(startTilt, 0, e) + Mathf.Sin(t * Mathf.PI) * -6f);
             }
-            if (Mode == Style.Dies) SetVeil(new Color(0.16f, 0.15f, 0.16f, 0.72f));
+            if (Mode == Style.Dies) SetVeil(new Color(0.04f, 0.03f, 0.04f, 0.58f));
             if (Mode == Style.Exiled) SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.8f, 1f, t)));
-            float fadeFrom = Mode == Style.Exiled ? 0.75f : 1f;
-            if (group != null) group.alpha = fadeFrom * (t < 0.75f ? 1f : 1f - (t - 0.75f) / 0.25f);
+            float fadeStart = Mode == Style.Dies ? 0.6f : 0.75f;
+            if (group != null) group.alpha = t < fadeStart ? 1f : 1f - (t - fadeStart) / (1f - fadeStart);
             if (t >= 1f)
             {
                 if (Mode != Style.Plain) ImpactRing.Spawn(fxLayer, to, Target.rect.height * Target.lossyScale.y * 1.6f, 0f,
@@ -288,10 +289,10 @@ namespace MTGFabric.UI
                 float lift = Anim.OutCubic(Mathf.Clamp01(local / 0.15f));
                 float bleach = Mathf.Clamp01((local - 0.1f) / 0.18f);
                 float fade = Mathf.Clamp01((local - 0.3f) / 0.3f);
-                SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.45f * lift, 1f, bleach)));
+                SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.4f * lift, 0.82f, bleach))); // pale, never a blank slab
                 transform.position = from + Vector3.up * (12f * lift + 44f * Anim.InCubic(fade)) * up;
-                float sx = 1f + 0.1f * lift - 0.35f * Anim.InCubic(fade);
-                transform.localScale = new Vector3(sx, 1f + 0.1f * lift + 0.12f * fade, 1);
+                float sx = 1f + 0.05f * lift - 0.35f * Anim.InCubic(fade);
+                transform.localScale = new Vector3(sx, 1f + 0.05f * lift + 0.12f * fade, 1);
                 transform.localRotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(startTilt, 0, lift));
                 if (group != null) group.alpha = 1f - fade;
                 if (shaft != null)
@@ -305,9 +306,20 @@ namespace MTGFabric.UI
             {
                 float tint = Mathf.Clamp01(local / 0.15f);
                 float sink = Anim.InCubic(Mathf.Clamp01((local - 0.12f) / 0.33f));
-                SetVeil(new Color(WarpViolet.r, WarpViolet.g, WarpViolet.b, 0.65f * tint));
-                transform.localRotation = Quaternion.Euler(0, 0, startTilt + 12f * tint + 160f * sink);
+                SetVeil(new Color(WarpViolet.r, WarpViolet.g, WarpViolet.b, 0.3f * tint)); // tinted, the art still reads
+                if (portal != null)
+                {
+                    float open = Anim.OutBack(Mathf.Clamp01(local / 0.15f), 1.4f);
+                    float shut = Anim.InCubic(Mathf.Clamp01((local - 0.45f) / 0.15f));
+                    float d = FromHeight * 1.15f * Mathf.Max(0f, open) * (1f - shut) / Mathf.Max(0.0001f, portal.transform.parent.lossyScale.y);
+                    portal.rectTransform.sizeDelta = new Vector2(d, d * 0.42f); // an ellipse lying on the table
+                    portal.color = new Color(0.55f, 0.36f, 0.96f, 0.95f * (1f - shut));
+                    portalGlow.rectTransform.sizeDelta = portal.rectTransform.sizeDelta * 1.5f;
+                    portalGlow.color = new Color(0.55f, 0.36f, 0.96f, 0.55f * (1f - shut));
+                }
+                transform.localRotation = Quaternion.Euler(0, 0, startTilt + 8f * tint + 90f * sink);
                 transform.localScale = new Vector3(Mathf.Lerp(1f, 0.08f, sink), Mathf.Lerp(1f, 0.08f, sink), 1);
+                transform.position = from + Vector3.down * FromHeight * 0.18f * sink;
                 if (group != null) group.alpha = 1f - Mathf.Clamp01((sink - 0.7f) / 0.3f);
                 if (!closed && local >= 0.45f)
                 {
@@ -317,7 +329,6 @@ namespace MTGFabric.UI
             }
             if (local >= InPlace)
             {
-                if (shaft != null) Destroy(shaft.gameObject);
                 Destroy(gameObject);
             }
         }
@@ -338,6 +349,27 @@ namespace MTGFabric.UI
         void OnDestroy()
         {
             if (shaft != null) Destroy(shaft.gameObject);
+            if (portal != null) Destroy(portal.gameObject);
+            if (portalGlow != null) Destroy(portalGlow.gameObject);
+        }
+
+        UnityEngine.UI.Image portal, portalGlow;
+
+        void Portal()
+        {
+            // A violet rift opening on the table under the card (a soft glow and a bright ring), behind it.
+            Vector3 at = from + Vector3.down * FromHeight * 0.18f;
+            portalGlow = Ui.Panel(fxLayer, "Warp Glow", new Color(0, 0, 0, 0), false);
+            portalGlow.sprite = Theme.Dot;
+            portal = Ui.Panel(fxLayer, "Warp Portal", new Color(0, 0, 0, 0), false);
+            portal.sprite = Theme.Ring;
+            foreach (var i in new[] { portalGlow, portal })
+            {
+                i.raycastTarget = false;
+                i.transform.position = at;
+                i.rectTransform.sizeDelta = Vector2.zero;
+                i.transform.SetSiblingIndex(Mathf.Max(0, transform.GetSiblingIndex()));
+            }
         }
 
         void SetVeil(Color c)

@@ -1760,12 +1760,13 @@ namespace MTGFabric.UI
             {
                 int index = revealIndex++;
                 Canvas.ForceUpdateCanvases();
-                float handTop = myHand.rect.yMax;
-                Vector3 at = myHand.TransformPoint(new Vector2(myHand.rect.center.x + (drawnNow.Count == 2 ? (index == 0 ? -1 : 1) * myHand.rect.height * 0.9f : 0f),
-                    handTop + myHand.rect.height * 0.95f));
+                // Its bottom edge just above the hand: over the land row at most, not over your creatures.
+                float want = Screen.height * 0.28f;
+                Vector3 handTopWorld = myHand.TransformPoint(new Vector2(myHand.rect.center.x, myHand.rect.yMax));
+                float side = drawnNow.Count == 2 ? (index == 0 ? -1 : 1) * want * 0.42f : 0f;
+                Vector3 at = handTopWorld + new Vector3(side, want * 0.5f + Screen.height * 0.01f, 0);
                 float height = w.CardHeight * w.transform.lossyScale.y;
-                float want = Screen.height * 0.34f;
-                w.RevealOnTheWay(at, Mathf.Clamp(want / Mathf.Max(1f, height), 1.2f, 3.2f));
+                w.RevealOnTheWay(at, Mathf.Clamp(want / Mathf.Max(1f, height), 1.2f, 3.2f), 0.22f, 0.2f);
                 Anim.Busy(Anim.Draw + 0.5f);
             }
         }
@@ -1906,7 +1907,10 @@ namespace MTGFabric.UI
         /// </summary>
         public float Before(StateMessage current, StateMessage next)
         {
-            float resolve = ResolveStrike(current, next);
+            // The top of the stack is resolving: it gets its reading time first, then its effect.
+            bool topLeaves = current != null && next != null && current.stack.Count > 0 && !next.stack.Any(x => x.id == current.stack[0].id);
+            float read = topLeaves ? Mathf.Max(0f, spotlightReadable - Anim.Now) : 0f;
+            float resolve = Mathf.Max(read, ResolveStrike(current, next, read));
             float combat = CombatBefore(current, next);
             // A new turn waits until cards still leaving (a warp exile at end of turn, a death) have landed,
             // then a short breath, so the turn banner never plays on top of them.
@@ -1924,13 +1928,13 @@ namespace MTGFabric.UI
         /// A spell or ability with targets is about to resolve (it is gone from the next state): its effect shoots
         /// from the spotlight to each target first, and the result is applied as it hits. Cause, then effect.
         /// </summary>
-        float ResolveStrike(StateMessage current, StateMessage next)
+        float ResolveStrike(StateMessage current, StateMessage next, float read)
         {
             if (current == null || current.stack.Count == 0) return 0;
             var top = current.stack[0];
             if (top.id == lastStrikeItem || next.stack.Any(x => x.id == top.id)) return 0;
-            if (top.targetCardIds.Count + top.targetPlayerIds.Count == 0) return 0;
-            if (!stackAnchors.TryGetValue(top.id, out var from) || from == null || !from.gameObject.activeInHierarchy) return 0;
+            if (top.targetCardIds.Count + top.targetPlayerIds.Count == 0) { Anim.Mark("strike-skip-notargets"); return 0; }
+            if (!stackAnchors.TryGetValue(top.id, out var from) || from == null || !from.gameObject.activeInHierarchy) { Anim.Mark("strike-skip-noanchor"); return 0; }
             lastStrikeItem = top.id;
             var color = KindColor(StackText.KindOf(top));
             if (top.source != null) color = SpellColor(top.source, color);
@@ -1941,7 +1945,7 @@ namespace MTGFabric.UI
                 var to = Get(cardAnchors, id);
                 if (to == null) continue;
                 var w = to.GetComponent<CardWidget>();
-                ManaOrb.Spawn(fxLayer, origin, to, color, n++ * 0.05f, 46, () =>
+                ManaOrb.Spawn(fxLayer, origin, to, color, read + n++ * 0.05f, 46, () =>
                 {
                     if (w == null) return;
                     w.HitFlash();
@@ -1953,12 +1957,11 @@ namespace MTGFabric.UI
             {
                 var to = Get(playerAnchors, id);
                 if (to == null) continue;
-                ManaOrb.Spawn(fxLayer, origin, to, color, n++ * 0.05f, 46, () => { if (to != null) Juice.Punch(to, 0.2f); Sfx.Play("hit"); });
+                ManaOrb.Spawn(fxLayer, origin, to, color, read + n++ * 0.05f, 46, () => { if (to != null) Juice.Punch(to, 0.2f); Sfx.Play("hit"); });
             }
             if (n == 0) return 0;
-            if (spotlight != null) Juice.Punch(spotlight, 0.08f); // the spell lets go
             Anim.Mark("resolve-strike");
-            return 0.09f + Anim.Strike + 0.05f * (n - 1) + 0.06f; // + a beat to see the hit before the result
+            return read + 0.09f + Anim.Strike + 0.05f * (n - 1) + 0.06f; // + a beat to see the hit before the result
         }
 
         /// <summary>The colour of a spell's effect: its own colour (red for Lightning Bolt...), else the kind's.</summary>
@@ -2006,6 +2009,7 @@ namespace MTGFabric.UI
             }
             if (i == 0) return 0;
             holdAfterSwing = true;
+            arrows.Clear(); // the arrows said who attacks whom; now the cards themselves show it
             Anim.Mark("combat-damage");
             Sfx.Play("spell");
             return CardWidget.StrikeHit + StrikeGap * (i - 1);
@@ -2037,7 +2041,8 @@ namespace MTGFabric.UI
         {
             var w = from != null ? from.GetComponent<CardWidget>() : null;
             if (w == null || to == null) return;
-            Vector2 offset = from.InverseTransformPoint(to.TransformPoint(to.rect.center)) - (Vector3)from.rect.center;
+            // From where the card is drawn now (an attacker already stands forward of its row), not its cell.
+            Vector2 offset = from.InverseTransformPoint(to.TransformPoint(to.rect.center)) - from.InverseTransformPoint(w.Motion.position);
             // Lunge toward it but stop short of its edge (60 px clear): the blow reads, and a player's portrait and
             // life total are never covered.
             float k = to.lossyScale.x / Mathf.Max(0.0001f, from.lossyScale.x);
@@ -2677,8 +2682,17 @@ namespace MTGFabric.UI
                     w.SlideFrom(wasPos, wasHeight / myHeight, wait);
                 else if (playerAnchors.TryGetValue(top.controllerId, out var from) && from != null && myHeight > 1)
                     w.SlideFrom(from.TransformPoint(from.rect.center), from.rect.height * from.lossyScale.y / myHeight, wait);
-                Anim.Busy(wait + Anim.Flight);
-                spotlightArrives = Anim.Now + wait + Anim.Flight;
+                // It arrives big (a showcase you can read), holds a beat, then docks to its place in the spotlight.
+                if (w.Flying)
+                {
+                    float cardW = w.CardHeight * 100f / 140f * w.transform.lossyScale.x;
+                    w.RevealOnTheWay(w.transform.position + Vector3.left * cardW * 0.4f, ShowcaseScale, ShowcaseHold, ShowcaseSettle);
+                }
+                float shown = wait + Anim.Flight + (w.Flying ? ShowcaseHold + ShowcaseSettle : 0f);
+                Anim.Busy(shown);
+                spotlightArrives = Anim.Now + wait + Anim.Flight; // its target arrows grow out as it arrives
+                // Nobody resolves it before you have had time to read it (an opponent passing instantly included).
+                spotlightReadable = Anim.Now + shown + 0.25f;
                 var rt = (RectTransform)w.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
@@ -2698,7 +2712,8 @@ namespace MTGFabric.UI
         /// <summary>The card shown by the spotlight (the source of the top stack item), -1 if none.</summary>
         int spotlightSourceId = -1;
         /// <summary>When the spotlight's card lands (its target arrows grow out after that).</summary>
-        float spotlightArrives;
+        float spotlightArrives, spotlightReadable;
+        const float ShowcaseScale = 1.4f, ShowcaseHold = 0.3f, ShowcaseSettle = 0.2f;
 
         /// <summary>
         /// The spotlighted item left the stack. A spell that went to a graveyard or exile flies there from the
@@ -3440,6 +3455,7 @@ namespace MTGFabric.UI
             caption.rectTransform.anchoredPosition = new Vector2(0, -size * 0.5f - 44);
 
             var flip = coinLayer.gameObject.AddComponent<CoinFlip>();
+            flip.Duration = 1.05f; // a quick spin: it informs, nobody waits on it
             flip.Coin = coin;
             flip.FaceA = winnerFace;
             flip.FaceB = otherFace;
@@ -3450,13 +3466,16 @@ namespace MTGFabric.UI
                 caption.text = mine ? "You won the toss!" : Short(winner.name) + " won the toss";
                 Juice.Appear(caption.gameObject, 0.8f);
                 Sfx.Play("play");
-                if (!stays && coinLayer != null) coinLayer.gameObject.AddComponent<FadeOut>().Duration = 1.6f;
+                if (!stays && coinLayer != null) coinLayer.gameObject.AddComponent<FadeOut>().Duration = 0.9f;
             };
         }
 
         void RefreshDecision()
         {
             CoinTossMoment();
+            // The game has started (hand kept): a coin still showing gets out of the way at once.
+            if (coinLayer != null && !coinStays && session.State != null && session.State.turn > 0 && coinLayer.GetComponent<FadeOut>() == null)
+                coinLayer.gameObject.AddComponent<FadeOut>().Duration = 0.3f;
             if (session.State != null && (session.State.turn > 0 || session.GameOver != null)) { earlyChoice = null; keptHand = false; }
             bool sentEarly = SendEarlyChoice();
             bool waiting = !sentEarly && WaitingMulligan();

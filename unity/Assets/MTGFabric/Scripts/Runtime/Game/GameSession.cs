@@ -131,6 +131,9 @@ namespace MTGFabric.Game
                 {
                     float hold = Pace.After(before, applied);
                     if (hold > 0) { holdUntil = now + hold; break; }
+                    // One game state per frame: each one is drawn (and animated) before the next is applied. Applying
+                    // a burst at once skipped states, e.g. your spell on the stack when the opponent passed at once.
+                    break;
                 }
             }
             if (connection.Status == ConnectionStatus.Closed && FatalError == null && GameOver == null)

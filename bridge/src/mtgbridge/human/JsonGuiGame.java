@@ -244,6 +244,9 @@ public class JsonGuiGame extends AbstractGuiGame {
         if (top == null) return;
         PlayerView by = top.getActivatingPlayer();
         if (by == null || !myPlayerIds.contains(by.getId()) || !passedOwnStackIds.add(top.getId())) return;
+        // The screen gets a state with the spell on the stack before we pass: otherwise the batched updates could
+        // skip it, and the card would go straight from the hand to the graveyard without being shown.
+        sendStateNow();
         IDLE_CHECK.schedule(() -> {
             if (h.getInputQueue().getInput() == input) h.selectButtonOk();
         }, 60, java.util.concurrent.TimeUnit.MILLISECONDS);

@@ -69,7 +69,7 @@ namespace MTGFabric.UI
         int strikeSounds; // 1 = swing played, 2 = hit played
 
         /// <summary>Length of a <see cref="Strike"/> (without its delay); the hit lands at <see cref="StrikeHit"/>.</summary>
-        public const float StrikeLength = 0.62f, StrikeHit = 0.3f;
+        public const float StrikeLength = 0.62f, StrikeHit = 0.3f, HitStop = 0.05f;
 
         Vector2 StrikeOffset()
         {
@@ -83,7 +83,8 @@ namespace MTGFabric.UI
             if (t >= StrikeHit && strikeSounds == 1) { strikeSounds = 2; Sfx.Play("hit"); }
             if (t < 0.14f) k = -0.12f * Mathf.Sin(t / 0.14f * Mathf.PI * 0.5f);           // wind-up: draw back
             else if (t < StrikeHit) { float u = (t - 0.14f) / (StrikeHit - 0.14f); k = Mathf.Lerp(-0.12f, 1f, u * u); } // lunge (accelerating)
-            else { float u = (t - StrikeHit) / (StrikeLength - StrikeHit); k = 1 - (1 - Mathf.Pow(1 - u, 3)); } // recoil home
+            else if (t < StrikeHit + HitStop) k = 1f; // hit-stop: the blow lands and holds for a beat
+            else { float u = (t - StrikeHit - HitStop) / (StrikeLength - StrikeHit - HitStop); k = 1 - (1 - Mathf.Pow(1 - u, 3)); } // recoil home
             return strikeTo * k;
         }
 
@@ -265,13 +266,16 @@ namespace MTGFabric.UI
             if (Flying && !revealing) dropping = true;
         }
 
-        float SlamScale()
+        /// <summary>The squash on contact: wider and flatter for ~60 ms, back to rest by ~180 ms.</summary>
+        Vector2 SlamScale()
         {
-            if (slamAge < 0) return 1f;
+            if (slamAge < 0) return Vector2.one;
             slamAge += Anim.Dt;
-            float t = slamAge / Anim.Land;
-            if (t >= 1f) { slamAge = -1; return 1f; }
-            return 1f - 0.045f * Anim.Bump(Mathf.Min(1f, t * 1.4f)); // a quick squash on contact, back to rest
+            const float length = 0.18f;
+            float t = slamAge / length;
+            if (t >= 1f) { slamAge = -1; return Vector2.one; }
+            float k = t < 0.33f ? Anim.OutQuad(t / 0.33f) : 1f - Anim.OutCubic((t - 0.33f) / 0.67f);
+            return new Vector2(1f + 0.05f * k, 1f - 0.07f * k);
         }
 
         // A reveal on the way: the card stops big at a point (a draw shown to you), holds, then settles into place.
@@ -377,9 +381,9 @@ namespace MTGFabric.UI
         {
             float t = Anim.Smooth(Ease);
             FlightStep(out float flyScale, out float flyLean);
-            float slam = SlamScale();
+            Vector2 slam = SlamScale();
             HitStep();
-            motion.localScale = new Vector3(flyScale * slam * flipWidth, flyScale * slam, 1);
+            motion.localScale = new Vector3(flyScale * slam.x * flipWidth, flyScale * slam.y, 1);
             motion.localRotation = Quaternion.Euler(0, 0, flyLean);
             float shake = 0;
             if (shakeAge >= 0)
