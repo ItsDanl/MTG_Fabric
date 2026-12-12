@@ -514,3 +514,73 @@ namespace MTGFabric.UI
         }
     }
 }
+
+namespace MTGFabric.UI
+{
+    /// <summary>
+    /// A combat blow travelling to a player: a long bright streak (a hot core inside a coloured glow) shoots from the
+    /// attacker to the portrait in a blink, then calls <c>onHit</c> (the portrait shakes, the number pops).
+    /// </summary>
+    public sealed class Slash : MonoBehaviour
+    {
+        RectTransform target;
+        Vector3 from, lastTo;
+        Color color;
+        float age, flight = 0.13f;
+        System.Action onHit;
+        UnityEngine.UI.Image glow, core;
+
+        public static void Spawn(RectTransform layer, Vector3 from, RectTransform target, Color color, System.Action onHit)
+        {
+            if (layer == null || target == null) return;
+            var rt = Ui.Rect(layer, "Slash");
+            rt.position = from;
+            rt.sizeDelta = Vector2.zero;
+            var s = rt.gameObject.AddComponent<Slash>();
+            s.from = from;
+            s.target = target;
+            s.color = color;
+            s.onHit = onHit;
+            s.lastTo = target.TransformPoint(target.rect.center);
+            var c = rt.gameObject.AddComponent<Canvas>();
+            c.overrideSorting = true;
+            c.sortingOrder = 36; // over cards and orbs
+            s.glow = Ui.Panel(rt, "Glow", new Color(color.r, color.g, color.b, 0.9f), false);
+            s.glow.sprite = Theme.Dot;
+            s.glow.raycastTarget = false;
+            s.core = Ui.Panel(rt, "Core", new Color(1f, 0.95f, 0.85f, 1f), false);
+            s.core.sprite = Theme.Dot;
+            s.core.raycastTarget = false;
+            s.Step();
+        }
+
+        void Update()
+        {
+            age += Anim.Dt;
+            Step();
+        }
+
+        void Step()
+        {
+            if (target != null && target.gameObject.activeInHierarchy) lastTo = target.TransformPoint(target.rect.center);
+            float t = Mathf.Clamp01(age / flight);
+            float e = Anim.InCubic(t) * 0.5f + t * 0.5f; // accelerating into the hit
+            Vector3 head = Vector3.Lerp(from, lastTo, e);
+            Vector3 dir = lastTo - from;
+            float k = Mathf.Max(0.0001f, transform.lossyScale.x);
+            float total = dir.magnitude / k;
+            // The streak is long (up to 300 units) behind its head and thins as it arrives.
+            float length = Mathf.Min(300f, total * 0.6f) * (0.4f + 0.6f * Mathf.Sin(Mathf.Min(1f, t * 1.4f) * Mathf.PI * 0.5f));
+            transform.position = head - dir.normalized * (length * 0.5f * k);
+            transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+            glow.rectTransform.sizeDelta = new Vector2(length + 40f, 46f);
+            core.rectTransform.sizeDelta = new Vector2(length, 14f);
+            if (t >= 1f)
+            {
+                onHit?.Invoke();
+                onHit = null;
+                Destroy(gameObject);
+            }
+        }
+    }
+}

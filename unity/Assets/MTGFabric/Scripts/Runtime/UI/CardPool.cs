@@ -188,14 +188,14 @@ namespace MTGFabric.UI
         static readonly Color ExileLight = new Color(0.85f, 0.95f, 1f), WarpViolet = new Color(0.62f, 0.38f, 1f);
 
         /// <summary>The beat before it leaves, so you see it happen where it was (a death, an exile flare).</summary>
-        float Prelude => Mode == Style.Dies ? 0.3f : 0f;
+        float Prelude => Mode == Style.Dies ? 0.2f : 0f;
 
         /// <summary>Exile and warp play where the card was, no travel: each has its own look (a column of light, a
         /// portal it sinks into), about 0.6 s, long enough to read.</summary>
         public const float InPlace = 0.6f;
 
         /// <summary>How long the card's slot stays taken (the row closes the gap after this).</summary>
-        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.3f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
+        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.2f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
 
         UnityEngine.UI.Image shaft;
 

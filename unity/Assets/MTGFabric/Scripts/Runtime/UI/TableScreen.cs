@@ -1982,16 +1982,22 @@ namespace MTGFabric.UI
             if (top.source != null) color = SpellColor(top.source, color);
             var origin = from.TransformPoint(from.rect.center);
             int n = 0;
+            // A creature this spell kills is gone before DamageChanges could show its number: show it at the hit.
+            var alive = new HashSet<int>(next.players.SelectMany(p => p.battlefield).Select(c => c.id));
+            var dealt = System.Text.RegularExpressions.Regex.Match((top.text ?? "") + " " + (top.source?.text ?? ""), @"deals (\d+) damage");
+            int amount = dealt.Success ? int.Parse(dealt.Groups[1].Value) : 0;
             foreach (int id in top.targetCardIds)
             {
                 var to = Get(cardAnchors, id);
                 if (to == null) continue;
                 var w = to.GetComponent<CardWidget>();
+                bool kills = amount > 0 && !alive.Contains(id);
                 ManaOrb.Spawn(fxLayer, origin, to, color, read + n++ * 0.05f, 46, () =>
                 {
                     if (w == null) return;
                     w.HitFlash();
                     w.Shake();
+                    if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 76);
                     Sfx.Play("hit");
                 });
             }
@@ -2078,7 +2084,7 @@ namespace MTGFabric.UI
                 if (dmg <= 0) return;
                 var aw = at.GetComponent<CardWidget>();
                 Vector3 pos = aw != null ? aw.Motion.position : at.TransformPoint(at.rect.center);
-                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 60); });
+                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 76); });
             }
             foreach (int b in a.blockerIds) Kill(b, new[] { a.attackerId });
             if (a.blockerIds.Count > 0) Kill(a.attackerId, a.blockerIds);
@@ -2103,7 +2109,7 @@ namespace MTGFabric.UI
 
         float bannerDelay, bannerEnd, swingingUntil;
         RectTransform phaseStrip;
-        const float BannerLength = 0.88f;
+        const float BannerLength = 0.82f;
         const float BannerHold = 0.74f, StrikeGap = 0.09f, DamageHold = 1.1f, AttackHold = 0.55f;
         string lastSwing;
         bool holdAfterSwing;
@@ -2148,11 +2154,14 @@ namespace MTGFabric.UI
                     // The portrait is looked up again: the table may have been redrawn since the swing started.
                     var target = Get(playerAnchors, playerId);
                     if (w == null || target == null || fxLayer == null) return;
-                    ManaOrb.Spawn(fxLayer, w.Motion.position, target, new Color(1f, 0.3f, 0.22f), 0f, 26, () =>
+                    Slash.Spawn(fxLayer, w.Motion.position, target, new Color(1f, 0.3f, 0.2f), () =>
                     {
                         if (target == null) return;
-                        Juice.Punch(target, 0.22f);
-                        ImpactRing.Spawn(fxLayer, target.TransformPoint(target.rect.center), 150f * root.lossyScale.x, 0f, new Color(1f, 0.35f, 0.25f, 1f));
+                        Juice.Punch(target, 0.35f);
+                        Vector3 at = target.TransformPoint(target.rect.center);
+                        ImpactRing.Spawn(fxLayer, at, 220f, 0f, new Color(1f, 0.35f, 0.25f, 1f));
+                        ImpactRing.Spawn(fxLayer, at, 120f, 0.05f, new Color(1f, 0.9f, 0.8f, 1f));
+                        Sfx.Play("hit");
                     });
                 });
             }
@@ -2237,7 +2246,7 @@ namespace MTGFabric.UI
                         w.PopPowerToughness();
                         w.HitFlash();
                     }
-                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center), before - c.damage, 60);
+                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center), before - c.damage, 76);
                     Anim.Mark("damage");
                     ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.3f, 0f);
                     Sfx.Play("damage");
@@ -2283,7 +2292,7 @@ namespace MTGFabric.UI
                     if (delay == 0) Anim.Mark("mana");
                     // The target card answers each orb: a flash and a little punch as the mana merges in.
                     var hit = target;
-                    ManaOrb.Spawn(fxLayer, source, target, color, delay, Mathf.Clamp(at.rect.width * 0.5f, 36, 46), null, () =>
+                    ManaOrb.Spawn(fxLayer, source, target, color, delay, Mathf.Clamp(at.rect.width * 0.6f, 44, 52), null, () =>
                     {
                         if (hit == null || fxLayer == null) return;
                         var card = (hit == spotlightCardSpot ? spotlight : hit).GetComponentInChildren<CardWidget>();
@@ -2322,7 +2331,7 @@ namespace MTGFabric.UI
                     // Big, on the portrait (art, not information), never over the name or the life total itself.
                     // Yours (at the bottom) rises off the portrait; one at the top edge only drifts a little.
                     bool top = at.position.y > root.position.y;
-                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center), p.life - before, 52, top ? 14f : 52f);
+                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center), p.life - before, 76, top ? 14f : 52f);
                     // The life plate punches and flashes: red for damage, green for life gained.
                     var plate = at.parent != null ? at.parent.Find("Life " + p.id) : null;
                     if (plate != null)
@@ -2839,8 +2848,16 @@ namespace MTGFabric.UI
                 {
                     // Leaves the casting spot once its mana has merged in; the spot empties as it goes.
                     if (manaLandsAt > Anim.Now) wait = Mathf.Max(wait, manaLandsAt - Anim.Now + 0.05f);
-                    w.SlideFrom(castingHolder.position, 1f, wait);
+                    float castHeight = CardWidget.BaseHeight * 1.9f * castingHolder.lossyScale.y;
+                    w.SlideFrom(castingHolder.position, myHeight > 1 ? castHeight / myHeight : 1f, wait);
                     MainThread.After(wait, () => EndCastingLinger());
+                }
+                else if (!spotlightIsSpell && pool.Find(top.sourceCardId) is CardWidget source && source != null)
+                {
+                    // An ability or trigger: its permanent stays where it is and lights up (a copy flying off it to the
+                    // stack read as the card itself leaving); the spotlight opens in place.
+                    float at = wait;
+                    MainThread.After(at, () => { if (source != null) { source.HitFlash(new Color(1f, 0.85f, 0.45f)); Juice.Punch(source.transform, 0.08f); } });
                 }
                 else if (pool.WasAt(top.sourceCardId, out var wasPos, out float wasHeight) && myHeight > 1)
                     w.SlideFrom(wasPos, wasHeight / myHeight, wait);
@@ -2860,12 +2877,17 @@ namespace MTGFabric.UI
                 spotlight.gameObject.SetActive(true);
                 Juice.Appear(spotlight.gameObject, 0.85f); // grows in (per frame, not per state message)
                 // The panel comes in with its card (never its text alone while the card waits its turn).
-                spotlight.GetComponent<AppearOnEnable>().Play(wait + Anim.Flight * 0.6f);
+                spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight * 0.85f : wait);
                 // ...but the card itself is seen the whole way: it flies in from where it was, it never fades in.
-                var own = Ui.GetOrAdd<CanvasGroup>(w.gameObject);
-                own.ignoreParentGroups = true;
-                own.blocksRaycasts = false; // (the panel decides what is clickable: the group goes once it has landed)
-                MainThread.After(wait + Anim.Flight + 0.3f, () => { if (own != null) Object.Destroy(own); });
+                if (spotlightIsSpell)
+                {
+                    var own = Ui.GetOrAdd<CanvasGroup>(w.gameObject);
+                    own.ignoreParentGroups = true;
+                    own.blocksRaycasts = false; // (the panel decides what is clickable: the group goes once it has landed)
+                    // Unseen until it sets off (it waits at its start, where the spell may still stand being paid for).
+                    if (wait > 0.01f) { own.alpha = 0f; MainThread.After(wait, () => { if (own != null) own.alpha = 1f; }); }
+                    MainThread.After(wait + Anim.Flight + 0.3f, () => { if (own != null) Object.Destroy(own); });
+                }
             }
             spotlight.gameObject.SetActive(true);
             spotlightHolder.SetAsLastSibling();
@@ -3382,7 +3404,7 @@ namespace MTGFabric.UI
                     if (a.defenderIsPlayer && defender != null && atPlayer.TryGetValue(a.defenderId, out var group) && group.Count > 1)
                     {
                         float k = defender.lossyScale.x / Mathf.Max(0.0001f, root.lossyScale.x);
-                        float span = Mathf.Min(defender.rect.width * k * 0.8f, 46f * (group.Count - 1));
+                        float span = Mathf.Min(200f, Mathf.Max(defender.rect.width * k, 64f * (group.Count - 1)));
                         int idx = group.IndexOf(a.attackerId);
                         shift = new Vector2(group.Count > 1 ? -span / 2 + span * idx / (group.Count - 1) : 0, 0);
                     }
@@ -3553,7 +3575,7 @@ namespace MTGFabric.UI
             // the table only dims lightly behind it (you keep seeing your cards).
             var scrim = Ui.Panel(root, "Turn Banner", new Color(0, 0, 0, 0), false);
             Ui.Stretch(scrim.rectTransform);
-            var band = Ui.Panel(scrim.transform, "Ribbon", new Color(0.02f, 0.03f, 0.04f, 0.88f), false);
+            var band = Ui.Panel(scrim.transform, "Ribbon", new Color(0.02f, 0.03f, 0.04f, 0.97f), false);
             band.sprite = Theme.Soft; // soft edges: a band of shadow, not a hard box
             band.type = Image.Type.Sliced;
             var ribbon = band.rectTransform;
@@ -3575,14 +3597,14 @@ namespace MTGFabric.UI
             var tint = Ui.Panel(ribbon, "Side Glow", new Color(side.r, side.g, side.b, 0.55f), false);
             tint.sprite = Theme.Soft;
             tint.type = Image.Type.Sliced;
-            tint.rectTransform.anchorMin = new Vector2(0.22f, 0.08f);
-            tint.rectTransform.anchorMax = new Vector2(0.78f, 0.92f);
+            tint.rectTransform.anchorMin = new Vector2(0.1f, 0.08f);
+            tint.rectTransform.anchorMax = new Vector2(0.9f, 0.92f);
             tint.rectTransform.sizeDelta = Vector2.zero;
             var sweep = Ui.Panel(ribbon, "Sweep", new Color(1f, 0.95f, 0.85f, 0f), false);
             sweep.sprite = Theme.Dot;
             sweep.raycastTarget = false;
             sweep.rectTransform.anchorMin = sweep.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-            sweep.rectTransform.sizeDelta = new Vector2(260, 150);
+            sweep.rectTransform.sizeDelta = new Vector2(120, 190);
             var t = Ui.Text(ribbon, text.ToUpperInvariant(), 60, color, TextAlignmentOptions.Center);
             if (Theme.Display != null) t.font = Theme.Display;
             t.fontStyle = FontStyles.Bold;
@@ -3601,6 +3623,7 @@ namespace MTGFabric.UI
             if (firstBannerAt < 0) firstBannerAt = Anim.Now;
             var motion = scrim.gameObject.AddComponent<TurnBannerMotion>();
             motion.Sweep = sweep;
+            motion.Glow = tint;
             motion.Init(scrim, ribbon, t, group, bannerDelay);
             banner = scrim.rectTransform;
         }
@@ -4433,9 +4456,10 @@ namespace MTGFabric.UI
         RectTransform ribbon;
         TextMeshProUGUI text;
         CanvasGroup group;
-        public Image Sweep;
+        public Image Sweep, Glow;
+        Color glowColor = Color.clear;
         float age;
-        const float Open = 0.18f, Hold = 0.5f, Close = 0.2f;
+        const float Open = 0.18f, Hold = 0.44f, Close = 0.2f;
 
         public void Init(Image scrim, RectTransform ribbon, TextMeshProUGUI text, CanvasGroup group, float delay = 0)
         {
@@ -4464,19 +4488,25 @@ namespace MTGFabric.UI
             ribbon.localScale = new Vector3(open, 1f - 0.35f * close, 1);
             scrim.color = new Color(0, 0, 0, 0.32f * open * (1 - close));
             // The words arrive spaced out and draw together as they settle (then drift a touch while held).
-            float settle = Anim.OutQuint(Mathf.Clamp01((a - 0.03f) / 0.26f));
+            float settle = Anim.OutCubic(Mathf.Clamp01((a - 0.02f) / 0.24f));
             text.transform.localScale = Vector3.one * Mathf.Lerp(1.08f, 1f, settle);
             text.characterSpacing = Mathf.Lerp(28f, 6f, settle) + 2f * Mathf.Clamp01((a - Open) / Hold);
             text.alpha = settle * (1 - close);
             // The words glide in from the left, hold, and leave to the right: the turn passes on.
-            text.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-70f, 0f, settle) + 90f * close * close, 0);
+            text.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-120f, 0f, settle) + 160f * close, 0);
+            if (Glow != null)
+            {
+                // The side's colour comes up as the band opens (at a sliver it read as a blocky plate).
+                if (glowColor == Color.clear) glowColor = Glow.color;
+                Glow.color = new Color(glowColor.r, glowColor.g, glowColor.b, glowColor.a * open * open * (1 - close));
+            }
             if (Sweep != null)
             {
                 // One streak of light runs across the band while it opens and settles.
-                float u = Mathf.Clamp01((a - 0.06f) / 0.5f);
+                float u = Mathf.Clamp01((a - 0.04f) / 0.32f);
                 float width = ribbon.rect.width;
                 Sweep.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-200f, width + 200f, Anim.InOutCubic(u)), 0);
-                Sweep.color = new Color(1f, 0.95f, 0.85f, 0.35f * Mathf.Sin(u * Mathf.PI));
+                Sweep.color = new Color(1f, 0.95f, 0.85f, 0.8f * Mathf.Sin(u * Mathf.PI));
             }
             group.alpha = Mathf.Sqrt(open) * (1 - close * close); // fades in as it opens: no dark slab first
         }

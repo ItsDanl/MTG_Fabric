@@ -100,7 +100,8 @@ namespace MTGFabric.UI
             Vector2 b = layer.InverseTransformPoint(to.TransformPoint(to.rect.center));
             if ((b - a).magnitude < 30) return;
             // Several arrows at one target (attackers at a player) land side by side, so they can be counted.
-            if (pendingShift != Vector2.zero) b += pendingShift;
+            // (sideways to the arrow, so they spread across the target however the arrows come in)
+            if (pendingShift.x != 0) { var d = (b - a).normalized; b += new Vector2(-d.y, d.x) * pendingShift.x; }
             // Stop at the target's edge, not its middle: the head never covers what it points at (a life total,
             // the card's art). Pointer targets (dragging) have no size and keep their point.
             float k = to.lossyScale.x / Mathf.Max(0.0001f, layer.lossyScale.x);
