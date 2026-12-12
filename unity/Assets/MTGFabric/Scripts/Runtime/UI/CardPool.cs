@@ -198,7 +198,7 @@ namespace MTGFabric.UI
         public static float SlotHold(Style mode) => mode == Style.Dies ? 0.2f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
 
         UnityEngine.UI.Image shaft;
-        bool flared, sentSpark;
+        bool flared, sentSpark, ashed;
 
         void Start()
         {
@@ -307,6 +307,12 @@ namespace MTGFabric.UI
             if (Mode == Style.Exiled) SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.8f, 1f, t)));
             float fadeStart = Mode == Style.Dies ? 0.75f : 0.75f;
             if (group != null) group.alpha = t < fadeStart ? 1f : 1f - (t - fadeStart) / (1f - fadeStart);
+            if (Mode == Style.Dies && !ashed && t >= 0.55f && fxLayer != null)
+            {
+                // The body crumbles: grey ash specks drift up off the card as it fades.
+                ashed = true;
+                Sparks.Burst(fxLayer, transform.position, new Color(0.62f, 0.58f, 0.55f, 0.9f), 14, 40f, 46f, 8f);
+            }
             if (t >= 1f)
             {
                 if (Mode != Style.Plain) ImpactRing.Spawn(fxLayer, to, endHeight * 1.6f, 0f,
@@ -338,6 +344,9 @@ namespace MTGFabric.UI
                     flared = true;
                     ImpactRing.Spawn(fxLayer, from, FromHeight * 1.5f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0f, new Color(1f, 0.9f, 0.6f));
                     ImpactRing.Spawn(fxLayer, from, FromHeight * 0.9f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.06f, Color.white);
+                    ImpactRing.Spawn(fxLayer, from, FromHeight * 2.1f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.12f, new Color(1f, 0.82f, 0.4f));
+                    // Gold motes rise into the light with it.
+                    Sparks.Burst(fxLayer, from, new Color(1f, 0.88f, 0.5f, 1f), 16, 50f, 110f, 9f);
                 }
                 if (!sentSpark && local >= 0.32f && Target != null)
                 {

@@ -469,7 +469,7 @@ namespace MTGFabric.UI
             }
             if (t >= 1f)
             {
-                ImpactRing.Spawn(layer, to, size * (onHit != null ? 5f : 4f), 0f, color);
+                ImpactRing.Spawn(layer, to, size * (onHit != null ? 4f : 2.6f), 0f, color);
                 // A bright burst where it merges in (a second, tighter white ring), so the arrival reads.
                 ImpactRing.Spawn(layer, to, size * 2.2f, 0f, Color.Lerp(color, Color.white, 0.6f));
                 onHit?.Invoke();
@@ -573,14 +573,83 @@ namespace MTGFabric.UI
             float length = Mathf.Min(300f, total * 0.6f) * (0.4f + 0.6f * Mathf.Sin(Mathf.Min(1f, t * 1.4f) * Mathf.PI * 0.5f));
             transform.position = head - dir.normalized * (length * 0.5f * k);
             transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
-            glow.rectTransform.sizeDelta = new Vector2(length + 40f, 46f);
-            core.rectTransform.sizeDelta = new Vector2(length, 14f);
+            glow.rectTransform.sizeDelta = new Vector2(length + 60f, 70f);
+            core.rectTransform.sizeDelta = new Vector2(length, 22f);
             if (t >= 1f)
             {
                 onHit?.Invoke();
                 onHit = null;
                 Destroy(gameObject);
             }
+        }
+    }
+}
+
+namespace MTGFabric.UI
+{
+    /// <summary>Small glowing specks that burst out and drift (ash from a death, gold motes from an exile).</summary>
+    public sealed class Sparks : MonoBehaviour
+    {
+        UnityEngine.UI.Image img;
+        Vector2 velocity;
+        Color color;
+        float age, life;
+
+        public static void Burst(RectTransform layer, Vector3 at, Color color, int count, float spread, float rise, float size = 12f)
+        {
+            if (layer == null) return;
+            for (int i = 0; i < count; i++)
+            {
+                var im = Ui.Panel(layer, "Mote", color, false);
+                im.sprite = Theme.Dot;
+                im.raycastTarget = false;
+                float ang = Random.Range(0f, Mathf.PI * 2f);
+                float r = Random.Range(0.2f, 1f) * spread;
+                im.transform.position = at + new Vector3(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r * 0.6f, 0) * layer.lossyScale.x;
+                im.rectTransform.sizeDelta = Vector2.one * size * Random.Range(0.6f, 1.4f);
+                var m = im.gameObject.AddComponent<Sparks>();
+                m.img = im;
+                m.color = color;
+                m.life = Random.Range(0.4f, 0.7f);
+                m.velocity = new Vector2(Mathf.Cos(ang) * Random.Range(20f, 70f), rise * Random.Range(0.6f, 1.3f));
+            }
+        }
+
+        void Update()
+        {
+            age += Anim.Dt;
+            float k = age / life;
+            if (k >= 1f) { Destroy(gameObject); return; }
+            transform.position += (Vector3)(velocity * Anim.Dt) * transform.lossyScale.x;
+            velocity *= 1f - 2.5f * Anim.Dt;
+            img.color = new Color(color.r, color.g, color.b, color.a * (1f - k * k));
+        }
+    }
+
+    /// <summary>A short shake of the whole table (a heavy hit): decays fast, never drifts.</summary>
+    public sealed class ScreenShake : MonoBehaviour
+    {
+        RectTransform rt;
+        Vector2 home;
+        float age = -1, strength;
+
+        public static void Play(RectTransform table, float pixels)
+        {
+            if (table == null) return;
+            var s = Ui.GetOrAdd<ScreenShake>(table.gameObject);
+            if (s.age < 0) { s.rt = table; s.home = table.anchoredPosition; }
+            s.age = 0;
+            s.strength = Mathf.Max(s.strength * 0.5f, pixels);
+        }
+
+        void Update()
+        {
+            if (age < 0) return;
+            age += Anim.Dt;
+            const float length = 0.2f;
+            if (age >= length) { rt.anchoredPosition = home; age = -1; strength = 0; return; }
+            float d = strength * (1f - age / length);
+            rt.anchoredPosition = home + new Vector2(Mathf.Sin(age * 90f) * d, Mathf.Cos(age * 73f) * d * 0.6f);
         }
     }
 }

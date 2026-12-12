@@ -120,6 +120,7 @@ namespace MTGFabric.UI
             this.onMenu = onMenu;
             this.onRematch = onRematch;
             var table = Ui.Panel(canvas, "Table", Color.white);
+            tableRoot = table.rectTransform;
             table.sprite = Theme.TableSurface();
             root = Ui.Stretch(table.rectTransform);
             Build();
@@ -2018,6 +2019,8 @@ namespace MTGFabric.UI
                     if (w == null) return;
                     w.HitFlash();
                     w.Shake();
+                    arrows.Clear(); // the arrow has done its job: the hit replaces it
+                    Sparks.Burst(fxLayer, w.Motion.position, Color.Lerp(color, Color.white, 0.3f), 10, 26f, 50f, 10f);
                     if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 84, 22f).Follow(w.Motion);
                     Sfx.Play("hit");
                 });
@@ -2179,7 +2182,7 @@ namespace MTGFabric.UI
             Vector3 wanted = world;
             world = KeepOffStrip(w, fromWorld, world);
             // A blow cut short by the strip draws back further first, so the swing still has a visible throw.
-            Vector3 back = (wanted - world).magnitude > 4f ? -wanted.normalized * w.CardHeight * lossy * 0.24f : Vector3.zero;
+            Vector3 back = atPlayer || (wanted - world).magnitude > 4f ? -wanted.normalized * w.CardHeight * lossy * 0.26f : Vector3.zero;
             w.Strike(from.InverseTransformVector(world), delay, from.InverseTransformVector(back));
             Ui.GetOrAdd<DrawOnTop>(w.gameObject).For(delay + CardWidget.StrikeLength);
             if (atPlayer)
@@ -2196,6 +2199,8 @@ namespace MTGFabric.UI
                         Juice.Punch(target, 0.35f);
                         Vector3 at = target.TransformPoint(target.rect.center);
                         ImpactRing.Spawn(fxLayer, at, 220f, 0f, new Color(1f, 0.35f, 0.25f, 1f));
+                        Sparks.Burst(fxLayer, at, new Color(1f, 0.55f, 0.3f, 1f), 10, 30f, 60f, 10f);
+                        ScreenShake.Play(tableRoot, 7f);
                         ImpactRing.Spawn(fxLayer, at, 120f, 0.05f, new Color(1f, 0.9f, 0.8f, 1f));
                         Sfx.Play("hit");
                     });
@@ -2204,7 +2209,16 @@ namespace MTGFabric.UI
             else
             {
                 // Both sides of a clash flash at the moment of contact.
-                MainThread.After(delay + CardWidget.StrikeHit, () => { if (w != null) w.HitFlash(); });
+                MainThread.After(delay + CardWidget.StrikeHit, () =>
+                {
+                    if (w == null) return;
+                    w.HitFlash();
+                    if (share > 0.5f && fxLayer != null) // once per clash (the attacker's side)
+                    {
+                        Sparks.Burst(fxLayer, w.Motion.position, new Color(1f, 0.8f, 0.5f, 1f), 9, 24f, 40f, 9f);
+                        ScreenShake.Play(tableRoot, 4f);
+                    }
+                });
             }
         }
 
@@ -4169,6 +4183,7 @@ namespace MTGFabric.UI
             if (me.battlefield.Any(x => x.id == id)) return "battlefield";
             return session.FindCard(id) != null ? "elsewhere" : null;
         }
+        RectTransform tableRoot;
         RectTransform castingHolder;
         int castingShownId = -1;
         bool castingLingers;
