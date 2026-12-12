@@ -19,6 +19,38 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void TheFirstFightIsARivalWithAStarterDeck()
+        {
+            var roster = Enemies.Load(ContentRoot);
+            var starters = DeckFile.Starters(ContentRoot);
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                var run = new RunState { seed = seed, status = RunState.Status.Map };
+                run.heroes.Add(new Hero { id = "ana", starterDeck = "Adventure - Low Green" });
+                EncounterDeck.Deal(run, roster, ContentRoot); // floor 1 is always a fight floor
+                var fights = run.hand.Where(n => n.kind == Encounter.Kinds.Battle).ToList();
+                Assert.IsNotEmpty(fights);
+                foreach (var n in fights)
+                {
+                    StringAssert.StartsWith("starters/", n.deck, "the first fight uses a starter deck");
+                    Assert.IsTrue(File.Exists(Path.Combine(ContentRoot, "campaign", n.deck)), n.deck);
+                    StringAssert.DoesNotContain("Low Green", n.deck, "never the deck a hero is playing");
+                    StringAssert.StartsWith("Rival ", n.enemy);
+                    Assert.That(n.life, Is.InRange(8, 14));
+                    Assert.IsNotEmpty(n.colors);
+                }
+                CollectionAssert.AllItemsAreUnique(fights.Select(n => n.deck), "a different rival on each card");
+
+                // Once the team has fought, enemies come from the roster again.
+                run.path.Add(fights[0]);
+                run.floor = 1;
+                EncounterDeck.Deal(run, roster, ContentRoot);
+                Assert.IsTrue(run.hand.Where(n => n.IsFight).All(n => !n.deck.StartsWith("starters/")));
+            }
+            Assert.Greater(starters.Count, 10);
+        }
+
+        [Test]
         public void EveryFightCardGetsAnEnemyOfItsTier()
         {
             var roster = Enemies.Load(ContentRoot);
@@ -32,6 +64,7 @@ namespace MTGFabric.Tests
                     EncounterDeck.Deal(run, roster, ContentRoot);
                     foreach (var n in run.hand.Where(n => n.IsFight))
                     {
+                        if (n.deck.StartsWith("starters/")) continue; // the first fight's rival (its own test below)
                         var e = roster.First(x => x.name == n.enemy);
                         Assert.IsTrue(File.Exists(Path.Combine(ContentRoot, "campaign", n.deck)), e.name + ": deck missing");
                         Assert.AreEqual(Balance.Emblems(n.kind), n.emblems.Count);

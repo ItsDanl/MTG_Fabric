@@ -100,7 +100,7 @@ namespace MTGFabric.Campaign
             var seat = new GameSetup.Seat
             {
                 deck = Path.Combine(contentRoot, "campaign", deck),
-                team = 2, life = life, name = enemy.name,
+                team = 2, life = life, name = node.enemy ?? enemy.name, // a rival (first fight) isn't in the roster
             };
             seat.emblems = node.emblems != null && node.emblems.Count > 0
                 ? node.emblems.ToList()

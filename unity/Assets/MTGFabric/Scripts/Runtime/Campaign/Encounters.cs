@@ -193,11 +193,16 @@ namespace MTGFabric.Campaign
             var hand = new List<Encounter>();
             var usedEnemies = new HashSet<string>(run.met);
             var usedEvents = new HashSet<string>();
+            // The team's first fight is against a rival with a starter deck like their own (a fair, quick start),
+            // never one a hero is playing, and a different one on each card.
+            bool firstFight = !run.path.Any(p => p.IsFight);
+            var usedStarters = new HashSet<string>(run.heroes.Select(h => h.starterDeck).Where(s => s != null));
 
             Encounter Make(string kind)
             {
                 var e = new Encounter { id = run.nextId++, kind = kind, floor = f };
-                if (e.IsFight && !Arm(e, roster, contentRoot, usedEnemies, heroes, rng)) e = new Encounter { id = e.id, kind = Encounter.Kinds.Event, floor = f };
+                bool rival = firstFight && kind == Encounter.Kinds.Battle && ArmRival(e, contentRoot, usedStarters, heroes, rng);
+                if (e.IsFight && !rival && !Arm(e, roster, contentRoot, usedEnemies, heroes, rng)) e = new Encounter { id = e.id, kind = Encounter.Kinds.Event, floor = f };
                 if (e.kind == Encounter.Kinds.Event)
                 {
                     var open = Rooms.Events.Keys.Where(k => !usedEvents.Contains(k)).OrderBy(k => k).ToList();
@@ -300,6 +305,35 @@ namespace MTGFabric.Campaign
         }
 
         /// <summary>Gives a fight card its enemy, deck, life, emblems and art. False if no enemy fits.</summary>
+        /// <summary>
+        /// The first fight's enemy: a rival adventurer playing a random starter deck (content/campaign/starters), so the
+        /// run opens with a fair fight instead of one of Forge's tuned enemy decks. Battle life, no emblems beyond the
+        /// usual. False (a normal enemy instead) if the starters can't be read.
+        /// </summary>
+        static bool ArmRival(Encounter e, string contentRoot, HashSet<string> used, int heroes, Random rng)
+        {
+            if (contentRoot == null) return false;
+            var starters = DeckFile.Starters(contentRoot);
+            var options = starters.Keys.Where(k => !used.Contains(k)).OrderBy(k => k).ToList();
+            if (options.Count == 0) options = starters.Keys.OrderBy(k => k).ToList();
+            if (options.Count == 0) return false;
+            string pick = options[rng.Next(options.Count)];
+            used.Add(pick);
+            var cards = DeckFile.ReadMain(starters[pick]);
+            e.enemy = "Rival " + DeckFile.ShortName(pick) + " Adventurer";
+            e.deck = "starters/" + Path.GetFileName(starters[pick]); // relative to content/campaign, like enemy decks
+            e.colors = string.Concat(new[] { ("Plains", 'W'), ("Island", 'U'), ("Swamp", 'B'), ("Mountain", 'R'), ("Forest", 'G') }
+                .Where(b => cards.Contains(b.Item1)).Select(b => b.Item2));
+            e.life = Balance.EnemyLife(RivalLife, e.kind, e.floor, heroes);
+            e.emblems = CampaignFight.Emblems.OrderBy(_ => rng.Next()).Take(Balance.Emblems(e.kind, heroes)).ToList();
+            e.keyCards = DeckFile.KeyCards(cards, 4);
+            e.art = e.keyCards.FirstOrDefault();
+            return true;
+        }
+
+        /// <summary>A rival's base life before the team scaling (clamped to the first floors' battle range, 8-14).</summary>
+        public const int RivalLife = 12;
+
         static bool Arm(Encounter e, List<Enemy> roster, string contentRoot, HashSet<string> used, int heroes, Random rng)
         {
             if (roster == null || roster.Count == 0) return false;

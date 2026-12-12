@@ -376,6 +376,10 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   the shop opens (`CampaignHost.FightOver`). In the shop, LOOK AHEAD shows them (read-only, `DrawLookAhead`; a
   screen-only toggle) and BACK TO SHOP returns. A hero who pressed Leave can come back in while anyone is still
   shopping (option "back", `Rooms.BackToShop`; no new message). The vote starts once everyone has left.
+- **First fight = a rival with a starter deck (2026-12-12, cloud, not yet compiled in Unity).** Until the team has
+  fought once, battle cards get a "Rival <colours> Adventurer" playing a random starter deck that no hero is using
+  (`EncounterDeck.ArmRival`, base life `RivalLife` 12, scaled as usual). Difficulty still changes only starting
+  health and lives (Dan's rule).
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
