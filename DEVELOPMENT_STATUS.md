@@ -372,6 +372,10 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   `RightClickMenu`; options from `CampaignScreen.MenuFor`): Put in shared, Take, Add to deck, Open, Equip, Take off.
   Uses the existing share/grab/card/equip messages (no protocol change). The DECK button is now a big gold
   "EDIT DECK" with a red badge counting my unopened packs and a pulsing halo while I have any.
+- **Shop look-ahead (2026-12-12, cloud, not yet compiled in Unity).** The host deals the next floor's cards when
+  the shop opens (`CampaignHost.FightOver`). In the shop, LOOK AHEAD shows them (read-only, `DrawLookAhead`; a
+  screen-only toggle) and BACK TO SHOP returns. A hero who pressed Leave can come back in while anyone is still
+  shopping (option "back", `Rooms.BackToShop`; no new message). The vote starts once everyone has left.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

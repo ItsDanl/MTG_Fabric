@@ -154,6 +154,7 @@ namespace MTGFabric.UI
             preview?.Hide();
             bool canBuild = CampaignRules.CanBuildDecks(run) && run.Hero(session.MyHeroId) != null;
             if (!canBuild) deckOpen = false;
+            if (!Rooms.IsShop(run)) peekAhead = false; // looking ahead only lasts while the shop is open
             deckButton.gameObject.SetActive(canBuild && !deckOpen);
             RedrawDeckBadge(run);
             if (deckOpen) { DrawDeck(run); return; }
@@ -614,6 +615,16 @@ namespace MTGFabric.UI
         {
             if (preview == null) preview = HoverPreview.Create(root);
             preview.Hide();
+            // Slay the Spire's map peek: look at the next floor's cards, then come back to the shop.
+            var peek = Ui.Button(body, peekAhead ? "‹  BACK TO SHOP" : "LOOK AHEAD  ›", () => { peekAhead = !peekAhead; Redraw(); }, 19,
+                peekAhead ? "Back to shop" : "Look ahead");
+            if (peekAhead) Ui.Primary(peek); else Theme.Ghost(peek);
+            var prt = (RectTransform)peek.transform;
+            prt.anchorMin = prt.anchorMax = prt.pivot = new Vector2(1, 1);
+            prt.sizeDelta = new Vector2(230, 48);
+            Tooltip.Attach(peek.GetComponent<Image>(), peekAhead ? "<b>Back to the shop</b>"
+                : "<b>Look ahead</b>\n<color=#C9CED8>See the next floor's encounters, then come back to shop.</color>");
+            if (peekAhead) { DrawLookAhead(run); return; }
             var t = Ui.Text(body, "Shop", 40, Theme.Gold, TextAlignmentOptions.TopLeft);
             if (Theme.Display != null) t.font = Theme.Display;
             Ui.Anchor(t.rectTransform, 0, 0.9f, 0.5f, 1);
@@ -623,7 +634,15 @@ namespace MTGFabric.UI
                 16, Theme.TextDim, TextAlignmentOptions.BottomLeft);
             Ui.Anchor(a.rectTransform, 0, 0.86f, 0.75f, 0.92f);
 
-            if (!run.choices.TryGetValue(session.MyHeroId, out var options)) { Waiting(run); return; }
+            if (!run.choices.TryGetValue(session.MyHeroId, out var options))
+            {
+                // I left, someone else is still shopping: I can still change my mind.
+                Waiting(run, 0, 0.35f, 1, 0.75f);
+                var back = Ui.Button(body, "<b>Back to shop</b>\n<size=15><color=#9AA3B5>Changed your mind? Shop some more</color></size>",
+                    () => session.Choose("back"), 20, "Option Back to shop");
+                Ui.Anchor((RectTransform)back.transform, 0.38f, 0.2f, 0.62f, 0.3f);
+                return;
+            }
 
             // Stalls: a tab per card type and one for equipment (campaign gear); each holds about 30.
             var tabs = Ui.Rect(body, "Stalls");
@@ -648,6 +667,57 @@ namespace MTGFabric.UI
             Ui.Anchor(bar, 0, 0, 1, 0.12f);
             Ui.HRow(bar, 16, 0, TextAnchor.MiddleCenter);
             foreach (string id in options) OptionButton(bar, run, id, 260, 70);
+        }
+
+        /// <summary>In the shop: looking at the next floor's cards instead of the stalls (only on this screen, not sent).</summary>
+        bool peekAhead;
+
+        /// <summary>
+        /// The shop's look-ahead: the next floor's encounter cards (dealt when the shop opened), to read but not vote on
+        /// yet; the vote starts once everyone has left the shop. The button top right goes back to the stalls.
+        /// </summary>
+        void DrawLookAhead(RunState run)
+        {
+            bool boss = run.floor >= Balance.Floors;
+            bool fightFloor = !boss && EncounterDeck.IsFightFloor(run, run.floor);
+            var head = Ui.Text(body, $"<size=15><color=#8A93A6><cspace=0.4em>LOOKING AHEAD  ·  FLOOR {Mathf.Min(run.floor + 1, Balance.Floors)} OF {Balance.Floors}</cspace></color></size>\n" +
+                (boss ? "The boss awaits" : fightFloor ? "Your next foes" : "The roads ahead"), 42, Theme.Gold, TextAlignmentOptions.Center, "Heading");
+            if (Theme.Display != null) head.font = Theme.Display;
+            Ui.Anchor(head.rectTransform, 0.2f, 0.855f, 0.8f, 1);
+            var sub = Ui.Text(body, "You'll vote on these once everyone has left the shop.", 17, Theme.TextDim, TextAlignmentOptions.Center);
+            Ui.Anchor(sub.rectTransform, 0.05f, 0.81f, 0.95f, 0.855f);
+            DrawJourney(run, 0.0f, 0.1f);
+
+            var area = Ui.Rect(body, "Ahead");
+            Ui.Anchor(area, 0, 0.155f, 1, 0.8f);
+            if (run.hand.Count == 0)
+            {
+                var none = Ui.Text(area, "The next floor hasn't been dealt yet.", 22, Theme.TextDim, TextAlignmentOptions.Center);
+                Ui.Stretch(none.rectTransform);
+                return;
+            }
+            Canvas.ForceUpdateCanvases();
+            var size = area.rect.size;
+            int n = run.hand.Count;
+            const float gap = 34;
+            float cardH = Mathf.Min(size.y - 24, (size.x * 0.94f - gap * (n - 1)) / n * EncounterCard.Ratio, boss ? 560 : 520);
+            float cardW = cardH / EncounterCard.Ratio;
+            for (int i = 0; i < n; i++)
+            {
+                var e = run.hand[i];
+                var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), run.curse, CampaignRules.IsSolo(run));
+                var holder = Ui.Rect(area, "Ahead " + e.id);
+                holder.anchorMin = holder.anchorMax = holder.pivot = new Vector2(0.5f, 0.5f);
+                holder.sizeDelta = new Vector2(cardW, cardH);
+                holder.anchoredPosition = new Vector2((i - (n - 1) / 2f) * (cardW + gap), 0);
+                var card = EncounterCard.Build(holder, e, text, cardW);
+                card.anchorMin = card.anchorMax = new Vector2(0.5f, 0.5f);
+                card.anchoredPosition = Vector2.zero;
+                var info = EncounterCard.Info(e, text);
+                var cardRt = card;
+                Hover.Attach(card.gameObject, () => { Sfx.Play("hover"); preview.ShowDetails(info, cardRt); }, () => preview.Hide());
+                Juice.Appear(card.gameObject, 0.94f);
+            }
         }
 
         const string GearStall = "Equipment";

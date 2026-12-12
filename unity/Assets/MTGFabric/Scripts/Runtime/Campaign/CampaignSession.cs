@@ -341,6 +341,8 @@ namespace MTGFabric.Campaign
             {
                 CampaignRules.PayEveryone(Run, CampaignRules.GoldFor(node?.kind, Run, rng)); // each hero gets it all
                 StockShop();
+                // Deal the next floor now, so heroes can look ahead from the shop (the vote starts once all have left).
+                if (Run.hand.Count == 0) EncounterDeck.Deal(Run, Enemies.Load(contentRoot), contentRoot);
             }
             Publish();
         }

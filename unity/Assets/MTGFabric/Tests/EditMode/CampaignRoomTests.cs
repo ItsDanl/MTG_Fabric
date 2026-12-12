@@ -135,6 +135,24 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void ALeftHeroCanComeBackToTheShopWhileItIsOpen()
+        {
+            var run = At(Encounter.Kinds.Battle);
+            Rooms.OpenShop(run);
+            Assert.IsTrue(Rooms.Choose(run, "ana", "leave", new Random(1)));
+            Assert.IsFalse(run.choices.ContainsKey("ana"));
+            Assert.IsTrue(Rooms.Choose(run, "ana", "back", new Random(1)), "Ben is still shopping: Ana can go back in");
+            CollectionAssert.Contains(run.choices["ana"], "leave");
+            Assert.IsFalse(Rooms.Choose(run, "ana", "back", new Random(1)), "already in the shop");
+            Assert.IsFalse(Rooms.Choose(run, "ai1", "back", new Random(1)), "AI allies don't shop");
+
+            Assert.IsTrue(Rooms.Choose(run, "ana", "leave", new Random(1)));
+            Assert.IsTrue(Rooms.Choose(run, "ben", "leave", new Random(1)));
+            Assert.AreEqual(RunState.Status.Map, run.status, "everyone left: the shop closes and the vote starts");
+            Assert.IsFalse(Rooms.Choose(run, "ana", "back", new Random(1)), "the shop is closed");
+        }
+
+        [Test]
         public void BloodAltarNeverKills()
         {
             var run = At(Encounter.Kinds.Event);

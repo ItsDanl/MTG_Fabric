@@ -73,6 +73,7 @@ namespace MTGFabric.Campaign
             new RoomOption("heal", "Healer", $"+{ShopHeal} HP · {ShopHealPrice} gold"),
             new RoomOption("reroll", "Reroll", ""),
             new RoomOption("leave", "Leave", ""),
+            new RoomOption("back", "Back to shop", "Changed your mind? Shop some more"),
             new RoomOption("glade.rest", "Rest a while", "Heal 3 HP"),
             new RoomOption("glade.forage", "Forage", "+10 gold"),
             new RoomOption("altar.offer", "Offer blood", "−3 HP, +30 gold"),
@@ -136,7 +137,8 @@ namespace MTGFabric.Campaign
         }
 
         /// <summary>
-        /// The shop after every won fight: one shelf for the team (cards found by the host, see
+        /// The shop after every won fight (the host also deals the next floor's cards at once, so heroes can look ahead
+        /// from the shop and come back, Slay the Spire style): one shelf for the team (cards found by the host, see
         /// <see cref="CampaignHost"/>; equipment). Everyone shops with their own gold; the team moves on when all left.
         /// </summary>
         public static void OpenShop(RunState run)
@@ -173,9 +175,22 @@ namespace MTGFabric.Campaign
         /// <summary>A hero's own gold (0 for nobody).</summary>
         public static int Gold(Hero hero) => hero?.gold ?? 0;
 
+        /// <summary>
+        /// Shop: a hero who pressed Leave comes back in, as long as someone else is still shopping (the shop is still
+        /// open). Sent as the option "back", so no new message is needed.
+        /// </summary>
+        public static bool BackToShop(RunState run, string heroId)
+        {
+            var hero = run.Hero(heroId);
+            if (!IsShop(run) || hero == null || hero.ai || run.choices.ContainsKey(heroId)) return false;
+            run.choices[heroId] = new List<string> { "reroll", "heal", "leave" };
+            return true;
+        }
+
         /// <summary>A hero picks an option. Prices come out of that hero's own gold. Everything but the shop's healer and reroll finishes their visit.</summary>
         public static bool Choose(RunState run, string heroId, string optionId, Random rng, IList<Item> items = null, string contentRoot = null)
         {
+            if (optionId == "back") return BackToShop(run, heroId);
             var hero = run.Hero(heroId);
             if (run.status != RunState.Status.Room || hero == null || !run.choices.TryGetValue(heroId, out var options) ||
                 !options.Contains(optionId)) return false;
