@@ -367,6 +367,11 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - **Starter packs (2026-12-12, cloud, not yet compiled in Unity).** Every human hero starts a run owed
   `CampaignRules.StarterPacks` (3) packs (`Hero.packsOwed`, saved). `CampaignHost.PrepPacks` makes them with the
   usual Forge generator and hands them out as they arrive (`DeliverOwedPacks`), after any packs a won fight waits for.
+- **Right-click menu + EDIT DECK button (2026-12-12, cloud, not yet compiled in Unity).** In the campaign deck
+  builder, right-click any card, pack or piece of gear for its options (`UI/Inventory.cs` `RightClick` +
+  `RightClickMenu`; options from `CampaignScreen.MenuFor`): Put in shared, Take, Add to deck, Open, Equip, Take off.
+  Uses the existing share/grab/card/equip messages (no protocol change). The DECK button is now a big gold
+  "EDIT DECK" with a red badge counting my unopened packs and a pulsing halo while I have any.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

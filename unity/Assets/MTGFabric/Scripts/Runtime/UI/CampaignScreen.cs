@@ -28,6 +28,8 @@ namespace MTGFabric.UI
         string shownInvite;
         readonly Action leave;
         readonly Button deckButton;
+        readonly Image deckBadge, deckGlow;
+        readonly TextMeshProUGUI deckBadgeText;
         bool deckOpen;
         float deckScroll = 1, teamScroll = 1;
 
@@ -55,21 +57,37 @@ namespace MTGFabric.UI
             heroBar.anchorMin = new Vector2(0, 1);
             heroBar.anchorMax = new Vector2(1, 1);
             heroBar.pivot = new Vector2(0.5f, 1);
-            heroBar.sizeDelta = new Vector2(-180, 64);
+            heroBar.sizeDelta = new Vector2(-460, 64); // room for Leave (left) and EDIT DECK (right)
             heroBar.anchoredPosition = new Vector2(0, -12);
             Ui.HRow(heroBar, 12, 0, TextAnchor.MiddleCenter);
 
             body = Ui.Rect(root, "Body");
             Ui.Stretch(body, 40, 30, 40, 96);
 
-            // Deck building, any time between fights: top right.
-            deckButton = Ui.Button(root, "DECK", () => { deckOpen = !deckOpen; Redraw(); }, 18, "Deck");
-            Theme.Ghost(deckButton);
+            // Deck building, any time between fights: a big gold button top right, so nobody misses it. A badge counts
+            // my unopened packs (see RedrawDeckBadge).
+            deckButton = Ui.Primary(Ui.Button(root, Icons.Game(Icons.Cards) + "  EDIT DECK", () => { deckOpen = !deckOpen; Redraw(); }, 20, "Deck"));
             var drt = (RectTransform)deckButton.transform;
             drt.anchorMin = drt.anchorMax = drt.pivot = new Vector2(1, 1);
-            drt.sizeDelta = new Vector2(120, 44);
-            drt.anchoredPosition = new Vector2(-16, -16);
-            Tooltip.Attach(deckButton.GetComponent<Image>(), "<b>Your deck</b>");
+            drt.sizeDelta = new Vector2(200, 54);
+            drt.anchoredPosition = new Vector2(-16, -14);
+            Tooltip.Attach(deckButton.GetComponent<Image>(), "<b>Edit your deck</b>\n<color=#C9CED8>Open packs, swap cards, wear gear, and share things with the team (right-click anything).</color>");
+            deckBadge = Ui.Round(Ui.Panel(deckButton.transform, "Badge", Theme.Hex("#E5484D"), false));
+            var bart = deckBadge.rectTransform;
+            bart.anchorMin = bart.anchorMax = bart.pivot = new Vector2(1, 1);
+            bart.sizeDelta = new Vector2(30, 26);
+            bart.anchoredPosition = new Vector2(8, 10);
+            deckBadgeText = Ui.Text(deckBadge.transform, "", 15, Color.white, TextAlignmentOptions.Center);
+            Ui.Stretch(deckBadgeText.rectTransform);
+            deckBadgeText.fontStyle = FontStyles.Bold;
+            // A soft gold halo behind the button (drawn first, so the button sits on it).
+            deckGlow = Ui.Round(Ui.Panel(root, "Deck glow", new Color(1f, 0.82f, 0.4f, 0.45f), false));
+            var grt = deckGlow.rectTransform;
+            grt.anchorMin = grt.anchorMax = grt.pivot = new Vector2(1, 1);
+            grt.sizeDelta = drt.sizeDelta + new Vector2(14, 14);
+            grt.anchoredPosition = drt.anchoredPosition + new Vector2(7, 7);
+            deckGlow.transform.SetSiblingIndex(deckButton.transform.GetSiblingIndex());
+            deckGlow.gameObject.AddComponent<Pulse>();
             session.Changed += Redraw;
             Cards.PreferredPrintings.Changed += ArtChanged;
             Redraw();
@@ -78,6 +96,7 @@ namespace MTGFabric.UI
         public void Hide()
         {
             PackOpening.Close();
+            RightClickMenu.Close();
             root.gameObject.SetActive(false);
         }
 
@@ -134,9 +153,9 @@ namespace MTGFabric.UI
             Ui.Clear(body);
             preview?.Hide();
             bool canBuild = CampaignRules.CanBuildDecks(run) && run.Hero(session.MyHeroId) != null;
-            deckButton.gameObject.SetActive(canBuild && !deckOpen);
             if (!canBuild) deckOpen = false;
             deckButton.gameObject.SetActive(canBuild && !deckOpen);
+            RedrawDeckBadge(run);
             if (deckOpen) { DrawDeck(run); return; }
             if (session.Problem != null) { Centre(session.Problem, Theme.TextDim, 24); return; }
             switch (run.status)
@@ -150,6 +169,15 @@ namespace MTGFabric.UI
                 default: DrawCrossroads(run); break;
             }
             FillTextFaces();
+        }
+
+        /// <summary>The EDIT DECK badge: how many unopened packs I have (hidden at 0); the button glows while I have any.</summary>
+        void RedrawDeckBadge(RunState run)
+        {
+            int packs = run.Hero(session.MyHeroId)?.packs.Count ?? 0;
+            deckBadge.gameObject.SetActive(packs > 0);
+            deckGlow.gameObject.SetActive(packs > 0 && deckButton.gameObject.activeSelf);
+            deckBadgeText.text = packs.ToString();
         }
 
         void Centre(string text, Color color, float size)
@@ -917,7 +945,7 @@ namespace MTGFabric.UI
             krt.anchorMin = krt.anchorMax = krt.pivot = new Vector2(1, 1);
             krt.sizeDelta = new Vector2(40, 46);
             krt.anchoredPosition = new Vector2(-160, 0);
-            Tooltip.Attach(keys, "<b>Shortcuts</b>\n<color=#C9CED8>Click  move one copy\n+ / −  one copy in / out\nP  card art\n/  filter team cards\nTab  deck stats\nEsc  done</color>");
+            Tooltip.Attach(keys, "<b>Shortcuts</b>\n<color=#C9CED8>Click  move one copy\nRight-click  share, take, open, equip...\n+ / −  one copy in / out\nP  card art\n/  filter team cards\nTab  deck stats\nEsc  done</color>");
 
             var deckHead = Ui.Text(body, $"YOUR DECK  <color={countColour}>{me.deck.Count}/{need}</color>" + (problems.Count > 0 ? "   <color=#E5A04D>" + problems[0] + "</color>" : ""),
                 15, Theme.TextDim, TextAlignmentOptions.BottomLeft);
@@ -1001,6 +1029,60 @@ namespace MTGFabric.UI
             Keep(teamScrollRect, () => teamScroll, v => teamScroll = v);
         }
 
+        /// <summary>
+        /// The right-click menu for a card, pack or piece of equipment, by where it lies: everything you can do with it
+        /// (the same things a click or a drag does, plus "Put in shared"), so nobody has to discover dragging.
+        /// </summary>
+        List<(string label, Action act)> MenuFor(string kind, string what, string from, Pack pack = null)
+        {
+            var run = session.Run;
+            var me = run.Hero(session.MyHeroId);
+            var menu = new List<(string label, Action act)>();
+            if (me == null || !CampaignRules.CanBuildDecks(run)) return menu;
+            bool deckFull = me.deck.Count >= CampaignRules.DeckLimit(me);
+            void Share() => session.Share(kind, what);
+            void Take() => session.Grab(kind, what);
+            switch (kind)
+            {
+                case CampaignRules.Kinds.Card:
+                    if (from == From.Deck)
+                    {
+                        menu.Add(("Move to my cards", () => Move(what, false)));
+                        // Out of the deck first, so it's the deck's copy that goes (not a spare one in my cards).
+                        menu.Add(("Put in shared", () => { session.MoveCard(what, false); Share(); }));
+                    }
+                    else if (from == From.Mine)
+                    {
+                        if (!deckFull) menu.Add(("Add to deck", () => Move(what, true)));
+                        menu.Add(("Put in shared", () => Share()));
+                    }
+                    else if (from == From.Shared)
+                    {
+                        menu.Add(("Take", () => Take()));
+                        if (!deckFull) menu.Add(("Take into my deck", () => Move(what, true)));
+                    }
+                    break;
+                case CampaignRules.Kinds.Pack:
+                    if (from == From.Mine)
+                    {
+                        if (pack != null) menu.Add(("Open", () => PackOpening.Show(root.parent, pack, () => session.OpenPack(pack.id))));
+                        menu.Add(("Put in shared", () => Share()));
+                    }
+                    else if (from == From.Shared) menu.Add(("Take", () => Take()));
+                    break;
+                case CampaignRules.Kinds.Item:
+                    if (from == From.Mine) { menu.Add(("Equip", () => session.Equip(what))); menu.Add(("Put in shared", () => Share())); }
+                    else if (from == From.Worn) { menu.Add(("Take off", () => session.Unequip(what))); menu.Add(("Put in shared", () => Share())); }
+                    else if (from == From.Shared)
+                    {
+                        menu.Add(("Take", () => Take()));
+                        menu.Add(("Take and equip", () => { session.Grab(kind, what); session.Equip(what); }));
+                    }
+                    break;
+            }
+            return menu;
+        }
+
         /// <summary>Where a card or pack lies in the deck builder (and so what clicking or dragging it does).</summary>
         static class From
         {
@@ -1043,6 +1125,7 @@ namespace MTGFabric.UI
                 Tooltip.Attach(tile.GetComponent<Image>(), "<b>" + p.setName + "</b>  " + p.set);
                 if (from == From.Mine) Ui.Clickable(tile.gameObject, () => PackOpening.Show(root.parent, p, () => session.OpenPack(p.id)));
                 else Ui.Clickable(tile.gameObject, () => session.Grab(CampaignRules.Kinds.Pack, p.id));
+                RightClick.Attach(tile.gameObject, () => MenuFor(CampaignRules.Kinds.Pack, p.id, from, p));
             }
         }
 
@@ -1072,13 +1155,14 @@ namespace MTGFabric.UI
             var t = Ui.Text(tile.transform, "<b>" + name + "</b>\n<size=80%><color=#8A93A6>" + (item?.slot ?? "") + "</color>" + hp + "</size>", 13, Theme.Text, TextAlignmentOptions.MidlineLeft);
             Ui.Stretch(t.rectTransform, 8, 2, 6, 2);
             t.raycastTarget = false;
-            string action = from == From.Mine ? "Click to equip" : from == From.Worn ? "Click to take off" : "Click to take";
+            string action = (from == From.Mine ? "Click to equip" : from == From.Worn ? "Click to take off" : "Click to take") + " · right-click for more";
             Tooltip.Attach(tile, "<b>" + name + "</b>" + (item?.about != null ? "\n" + item.about : "") + "\n<color=#8A93A6>" + action + "</color>");
             Draggable.Attach(tile.gameObject, CampaignRules.Kinds.Item, name, from);
             string n = name;
             if (from == From.Shared) Ui.Clickable(tile.gameObject, () => { Sfx.Play("select"); session.Grab(CampaignRules.Kinds.Item, n); });
             else if (from == From.Mine) Ui.Clickable(tile.gameObject, () => { Sfx.Play("confirm"); session.Equip(n); });
             else if (from == From.Worn) Ui.Clickable(tile.gameObject, () => { Sfx.Play("select"); session.Unequip(n); });
+            RightClick.Attach(tile.gameObject, () => MenuFor(CampaignRules.Kinds.Item, n, from));
             return tile;
         }
 
@@ -1175,6 +1259,7 @@ namespace MTGFabric.UI
                     if (from == From.Shared) Ui.Clickable(tile.gameObject, () => { Sfx.Play("draw"); session.Grab(CampaignRules.Kinds.Card, name); });
                     else if (canMove) Ui.Clickable(tile.gameObject, () => Move(name, !inDeck));
                     else Ui.GetOrAdd<CanvasGroup>(tile.gameObject).alpha = 0.6f;
+                    RightClick.Attach(tile.gameObject, () => MenuFor(CampaignRules.Kinds.Card, name, from));
                 }
             }
         }

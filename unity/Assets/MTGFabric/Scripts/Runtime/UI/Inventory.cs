@@ -67,6 +67,95 @@ namespace MTGFabric.UI
         }
     }
 
+    /// <summary>
+    /// Right-click on something (a card, a pack, a piece of equipment) to get a small menu of what you can do with it:
+    /// "Put in shared", "Take", "Add to deck", "Open", "Equip"... The options are asked for at the moment of the click,
+    /// so they always match the run as it is then. Left clicks and drags are left alone.
+    /// </summary>
+    public sealed class RightClick : MonoBehaviour, IPointerClickHandler
+    {
+        /// <summary>What the menu offers: a label and what it does. Empty or null: no menu.</summary>
+        public Func<List<(string label, Action act)>> Options;
+
+        public static RightClick Attach(GameObject go, Func<List<(string label, Action act)>> options)
+        {
+            var r = Ui.GetOrAdd<RightClick>(go);
+            r.Options = options;
+            return r;
+        }
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Right) return; // a left click is the object's own click
+            var options = Options?.Invoke();
+            if (options == null || options.Count == 0) return;
+            RightClickMenu.Show(transform, e.position, e.pressEventCamera, options);
+        }
+    }
+
+    /// <summary>
+    /// The menu itself: a dark list of buttons at the pointer, over everything. Clicking an option does it and closes
+    /// the menu; clicking anywhere else (left or right) just closes it. Only one is open at a time.
+    /// </summary>
+    public static class RightClickMenu
+    {
+        static RectTransform open;
+
+        public static bool IsOpen => open != null;
+
+        public static void Show(Transform from, Vector2 screenPos, Camera cam, List<(string label, Action act)> options)
+        {
+            Close();
+            var canvas = from.GetComponentInParent<Canvas>().rootCanvas;
+            var canvasRect = (RectTransform)canvas.transform;
+
+            // A see-through layer over the whole screen: a click on it closes the menu.
+            var blocker = Ui.Panel(canvasRect, "Right-click menu", new Color(0, 0, 0, 0.001f));
+            open = Ui.Stretch(blocker.rectTransform);
+            Stage.Layer(open, 150); // over views and the hover preview (100), under tooltips (200)
+            open.gameObject.AddComponent<CloseOnAnyClick>();
+
+            const float width = 220, rowHeight = 40, pad = 6;
+            var menu = Ui.Round(Ui.Panel(open, "Menu", new Color(0.06f, 0.08f, 0.11f, 0.98f)));
+            var o = Ui.GetOrAdd<Outline>(menu.gameObject);
+            o.effectColor = new Color(0.91f, 0.72f, 0.35f, 0.45f); // a thin gold edge
+            var mrt = menu.rectTransform;
+            mrt.anchorMin = mrt.anchorMax = new Vector2(0.5f, 0.5f);
+            mrt.pivot = new Vector2(0, 1); // the top-left corner sits at the pointer
+            float height = options.Count * rowHeight + (options.Count - 1) * 4 + pad * 2;
+            mrt.sizeDelta = new Vector2(width, height);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPos, cam, out var p);
+            // Keep it on screen: open to the left / upwards near the right or bottom edge.
+            var half = canvasRect.rect.size / 2;
+            if (p.x + width > half.x) p.x -= width;
+            if (p.y - height < -half.y) p.y += height;
+            mrt.anchoredPosition = p;
+            Ui.VCol(mrt, 4, (int)pad);
+
+            foreach (var (label, act) in options)
+            {
+                var a = act;
+                var b = Ui.Button(mrt, label, () => { Close(); Sfx.Play("select"); a(); }, 16, "Menu " + label);
+                Theme.Ghost(b);
+                b.GetComponentInChildren<TextMeshProUGUI>().alignment = TextAlignmentOptions.MidlineLeft;
+                Ui.Size(b, -1, rowHeight);
+            }
+            Juice.Appear(menu.gameObject, 0.92f);
+        }
+
+        public static void Close()
+        {
+            if (open != null) UnityEngine.Object.Destroy(open.gameObject);
+            open = null;
+        }
+
+        /// <summary>On the see-through layer: any click that misses the menu's buttons closes it.</summary>
+        sealed class CloseOnAnyClick : MonoBehaviour, IPointerClickHandler
+        {
+            public void OnPointerClick(PointerEventData e) => Close();
+        }
+    }
+
     /// <summary>A place things can be dropped on (the deck, my things, the shared things); lights up under a drag.</summary>
     public sealed class DropZone : MonoBehaviour, IDropHandler, IPointerEnterHandler, IPointerExitHandler
     {
