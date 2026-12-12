@@ -405,8 +405,17 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   clickable again only when the spotlighted item can be targeted (`selectableStackIds`). "Always pass / yes / no"
   stay full size and clickable (`CanvasGroup.ignoreParentGroups`). The top-right toasts are smaller (300 wide,
   14 pt), sit under the gear, let clicks through (no more click-to-dismiss) and fade under the pointer. Hand cards
-  show ~65% above the screen edge (`HandHidden` 0.55 → 0.35); `HandCard.HoverLift` 120 → 95 so a lifted card ends
-  where it did.
+  show fully, a little above the screen edge, just under your playmat (`HandHidden` 0.55 → -0.1, `HandCard.HoverLift`
+  120 → 40); a big hand's fan dips at most 12 px at its ends (`HandCard.MaxFanDrop`), so no card sinks off screen.
+- **Yes/no questions centre-stage, in plain words (2026-12-12, cloud, Unity + bridge not yet compiled).** Every Forge
+  InputConfirm (dredge and other optional replacement effects, "may" triggers incl. madness / miracle, free casts
+  such as cascade / discover, optional payments such as shock lands / echo, top or bottom, binary choices) used to
+  show in the prompt banner with Yes / No on the corner buttons. The bridge now marks them (`prompt.question`,
+  `JsonGuiGame.showPromptMessage`); `TableScreen.ShowQuestion` asks them like a request dialog (card left, peek eye,
+  question, answers right under it). `Game/QuestionText.cs` words them ("Draw or dredge?" / "Draw a card" /
+  "Dredge Golgari Thug"), also for request `confirm`s; unknown questions get Forge's text cleaned. EditMode
+  `QuestionTextTests` (11, pass under .NET 8 in the cloud). Lists (kicker / buyback / entwine optional costs, modes,
+  delve) already used the centred request dialog. Needs an **engine** update too (bridge jar).
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

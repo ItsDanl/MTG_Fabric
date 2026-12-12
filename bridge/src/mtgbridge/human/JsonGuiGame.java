@@ -211,6 +211,13 @@ public class JsonGuiGame extends AbstractGuiGame {
         m.addProperty("playerId", playerView == null ? -1 : playerView.getId());
         m.addProperty("message", message == null ? "" : message);
         if (card != null) m.addProperty("cardId", card.getId());
+        // Forge's yes/no questions (InputConfirm: optional replacement effects such as dredge, "may" triggers, free
+        // casts, optional payments, top-or-bottom...) look like any prompt with two buttons. Marking them lets the
+        // client ask them centre-stage with plain wording. InputConfirm is already on the input stack when it
+        // shows its message (InputSyncronizedBase.showAndWait pushes it first).
+        if (getGameController() instanceof forge.player.PlayerControllerHuman h
+                && h.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputConfirm)
+            m.addProperty("question", true);
         client.send(m);
     }
 

@@ -216,6 +216,8 @@ namespace MTGFabric.Protocol
         public int playerId = -1;
         public string message = "";
         public int? cardId;
+        /// <summary>True for Forge's yes/no questions (InputConfirm): OK = yes, Cancel = no.</summary>
+        public bool question;
     }
 
     public sealed class ButtonState

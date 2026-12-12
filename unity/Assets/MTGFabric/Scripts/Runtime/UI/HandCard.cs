@@ -20,8 +20,9 @@ namespace MTGFabric.UI
         public static bool Held { get; private set; }
 
         /// <summary>How far a hovered hand card rises and how much it grows (the preview sits above it).</summary>
-        public const float HoverLift = 95f, HoverScale = 1.4f; // 95: the hand sits ~25 px higher than before, the lifted card ends where it did
+        public const float HoverLift = 40f, HoverScale = 1.4f; // 40: the hand now sits fully on screen, so a small rise is enough
         const float Ease = 18f;
+        const float MaxFanDrop = 12f;
         /// <summary>How far above the hand a card must be dropped to count as "play it".</summary>
         const float PlayDistance = 60f;
 
@@ -48,7 +49,9 @@ namespace MTGFabric.UI
             float k = index - (count - 1) / 2f;
             float step = Mathf.Min(4f, 28f / Mathf.Max(1, count));
             h.fanAngle = -k * step;
-            h.fanDrop = k * k * step * 0.8f;
+            // The ends dip at most MaxFanDrop px: with a big hand the square used to push the outer cards off screen.
+            float kMax = Mathf.Max(1, (count - 1) / 2f);
+            h.fanDrop = (k / kMax) * (k / kMax) * Mathf.Min(MaxFanDrop, kMax * kMax * step * 0.8f);
             if (!fresh) return;
             // Own canvas so a lifted card draws above its neighbours without changing the layout order.
             h.sortCanvas = widget.gameObject.AddComponent<Canvas>();

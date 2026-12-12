@@ -215,7 +215,10 @@ A snapshot is sent before every prompt/request and after board changes (at most 
 
 ### `prompt`: what Forge is asking you right now
 `{"type":"prompt","playerId":0,"message":"Priority: Player 1 ...\nPhase: Main phase, precombat\nStack: Empty","cardId":57}`
-`cardId` is present when the prompt is about a specific card. The message is human-readable English text: show it, don't parse it
+`cardId` is present when the prompt is about a specific card. `"question":true` marks Forge's yes/no questions
+(InputConfirm: optional replacement effects like dredge, "may" triggers, free casts, optional payments, top or bottom):
+OK = yes / the first answer, Cancel = no / the second, with the labels in `buttons`. The client asks these centre-stage
+(`QuestionText` words them). The message is human-readable English text: show it, don't parse it
 (the scripted test client does some text matching, but Unity should drive its UI from `buttons`, `selection` and `state`).
 
 ### `buttons`

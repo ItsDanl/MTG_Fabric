@@ -265,7 +265,8 @@ namespace MTGFabric.UI
             Ui.Stretch(commandZone);
             Ui.HRow(commandZone, -HandCell * 0.5f, 0, TextAnchor.MiddleCenter);
 
-            // Cards sit low, about a third below the screen's edge as if held (Arena); hovering lifts one fully into view.
+            // Cards sit fully on screen, a little above its bottom edge and just under your playmat (the user: cards
+            // sunk into the edge were hard to read). HandHidden is negative: the share of a card the hand is raised by.
             myHand = Ui.Rect(hand, "Cards");
             myHand.anchorMin = Vector2.zero;
             myHand.anchorMax = new Vector2(1, 0);
@@ -475,8 +476,9 @@ namespace MTGFabric.UI
         /// smaller, which leaves room for big boards. Popups and menus keep their size.
         /// </summary>
         const float TableScale = 0.7f;
-        /// <summary>A hand card's cell (square: fits a card upright or tapped) and the share of it below the screen's edge.</summary>
-        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = 0.35f;
+        /// <summary>A hand card's cell (square: fits a card upright or tapped) and the share of it below the screen's edge
+        /// (negative = raised that share above the edge).</summary>
+        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = -0.1f;
         /// <summary>Library and graveyard piles: card size, and the gap between them.</summary>
         const float PileScale = 0.6f, OpponentPileScale = 0.45f, PileGap = 8;
         /// <summary>The hand starts after your badge and piles; your commander ends it, left of the main button.</summary>
@@ -2730,7 +2732,21 @@ namespace MTGFabric.UI
         bool Decision()
         {
             string ok = session.Buttons.ok.label ?? "";
-            return session.PendingRequest == null && (session.Buttons.ok.enabled && (ok == "Keep" || ok == "Play") || Tucking() || ChoosingStarter());
+            return session.PendingRequest == null && (session.Buttons.ok.enabled && (ok == "Keep" || ok == "Play") || Tucking() || ChoosingStarter()
+                || ForgeQuestion());
+        }
+
+        /// <summary>
+        /// Forge's yes/no questions (InputConfirm: dredge and other optional replacement effects, "may" triggers,
+        /// free casts, optional payments, top or bottom...) used to sit in the prompt banner with Yes / No on the main
+        /// buttons in the corner. They are asked centre-stage instead (ShowQuestion). The engine marks them
+        /// (prompt.question); an older engine without the mark is recognised by Forge's Yes / No labels.
+        /// </summary>
+        bool ForgeQuestion()
+        {
+            var b = session.Buttons;
+            if (session.PendingRequest != null || session.Prompt == null || !b.ok.enabled || !b.cancel.enabled) return false;
+            return session.Prompt.question || (b.ok.label == "Yes" && b.cancel.label == "No");
         }
 
         /// <summary>
@@ -2993,6 +3009,11 @@ namespace MTGFabric.UI
                 }
                 return;
             }
+            if (ForgeQuestion())
+            {
+                ShowQuestion();
+                return;
+            }
             string heading = b.ok.label == "Keep" ? "Keep this hand?"
                 : b.ok.label == "Play" ? "Play first or draw?"
                 : System.Text.RegularExpressions.Regex.Replace((session.Prompt?.message ?? "").Split('\n')[0], @"card\(s\)", "cards");
@@ -3028,6 +3049,31 @@ namespace MTGFabric.UI
             var okB = Ui.Primary(Ui.Button(row, okLabel, () => { if (okLabel == "Keep") keptHand = true; session.PressOk(); }, 26, "Decision OK"));
             okB.interactable = b.ok.enabled;
             Ui.Size(okB, 340);
+        }
+
+        /// <summary>
+        /// One of Forge's yes/no questions, asked like a request dialog: the card it is about on the left (with the
+        /// eye to peek at the table), a short question and a line on what it means (QuestionText), and the two answers
+        /// right under them, named for what they do ("Draw a card" / "Dredge Golgari Thug"). OK = yes, Cancel = no.
+        /// </summary>
+        void ShowQuestion()
+        {
+            var b = session.Buttons;
+            var q = QuestionText.Describe(session.Prompt.message, b.ok.label, b.cancel.label);
+            var about = session.Prompt.cardId.HasValue ? session.FindCard(session.Prompt.cardId.Value) : null;
+            var col = Stage.Column(decision, about);
+            Stage.Title(col, Icons.Symbols(q.Title), string.IsNullOrEmpty(q.Detail) ? null : Icons.Symbols(q.Detail));
+
+            // The answers sit right under the words (not in the screen's corner): the dark one left, the gold one right.
+            var row = Ui.Rect(col, "Choices");
+            Ui.HRow(row, 20, 4, TextAnchor.MiddleCenter);
+            Ui.Size(row, -1, 72);
+            var no = Ui.Button(row, Icons.Symbols(q.No), () => session.PressCancel(), 22, "Question No");
+            Ui.Size(no, Mathf.Max(240, no.GetComponentInChildren<TextMeshProUGUI>().preferredWidth + 60));
+            var yes = Ui.Button(row, Icons.Symbols(q.Yes), () => session.PressOk(), 22, "Question Yes");
+            Ui.Size(yes, Mathf.Max(240, yes.GetComponentInChildren<TextMeshProUGUI>().preferredWidth + 60));
+            // Forge's default answer is gold (focusOk: usually yes).
+            if (b.focusOk) { Ui.Primary(yes); Theme.Ghost(no); } else { Ui.Primary(no); Theme.Ghost(yes); }
         }
 
         /// <summary>

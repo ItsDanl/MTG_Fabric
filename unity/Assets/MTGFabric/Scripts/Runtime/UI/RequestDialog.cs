@@ -76,6 +76,15 @@ namespace MTGFabric.UI
                 title = "Send commander to command zone?";
                 message = null;
             }
+            else if (r.kind == "confirm" && r.options.Count == 2 && !string.IsNullOrEmpty(message))
+            {
+                // Same plain wording as the yes/no questions asked through the prompt (TableScreen.ShowQuestion).
+                var q = QuestionText.Describe(message, r.options[0].label, r.options[1].label);
+                title = q.Title;
+                message = string.IsNullOrEmpty(q.Detail) ? null : q.Detail;
+                r.options[0].label = q.Yes;
+                r.options[1].label = q.No;
+            }
             Stage.Title(col, title, message);
 
             switch (r.kind)
