@@ -307,7 +307,7 @@ namespace MTGFabric.UI
         public FloatingNumber Lasting(float seconds) { Life = Mathf.Max(0.3f, seconds); return this; }
 
         /// <summary>Goes at once (quick shrink and fade): a newer number takes its place.</summary>
-        public void Dismiss() { if (leaveAge < 0) leaveAge = 0; }
+        public void Dismiss() { if (this != null) Destroy(gameObject); } // a hard cut: two numbers never overlap
 
         Transform follow;
         Vector3 followStart, lastFollow;

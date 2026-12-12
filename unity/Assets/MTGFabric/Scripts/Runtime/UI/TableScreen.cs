@@ -2181,7 +2181,7 @@ namespace MTGFabric.UI
                 var aw = at.GetComponent<CardWidget>();
                 Vector3 pos = aw != null ? aw.Motion.position : at.TransformPoint(at.rect.center);
                 var motion = aw != null ? aw.Motion : null; // (becomes the leaving ghost: the number goes as it moves off)
-                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 84, 22f).Lasting(0.6f).Follow(motion); });
+                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 84, 22f).Lasting(0.5f).Follow(motion); });
             }
             foreach (int b in a.blockerIds) Kill(b, new[] { a.attackerId });
             if (a.blockerIds.Count > 0) Kill(a.attackerId, a.blockerIds);
@@ -2238,7 +2238,7 @@ namespace MTGFabric.UI
             {
                 // Straight forward in its own lane (several attackers at one portrait never converge into a pile).
                 float dir = Mathf.Sign(toWorld.y - fromWorld.y);
-                world = new Vector3(0, dir * w.CardHeight * 0.5f * lossy, 0);
+                world = new Vector3(0, dir * w.CardHeight * 0.75f * lossy, 0);
             }
             else
             {
@@ -2249,7 +2249,7 @@ namespace MTGFabric.UI
                 world = len > 0.01f ? d / len * Mathf.Min(gap * share, 2f * w.CardHeight * lossy) : Vector3.zero;
             }
             Vector3 wanted = world;
-            world = KeepOffStrip(w, fromWorld, world);
+            if (!atPlayer) world = KeepOffStrip(w, fromWorld, world); // a blow at a player may cross the strip: it is brief
             // A blow cut short by the strip draws back further first, so the swing still has a visible throw.
             Vector3 back = atPlayer || (wanted - world).magnitude > 4f ? -wanted.normalized * w.CardHeight * lossy * 0.26f : Vector3.zero;
             w.Strike(from.InverseTransformVector(world), delay, from.InverseTransformVector(back));
@@ -2392,7 +2392,7 @@ namespace MTGFabric.UI
                     }
                     // On the card that was hit, where it is drawn (a blocker may still be mid-swing), above its stats.
                     Vector3 hitAt = w != null ? w.Motion.position : at.TransformPoint(at.rect.center);
-                    FloatingNumber.Spawn(fxLayer, hitAt + Vector3.up * (w != null ? w.CardHeight * w.transform.lossyScale.y * 0.12f : 0f), before - c.damage, 84, 22f).Lasting(0.7f).Follow(w != null ? w.Motion : null);
+                    FloatingNumber.Spawn(fxLayer, hitAt + Vector3.up * (w != null ? w.CardHeight * w.transform.lossyScale.y * 0.12f : 0f), before - c.damage, 84, 22f).Lasting(0.5f).Follow(w != null ? w.Motion : null);
                     Anim.Mark("damage");
                     ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.3f, 0f);
                     Sfx.Play("damage");
@@ -2480,18 +2480,33 @@ namespace MTGFabric.UI
                     // Combat damage already shown blow by blow: no second, summed number.
                     bool shown = blowsShown.TryGetValue(p.id, out int blows) && blows == before - p.life;
                     blowsShown.Remove(p.id);
-                    if (!shown) FloatingNumber.Spawn(fxLayer, LifeNumberAt(at), p.life - before, 92, top ? 10f : 40f);
-                    // The life plate punches and flashes: red for damage, green for life gained.
-                    var plate = at.parent != null ? at.parent.Find("Life " + p.id) : null;
-                    if (plate != null)
+                    int id = p.id, life = p.life;
+                    System.Action show = () =>
                     {
-                        Juice.Punch(plate, 0.35f);
-                        var flashImg = Ui.Panel(plate, "Life Flash", p.life < before ? new Color(1f, 0.25f, 0.25f, 0.7f) : new Color(0.3f, 1f, 0.5f, 0.6f), false);
-                        Ui.Round(flashImg);
-                        Ui.Stretch(flashImg.rectTransform);
-                        flashImg.gameObject.AddComponent<FadeOut>().Duration = 0.6f;
+                        if (at == null) return;
+                        if (!shown) FloatingNumber.Spawn(fxLayer, LifeNumberAt(at), life - before, 92, top ? 10f : 40f);
+                        if (lifeLabels.TryGetValue(id, out var label) && label != null) label.text = life.ToString();
+                        // The life plate punches and flashes: red for damage, green for life gained.
+                        var plate = at.parent != null ? at.parent.Find("Life " + id) : null;
+                        if (plate != null)
+                        {
+                            Juice.Punch(plate, 0.35f);
+                            var flashImg = Ui.Panel(plate, "Life Flash", life < before ? new Color(1f, 0.25f, 0.25f, 0.7f) : new Color(0.3f, 1f, 0.5f, 0.6f), false);
+                            Ui.Round(flashImg);
+                            Ui.Stretch(flashImg.rectTransform);
+                            flashImg.gameObject.AddComponent<FadeOut>().Duration = 0.6f;
+                        }
+                        if (life < before) Sfx.Play("damage");
+                    };
+                    // A card leaving the battlefield in the same moment (Swords to Plowshares: exile, then gain life)
+                    // plays first: the life changes as it goes, never before it has visibly happened.
+                    if (!shown && battlefieldBefore.Any(c => !battlefieldNow.Contains(c)) && !shownLife.ContainsKey(id))
+                    {
+                        shownLife[id] = before;
+                        if (lifeLabels.TryGetValue(id, out var held) && held != null) held.text = before.ToString();
+                        MainThread.After(0.5f, () => { if (shownLife.TryGetValue(id, out int v) && v == before) shownLife.Remove(id); show(); });
                     }
-                    if (p.life < before) Sfx.Play("damage");
+                    else show();
                 }
                 lastLife[p.id] = p.life;
             }
@@ -2505,8 +2520,9 @@ namespace MTGFabric.UI
         {
             // Off the portrait toward the table (above yours, below theirs): clear of the name and counts beside it.
             bool top = at.position.y > root.position.y;
-            float up = at.rect.height * at.lossyScale.y * 0.85f + 20f * root.lossyScale.y;
-            return at.TransformPoint(at.rect.center) + new Vector3(20f * root.lossyScale.x, top ? -up : up, 0);
+            // Up and to the right of it: clear of the attack badge on its top edge and the name beside it.
+            float up = at.rect.height * at.lossyScale.y * 1.05f + 20f * root.lossyScale.y;
+            return at.TransformPoint(at.rect.center) + new Vector3(at.rect.width * at.lossyScale.x * 0.9f, top ? -up : up, 0);
         }
 
         /// <summary>The card under the pointer (P picks its art), or null.</summary>
