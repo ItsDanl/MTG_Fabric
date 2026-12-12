@@ -126,7 +126,7 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   - Casting from the command zone hovers like casting from hand; the cast card slides onto the stack.
   - Declaring attackers / blockers: no text banner; creatures that can attack / block carry a sword / shield
     medallion; Forge's Alpha Strike button reads "All attack".
-  - VFX: summoning-sick creatures get a cool haze and drifting z's; flyers bob; keyword glows are larger and visible.
+  - VFX: summoning-sick creatures get a cool haze and drifting z's; flyers lifted with a deep shadow (the bob was removed 2026-12-12: it read as jitter); keyword glows are larger and visible.
   - "?" (or F1): How to play page. Gear menu: Concede (two clicks).
   - Stack spotlight: Always pass (auto-yield) and, for your optional triggers, Always yes / Always no (Forge's own
     auto-yield / trigger decisions, bridge action `autoYield`).

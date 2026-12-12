@@ -35,7 +35,6 @@ namespace MTGFabric.UI
         string boundKey;
         float tapAngle, shownTapAngle;
         Vector2 motionOffset;
-        float bobAmp;         // flyers float up and down by this much
         RectTransform badges; // upright layer around the card: counters, keywords, P/T (never turned when tapped)
         /// <summary>The card's body (shadow, glows, highlight, frame, keyword effects): turned as one when tapped, so no
         /// glow is left upright behind a tapped card. The medallions stay upright on the shown card's edges.</summary>
@@ -167,9 +166,11 @@ namespace MTGFabric.UI
                 shake = shakeAge > 0.3f ? 0 : Mathf.Sin(shakeAge * 60) * 10 * (1 - shakeAge / 0.3f);
                 if (shakeAge > 0.3f) shakeAge = -1;
             }
-            float bob = bobAmp > 0 ? Mathf.Sin(Time.unscaledTime * 1.8f + (card?.id ?? 0)) * bobAmp : 0;
             leanNow = Vector2.Lerp(leanNow, Lean, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
-            motion.anchoredPosition = motionOffset + new Vector2(shake, bob) + Lift + leanNow + StrikeOffset();
+            // Flyers used to bob up and down (a 3 px sine). On screen that read as jitter: a few pixels moving every
+            // frame snap from pixel to pixel, and a card that moves under a resting pointer flickers its hover.
+            // Flying is shown by the deep, offset shadow alone: the card sits still, "lifted" off the table.
+            motion.anchoredPosition = motionOffset + new Vector2(shake, 0) + Lift + leanNow + StrikeOffset();
             if (!Mathf.Approximately(shownTapAngle, tapAngle))
             {
                 shownTapAngle = Mathf.Lerp(shownTapAngle, tapAngle, t);
@@ -197,7 +198,6 @@ namespace MTGFabric.UI
             // Depth: a soft shadow under every card (deeper for flyers, which hover above the table).
             // Only on the battlefield: a flyer in the hand or a popup lies flat like any other card.
             bool flying = battlefield && card.HasKeyword("Flying") && !card.faceDown;
-            bobAmp = flying ? 3 * Mathf.Max(0.6f, scale) : 0;
             var shadow = Ui.Panel(shadowHolder, "Shadow", new Color(0, 0, 0, flying ? 0.5f : 0.6f), false);
             shadow.sprite = Theme.Soft;
             shadow.type = Image.Type.Sliced;
