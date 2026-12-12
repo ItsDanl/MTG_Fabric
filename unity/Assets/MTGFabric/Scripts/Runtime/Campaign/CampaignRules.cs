@@ -357,6 +357,34 @@ namespace MTGFabric.Campaign
         }
 
         /// <summary>A won fight's reward: one pack for every human hero (fallen ones too: they revive at 1 HP).</summary>
+        /// <summary>Booster packs every human hero starts a run with (Dan's number).</summary>
+        public const int StarterPacks = 3;
+
+        /// <summary>A new run: every human hero is owed <see cref="StarterPacks"/> (AI allies don't open packs).</summary>
+        public static void OweStarterPacks(RunState run)
+        {
+            foreach (var h in run.heroes) h.packsOwed = h.ai ? 0 : StarterPacks;
+        }
+
+        /// <summary>How many packs heroes are still owed in total.</summary>
+        public static int PacksOwed(RunState run) => run.heroes.Sum(h => h.packsOwed);
+
+        /// <summary>Hands made packs to the heroes still owed some (in hero order) and removes them from
+        /// <paramref name="packs"/>. Returns how many were given.</summary>
+        public static int DeliverOwedPacks(RunState run, List<Pack> packs)
+        {
+            int given = 0;
+            foreach (var h in run.heroes)
+                while (h.packsOwed > 0 && packs.Count > 0)
+                {
+                    h.packs.Add(packs[0]);
+                    packs.RemoveAt(0);
+                    h.packsOwed--;
+                    given++;
+                }
+            return given;
+        }
+
         public static void GivePacks(RunState run, IList<Pack> packs)
         {
             int i = 0;

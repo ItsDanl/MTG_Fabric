@@ -303,6 +303,7 @@ namespace MTGFabric.Campaign
             if (Run.status != RunState.Status.Lobby || Unready.Any()) return false;
             var starters = DeckFile.Starters(contentRoot);
             foreach (var h in Run.heroes) h.deck = DeckFile.ReadMain(starters[h.starterDeck]);
+            CampaignRules.OweStarterPacks(Run); // made by Forge in the background, handed out as they arrive
             Run.floor = 0;
             Run.status = RunState.Status.Map;
             EnsureHand();
@@ -442,13 +443,21 @@ namespace MTGFabric.Campaign
         /// <summary>
         /// Keeps one pack ready for every human hero, made in the background (called every frame from
         /// <see cref="Pump"/>), so a won fight hands them out the moment it ends instead of after Forge's start-up.
+        /// Packs heroes are still owed (the starter packs) are made too, and handed out the moment they are ready.
         /// </summary>
         void PrepPacks()
         {
             int humans = Run.heroes.Count(h => !h.ai);
-            if (MakePacks == null || makingPacks || humans == 0 || readyPacks.Count >= humans) return;
+            int owed = Run.status == RunState.Status.Lobby ? 0 : CampaignRules.PacksOwed(Run);
+            // Starter packs first, but never the packs a won fight is waiting for.
+            if (owed > 0 && !packsOwed && readyPacks.Count > 0)
+            {
+                if (CampaignRules.DeliverOwedPacks(Run, readyPacks) > 0) Publish();
+                return;
+            }
+            if (MakePacks == null || makingPacks || humans == 0 || readyPacks.Count >= humans + owed) return;
             makingPacks = true;
-            MakePacks(humans - readyPacks.Count, packs =>
+            MakePacks(humans + owed - readyPacks.Count, packs =>
             {
                 makingPacks = false;
                 if (packs != null)

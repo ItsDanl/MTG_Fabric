@@ -123,6 +123,9 @@ namespace MTGFabric.Campaign
         public List<string> cards = new List<string>();
         /// <summary>The hero's unopened booster packs.</summary>
         public List<Pack> packs = new List<Pack>();
+        /// <summary>Packs this hero is still owed (the starter packs, given as soon as Forge has made them). Saved, so
+        /// a crash before they arrive doesn't lose them.</summary>
+        public int packsOwed;
 
         public bool Dead => hp <= 0;
     }

@@ -364,6 +364,9 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   don't count) gets x3 (`Balance.SoloGoldMultiplier`). The old team purse `RunState.gold` is only read from saves
   before version 3: `CampaignRules.Upgrade` (called by `RunStore.FromJson`) gives every hero a copy. The purse pill
   shows MY gold; hero tooltips show each hero's. Campaign EditMode tests pass under .NET 8 outside Unity.
+- **Starter packs (2026-12-12, cloud, not yet compiled in Unity).** Every human hero starts a run owed
+  `CampaignRules.StarterPacks` (3) packs (`Hero.packsOwed`, saved). `CampaignHost.PrepPacks` makes them with the
+  usual Forge generator and hands them out as they arrive (`DeliverOwedPacks`), after any packs a won fight waits for.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

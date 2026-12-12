@@ -26,6 +26,29 @@ namespace MTGFabric.Tests
         };
 
         [Test]
+        public void EveryHumanStartsWithThreePacks_GivenAsTheyArrive()
+        {
+            var run = Run();
+            CampaignRules.OweStarterPacks(run);
+            Assert.AreEqual(3, run.Hero("ana").packsOwed);
+            Assert.AreEqual(0, run.Hero("ai").packsOwed, "AI allies don't open packs");
+            Assert.AreEqual(6, CampaignRules.PacksOwed(run));
+
+            var made = Enumerable.Range(1, 4).Select(i => new Pack { id = "p" + i }).ToList();
+            Assert.AreEqual(4, CampaignRules.DeliverOwedPacks(run, made));
+            Assert.AreEqual(3, run.Hero("ana").packs.Count);
+            Assert.AreEqual(1, run.Hero("ben").packs.Count, "Forge made only 4 so far: Ben gets the rest later");
+            Assert.AreEqual(2, run.Hero("ben").packsOwed);
+            Assert.IsEmpty(made);
+
+            var more = Enumerable.Range(5, 3).Select(i => new Pack { id = "p" + i }).ToList();
+            Assert.AreEqual(2, CampaignRules.DeliverOwedPacks(run, more));
+            Assert.AreEqual(3, run.Hero("ben").packs.Count);
+            Assert.AreEqual(1, more.Count, "a spare pack stays ready for the next win");
+            Assert.AreEqual(0, CampaignRules.PacksOwed(run));
+        }
+
+        [Test]
         public void EveryHumanHeroGetsAPackAndOpensItIntoTheirOwnCards()
         {
             var run = Run();
