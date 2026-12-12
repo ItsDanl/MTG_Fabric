@@ -301,6 +301,14 @@ namespace MTGFabric.UI
             return f;
         }
 
+        /// <summary>How long it shows, in seconds (shorter for a volley of blows or a number on a dying card).</summary>
+        public float Life = 1.1f;
+
+        public FloatingNumber Lasting(float seconds) { Life = Mathf.Max(0.3f, seconds); return this; }
+
+        /// <summary>Goes at once (quick shrink and fade): a newer number takes its place.</summary>
+        public void Dismiss() { if (leaveAge < 0) leaveAge = 0; }
+
         Transform follow;
         Vector3 followStart, lastFollow;
         float leaveAge = -1;
@@ -319,9 +327,9 @@ namespace MTGFabric.UI
             // Punches in big (the hit), settles, rises gently and fades out: 1.1 s in all, readable but never lingering.
             float pop = Anim.OutBack(Mathf.Clamp01(age / 0.16f), 2.2f);
             transform.localScale = Vector3.one * Mathf.Lerp(1.8f, 1f, pop);
-            float rise = Anim.OutCubic(Mathf.Clamp01(age / 1.1f));
+            float rise = Anim.OutCubic(Mathf.Clamp01(age / Life));
             transform.position = start + Vector3.up * risePixels * rise * transform.lossyScale.y;
-            text.alpha = age < 0.7f ? 1f : 1f - (age - 0.7f) / 0.4f;
+            text.alpha = age < Life * 0.64f ? 1f : 1f - (age - Life * 0.64f) / (Life * 0.36f);
             if (leaveAge < 0 && age > 0.05f && (follow == null && followStart != Vector3.zero || follow != null && (follow.position - followStart).magnitude > 30f * Mathf.Max(0.01f, transform.lossyScale.x)))
                 leaveAge = 0;
             if (follow != null && leaveAge >= 0)
@@ -339,7 +347,7 @@ namespace MTGFabric.UI
                 if (leaveAge >= 0.09f) { Destroy(gameObject); return; }
             }
             if (rims != null) foreach (var rr in rims) if (rr != null) rr.alpha = text.alpha;
-            if (age > 1.1f) Destroy(gameObject);
+            if (age > Life) Destroy(gameObject);
         }
     }
 

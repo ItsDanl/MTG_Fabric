@@ -545,7 +545,7 @@ namespace MTGFabric.UI
             var c = rt.gameObject.AddComponent<Canvas>();
             c.overrideSorting = true;
             c.sortingOrder = 36; // over cards and orbs
-            s.glow = Ui.Panel(rt, "Glow", new Color(color.r, color.g, color.b, 0.9f), false);
+            s.glow = Ui.Panel(rt, "Glow", new Color(color.r, color.g, color.b, 0.6f), false);
             s.glow.sprite = Theme.Dot;
             s.glow.raycastTarget = false;
             s.core = Ui.Panel(rt, "Core", new Color(1f, 0.95f, 0.85f, 1f), false);
@@ -576,8 +576,8 @@ namespace MTGFabric.UI
             transform.position = (a + b) * 0.5f;
             transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
             float thin = 1f - 0.6f * tail; // it thins as it is spent
-            glow.rectTransform.sizeDelta = new Vector2(length + 60f, 70f * thin);
-            core.rectTransform.sizeDelta = new Vector2(length + 10f, 22f * thin);
+            glow.rectTransform.sizeDelta = new Vector2(length + 40f, 34f * thin);
+            core.rectTransform.sizeDelta = new Vector2(length + 10f, 9f * thin);
             if (t >= 1f && onHit != null)
             {
                 onHit.Invoke();
@@ -678,6 +678,67 @@ namespace MTGFabric.UI
             if (age >= length) { rt.anchoredPosition = home; age = -1; strength = 0; return; }
             float d = strength * (1f - age / length);
             rt.anchoredPosition = home + new Vector2(Mathf.Sin(age * 90f) * d, Mathf.Cos(age * 73f) * d * 0.6f);
+        }
+    }
+
+    /// <summary>
+    /// The mark a heavy blow leaves on what it hits: three thick, bright claw strokes that rake across it in a
+    /// blink and fade. Reads as "struck" in a single frame, where a thin streak read as a laser.
+    /// </summary>
+    public sealed class ClawMark : MonoBehaviour
+    {
+        UnityEngine.UI.Image[] strokes;
+        Color color;
+        float age, length;
+        const float Rake = 0.07f, Fade = 0.26f;
+
+        public static void Spawn(RectTransform layer, Vector3 world, Color color, float length = 150f, float angle = -35f)
+        {
+            if (layer == null) return;
+            var rt = Ui.Rect(layer, "Claw Mark");
+            rt.position = world;
+            rt.sizeDelta = Vector2.zero;
+            rt.localRotation = Quaternion.Euler(0, 0, angle);
+            var c = rt.gameObject.AddComponent<Canvas>();
+            c.overrideSorting = true;
+            c.sortingOrder = 37;
+            var m = rt.gameObject.AddComponent<ClawMark>();
+            m.color = color;
+            m.length = length;
+            m.strokes = new UnityEngine.UI.Image[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var im = Ui.Panel(rt, "Stroke", color, false);
+                im.sprite = Theme.Dot;
+                im.raycastTarget = false;
+                im.rectTransform.anchoredPosition = new Vector2((i - 1) * 10f, (i - 1) * 26f);
+                var core = Ui.Panel(im.rectTransform, "Core", new Color(1f, 0.96f, 0.9f, 1f), false);
+                core.sprite = Theme.Dot;
+                core.raycastTarget = false;
+                Ui.Stretch(core.rectTransform);
+                core.rectTransform.offsetMin = new Vector2(10f, 5f);
+                core.rectTransform.offsetMax = new Vector2(-10f, -5f);
+                m.strokes[i] = im;
+            }
+            m.Update();
+        }
+
+        void Update()
+        {
+            age += Anim.Dt;
+            for (int i = 0; i < strokes.Length; i++)
+            {
+                // Each stroke rakes in a moment after the one before, then all thin out and fade together.
+                float k = Mathf.Clamp01((age - i * 0.02f) / Rake);
+                float fade = Mathf.Clamp01((age - Rake) / Fade);
+                float len = length * (i == 1 ? 1f : 0.8f) * Anim.OutCubic(k);
+                strokes[i].rectTransform.sizeDelta = new Vector2(len, 18f * (1f - 0.6f * fade));
+                float a = (k > 0 ? 1f : 0f) * (1f - fade);
+                strokes[i].color = new Color(color.r, color.g, color.b, a);
+                var core = strokes[i].transform.GetChild(0).GetComponent<UnityEngine.UI.Image>();
+                core.color = new Color(1f, 0.96f, 0.9f, a);
+            }
+            if (age >= Rake + Fade + 0.05f) Destroy(gameObject);
         }
     }
 }

@@ -85,6 +85,7 @@ namespace MTGFabric.UI
         readonly Dictionary<int, int> shownLife = new Dictionary<int, int>();
         readonly Dictionary<int, TextMeshProUGUI> lifeLabels = new Dictionary<int, TextMeshProUGUI>();
         readonly Dictionary<int, int> lifeFloor = new Dictionary<int, int>();
+        readonly Dictionary<int, FloatingNumber> lastBlowNumber = new Dictionary<int, FloatingNumber>();
         readonly HashSet<int> handIdsBefore = new HashSet<int>();
         int spotlightItemId = -1;
         RectTransform commandZone;
@@ -1671,7 +1672,9 @@ namespace MTGFabric.UI
                     });
                 }
             }
-            PileCount(gy, p.graveyard.Count, w);
+            // While the newest card's death still plays, the count waits too (it gave the death away).
+            bool holding = topCard != null && graveHold.TryGetValue(topCard.id, out float holdEnd) && holdEnd > Anim.Now;
+            PileCount(gy, p.graveyard.Count - (holding ? 1 : 0), w);
             zoneAnchors[(id, "graveyard")] = gy;
         }
 
@@ -1819,6 +1822,8 @@ namespace MTGFabric.UI
             // A new turn: the draw comes as the banner closes (one moment at a time).
             if (s != null && s.turn != bannerTurn) w.DelayFlight((Anim.BusyLeft > 0 ? Anim.BusyLeft + 0.1f : 0f) + BannerLength - 0.12f);
             else if (bannerEnd - Anim.Now > 0.12f) w.DelayFlight(bannerEnd - Anim.Now - 0.12f); // banner still up
+            // A creature dying or leaving in this same state plays out first: the drawn card never lands on it.
+            else if (battlefieldBefore.Any(id => !battlefieldNow.Contains(id))) w.DelayFlight(pool.LeaveDelay + 0.45f);
             // One or two cards drawn: each stops big above the hand to be read, then drops into its slot.
             // The opening hand (cards arriving one after another, or before the first turn has really begun) and
             // big draws just deal in.
@@ -2052,7 +2057,7 @@ namespace MTGFabric.UI
                     w.Shake();
                     arrows.Clear(); // the arrow has done its job: the hit replaces it
                     Sparks.Burst(fxLayer, w.Motion.position, bolt, 14, 36f, 40f, 15f);
-                    if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 84, 22f).Follow(w.Motion);
+                    if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 84, 22f).Lasting(0.6f).Follow(w.Motion);
                     Sfx.Play("hit");
                 });
             }
@@ -2169,7 +2174,7 @@ namespace MTGFabric.UI
                 var aw = at.GetComponent<CardWidget>();
                 Vector3 pos = aw != null ? aw.Motion.position : at.TransformPoint(at.rect.center);
                 var motion = aw != null ? aw.Motion : null; // (becomes the leaving ghost: the number goes as it moves off)
-                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 84, 22f).Follow(motion); });
+                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 84, 22f).Lasting(0.6f).Follow(motion); });
             }
             foreach (int b in a.blockerIds) Kill(b, new[] { a.attackerId });
             if (a.blockerIds.Count > 0) Kill(a.attackerId, a.blockerIds);
@@ -2257,6 +2262,7 @@ namespace MTGFabric.UI
                         Vector3 at = target.TransformPoint(target.rect.center);
                         ImpactRing.Spawn(fxLayer, at, 220f, 0f, new Color(1f, 0.35f, 0.25f, 1f));
                         Sparks.Burst(fxLayer, at, new Color(1f, 0.55f, 0.25f, 1f), 16, 40f, 40f, 16f);
+                        ClawMark.Spawn(fxLayer, at, new Color(1f, 0.3f, 0.2f, 1f), 150f, blowIndex % 2 == 0 ? -35f : 35f);
                         ScreenShake.Play(tableRoot, 7f);
                         // Each blow shows its own damage the moment it lands.
                         // Fanned out along the table edge so a volley of blows never prints on one spot.
@@ -2275,9 +2281,10 @@ namespace MTGFabric.UI
                         }
                         if (blow > 0)
                         {
-                            float k = root.lossyScale.x;
-                            var spot = LifeNumberAt(target) + new Vector3(blowIndex * 92f * k, (blowIndex % 2) * 40f * k, 0);
-                            FloatingNumber.Spawn(fxLayer, spot, -blow, 76, 30f);
+                            // One number at a time, in one place: each blow's number replaces the last one (the
+                            // life total beside it counts down), so a volley never piles into a string of digits.
+                            if (lastBlowNumber.TryGetValue(playerId, out var previous) && previous != null) previous.Dismiss();
+                            lastBlowNumber[playerId] = FloatingNumber.Spawn(fxLayer, LifeNumberAt(target), -blow, 80, 24f).Lasting(0.7f);
                         }
                         ImpactRing.Spawn(fxLayer, at, 120f, 0.05f, new Color(1f, 0.9f, 0.8f, 1f));
                         Sfx.Play("hit");
@@ -2293,7 +2300,10 @@ namespace MTGFabric.UI
                     w.HitFlash();
                     if (share > 0.5f && fxLayer != null) // once per clash (the attacker's side)
                     {
-                        Sparks.Burst(fxLayer, w.Motion.position, new Color(1f, 0.75f, 0.4f, 1f), 12, 34f, 30f, 14f);
+                        // Where the two cards meet, not on the attacker's art.
+                        var contact = tw != null ? Vector3.Lerp(w.Motion.position, tw.Motion.position, 0.5f) : w.Motion.position;
+                        Sparks.Burst(fxLayer, contact, new Color(1f, 0.75f, 0.4f, 1f), 14, 36f, 30f, 15f);
+                        ClawMark.Spawn(fxLayer, contact, new Color(1f, 0.6f, 0.25f, 1f), 120f);
                         ScreenShake.Play(tableRoot, 4f);
                     }
                 });
@@ -3732,10 +3742,10 @@ namespace MTGFabric.UI
             var shadow = Ui.Panel(scrim.transform, "Shadow", new Color(0, 0, 0, 0.55f), false);
             shadow.sprite = Theme.Soft;
             shadow.type = Image.Type.Sliced;
-            shadow.rectTransform.anchorMin = new Vector2(0.04f, SeamY);
-            shadow.rectTransform.anchorMax = new Vector2(0.96f, SeamY);
-            shadow.rectTransform.sizeDelta = new Vector2(0, 150);
-            shadow.rectTransform.anchoredPosition = new Vector2(0, -14);
+            shadow.rectTransform.anchorMin = new Vector2(0.1f, SeamY);
+            shadow.rectTransform.anchorMax = new Vector2(0.9f, SeamY);
+            shadow.rectTransform.sizeDelta = new Vector2(0, 110);
+            shadow.rectTransform.anchoredPosition = new Vector2(0, -12);
             var band = Ui.Panel(scrim.transform, "Ribbon", new Color(0.02f, 0.03f, 0.04f, 0.97f), false);
             band.sprite = Theme.Soft; // soft edges: a band of shadow, not a hard box
             band.type = Image.Type.Sliced;
@@ -3762,21 +3772,12 @@ namespace MTGFabric.UI
             tint.rectTransform.anchorMax = new Vector2(0.9f, 0.92f);
             tint.rectTransform.sizeDelta = Vector2.zero;
             // A bevel: light catches the upper half of the band, the lower half falls into shade.
-            var bevel = Ui.Panel(ribbon, "Bevel", new Color(1f, 0.95f, 0.85f, 0.07f), false);
+            var bevel = Ui.Panel(ribbon, "Bevel", new Color(1f, 0.95f, 0.85f, 0.16f), false);
             bevel.sprite = Theme.Soft;
             bevel.type = Image.Type.Sliced;
-            bevel.rectTransform.anchorMin = new Vector2(0.06f, 0.52f);
-            bevel.rectTransform.anchorMax = new Vector2(0.94f, 0.96f);
+            bevel.rectTransform.anchorMin = new Vector2(0.1f, 0.55f);
+            bevel.rectTransform.anchorMax = new Vector2(0.9f, 0.95f);
             bevel.rectTransform.sizeDelta = Vector2.zero;
-            // Gold diamonds close the hairlines at both ends.
-            foreach (float x in new[] { 0.1f, 0.9f })
-                foreach (float y in new[] { 0f, 1f })
-                {
-                    var gem = Ui.Panel(ribbon, "Gem", Theme.Gold, false);
-                    gem.rectTransform.anchorMin = gem.rectTransform.anchorMax = new Vector2(x, y);
-                    gem.rectTransform.sizeDelta = new Vector2(9, 9);
-                    gem.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
-                }
             var sweep = Ui.Panel(ribbon, "Sweep", new Color(1f, 0.95f, 0.85f, 0f), false);
             sweep.sprite = Theme.Dot;
             sweep.raycastTarget = false;
