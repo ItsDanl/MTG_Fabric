@@ -15,6 +15,7 @@ namespace MTGFabric.UI
     {
         readonly Dictionary<int, CardWidget> live = new Dictionary<int, CardWidget>();
         readonly Dictionary<int, Vector3> before = new Dictionary<int, Vector3>();
+        readonly Dictionary<int, Vector3> seenAt = new Dictionary<int, Vector3>();
         readonly Dictionary<int, float> beforeHeight = new Dictionary<int, float>();
         readonly HashSet<int> used = new HashSet<int>();
         readonly RectTransform fxLayer;
@@ -41,13 +42,15 @@ namespace MTGFabric.UI
         public void Begin()
         {
             before.Clear();
+            seenAt.Clear();
             beforeSlot.Clear();
             beforeHeight.Clear();
             used.Clear();
             foreach (var kv in live)
                 if (kv.Value != null)
                 {
-                    before[kv.Key] = kv.Value.Motion.position;
+                    before[kv.Key] = kv.Value.FlightPosition;
+                    seenAt[kv.Key] = kv.Value.Motion.position; // where it is drawn (a card leaving starts from there)
                     beforeSlot[kv.Key] = kv.Value.transform.position; // where its slot is (a flying card is elsewhere)
                     beforeHeight[kv.Key] = kv.Value.CardHeight * kv.Value.Motion.lossyScale.y;
                 }
@@ -69,6 +72,9 @@ namespace MTGFabric.UI
         /// <param name="entrySource">Where a newly shown card comes from (e.g. its owner's library), or null.</param>
         /// <param name="entered">Called for each new card once its flight is set up (e.g. a draw turns it face down).</param>
         /// <param name="exitStyle">How a card that left the table goes (dies to the graveyard, exiled, warped away...).</param>
+        /// <summary>Set by the table for one state: leaving cards wait this long (the spotlight clears first).</summary>
+        public float LeaveDelay;
+
         public void End(Func<int, RectTransform> exitTarget, Func<int, RectTransform> entrySource, Action<int> moved = null,
             Action<CardWidget> entered = null, Func<int, FlyingCard.Style> exitStyle = null)
         {
@@ -80,7 +86,7 @@ namespace MTGFabric.UI
             if (exitStyle != null)
                 foreach (var kv in live)
                     if (kv.Value != null && !used.Contains(kv.Key))
-                        reflowWait = Mathf.Max(reflowWait, FlyingCard.SlotHold(exitStyle(kv.Key)));
+                        reflowWait = Mathf.Max(reflowWait, LeaveDelay + FlyingCard.SlotHold(exitStyle(kv.Key)));
             foreach (var kv in live)
             {
                 var w = kv.Value;
@@ -90,7 +96,10 @@ namespace MTGFabric.UI
                     var target = exitTarget(kv.Key);
                     if (target != null)
                     {
-                        var ghost = FlyingCard.Launch(fxLayer, w, target, leaving++ * Anim.Stagger);
+                        // Leaves from where it was seen: the row has just been laid out again without it, and its
+                        // widget (still in the row) may already sit in another card's place.
+                        if (seenAt.TryGetValue(kv.Key, out var seen)) w.Motion.position = seen;
+                        var ghost = FlyingCard.Launch(fxLayer, w, target, LeaveDelay + leaving++ * Anim.Stagger);
                         if (ghost != null && exitStyle != null) ghost.Mode = exitStyle(kv.Key);
                         if (ghost != null) Anim.Mark("leave-" + ghost.Mode);
                     }
@@ -100,9 +109,15 @@ namespace MTGFabric.UI
                 }
                 if (before.TryGetValue(kv.Key, out var old))
                 {
-                    if ((w.transform.position - old).sqrMagnitude > 1f)
+                    // Only a card whose place changed moves. One already on its way to the same place keeps flying:
+                    // restarting it from where it was drawn froze it while states came in every frame (a row did not
+                    // make room for a new card until the game went quiet).
+                    bool placeChanged = beforeSlot.TryGetValue(kv.Key, out var slot)
+                        ? (w.transform.position - slot).sqrMagnitude > 1f
+                        : (w.transform.position - old).sqrMagnitude > 1f;
+                    if (placeChanged && (w.transform.position - old).sqrMagnitude > 1f)
                     {
-                        if (w.LongFlight) { if (beforeSlot.TryGetValue(kv.Key, out var slot)) w.Reslot(slot); } // on its way: retarget it
+                        if (w.LongFlight) { if (beforeSlot.ContainsKey(kv.Key)) w.Reslot(slot); } // on its way: retarget it
                         else w.SlideFrom(old, 1f, reflowWait);
                         moved?.Invoke(kv.Key);
                     }

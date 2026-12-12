@@ -168,7 +168,7 @@ namespace MTGFabric.App
                 int pick = 0;
                 if (lands.Count > 0 && landTurn != s.turn) { pick = lands[0]; landTurn = s.turn; }
                 else if (spells.Count > 0) pick = spells[0];
-                if (pick != 0) { tried.Add(s.turn + ":" + pick); session.ClickCard(pick); return; }
+                if (pick != 0) { tried.Add(s.turn + ":" + pick); if (UI.TableScreen.PlayFromHand != null) UI.TableScreen.PlayFromHand(pick); else session.ClickCard(pick); return; }
             }
             if (session.Buttons.ok.enabled) session.PressOk();
             else if (session.Buttons.cancel.enabled) session.PressCancel();

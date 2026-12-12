@@ -7,4 +7,6 @@
 | `AlegreyaSans-*.ttf` | Alegreya Sans by Huerta Tipográfica — https://github.com/huertatipografica/Alegreya-Sans | SIL Open Font License 1.1. |
 | `RpgAwesome.ttf` | RPG Awesome — https://github.com/nagoshiashumari/Rpg-Awesome | Font: SIL Open Font License 1.1. Icons from game-icons.net (CC BY 3.0). |
 
-All are used unmodified. SIL OFL 1.1: https://openfontlicense.org
+All are used unmodified, except `AlegreyaSans-*.ttf`: their digits 0-9 are mapped to the font's own lining figures
+(`zero.lf` … `nine.lf`) instead of its default old-style figures, so numbers read clearly at small sizes (an old-style
+"2" looked like a "z"). No glyph was changed. SIL OFL 1.1: https://openfontlicense.org

@@ -21,11 +21,17 @@ namespace MTGFabric.UI
         readonly HashSet<string> drawn = new HashSet<string>();
         float pendingBorn = -1;
 
+        readonly Dictionary<string, float> lastDrawn = new Dictionary<string, float>();
+
         public void Clear()
         {
+            // An arrow missing from one redraw (a passing state, a rebuilt card) is not new when it comes straight
+            // back: it is only forgotten after a moment away, so it never flickers out and grows again.
             var gone = new List<string>();
-            foreach (var k in born.Keys) if (!drawn.Contains(k)) gone.Add(k);
-            foreach (var k in gone) born.Remove(k);
+            foreach (var k in born.Keys)
+                if (drawn.Contains(k)) lastDrawn[k] = Anim.Now;
+                else if (!lastDrawn.TryGetValue(k, out float seen) || Anim.Now - seen > 0.6f) gone.Add(k);
+            foreach (var k in gone) { born.Remove(k); lastDrawn.Remove(k); }
             drawn.Clear();
             Ui.Clear(layer);
         }
@@ -50,16 +56,21 @@ namespace MTGFabric.UI
         /// </summary>
         /// <paramref name="delay"/>: a new arrow waits this long before growing out (e.g. until the spell has
         /// arrived in the spotlight, so cause comes before effect).
-        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false, float delay = 0)
+        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false, float delay = 0, string id = null, Vector2 headShift = default)
         {
             if (from == null || to == null) return;
-            string key = from.GetInstanceID() + ">" + to.GetInstanceID() + ":" + ColorUtility.ToHtmlStringRGB(color);
+            // By what it means (attacker > defender) when the caller says so: widgets can be rebuilt between states.
+            string key = (id ?? from.GetInstanceID() + ">" + to.GetInstanceID()) + ":" + ColorUtility.ToHtmlStringRGB(color);
             drawn.Add(key);
-            if (!born.TryGetValue(key, out float t)) born[key] = t = Anim.Now + delay;
+            if (!born.TryGetValue(key, out float t)) { born[key] = t = Anim.Now + delay; lastDrawn[key] = Anim.Now; }
             pendingBorn = t;
+            pendingShift = headShift;
             Draw(from, to, color, layer, bend, flow);
             pendingBorn = -1;
+            pendingShift = Vector2.zero;
         }
+
+        Vector2 pendingShift;
 
         /// <summary>A small label pill on the arrow layer next to an element (cleared with the arrows).</summary>
         public RectTransform Label(RectTransform near, string text, Color fill, Vector2 offset)
@@ -88,6 +99,8 @@ namespace MTGFabric.UI
             Vector2 a = layer.InverseTransformPoint(from.TransformPoint(from.rect.center));
             Vector2 b = layer.InverseTransformPoint(to.TransformPoint(to.rect.center));
             if ((b - a).magnitude < 30) return;
+            // Several arrows at one target (attackers at a player) land side by side, so they can be counted.
+            if (pendingShift != Vector2.zero) b += pendingShift;
             // Stop at the target's edge, not its middle: the head never covers what it points at (a life total,
             // the card's art). Pointer targets (dragging) have no size and keep their point.
             float k = to.lossyScale.x / Mathf.Max(0.0001f, layer.lossyScale.x);

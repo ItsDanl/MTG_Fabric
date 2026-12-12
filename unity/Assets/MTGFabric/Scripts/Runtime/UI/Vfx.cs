@@ -386,7 +386,7 @@ namespace MTGFabric.UI
             }
         }
 
-        public static void Spawn(RectTransform layer, Vector3 from, RectTransform target, Color color, float delay, float size, System.Action onHit = null)
+        public static void Spawn(RectTransform layer, Vector3 from, RectTransform target, Color color, float delay, float size, System.Action onHit = null, System.Action onLand = null)
         {
             if (layer == null || target == null) return;
             var rt = Ui.Rect(layer, "Mana Orb");
@@ -400,6 +400,7 @@ namespace MTGFabric.UI
             orb.size = size;
             orb.from = from;
             orb.onHit = onHit;
+            orb.onLand = onLand;
             orb.flight = onHit != null ? Anim.Strike : Anim.ManaFlight;
             // Above flying cards and lifted hand cards: an orb is never hidden behind what it flies over.
             var c = rt.gameObject.AddComponent<Canvas>();
@@ -407,7 +408,7 @@ namespace MTGFabric.UI
             c.sortingOrder = 35;
         }
 
-        System.Action onHit;
+        System.Action onHit, onLand;
         float flight;
 
         RectTransform layer, target;
@@ -460,7 +461,7 @@ namespace MTGFabric.UI
             // Slow to leave, then pulled in fast: reads as being drawn into the spell.
             float e = Anim.InOutCubic(t) * 0.6f + Anim.InCubic(t) * 0.4f;
             transform.position = Anim.Arc(from, control, to, e);
-            transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.7f, e);
+            transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.8f, e);
             if (Anim.Now >= trailAt)
             {
                 trailAt = Anim.Now + 0.016f;
@@ -468,15 +469,18 @@ namespace MTGFabric.UI
             }
             if (t >= 1f)
             {
-                ImpactRing.Spawn(layer, to, size * (onHit != null ? 5f : 3.2f), 0f, color);
+                ImpactRing.Spawn(layer, to, size * (onHit != null ? 5f : 4f), 0f, color);
+                // A bright burst where it merges in (a second, tighter white ring), so the arrival reads.
+                ImpactRing.Spawn(layer, to, size * 2.2f, 0f, Color.Lerp(color, Color.white, 0.6f));
                 onHit?.Invoke();
+                onLand?.Invoke();
                 Destroy(gameObject);
             }
         }
 
         void SetAlpha(float a)
         {
-            glow.color = new Color(color.r, color.g, color.b, 0.9f * a);
+            glow.color = new Color(color.r, color.g, color.b, 1f * a);
             core.color = new Color(Mathf.Lerp(color.r, 1, 0.55f), Mathf.Lerp(color.g, 1, 0.55f), Mathf.Lerp(color.b, 1, 0.55f), a);
         }
 

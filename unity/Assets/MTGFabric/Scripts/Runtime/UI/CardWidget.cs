@@ -90,6 +90,15 @@ namespace MTGFabric.UI
 
         /// <summary>The layer that moves the card's visuals (for animations and hand poses).</summary>
         public RectTransform Motion => motion;
+
+        Vector2 poseOffset;
+
+        /// <summary>
+        /// Where the card is on its way (its flight), without its pose on top (attack lean, hover lift, a swing, a
+        /// shake). A move between two states starts from here: starting from the drawn position baked the lean into
+        /// the flight, and every state added it again (an attacker crept a card height forward over a few states).
+        /// </summary>
+        public Vector3 FlightPosition => motion.position - (motion.parent != null ? motion.parent.TransformVector(poseOffset) : (Vector3)poseOffset);
         RectTransform ptPlate;
         /// <summary>The power/toughness box pops (damage just changed it: the new toughness is already in red).</summary>
         public void PopPowerToughness()
@@ -238,11 +247,17 @@ namespace MTGFabric.UI
         float hitAge = -1;
 
         /// <summary>A hit: the card flashes red-white and fades back (with <see cref="Shake"/> and the damage number).</summary>
-        public void HitFlash()
+        public void HitFlash() => HitFlash(null);
+
+        Color? flashTint;
+
+        /// <summary>A flash in a colour (mana merging into the spell glows in the mana's colour, more softly).</summary>
+        public void HitFlash(Color? tint)
         {
+            flashTint = tint;
             if (hitFlash == null)
             {
-                hitFlash = Ui.Panel(motion, "Hit Flash", new Color(1, 0.4f, 0.35f, 0), false);
+                hitFlash = Ui.Round(Ui.Panel(motion, "Hit Flash", new Color(1, 0.4f, 0.35f, 0), false)); // the card's own rounded shape
                 hitFlash.raycastTarget = false;
             }
             hitFlash.rectTransform.sizeDelta = cardSize.y > 0 ? cardSize : new Vector2(BaseWidth, BaseHeight);
@@ -257,6 +272,7 @@ namespace MTGFabric.UI
             float k = hitAge / 0.28f;
             if (k >= 1) { hitAge = -1; hitFlash.color = new Color(1, 0.4f, 0.35f, 0); return; }
             hitFlash.transform.localRotation = turn != null ? turn.localRotation : Quaternion.identity;
+            if (flashTint.HasValue) { var c = flashTint.Value; hitFlash.color = new Color(c.r, c.g, c.b, 0.5f * (1 - k) * (1 - k)); return; }
             hitFlash.color = new Color(1, Mathf.Lerp(0.95f, 0.35f, k), Mathf.Lerp(0.9f, 0.3f, k), 0.75f * (1 - k) * (1 - k));
         }
 
@@ -427,7 +443,8 @@ namespace MTGFabric.UI
             // Flyers used to bob up and down (a 3 px sine). On screen that read as jitter: a few pixels moving every
             // frame snap from pixel to pixel, and a card that moves under a resting pointer flickers its hover.
             // Flying is shown by the deep, offset shadow alone: the card sits still, "lifted" off the table.
-            motion.anchoredPosition = motionOffset + new Vector2(shake, 0) + Lift + leanNow + StrikeOffset();
+            poseOffset = new Vector2(shake, 0) + Lift + leanNow + StrikeOffset();
+            motion.anchoredPosition = motionOffset + poseOffset;
             if (!Mathf.Approximately(shownTapAngle, tapAngle))
             {
                 // Tapping is a crisp quarter turn (about 0.16 s), not a long slow tail.
