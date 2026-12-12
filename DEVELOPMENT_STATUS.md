@@ -383,6 +383,13 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).
+- **AI ally upgrades (branch `claude/project-thread-ktigsr`, written in the cloud, not yet compiled in Unity or
+  Maven):** `bridge/src/mtgbridge/AllyUpgrade.java` (`AllyUpgrade <res> <request.json>`) scores cards with Forge's
+  draft rankings (`res/draft/rankings`, rarity guess when unrated) and picks up to 3 swaps of an ally's weakest
+  non-land deck cards for better on-colour cards from its own pool (lands never swapped). `Campaign/AllyBrain.cs`
+  (open packs, apply swaps, wear best gear) + `AllyBrainTests` (EditMode). Dev check: menu MTG Fabric > Test AI ally
+  upgrade. **Not wired into runs yet**: waits for the per-player gold / starter packs work (branch
+  `claude/project-thread-mpbj92`), then allies get packs and the host runs AllyBrain after each won fight.
 - Packaging (Phase 7): `tools/package-windows.ps1` written (2026-11-29) — game + jlink Java + `engine/` folder laid out like the repo (found via `engine/package.txt`) + licences/source + `README.txt` (`docs/FRIENDS-README.txt`) → `dist/MTG-Fabric-<date>.zip`. Not yet run end to end on a clean PC.
 - Polish ideas from the user's research doc not done yet: MTGO-style number shortcuts, colour-blind option,
   a richer action log.
