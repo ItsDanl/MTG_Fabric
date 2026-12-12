@@ -243,6 +243,7 @@ namespace MTGFabric.UI
         TextMeshProUGUI text;
         Vector3 start;
         float risePixels = 46f;
+        System.Collections.Generic.List<TextMeshProUGUI> rims;
 
         public static void Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34, float risePixels = 46f)
         {
@@ -264,7 +265,35 @@ namespace MTGFabric.UI
             c.sortingOrder = 45;
             // A nested canvas starts with no extra shader channels; TextMesh Pro needs these or it draws nothing.
             c.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.Normal | AdditionalCanvasShaderChannels.Tangent;
+            // A thick coloured rim: copies of the number in the rim colour, offset all around, behind it (the
+            // font's own outline is thin at runtime).
+            var rims = new System.Collections.Generic.List<TextMeshProUGUI>();
+            Color rim = delta < 0 ? new Color(0.62f, 0.05f, 0.04f, 1f) : new Color(0.08f, 0.45f, 0.16f, 1f);
+            float r = Mathf.Max(3f, size * 0.06f);
+            for (int i = 0; i < 8; i++)
+            {
+                float ang = i * Mathf.PI / 4f;
+                var c2 = Ui.Text(t.transform, t.text, size, rim, TextAlignmentOptions.Center, "Rim");
+                c2.fontStyle = FontStyles.Bold;
+                c2.textWrappingMode = TextWrappingModes.NoWrap;
+                c2.overflowMode = TextOverflowModes.Overflow;
+                c2.raycastTarget = false;
+                c2.rectTransform.sizeDelta = t.rectTransform.sizeDelta;
+                c2.rectTransform.anchoredPosition = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r;
+                rims.Add(c2);
+            }
+            // (children draw over their parent: the number itself is the last child, the parent draws rim too)
+            var face = Ui.Text(t.transform, t.text, size, t.color, TextAlignmentOptions.Center, "Face");
+            face.fontStyle = FontStyles.Bold;
+            face.textWrappingMode = TextWrappingModes.NoWrap;
+            face.overflowMode = TextOverflowModes.Overflow;
+            face.raycastTarget = false;
+            face.rectTransform.sizeDelta = t.rectTransform.sizeDelta;
+            face.rectTransform.anchoredPosition = Vector2.zero;
+            rims.Add(face);
+            t.color = rim;
             var f = t.gameObject.AddComponent<FloatingNumber>();
+            f.rims = rims;
             f.text = t;
             f.start = worldPosition;
             f.risePixels = risePixels;
@@ -280,6 +309,7 @@ namespace MTGFabric.UI
             float rise = Anim.OutCubic(Mathf.Clamp01(age / 1.1f));
             transform.position = start + Vector3.up * risePixels * rise * transform.lossyScale.y;
             text.alpha = age < 0.7f ? 1f : 1f - (age - 0.7f) / 0.4f;
+            if (rims != null) foreach (var rr in rims) if (rr != null) rr.alpha = text.alpha;
             if (age > 1.1f) Destroy(gameObject);
         }
     }

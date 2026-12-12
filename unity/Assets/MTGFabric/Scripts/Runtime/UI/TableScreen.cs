@@ -912,6 +912,9 @@ namespace MTGFabric.UI
             return me != null && (me.hand.Any(c => c.id == id) || (me.commanderIds.Contains(id) && me.command.Any(c => c.id == id)));
         }
 
+        string phaseOverride;
+        StateMessage phaseOverrideFor;
+
         void RefreshTopBar(StateMessage s)
         {
             if (s == null) { turnText.text = ""; return; }
@@ -920,10 +923,13 @@ namespace MTGFabric.UI
             turnText.text = (s.dayTime == "day" ? "<color=#FCD34D>DAY</color>  ·  " : s.dayTime == "night" ? "<color=#93C5FD>NIGHT</color>  ·  " : "")
                 + "TURN " + s.turn;
             fullControlTag.text = session.FullControl ? (session.FullControlLocked ? "FULL CONTROL  ·  LOCKED" : "FULL CONTROL") : "";
+            // The blows of combat play before Forge's damage-step state arrives: the strip says DAMAGE as they land.
+            if (!ReferenceEquals(s, phaseOverrideFor)) phaseOverride = null;
+            string phase = phaseOverride ?? s.phase;
             for (int i = 0; i < PhaseGroups.Length; i++)
             {
                 var g = PhaseGroups[i];
-                int step = System.Array.IndexOf(g.steps, s.phase);
+                int step = System.Array.IndexOf(g.steps, phase);
                 bool current = step >= 0;
                 var (pip, icon, label) = pips[i];
                 pip.color = current ? (mine ? Theme.Gold : Color.white) : Theme.Steel;
@@ -1997,7 +2003,7 @@ namespace MTGFabric.UI
                     if (w == null) return;
                     w.HitFlash();
                     w.Shake();
-                    if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 84);
+                    if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 84, 22f);
                     Sfx.Play("hit");
                 });
             }
@@ -2064,6 +2070,9 @@ namespace MTGFabric.UI
             if (i == 0) return 0;
             holdAfterSwing = true;
             arrows.Clear(); // the arrows said who attacks whom; now the cards themselves show it
+            phaseOverride = "COMBAT_DAMAGE";
+            phaseOverrideFor = current;
+            RefreshTopBar(current);
             swingingUntil = Anim.Now + CardWidget.StrikeLength + StrikeGap * (i - 1) + DamageHold;
             Anim.Mark("combat-damage");
             Sfx.Play("spell");
@@ -2084,7 +2093,7 @@ namespace MTGFabric.UI
                 if (dmg <= 0) return;
                 var aw = at.GetComponent<CardWidget>();
                 Vector3 pos = aw != null ? aw.Motion.position : at.TransformPoint(at.rect.center);
-                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 84); });
+                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 84, 22f); });
             }
             foreach (int b in a.blockerIds) Kill(b, new[] { a.attackerId });
             if (a.blockerIds.Count > 0) Kill(a.attackerId, a.blockerIds);
@@ -2248,7 +2257,7 @@ namespace MTGFabric.UI
                     }
                     // On the card that was hit, where it is drawn (a blocker may still be mid-swing), above its stats.
                     Vector3 hitAt = w != null ? w.Motion.position : at.TransformPoint(at.rect.center);
-                    FloatingNumber.Spawn(fxLayer, hitAt + Vector3.up * (w != null ? w.CardHeight * w.transform.lossyScale.y * 0.12f : 0f), before - c.damage, 84);
+                    FloatingNumber.Spawn(fxLayer, hitAt + Vector3.up * (w != null ? w.CardHeight * w.transform.lossyScale.y * 0.12f : 0f), before - c.damage, 84, 22f);
                     Anim.Mark("damage");
                     ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.3f, 0f);
                     Sfx.Play("damage");
@@ -3415,7 +3424,7 @@ namespace MTGFabric.UI
                     }
                     // Once blocks are declared, unblocked attackers' arrows step back (thinner glow, see-through):
                     // they said their piece and must not bury the portrait and lands for the whole step.
-                    var attackColor = s.phase == "COMBAT_DECLARE_BLOCKERS" ? new Color(AttackArrow.r, AttackArrow.g, AttackArrow.b, AttackArrow.a * 0.45f) : AttackArrow;
+                    var attackColor = s.phase == "COMBAT_DECLARE_BLOCKERS" ? new Color(AttackArrow.r, AttackArrow.g, AttackArrow.b, AttackArrow.a * 0.25f) : AttackArrow;
                     arrows.Draw(attacker, defender, attackColor, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))),
                         "atk" + a.attackerId + ">" + (a.defenderIsPlayer ? "p" : "c") + a.defenderId, shift);
                 }
@@ -4500,9 +4509,10 @@ namespace MTGFabric.UI
             text.transform.localScale = Vector3.one * Mathf.Lerp(1.08f, 1f, settle);
             text.characterSpacing = Mathf.Lerp(28f, 6f, settle) + 2f * Mathf.Clamp01((a - Open) / Hold);
             // Never words without their band: they come in as it opens and are gone before it closes.
-            text.alpha = settle * open * open * (1 - close) * (1 - close) * (1 - close);
+            float wordsOut = Mathf.Clamp01((a - (Open + Hold - 0.14f)) / 0.12f); // the words leave first, then the band
+            text.alpha = settle * open * open * (1 - wordsOut);
             // The words glide in from the left, hold, and leave to the right: the turn passes on.
-            text.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-120f, 0f, settle) + 160f * close, 0);
+            text.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-120f, 0f, settle) + 120f * Anim.InCubic(wordsOut), 0);
             if (Glow != null)
             {
                 // The side's colour comes up as the band opens (at a sliver it read as a blocky plate).
