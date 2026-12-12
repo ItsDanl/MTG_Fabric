@@ -87,6 +87,65 @@ namespace MTGFabric.UI
             root.SetAsLastSibling();
             Reload();
             ShowPage(playPage); // a clean menu: Play page, no editor or popup left open
+            RefreshRejoinBox();
+        }
+
+        // ------------------------------------------------------------------
+        //  Rejoin: a game you left (or that a crash closed) is still going
+        // ------------------------------------------------------------------
+
+        /// <summary>Set by the app: the game you can rejoin (the saved seat), or null.</summary>
+        public Func<RejoinTicket> SavedGame;
+        /// <summary>Set by the app: take the saved seat back.</summary>
+        public Action Rejoin;
+        /// <summary>Set by the app: give the saved game up (a game this PC runs is stopped).</summary>
+        public Action ForgetGame;
+        RectTransform rejoinBox;
+        TextMeshProUGUI rejoinLine;
+        Button forgetButton;
+
+        /// <summary>Under the navigation: "GAME IN PROGRESS", what it is, REJOIN, and Forget (asks once).</summary>
+        void BuildRejoinBox(RectTransform rail)
+        {
+            rejoinBox = Ui.Round(Ui.Panel(rail, "Rejoin", new Color(0.05f, 0.07f, 0.1f, 0.9f))).rectTransform;
+            Ui.Anchor(rejoinBox, 0, 0.1f, 1, 0.38f, 24);
+            var hairline = rejoinBox.gameObject.AddComponent<Outline>();
+            hairline.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
+            hairline.effectDistance = new Vector2(1, -1);
+            Ui.VCol(rejoinBox, 8, 14);
+            var head = Ui.Text(rejoinBox, "GAME IN PROGRESS", 14, Theme.Gold, TextAlignmentOptions.Center);
+            head.characterSpacing = 6;
+            Ui.Size(head, -1, 22, -1, 0);
+            rejoinLine = Ui.Text(rejoinBox, "", 14, Theme.TextDim, TextAlignmentOptions.Center, "What");
+            Ui.Size(rejoinLine, -1, 40, -1, 0);
+            var rejoin = Ui.Primary(Ui.Button(rejoinBox, "REJOIN", () => Rejoin?.Invoke(), 20, "Rejoin game"));
+            Ui.Size(rejoin, -1, 48, -1, 0);
+            forgetButton = Ui.Button(rejoinBox, "Forget it", () =>
+            {
+                // The first click asks (the game you left ends for you), the second forgets it.
+                if (forgetButton.GetComponentInChildren<TextMeshProUGUI>().text != "Really forget it?")
+                {
+                    Ui.SetLabel(forgetButton, "Really forget it?");
+                    return;
+                }
+                ForgetGame?.Invoke();
+                RefreshRejoinBox();
+            }, 14, "Forget game");
+            Ui.Size(forgetButton, -1, 34, -1, 0);
+            var note = Ui.Text(rejoinBox, "Starting another game ends this one for you.", 12, Theme.TextDim, TextAlignmentOptions.Center, "Note");
+            Ui.Size(note, -1, 32, -1, 0);
+            rejoinBox.gameObject.SetActive(false);
+        }
+
+        /// <summary>Shows the box while there is a saved game to rejoin.</summary>
+        public void RefreshRejoinBox()
+        {
+            if (rejoinBox == null) return;
+            var saved = SavedGame?.Invoke();
+            rejoinBox.gameObject.SetActive(saved != null);
+            if (saved == null) return;
+            rejoinLine.text = saved.Describe() + (saved.LocalEngine ? "\non this PC" : "\nat a friend's");
+            Ui.SetLabel(forgetButton, "Forget it");
         }
 
         /// <summary>Closes the deck editor and the popups (another page or the menu itself is being shown).</summary>
@@ -158,6 +217,7 @@ namespace MTGFabric.UI
             NavButton(nav, "Campaign", Icons.Crown, () => ShowPage(campaignPage));
             NavButton(nav, "Decks", Icons.Cards, () => ShowPage(decksPage));
             NavButton(nav, "Settings", Icons.Cog, () => ShowPage(settingsPage));
+            BuildRejoinBox(rail);
 
             // Play page: a tab per way to play (VS AI · OVERLORD · ONLINE · TEST in developer mode). Each tab sets up
             // its table; its big button then asks which of your decks to bring (ChooseDeck), so the page itself is

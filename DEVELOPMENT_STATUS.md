@@ -1,6 +1,6 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-12-08._
+_Last updated: 2026-12-12._
 
 ## Current phase
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
@@ -380,6 +380,19 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   fought once, battle cards get a "Rival <colours> Adventurer" playing a random starter deck that no hero is using
   (`EncounterDeck.ArmRival`, base life `RivalLife` 12, scaled as usual). Difficulty still changes only starting
   health and lives (Dan's rule).
+
+- **Rejoin a game you left (2026-12-12, cloud; Unity side NOT YET COMPILED in Unity).** Your seat is saved to
+  `rejoin.json` (persistentDataPath) when a game begins (not Campaign fights) and deleted at game over. The menu's
+  nav rail shows GAME IN PROGRESS · REJOIN · Forget it, after leaving, a crash or a restart. The engine holds a seat
+  until the game ends: no 3-minute limit, no auto-pass; the game waits for an away player, and the others see
+  "Waiting for Ana to rejoin" (`UI/AwayBanner.cs`) with "Concede for them" for the host (or anyone while the host
+  is away). Leaving or quitting a game this PC runs keeps its engine running (`FabricApp.keptEngine`); once the game
+  has begun, `--parent-pid` no longer stops the engine, so a host crash doesn't end the game. The engine stops at
+  game over or after 10 minutes with nobody connected. Starting or joining another game, or "Forget it", ends the
+  left one (a local engine is stopped by its pid, checked to be Java). Protocol: `hello.gameId/enginePid`,
+  `presence`, `concedeFor` (docs/PROTOCOL.md). Java tested in the cloud with `tools/away_test.py` (two scripted
+  seats: away → game waits → rejoin after 200 s → host concedes for the away seat → game over; parent process killed
+  mid-game → engine keeps going): all pass. New EditMode tests: `RejoinTests` (8).
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

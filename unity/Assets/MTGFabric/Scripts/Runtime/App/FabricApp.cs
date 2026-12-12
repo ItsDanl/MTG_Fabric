@@ -77,6 +77,9 @@ namespace MTGFabric.App
             {
                 CampaignHost = HostCampaign,
                 CampaignJoin = JoinCampaign,
+                SavedGame = LoadSavedGame,
+                Rejoin = RejoinSavedGame,
+                ForgetGame = ForgetLeftGame,
             };
             escMenu = new EscapeMenu(canvas.transform);
             OnlineHelp.FirewallOpen = () => Firewall.IsOpen(Firewall.GameExe, ForgeServerSettings.FindJava(ForgeServerSettings.FindRoot(Application.dataPath)));
@@ -103,6 +106,7 @@ namespace MTGFabric.App
         public void StartGame(GameSetup setup = null)
         {
             CleanUp();
+            ForgetLeftGame(); // one game at a time: a new game ends the one you left
             menu.Hide();
             lastSetup = setup;
             connectStarted = false;
@@ -273,6 +277,7 @@ namespace MTGFabric.App
             if (session != null)
             {
                 session.Pump();
+                KeepRejoinTicket();
                 if (session.State != null && statusScreen.gameObject.activeSelf && session.FatalError == null)
                     statusScreen.gameObject.SetActive(false);
                 if (session.FatalError != null && session.GameOver == null)
@@ -316,6 +321,16 @@ namespace MTGFabric.App
         /// </summary>
         void HandleLostConnection()
         {
+            // Rejoining a saved seat failed before the game came back: it has ended, or can't be reached right now.
+            if (rejoining && session.State == null)
+            {
+                if (!closedShown)
+                {
+                    closedShown = true;
+                    ShowRejoinFailed();
+                }
+                return;
+            }
             // Before the game began (waiting, or in the lobby) there is no seat to take back: say why it closed.
             if (session.State == null && server == null)
             {
@@ -334,7 +349,10 @@ namespace MTGFabric.App
             if (!session.CanRejoin || serverGone)
             {
                 if (!statusScreen.gameObject.activeSelf)
+                {
                     ShowError("Lost the game connection", session.FatalError + "\n\nServer log:\n" + server?.Tail);
+                    AddRejoinButton();
+                }
                 return;
             }
             if (reconnectUntil == 0)
@@ -354,7 +372,9 @@ namespace MTGFabric.App
             if (Time.realtimeSinceStartup > reconnectUntil)
             {
                 reconnectUntil = 0;
-                ShowError("Lost the game connection", "Could not reconnect within 2.5 minutes.\n\n" + session.FatalError);
+                ShowError("Lost the game connection", "Could not reconnect within 2.5 minutes. Your seat waits for you until " +
+                                                      "the game ends: rejoin from here or from the menu.\n\n" + session.FatalError);
+                AddRejoinButton();
                 return;
             }
             if ((attempt == null || attempt.Status == ConnectionStatus.Closed) && Time.realtimeSinceStartup > nextAttemptAt)
@@ -366,10 +386,12 @@ namespace MTGFabric.App
             }
         }
 
-        void Connect(string host, int port)
+        /// <param name="greeting">First line sent on connecting: a rejoin message when taking a saved seat back.</param>
+        void Connect(string host, int port, string greeting = null)
         {
             lastHost = host;
             lastPort = port;
+            ticketSaved = greeting != null; // a rejoined seat is already saved
             reconnectUntil = 0;
             connectStarted = true;
             closedShown = false;
@@ -386,7 +408,7 @@ namespace MTGFabric.App
                 table.EnableDevTools(lastSetup.board,
                     Path.Combine(ForgeServerSettings.FindRoot(Application.dataPath), "content", "devtests", "saved"));
             statusScreen.SetAsLastSibling();
-            connection.ConnectAsync(host, port, host == "127.0.0.1" ? 15 : 30);
+            connection.ConnectAsync(host, port, greeting != null ? (host == "127.0.0.1" ? 8 : 20) : host == "127.0.0.1" ? 15 : 30, greeting);
         }
 
         /// <summary>Joins a friend's hosted game: no local server; my deck travels with the join message.</summary>
@@ -398,6 +420,7 @@ namespace MTGFabric.App
         {
             lastSetup = null; // not a local game: no Test table tools
             CleanUp();
+            ForgetLeftGame(); // one game at a time: a new game ends the one you left
             menu.Hide();
             joinMessage = new JObject { ["type"] = "join", ["name"] = playerName, ["code"] = code };
             if (deckFile != null) joinMessage["deckText"] = File.ReadAllText(deckFile);
@@ -512,7 +535,8 @@ namespace MTGFabric.App
                 new EscapeMenu.Item("Playing online", () => OnlineHelp.Show(canvas.transform)),
             };
             if (t.CanConcede) items.Add(new EscapeMenu.Item("Concede", t.Concede, EscapeMenu.Kind.Danger, "Concede this game?"));
-            items.Add(new EscapeMenu.Item("Leave game", t.Leave, EscapeMenu.Kind.Normal, session?.GameOver == null ? "Leave the game?" : null));
+            items.Add(new EscapeMenu.Item("Leave game", t.Leave, EscapeMenu.Kind.Normal,
+                session?.GameOver != null ? null : ticketSaved ? "Leave the game? You can rejoin it from the menu." : "Leave the game?"));
             items.Add(new EscapeMenu.Item("Quit MTG Fabric", Quit, EscapeMenu.Kind.Danger, "Quit MTG Fabric?"));
             escMenu.Open("MENU", items);
         }
@@ -882,6 +906,129 @@ namespace MTGFabric.App
             System.Threading.Tasks.Task.Run(() => { PortMapper.Close(net, LobbyPort); PortMapper.Close(fightNet, LobbyPort + 1); });
         }
 
+        // ------------------------------------------------------------------
+        //  Rejoin: the seat of the game you're in is saved, so you can come back after leaving, a crash or a restart
+        // ------------------------------------------------------------------
+
+        static string RejoinPath => Path.Combine(Application.persistentDataPath, "rejoin.json");
+        /// <summary>This game's seat is saved to <see cref="RejoinPath"/> (or it was rejoined from there).</summary>
+        bool ticketSaved;
+        /// <summary>Connecting with a saved seat: a failure before the board arrives means the game is gone.</summary>
+        bool rejoining;
+        /// <summary>The engine of a game this PC runs that you left (still going), handed back when you rejoin.</summary>
+        ForgeServerProcess keptEngine;
+
+        /// <summary>
+        /// Every frame: saves the seat once the game has begun (not Campaign fights: they belong to the run, which has
+        /// its own way back), and deletes it when the game is over.
+        /// </summary>
+        void KeepRejoinTicket()
+        {
+            if (rejoining && session.State != null) rejoining = false; // back in the game
+            if (session.GameOver != null)
+            {
+                if (ticketSaved)
+                {
+                    RejoinTicket.Delete(RejoinPath);
+                    ticketSaved = false;
+                }
+                return;
+            }
+            if (ticketSaved || campaign != null || session.State == null || session.Hello?.token == null) return;
+            ticketSaved = true;
+            var hello = session.Hello;
+            var ticket = new RejoinTicket
+            {
+                Host = lastHost,
+                Port = lastPort,
+                Seat = hello.seat,
+                Token = hello.token,
+                GameId = hello.gameId,
+                GameType = hello.gameType,
+                LocalEngine = server != null,
+                EnginePid = server != null ? hello.enginePid : 0,
+                SavedAtUtc = DateTime.UtcNow,
+            };
+            try { ticket.Save(RejoinPath); }
+            catch (Exception e) { Debug.LogWarning("[MTG Fabric] Could not save the seat for rejoining: " + e.Message); }
+        }
+
+        /// <summary>The game the menu offers to rejoin, or null (a game this PC ran that has since ended is forgotten).</summary>
+        RejoinTicket LoadSavedGame()
+        {
+            if (keptEngine != null && keptEngine.Status == ServerStatus.Exited) ForgetLeftGame();
+            return RejoinTicket.Load(RejoinPath);
+        }
+
+        /// <summary>The menu's REJOIN: connect again with the saved seat; the engine re-sends the board and open questions.</summary>
+        void RejoinSavedGame()
+        {
+            var saved = RejoinTicket.Load(RejoinPath);
+            if (saved == null) { ShowMenu(); return; }
+            var engine = keptEngine;
+            keptEngine = null;
+            CleanUp();
+            menu.Hide();
+            lastSetup = null;
+            joinMessage = null;
+            inviteCode = null;
+            waitingText = "Rejoining the game...";
+            // A game this PC runs, left in this session: watch its engine again. After a restart the engine runs on
+            // its own (no process object), so there is nothing to watch: only the connection.
+            server = engine;
+            rejoining = true;
+            NetLog.Write("Rejoin: " + saved.Describe() + " at " + (saved.LocalEngine ? "this PC" : saved.Host) + ":" + saved.Port);
+            Connect(saved.Host, saved.Port, saved.RejoinMessage());
+        }
+
+        /// <summary>
+        /// Gives the saved game up: a game this PC runs is stopped (the others see it end), a friend's game just keeps
+        /// your seat away until its host concedes it. Called by "Forget it" and before any new game starts.
+        /// </summary>
+        public void ForgetLeftGame()
+        {
+            var saved = RejoinTicket.Load(RejoinPath);
+            if (keptEngine != null)
+            {
+                keptEngine.Dispose();
+                keptEngine = null;
+            }
+            else saved?.StopLocalEngine(); // left before a restart: stop it by its process id
+            RejoinTicket.Delete(RejoinPath);
+        }
+
+        /// <summary>Rejoining didn't work: the game ended (the engine said so, or this PC's engine is gone), or can't be reached.</summary>
+        void ShowRejoinFailed()
+        {
+            var saved = RejoinTicket.Load(RejoinPath);
+            var why = session.LastError; // the engine answered, but not with this seat: a different (newer) game
+            if (why != null || saved == null || saved.LocalEngine)
+            {
+                ForgetLeftGame();
+                ShowStatus("<b>That game has ended</b>\n\n<size=20><color=#C9CED8>" +
+                           Escape(why?.message ?? "It isn't running any more.") + "</color></size>");
+                statusSpinner.gameObject.SetActive(false);
+                Ui.Size(Ui.Primary(Ui.Button(statusScreen.Find("Buttons"), "Menu", ShowMenu, 20)), 220, 56);
+                return;
+            }
+            ShowStatus("<b>Couldn't reach the game</b>\n\n<size=20><color=#C9CED8>It may have ended, or the host's PC can't be " +
+                       "reached right now. Your seat stays saved.</color></size>");
+            statusSpinner.gameObject.SetActive(false);
+            var buttons = statusScreen.Find("Buttons");
+            Ui.Size(Ui.Primary(Ui.Button(buttons, "Try again", RejoinSavedGame, 20)), 220, 56);
+            Ui.Size(Ui.Button(buttons, "Forget it", () => { ForgetLeftGame(); ShowMenu(); }, 18), 200, 56);
+            Ui.Size(Ui.Button(buttons, "Menu", ShowMenu, 18), 200, 56);
+        }
+
+        /// <summary>On a "lost the connection" screen: a REJOIN button when the seat is saved.</summary>
+        void AddRejoinButton()
+        {
+            if (RejoinTicket.Load(RejoinPath) == null) return;
+            var b = Ui.Primary(Ui.Button(statusScreen.Find("Buttons"), "Rejoin", RejoinSavedGame, 18));
+            Ui.Size(b, 200);
+            b.transform.SetAsFirstSibling();
+        }
+
         void CleanUp()
         {
             // A hosted game's router forwarding is removed again (in the background; it also expires on its own).
@@ -895,9 +1042,18 @@ namespace MTGFabric.App
             if (net != null && net.Mapped) System.Threading.Tasks.Task.Run(() => PortMapper.Close(net, port));
             connection?.Dispose();
             connection = null;
-            server?.Dispose();
+            if (server != null && ticketSaved && session != null && session.GameOver == null && server.Status == ServerStatus.Ready)
+            {
+                // Leaving (or quitting) a game this PC runs: the engine keeps the game going for the others, and for
+                // you to rejoin from the menu. It stops by itself when the game ends or nobody is connected for 10 min.
+                if (keptEngine != null && keptEngine != server) keptEngine.Dispose();
+                keptEngine = server;
+            }
+            else server?.Dispose();
             server = null;
             session = null;
+            ticketSaved = false;
+            rejoining = false;
             if (table != null)
             {
                 table.Dispose();

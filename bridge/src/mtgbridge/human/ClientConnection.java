@@ -15,7 +15,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -27,12 +26,11 @@ import java.util.function.Consumer;
  *  - incoming "action"s:  passed to the actionHandler (clicked a card, pressed OK, ...)
  *
  * The seat outlives its socket: if the screen drops, open questions keep waiting and {@link #attach} accepts the
- * same player again (they prove it with {@link #token}) and re-sends what the screen needs. Only when the seat
- * has been gone for {@link #GRACE_MS} are open questions answered with defaults, so the game can go on.
+ * same player again (they prove it with {@link #token}) and re-sends what the screen needs. There is no time limit:
+ * the game waits for the player until the game ends, unless another player concedes the seat for them
+ * ({@link #concedeWhileAway}); only then are open questions answered with Forge's defaults.
  */
 public class ClientConnection {
-
-    public static final long GRACE_MS = 180_000;
 
     /** Secret the screen gets in "hello" and must send back to rejoin this seat. */
     public final String token = UUID.randomUUID().toString();
@@ -47,6 +45,13 @@ public class ClientConnection {
     /** Lobby: the host pressed Start (only set on the host's seat). */
     public volatile Runnable startAsked = () -> {};
 
+    /** The player's name at the table (set when the game starts), for "Waiting for Ana to rejoin". */
+    public volatile String name;
+    /** Runs when this seat's screen leaves or comes back (the server tells everyone who is away). */
+    public volatile Runnable presenceChanged = () -> {};
+    /** Runs when this screen asks to concede another (away) seat: {"type":"concedeFor","seat":N}. */
+    public volatile java.util.function.IntConsumer concedeForAsked = seat -> {};
+
     private final Map<Integer, CompletableFuture<JsonObject>> pending = new ConcurrentHashMap<>();
     private final Map<Integer, JsonObject> pendingMessages = new ConcurrentSkipListMap<>(); // re-sent on rejoin, in order
     private final Map<String, JsonObject> lastScreen = new ConcurrentHashMap<>();           // openView, prompt, buttons, selection
@@ -57,7 +62,7 @@ public class ClientConnection {
     private volatile BufferedWriter out;
     private volatile boolean open;
     private volatile long disconnectedAt;
-    private volatile boolean abandoned; // gone longer than the grace period: questions get defaults
+    private volatile boolean conceded; // conceded while away (by another player): questions get defaults
     private final String label;
     // Player actions run here, one at a time, in the order they arrived.
     private final java.util.concurrent.ExecutorService actionThread = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
@@ -76,13 +81,16 @@ public class ClientConnection {
     public void setOnReattach(Runnable r) { this.onReattach = r; }
     public boolean isOpen() { return open; }
     /** True while the screen is away but may still come back. */
-    public boolean mayReturn() { return !open && !abandoned; }
+    public boolean mayReturn() { return !open && !conceded; }
+    /** Someone conceded this seat while its player was away. */
+    public boolean isConceded() { return conceded; }
+    /** When the screen left (System.currentTimeMillis), or 0 while it is here. */
+    public long awaySince() { return open ? 0 : disconnectedAt; }
 
     private synchronized void connect(Socket s) throws IOException {
         socket = s;
         out = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
         open = true;
-        abandoned = false;
         Thread reader = new Thread(() -> readLoop(s), "client-reader-" + label);
         reader.setDaemon(true);
         reader.start();
@@ -102,6 +110,31 @@ public class ClientConnection {
             if (m != null) send(m);
         }
         pendingMessages.values().forEach(this::send);
+        presenceChanged.run();
+    }
+
+    /**
+     * Another player conceded this seat while its player is away (the game would otherwise wait forever).
+     * Open questions get Forge's defaults, then Forge's own concede runs on this seat's action thread, exactly as if
+     * the player had pressed Concede. Returns false if the seat is here or already conceded.
+     */
+    public synchronized boolean concedeWhileAway() {
+        if (open || conceded) return false;
+        conceded = true;
+        System.out.println("[" + label + "] conceded while away");
+        pending.values().forEach(f -> f.complete(null));
+        JsonObject concede = new JsonObject();
+        concede.addProperty("type", "action");
+        concede.addProperty("action", "concede");
+        actionThread.execute(() -> {
+            try {
+                actionHandler.accept(concede);
+            } catch (Exception e) {
+                System.out.println("[" + label + "] concede failed: " + e);
+            }
+        });
+        presenceChanged.run();
+        return true;
     }
 
     /** Fire-and-forget. Screen-defining messages are remembered so a rejoining screen can get them again. */
@@ -124,7 +157,7 @@ public class ClientConnection {
      * Returns null (= Forge's default) only if the seat stays away longer than the grace period.
      */
     public JsonObject request(JsonObject msg) {
-        if (abandoned) return null;
+        if (conceded) return null;
         int id = nextRequestId.getAndIncrement();
         msg.addProperty("type", "request");
         msg.addProperty("requestId", id);
@@ -166,6 +199,8 @@ public class ClientConnection {
                     lobbyChanged.run();
                 } else if (type.equals("lobbyStart")) {
                     startAsked.run();
+                } else if (type.equals("concedeFor")) {
+                    if (msg.has("seat")) concedeForAsked.accept(msg.get("seat").getAsInt());
                 } else if (type.equals("reply")) {
                     CompletableFuture<JsonObject> f = pending.get(msg.get("requestId").getAsInt());
                     if (f != null) f.complete(msg);
@@ -195,13 +230,7 @@ public class ClientConnection {
         open = false;
         disconnectedAt = System.currentTimeMillis();
         joined.complete(null);
-        System.out.println("[" + label + "] " + why + "; waiting up to " + GRACE_MS / 1000 + " s for it to come back");
-        long since = disconnectedAt;
-        CompletableFuture.delayedExecutor(GRACE_MS, TimeUnit.MILLISECONDS).execute(() -> {
-            if (open || disconnectedAt != since) return; // came back (and maybe left again later)
-            abandoned = true;
-            System.out.println("[" + label + "] did not come back; open questions get Forge's defaults");
-            pending.values().forEach(f -> f.complete(null));
-        });
+        System.out.println("[" + label + "] " + why + "; the seat waits for it to come back (until the game ends)");
+        presenceChanged.run();
     }
 }

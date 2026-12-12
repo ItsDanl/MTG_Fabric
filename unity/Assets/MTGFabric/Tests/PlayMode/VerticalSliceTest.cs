@@ -27,6 +27,10 @@ namespace MTGFabric.Tests
         const float StartupTimeout = 120f;
 
         GameSession Session => FabricApp.Instance?.Session;
+
+        /// <summary>A test that ends mid-game leaves a game to rejoin (and its engine running): give it up.</summary>
+        [TearDown]
+        public void ForgetLeftGame() => FabricApp.Instance?.ForgetLeftGame();
         PlayerState Me => Session?.Me;
 
         [UnityTest, Timeout(360000)]

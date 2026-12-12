@@ -229,6 +229,10 @@ namespace MTGFabric.Game
                 case LobbyMessage lobby:
                     Lobby = lobby;
                     break;
+                case PresenceMessage presence:
+                    Presence = presence;
+                    PresenceReceivedAt = UnityEngine.Time.realtimeSinceStartup;
+                    break;
                 case EmoteMessage em:
                     if (!MuteEmotes || MyPlayerIds.Contains(em.playerId)) Emote?.Invoke(em.playerId, em.emote);
                     break;
@@ -344,6 +348,13 @@ namespace MTGFabric.Game
         public bool SendLobbyDeck(string deckText, string deckName, string commander) => Send(ProtocolParser.LobbyDeck(deckText, deckName, commander));
         public bool SendReady(bool ready) => Send(ProtocolParser.Ready(ready));
         public bool SendLobbyStart() => Send(ProtocolParser.LobbyStart());
+
+        /// <summary>Who is at the table and who is away (null until the server says).</summary>
+        public PresenceMessage Presence { get; private set; }
+        /// <summary>When <see cref="Presence"/> arrived (Time.realtimeSinceStartup), to count the away time up from it.</summary>
+        public float PresenceReceivedAt { get; private set; }
+        /// <summary>Concede an away player's seat, so the game stops waiting for them (the server checks who may).</summary>
+        public bool ConcedeFor(int seat) => Send(ProtocolParser.ConcedeFor(seat));
         /// <summary>The last "error" the server sent (e.g. "The host left" before the lobby closes).</summary>
         public NoticeMessage LastError { get; private set; }
 
