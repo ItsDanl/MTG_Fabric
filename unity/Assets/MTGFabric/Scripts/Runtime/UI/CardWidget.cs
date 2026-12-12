@@ -58,8 +58,15 @@ namespace MTGFabric.UI
         /// A combat swing: after <paramref name="delay"/>, the card draws back a little, lunges toward
         /// <paramref name="towards"/> (an offset in its own space) and settles back.
         /// </summary>
-        public void Strike(Vector2 towards, float delay)
+        public void Strike(Vector2 towards, float delay) => Strike(towards, delay, Vector2.zero);
+
+        Vector2 strikeBack;
+
+        /// <summary>A swing with its own wind-up (<paramref name="windBack"/>, an offset away from the target): when the
+        /// lunge itself must stay short (the phase strip is right in front), a big draw-back still gives it a throw.</summary>
+        public void Strike(Vector2 towards, float delay, Vector2 windBack)
         {
+            strikeBack = windBack;
             strikeTo = towards;
             strikeDelay = delay;
             strikeAge = 0;
@@ -81,6 +88,15 @@ namespace MTGFabric.UI
             float k;
             if (t >= 0.14f && strikeSounds == 0) { strikeSounds = 1; Sfx.Play("swing"); }
             if (t >= StrikeHit && strikeSounds == 1) { strikeSounds = 2; Sfx.Play("hit"); }
+            if (strikeBack != Vector2.zero)
+            {
+                // Explicit wind-up: back, then snap forward through home to the (short) blow, then recoil.
+                if (t < 0.14f) return strikeBack * Mathf.Sin(t / 0.14f * Mathf.PI * 0.5f);
+                if (t < StrikeHit) { float u = (t - 0.14f) / (StrikeHit - 0.14f); return Vector2.Lerp(strikeBack, strikeTo, u * u); }
+                if (t < StrikeHit + HitStop) return strikeTo;
+                float r = (t - StrikeHit - HitStop) / (StrikeLength - StrikeHit - HitStop);
+                return strikeTo * (1 - (1 - Mathf.Pow(1 - r, 3)));
+            }
             if (t < 0.14f) k = -0.12f * Mathf.Sin(t / 0.14f * Mathf.PI * 0.5f);           // wind-up: draw back
             else if (t < StrikeHit) { float u = (t - 0.14f) / (StrikeHit - 0.14f); k = Mathf.Lerp(-0.12f, 1f, u * u); } // lunge (accelerating)
             else if (t < StrikeHit + HitStop) k = 1f; // hit-stop: the blow lands and holds for a beat

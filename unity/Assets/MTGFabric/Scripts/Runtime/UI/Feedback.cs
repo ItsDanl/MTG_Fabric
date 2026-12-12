@@ -302,7 +302,7 @@ namespace MTGFabric.UI
         }
 
         Transform follow;
-        Vector3 followStart;
+        Vector3 followStart, lastFollow;
         float leaveAge = -1;
 
         /// <summary>The number belongs to this card's picture: once it moves off (to a graveyard...) or is gone, the
@@ -310,7 +310,7 @@ namespace MTGFabric.UI
         public void Follow(Transform card)
         {
             follow = card;
-            if (card != null) followStart = card.position;
+            if (card != null) { followStart = card.position; lastFollow = card.position; }
         }
 
         void Update()
@@ -324,11 +324,19 @@ namespace MTGFabric.UI
             text.alpha = age < 0.7f ? 1f : 1f - (age - 0.7f) / 0.4f;
             if (leaveAge < 0 && age > 0.05f && (follow == null && followStart != Vector3.zero || follow != null && (follow.position - followStart).magnitude > 30f * Mathf.Max(0.01f, transform.lossyScale.x)))
                 leaveAge = 0;
+            if (follow != null && leaveAge >= 0)
+            {
+                // Goes along with its card for the moment it takes to fade (never left behind on the felt).
+                start += follow.position - lastFollow;
+                transform.position += follow.position - lastFollow;
+            }
+            if (follow != null) lastFollow = follow.position;
             if (leaveAge >= 0)
             {
                 leaveAge += Anim.Dt;
-                text.alpha = Mathf.Min(text.alpha, 1f - leaveAge / 0.12f);
-                if (leaveAge >= 0.12f) { Destroy(gameObject); return; }
+                text.alpha = Mathf.Min(text.alpha, 1f - leaveAge / 0.09f);
+                transform.localScale *= 1f - 0.3f * leaveAge / 0.09f;
+                if (leaveAge >= 0.09f) { Destroy(gameObject); return; }
             }
             if (rims != null) foreach (var rr in rims) if (rr != null) rr.alpha = text.alpha;
             if (age > 1.1f) Destroy(gameObject);

@@ -1978,10 +1978,13 @@ namespace MTGFabric.UI
 
         int lastStrikeItem = -1;
 
+        /// <summary>Did something visibly happen between the two states (a permanent left, a creature took damage, a
+        /// life total changed)? While the same item tops the stack, that is the item resolving.</summary>
         static bool LeftBattlefield(StateMessage current, StateMessage next)
         {
-            var after = new HashSet<int>(next.players.SelectMany(p => p.battlefield).Select(c => c.id));
-            return current.players.SelectMany(p => p.battlefield).Any(c => !after.Contains(c.id));
+            var after = next.players.SelectMany(p => p.battlefield).ToDictionary(c => c.id, c => c.damage);
+            if (current.players.SelectMany(p => p.battlefield).Any(c => !after.TryGetValue(c.id, out int d) || d > c.damage)) return true;
+            return current.players.Any(p => next.players.Any(q => q.id == p.id && q.life != p.life));
         }
 
         /// <summary>
@@ -2089,7 +2092,7 @@ namespace MTGFabric.UI
             Anim.Mark("combat-damage");
             Sfx.Play("spell");
             // Life totals change when the slash reaches the portrait, not when the card lands.
-            return CardWidget.StrikeHit + StrikeGap * (i - 1) + (hitsPlayer ? Anim.Strike + 0.06f : 0f);
+            return CardWidget.StrikeHit + StrikeGap * (i - 1) + (hitsPlayer ? 0.14f : 0f);
         }
 
         /// <summary>Damage numbers for the creatures this fight kills (they leave before DamageChanges sees them).</summary>
@@ -2116,7 +2119,15 @@ namespace MTGFabric.UI
         /// combat damage (see the numbers and what died) before the game moves on.</summary>
         public float After(StateMessage before, StateMessage now)
         {
-            if (holdAfterSwing) { holdAfterSwing = false; if (!now.gameOver) return DamageHold; }
+            if (holdAfterSwing)
+            {
+                // Forge may send a damage-step state before the damage itself: no hold for that one (the blows would
+                // land, then a second of nothing, then the results). The hold follows the state with the results.
+                // (Likewise damage marked before the deaths it causes: the deaths come next, then the hold.)
+                if (before != null && now.combat.Count > 0 && !now.gameOver && !before.players.SelectMany(p => p.battlefield).Any(c => !now.players.SelectMany(p => p.battlefield).Any(d => d.id == c.id))) return 0;
+                holdAfterSwing = false;
+                if (!now.gameOver) return DamageHold;
+            }
             if (before == null || now.gameOver) return 0;
             if (drawHoldUntil > Anim.Now) return drawHoldUntil - Anim.Now;
             // A new turn: the banner gets the stage. Nothing else moves until it has been read (it is closing
@@ -2165,8 +2176,11 @@ namespace MTGFabric.UI
                 float gap = Mathf.Max(0f, len - stop);
                 world = len > 0.01f ? d / len * Mathf.Min(gap * share, 2f * w.CardHeight * lossy) : Vector3.zero;
             }
+            Vector3 wanted = world;
             world = KeepOffStrip(w, fromWorld, world);
-            w.Strike(from.InverseTransformVector(world), delay);
+            // A blow cut short by the strip draws back further first, so the swing still has a visible throw.
+            Vector3 back = (wanted - world).magnitude > 4f ? -wanted.normalized * w.CardHeight * lossy * 0.24f : Vector3.zero;
+            w.Strike(from.InverseTransformVector(world), delay, from.InverseTransformVector(back));
             Ui.GetOrAdd<DrawOnTop>(w.gameObject).For(delay + CardWidget.StrikeLength);
             if (atPlayer)
             {
@@ -2902,7 +2916,7 @@ namespace MTGFabric.UI
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
                 spotlight.gameObject.SetActive(true);
-                Juice.Appear(spotlight.gameObject, 0.85f); // grows in (per frame, not per state message)
+                Juice.Appear(spotlight.gameObject, spotlightIsSpell ? 1f : 0.85f); // grows in (a spell's card flies to its final place: no second scale step)
                 // The panel comes in with its card (never its text alone while the card waits its turn).
                 spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight + 0.02f : wait);
                 // ...but the card itself is seen the whole way: it flies in from where it was, it never fades in.
@@ -3437,7 +3451,11 @@ namespace MTGFabric.UI
                     }
                     // Once blocks are declared, unblocked attackers' arrows step back (thinner glow, see-through):
                     // they said their piece and must not bury the portrait and lands for the whole step.
-                    var attackColor = s.phase == "COMBAT_DECLARE_BLOCKERS" ? new Color(AttackArrow.r, AttackArrow.g, AttackArrow.b, AttackArrow.a * 0.25f) : AttackArrow;
+                    // Cut once blocks are declared (they kept burying the portrait and lands), unless you are the one
+                    // choosing blocks right now.
+                    bool choosingBlocks = (session.Prompt?.message ?? "").StartsWith("Select creatures to block");
+                    if (s.phase == "COMBAT_DECLARE_BLOCKERS" && !choosingBlocks) continue;
+                    var attackColor = AttackArrow;
                     arrows.Draw(attacker, defender, attackColor, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))),
                         "atk" + a.attackerId + ">" + (a.defenderIsPlayer ? "p" : "c") + a.defenderId, shift);
                 }
@@ -4522,8 +4540,8 @@ namespace MTGFabric.UI
             text.transform.localScale = Vector3.one * Mathf.Lerp(1.08f, 1f, settle);
             text.characterSpacing = Mathf.Lerp(28f, 6f, settle) + 2f * Mathf.Clamp01((a - Open) / Hold);
             // Never words without their band: they come in as it opens and are gone before it closes.
-            float wordsOut = Mathf.Clamp01((a - (Open + Hold - 0.07f)) / 0.12f); // the words leave first, then the band
-            text.alpha = settle * open * open * (1 - wordsOut);
+            float wordsOut = Mathf.Clamp01((a - (Open + Hold)) / Close); // words and band leave together
+            text.alpha = settle * open * open * (1 - wordsOut) * (1 - wordsOut);
             // The words glide in from the left, hold, and leave to the right: the turn passes on.
             text.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-120f, 0f, settle) + 120f * Anim.InCubic(wordsOut), 0);
             if (Glow != null)

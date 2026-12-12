@@ -198,6 +198,7 @@ namespace MTGFabric.UI
         public static float SlotHold(Style mode) => mode == Style.Dies ? 0.2f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
 
         UnityEngine.UI.Image shaft;
+        bool flared, sentSpark;
 
         void Start()
         {
@@ -331,6 +332,19 @@ namespace MTGFabric.UI
                 transform.localScale = Scaled(new Vector3(sx, 1f + 0.05f * lift + 0.12f * fade, 1));
                 transform.localRotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(startTilt, 0, lift));
                 if (group != null) group.alpha = 1f - fade;
+                if (!flared && local >= 0.1f)
+                {
+                    // Exile's signature: a white-gold flare as the light takes it (death is dark red, warp violet).
+                    flared = true;
+                    ImpactRing.Spawn(fxLayer, from, FromHeight * 1.5f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0f, new Color(1f, 0.9f, 0.6f));
+                    ImpactRing.Spawn(fxLayer, from, FromHeight * 0.9f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.06f, Color.white);
+                }
+                if (!sentSpark && local >= 0.32f && Target != null)
+                {
+                    // ...and where it went: a bright spark streaks to the exile pile.
+                    sentSpark = true;
+                    ManaOrb.Spawn(fxLayer, transform.position, Target, new Color(1f, 0.95f, 0.8f), 0f, 34);
+                }
                 if (shaft != null)
                 {
                     float sh = Mathf.Clamp01(local / 0.12f) * (1f - Anim.InQuad(Mathf.Clamp01((local - 0.35f) / 0.25f)));
@@ -347,7 +361,7 @@ namespace MTGFabric.UI
                 {
                     float open = Anim.OutBack(Mathf.Clamp01(local / 0.15f), 1.4f);
                     float shut = Anim.InCubic(Mathf.Clamp01((local - 0.45f) / 0.15f));
-                    float d = FromHeight * 1.15f * Mathf.Max(0f, open) * (1f - shut) / Mathf.Max(0.0001f, portal.transform.parent.lossyScale.y);
+                    float d = FromHeight * 1.7f * Mathf.Max(0f, open) * (1f - shut) / Mathf.Max(0.0001f, portal.transform.parent.lossyScale.y);
                     portal.rectTransform.sizeDelta = new Vector2(d, d * 0.42f); // an ellipse lying on the table
                     portal.color = new Color(0.55f, 0.36f, 0.96f, 0.95f * (1f - shut));
                     portalGlow.rectTransform.sizeDelta = portal.rectTransform.sizeDelta * 1.5f;
