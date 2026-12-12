@@ -469,9 +469,9 @@ namespace MTGFabric.UI
             }
             if (t >= 1f)
             {
-                ImpactRing.Spawn(layer, to, size * (onHit != null ? 4f : 2.6f), 0f, color);
+                ImpactRing.Spawn(layer, to, size * (onHit != null ? 4f : 1.8f), 0f, color);
                 // A bright burst where it merges in (a second, tighter white ring), so the arrival reads.
-                ImpactRing.Spawn(layer, to, size * 2.2f, 0f, Color.Lerp(color, Color.white, 0.6f));
+                ImpactRing.Spawn(layer, to, size * (onHit != null ? 2.2f : 1.3f), 0f, Color.Lerp(color, Color.white, 0.6f));
                 onHit?.Invoke();
                 onLand?.Invoke();
                 Destroy(gameObject);

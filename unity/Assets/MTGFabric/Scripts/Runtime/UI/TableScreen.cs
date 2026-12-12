@@ -2074,6 +2074,7 @@ namespace MTGFabric.UI
             if (sig == lastSwing) return 0; // first strike, then regular damage: one swing per combat
             lastSwing = sig;
             blowsShown.Clear();
+            int blowIndex = 0;
             int i = 0;
             bool hitsPlayer = false;
             foreach (var a in current.combat)
@@ -2097,7 +2098,7 @@ namespace MTGFabric.UI
                     blow = Mathf.Max(0, card?.power ?? 0);
                     if (blow > 0) blowsShown[a.defenderId] = (blowsShown.TryGetValue(a.defenderId, out int sum) ? sum : 0) + blow;
                 }
-                Swing(attacker, target, 0.6f, delay, atPlayer, a.defenderId, blow);
+                Swing(attacker, target, 0.6f, delay, atPlayer, a.defenderId, blow, atPlayer ? blowIndex++ : 0);
                 foreach (int b in a.blockerIds) Swing(Get(cardAnchors, b), attacker, 0.4f, delay);
                 if (atPlayer) hitsPlayer = true;
                 // A creature killed in this fight is gone before its damage could show: its number still pops
@@ -2166,7 +2167,7 @@ namespace MTGFabric.UI
         float bannerDelay, bannerEnd, swingingUntil;
         RectTransform phaseStrip;
         const float BannerLength = 0.82f;
-        const float BannerHold = 0.74f, StrikeGap = 0.09f, DamageHold = 1.1f, AttackHold = 0.55f;
+        const float BannerHold = 0.74f, StrikeGap = 0.18f, DamageHold = 1.1f, AttackHold = 0.55f;
         string lastSwing;
         bool holdAfterSwing;
 
@@ -2176,7 +2177,7 @@ namespace MTGFabric.UI
         /// close the gap between them from where they stand (each covers its <paramref name="share"/> of it), so they
         /// meet without piling on top of each other.
         /// </summary>
-        void Swing(RectTransform from, RectTransform to, float share, float delay, bool atPlayer = false, int playerId = -1, int blow = 0)
+        void Swing(RectTransform from, RectTransform to, float share, float delay, bool atPlayer = false, int playerId = -1, int blow = 0, int blowIndex = 0)
         {
             var w = from != null ? from.GetComponent<CardWidget>() : null;
             if (w == null || to == null) return;
@@ -2222,7 +2223,13 @@ namespace MTGFabric.UI
                         Sparks.Burst(fxLayer, at, new Color(1f, 0.55f, 0.25f, 1f), 16, 40f, 40f, 16f);
                         ScreenShake.Play(tableRoot, 7f);
                         // Each blow shows its own damage the moment it lands.
-                        if (blow > 0) FloatingNumber.Spawn(fxLayer, LifeNumberAt(target), -blow, 76, 30f);
+                        // Fanned out along the table edge so a volley of blows never prints on one spot.
+                        if (blow > 0)
+                        {
+                            float k = root.lossyScale.x;
+                            var spot = LifeNumberAt(target) + new Vector3(blowIndex * 62f * k, (blowIndex % 2) * 26f * k, 0);
+                            FloatingNumber.Spawn(fxLayer, spot, -blow, 76, 30f);
+                        }
                         ImpactRing.Spawn(fxLayer, at, 120f, 0.05f, new Color(1f, 0.9f, 0.8f, 1f));
                         Sfx.Play("hit");
                     });
@@ -2965,7 +2972,7 @@ namespace MTGFabric.UI
                 spotlight.gameObject.SetActive(true);
                 Juice.Appear(spotlight.gameObject, spotlightIsSpell ? 1f : 0.85f); // grows in (a spell's card flies to its final place: no second scale step)
                 // The panel comes in with its card (never its text alone while the card waits its turn).
-                spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight * 0.5f : wait);
+                spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight * 0.3f : wait);
                 // ...but the card itself is seen the whole way: it flies in from where it was, it never fades in.
                 if (spotlightIsSpell)
                 {

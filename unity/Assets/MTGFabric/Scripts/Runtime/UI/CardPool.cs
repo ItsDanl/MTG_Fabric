@@ -78,6 +78,12 @@ namespace MTGFabric.UI
         public void End(Func<int, RectTransform> exitTarget, Func<int, RectTransform> entrySource, Action<int> moved = null,
             Action<CardWidget> entered = null, Func<int, FlyingCard.Style> exitStyle = null)
         {
+            // A card that left must not hold its place in the row's layout while it is being flown away: it was
+            // destroyed only at the end of the frame, so the row was laid out with it, and every card in the row
+            // jumped a frame later, past any hold (a neighbour slid over a dying card at once).
+            foreach (var kv in live)
+                if (kv.Value != null && !used.Contains(kv.Key))
+                    Ui.GetOrAdd<UnityEngine.UI.LayoutElement>(kv.Value.gameObject).ignoreLayout = true;
             Canvas.ForceUpdateCanvases(); // lay out first, then compare positions
             var gone = new List<int>();
             int entering = 0, leaving = 0;
@@ -195,7 +201,7 @@ namespace MTGFabric.UI
         public const float InPlace = 0.6f;
 
         /// <summary>How long the card's slot stays taken (the row closes the gap after this).</summary>
-        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.45f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
+        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.38f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
 
         UnityEngine.UI.Image shaft;
         bool flared, sentSpark, ashed;
@@ -249,7 +255,7 @@ namespace MTGFabric.UI
                     if (fxLayer != null) ImpactRing.Spawn(fxLayer, from, Mathf.Max(size.x, size.y) * transform.lossyScale.y / Mathf.Max(0.0001f, fxLayer.lossyScale.y) * 1.5f, 0f, new Color(0.85f, 0.12f, 0.1f, 1f));
                 }
             }
-            if (Mode == Style.Exiled || Mode == Style.Warped) { InPlaceStep(local); return; }
+            if (Mode == Style.Exiled || Mode == Style.Warped || Mode == Style.Dies) { InPlaceStep(local); return; }
             float pre = Prelude;
             // The prelude: the card reacts where it is.
             if (local < pre)
@@ -328,6 +334,11 @@ namespace MTGFabric.UI
         {
             float k = Mathf.Clamp01(local / InPlace);
             float up = transform.lossyScale.y;
+            if (Mode == Style.Dies)
+            {
+                DieStep(local);
+                return;
+            }
             if (Mode == Style.Exiled)
             {
                 float lift = Anim.OutCubic(Mathf.Clamp01(local / 0.15f));
@@ -394,6 +405,49 @@ namespace MTGFabric.UI
         }
 
         bool closed;
+        int ashWaves;
+
+        /// <summary>
+        /// Death, where it stands: a blood-dark hit and a shudder, the colour drains to ash, then the card crumbles
+        /// away in waves of ash and embers (it never slides whole to the graveyard); only a dim ember goes there.
+        /// </summary>
+        void DieStep(float local)
+        {
+            const float Hit = 0.1f, Drain = 0.16f, Crumble = 0.26f, Length = Hit + Drain + Crumble;
+            float scaleK = Mathf.Max(0.0001f, fxLayer != null ? fxLayer.lossyScale.y : 1f);
+            float w = size.x * transform.lossyScale.x, h = size.y * transform.lossyScale.y;
+            if (local < Hit)
+            {
+                float k = local / Hit;
+                SetVeil(new Color(0.6f, 0.04f, 0.04f, 0.7f * (1 - 0.5f * k)));
+                transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
+                return;
+            }
+            float drain = Anim.OutCubic(Mathf.Clamp01((local - Hit) / Drain));
+            float crumble = Mathf.Clamp01((local - Hit - Drain) / Crumble);
+            SetVeil(Color.Lerp(new Color(0.6f, 0.04f, 0.04f, 0.35f), new Color(0.1f, 0.08f, 0.08f, 0.72f), drain));
+            transform.position = from + Vector3.down * 10f * drain * transform.lossyScale.y;
+            transform.localScale = Scaled(Vector3.one * (1f - 0.05f * drain - 0.12f * Anim.InQuad(crumble)));
+            if (group != null) group.alpha = 1f - Anim.InQuad(crumble);
+            // Ash breaks off in three waves, from the top of the card down, as it crumbles.
+            while (fxLayer != null && ashWaves < 3 && crumble >= ashWaves / 3f + (local > Hit + Drain ? 0f : 1f))
+            {
+                float y = Mathf.Lerp(0.35f, -0.35f, ashWaves / 2f) * h;
+                for (int i = 0; i < 3; i++)
+                {
+                    var at = transform.position + new Vector3(Mathf.Lerp(-0.35f, 0.35f, i / 2f) * w, y, 0);
+                    Sparks.Burst(fxLayer, at, new Color(0.55f, 0.52f, 0.5f, 0.95f), 5, 18f, 120f, 12f);
+                    if (i == 1) Sparks.Burst(fxLayer, at, new Color(1f, 0.42f, 0.12f, 1f), 3, 14f, 140f, 9f);
+                }
+                ashWaves++;
+            }
+            if (!sentSpark && crumble >= 0.5f && Target != null && fxLayer != null)
+            {
+                sentSpark = true; // what is left of it: a dim ember drifts to the graveyard
+                ManaOrb.Spawn(fxLayer, transform.position, Target, new Color(0.75f, 0.25f, 0.15f), 0f, 26);
+            }
+            if (local >= Length) Destroy(gameObject);
+        }
 
         void LightShaft()
         {
