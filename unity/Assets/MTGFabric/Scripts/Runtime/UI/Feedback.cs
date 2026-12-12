@@ -245,7 +245,7 @@ namespace MTGFabric.UI
         float risePixels = 46f;
         System.Collections.Generic.List<TextMeshProUGUI> rims;
 
-        public static void Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34, float risePixels = 46f)
+        public static FloatingNumber Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34, float risePixels = 46f)
         {
             // A bright face with a thick coloured edge (red for damage, green for gain): reads on any card or felt.
             var t = Ui.Text(layer, (delta > 0 ? "+" : "") + delta, size, delta < 0 ? new Color(1f, 0.93f, 0.88f) : new Color(0.92f, 1f, 0.92f), TextAlignmentOptions.Center, "Life change");
@@ -298,6 +298,19 @@ namespace MTGFabric.UI
             f.start = worldPosition;
             f.risePixels = risePixels;
             f.Update();
+            return f;
+        }
+
+        Transform follow;
+        Vector3 followStart;
+        float leaveAge = -1;
+
+        /// <summary>The number belongs to this card's picture: once it moves off (to a graveyard...) or is gone, the
+        /// number goes quickly, so it never floats over empty felt or a neighbour.</summary>
+        public void Follow(Transform card)
+        {
+            follow = card;
+            if (card != null) followStart = card.position;
         }
 
         void Update()
@@ -309,6 +322,14 @@ namespace MTGFabric.UI
             float rise = Anim.OutCubic(Mathf.Clamp01(age / 1.1f));
             transform.position = start + Vector3.up * risePixels * rise * transform.lossyScale.y;
             text.alpha = age < 0.7f ? 1f : 1f - (age - 0.7f) / 0.4f;
+            if (leaveAge < 0 && age > 0.05f && (follow == null && followStart != Vector3.zero || follow != null && (follow.position - followStart).magnitude > 30f * Mathf.Max(0.01f, transform.lossyScale.x)))
+                leaveAge = 0;
+            if (leaveAge >= 0)
+            {
+                leaveAge += Anim.Dt;
+                text.alpha = Mathf.Min(text.alpha, 1f - leaveAge / 0.12f);
+                if (leaveAge >= 0.12f) { Destroy(gameObject); return; }
+            }
             if (rims != null) foreach (var rr in rims) if (rr != null) rr.alpha = text.alpha;
             if (age > 1.1f) Destroy(gameObject);
         }

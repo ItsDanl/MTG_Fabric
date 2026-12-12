@@ -1954,6 +1954,12 @@ namespace MTGFabric.UI
         {
             // The top of the stack is resolving: it gets its reading time first, then its effect.
             bool topLeaves = current != null && next != null && current.stack.Count > 0 && !next.stack.Any(x => x.id == current.stack[0].id);
+            // Forge can send the effect of a resolving spell before the spell leaves the stack (Swords to Plowshares:
+            // the creature is exiled while Swords is still listed). A permanent leaving while the same item tops the
+            // stack is treated as that item resolving: the effect still waits for the spell to be read.
+            if (!topLeaves && current != null && next != null && current.stack.Count > 0 && next.stack.Count > 0
+                && next.stack[0].id == current.stack[0].id && LeftBattlefield(current, next))
+                topLeaves = true;
             float read = topLeaves ? Mathf.Max(0f, spotlightReadable - Anim.Now) : 0f;
             // Not even drawn yet (its state and its resolution arrived back to back): give it its full showcase.
             if (topLeaves && spotlightItemId != current.stack[0].id)
@@ -1972,6 +1978,12 @@ namespace MTGFabric.UI
 
         int lastStrikeItem = -1;
 
+        static bool LeftBattlefield(StateMessage current, StateMessage next)
+        {
+            var after = new HashSet<int>(next.players.SelectMany(p => p.battlefield).Select(c => c.id));
+            return current.players.SelectMany(p => p.battlefield).Any(c => !after.Contains(c.id));
+        }
+
         /// <summary>
         /// A spell or ability with targets is about to resolve (it is gone from the next state): its effect shoots
         /// from the spotlight to each target first, and the result is applied as it hits. Cause, then effect.
@@ -1980,7 +1992,7 @@ namespace MTGFabric.UI
         {
             if (current == null || current.stack.Count == 0) return 0;
             var top = current.stack[0];
-            if (top.id == lastStrikeItem || next.stack.Any(x => x.id == top.id)) return 0;
+            if (top.id == lastStrikeItem || (next.stack.Any(x => x.id == top.id) && !LeftBattlefield(current, next))) return 0;
             if (top.targetCardIds.Count + top.targetPlayerIds.Count == 0) { Anim.Mark("strike-skip-notargets"); return 0; }
             if (!stackAnchors.TryGetValue(top.id, out var from) || from == null || !from.gameObject.activeInHierarchy) { Anim.Mark("strike-skip-noanchor"); return 0; }
             lastStrikeItem = top.id;
@@ -2003,7 +2015,7 @@ namespace MTGFabric.UI
                     if (w == null) return;
                     w.HitFlash();
                     w.Shake();
-                    if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 84, 22f);
+                    if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 84, 22f).Follow(w.Motion);
                     Sfx.Play("hit");
                 });
             }
@@ -2093,7 +2105,8 @@ namespace MTGFabric.UI
                 if (dmg <= 0) return;
                 var aw = at.GetComponent<CardWidget>();
                 Vector3 pos = aw != null ? aw.Motion.position : at.TransformPoint(at.rect.center);
-                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 84, 22f); });
+                var motion = aw != null ? aw.Motion : null; // (becomes the leaving ghost: the number goes as it moves off)
+                MainThread.After(delay + CardWidget.StrikeHit, () => { if (fxLayer != null) FloatingNumber.Spawn(fxLayer, pos, -dmg, 84, 22f).Follow(motion); });
             }
             foreach (int b in a.blockerIds) Kill(b, new[] { a.attackerId });
             if (a.blockerIds.Count > 0) Kill(a.attackerId, a.blockerIds);
@@ -2257,7 +2270,7 @@ namespace MTGFabric.UI
                     }
                     // On the card that was hit, where it is drawn (a blocker may still be mid-swing), above its stats.
                     Vector3 hitAt = w != null ? w.Motion.position : at.TransformPoint(at.rect.center);
-                    FloatingNumber.Spawn(fxLayer, hitAt + Vector3.up * (w != null ? w.CardHeight * w.transform.lossyScale.y * 0.12f : 0f), before - c.damage, 84, 22f);
+                    FloatingNumber.Spawn(fxLayer, hitAt + Vector3.up * (w != null ? w.CardHeight * w.transform.lossyScale.y * 0.12f : 0f), before - c.damage, 84, 22f).Follow(w != null ? w.Motion : null);
                     Anim.Mark("damage");
                     ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.3f, 0f);
                     Sfx.Play("damage");
@@ -4509,7 +4522,7 @@ namespace MTGFabric.UI
             text.transform.localScale = Vector3.one * Mathf.Lerp(1.08f, 1f, settle);
             text.characterSpacing = Mathf.Lerp(28f, 6f, settle) + 2f * Mathf.Clamp01((a - Open) / Hold);
             // Never words without their band: they come in as it opens and are gone before it closes.
-            float wordsOut = Mathf.Clamp01((a - (Open + Hold - 0.14f)) / 0.12f); // the words leave first, then the band
+            float wordsOut = Mathf.Clamp01((a - (Open + Hold - 0.07f)) / 0.12f); // the words leave first, then the band
             text.alpha = settle * open * open * (1 - wordsOut);
             // The words glide in from the left, hold, and leave to the right: the turn passes on.
             text.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-120f, 0f, settle) + 120f * Anim.InCubic(wordsOut), 0);
