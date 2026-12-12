@@ -172,6 +172,8 @@ namespace MTGFabric.UI
             Vector2 here = ((RectTransform)transform.parent).InverseTransformPoint(transform.position);
             Vector2 there = ((RectTransform)transform.parent).InverseTransformPoint(worldPosition);
             flyFrom = there - here; // a card already in flight restarts from where it is drawn now
+            revealing = false;
+            dropping = false;
             float dist = flyFrom.magnitude;
             if (dist < 2f) { flyStart = -1; return; }
             float canvasScale = Mathf.Max(0.01f, transform.lossyScale.x);
@@ -254,13 +256,42 @@ namespace MTGFabric.UI
         /// <summary>The landing of a permanent: it comes down a touch big, presses into the felt and settles.</summary>
         public void Slam() => slamAge = 0;
 
+        bool dropping;
+
+        /// <summary>The coming flight ends in a drop onto the table: it travels a little raised (1.15x), then
+        /// falls into place, faster at the end, so the contact frame is the impact (a permanent entering).</summary>
+        public void DropOnArrival()
+        {
+            if (Flying && !revealing) dropping = true;
+        }
+
         float SlamScale()
         {
             if (slamAge < 0) return 1f;
             slamAge += Anim.Dt;
             float t = slamAge / Anim.Land;
             if (t >= 1f) { slamAge = -1; return 1f; }
-            return 1f + 0.08f * (1f - Anim.OutCubic(t)) - 0.035f * Anim.Bump(t);
+            return 1f - 0.045f * Anim.Bump(Mathf.Min(1f, t * 1.4f)); // a quick squash on contact, back to rest
+        }
+
+        // A reveal on the way: the card stops big at a point (a draw shown to you), holds, then settles into place.
+        Vector2 revealAt;
+        float revealScale = 1f, revealHold, revealSettle;
+        bool revealing;
+
+        /// <summary>The coming flight stops at <paramref name="world"/> at <paramref name="scale"/> times its size,
+        /// holds there to be read, then settles into its slot (a drawn card).</summary>
+        public void RevealOnTheWay(Vector3 world, float scale, float hold = 0.28f, float settle = 0.22f)
+        {
+            if (!Flying) return;
+            var parent = (RectTransform)transform.parent;
+            revealAt = (Vector2)parent.InverseTransformPoint(world) - (Vector2)parent.InverseTransformPoint(transform.position);
+            revealScale = scale;
+            revealHold = hold;
+            revealSettle = settle;
+            revealing = true;
+            flyControl = Anim.ArcControl(flyFrom, revealAt, 0.1f);
+            Ui.GetOrAdd<DrawOnTop>(gameObject).For(flyStart - Anim.Now + flyLength + hold + settle + 0.05f);
         }
 
         /// <summary>Holds the coming flight back a moment (e.g. a draw waiting for the turn banner).</summary>
@@ -293,9 +324,26 @@ namespace MTGFabric.UI
             if (!Flying) { motionOffset = Vector2.zero; return; }
             float t = (Anim.Now - flyStart) / flyLength;
             if (t < 0) { motionOffset = flyFrom; scale = flyScaleFrom; flipWidth = FlipWidth(0); return; }
+            if (revealing && t >= 1f)
+            {
+                // Held big where it can be read, then a smooth settle into the slot.
+                float after = Anim.Now - flyStart - flyLength;
+                EndFlip();
+                if (after < revealHold) { motionOffset = revealAt; scale = revealScale; lean = tilt = Mathf.Lerp(tilt, 0, Anim.Smooth(20f)); return; }
+                float k = (after - revealHold) / revealSettle;
+                if (k < 1f)
+                {
+                    float e2 = Anim.InOutCubic(k);
+                    motionOffset = Vector2.Lerp(revealAt, Vector2.zero, e2);
+                    scale = Mathf.Lerp(revealScale, 1f, e2);
+                    return;
+                }
+                revealing = false;
+            }
             if (t >= 1f)
             {
                 EndFlip();
+                dropping = false;
                 flyStart = -1;
                 motionOffset = Vector2.zero;
                 tilt = 0;
@@ -306,14 +354,21 @@ namespace MTGFabric.UI
             }
             // Launch briskly, settle softly: you see it travel, and it eases into place.
             float e = flyLift > 0 ? 0.55f * Anim.OutCubic(t) + 0.45f * Anim.InOutCubic(t) : Anim.OutCubic(t);
-            Vector2 pos = Anim.Arc(flyFrom, flyControl, Vector2.zero, e);
+            if (revealing) e = Anim.OutCubic(t);
+            if (dropping) e = Anim.OutCubic(Mathf.Min(1f, t / 0.75f)); // there by 75%, then it falls // to the reveal point: quick out, soft stop
+            Vector2 pos = Anim.Arc(flyFrom, flyControl, revealing ? revealAt : Vector2.zero, e);
             // Lean into the direction of travel (like a card flicked across a table), easing upright as it lands.
             float vx = (pos.x - lastFlyPos.x) / Mathf.Max(0.001f, Anim.Dt);
             lastFlyPos = pos;
             float want = Mathf.Clamp(-vx * 0.004f, -9f, 9f) * (1 - e);
             tilt = Mathf.Lerp(tilt, want, Anim.Smooth(30f));
             lean = tilt;
-            scale = Mathf.Lerp(flyScaleFrom, 1f, Anim.OutCubic(t)) * (1f + flyLift * Anim.Bump(Mathf.Min(1, t * 1.3f)));
+            scale = Mathf.Lerp(flyScaleFrom, revealing ? revealScale : 1f, Anim.OutCubic(t)) * (1f + flyLift * Anim.Bump(Mathf.Min(1, t * 1.3f)));
+            if (dropping)
+            {
+                float held = Mathf.Lerp(flyScaleFrom, 1.15f, Anim.OutCubic(Mathf.Min(1f, t / 0.7f)));
+                scale = t < 0.7f ? held : Mathf.Lerp(1.15f, 1f, Anim.InQuad((t - 0.7f) / 0.3f));
+            }
             flipWidth = FlipWidth(e);
             motionOffset = pos;
         }

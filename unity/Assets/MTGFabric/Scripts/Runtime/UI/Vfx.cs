@@ -195,12 +195,13 @@ namespace MTGFabric.UI
         {
             if (img == null) img = GetComponent<UnityEngine.UI.Image>();
             age += Anim.Dt;
-            float k = (age - Delay) / 0.45f;
+            // Quick and gone: it marks the moment, it never lingers into the next one.
+            float k = (age - Delay) / 0.32f;
             if (k < 0) return;
             if (k >= 1) { Destroy(gameObject); return; }
             float e = 1 - (1 - k) * (1 - k);
             img.rectTransform.sizeDelta = Vector2.one * Size * (0.4f + 0.9f * e);
-            var c = Tint; c.a = 0.85f * (1 - k); img.color = c;
+            var c = Tint; c.a = 0.9f * (1 - k) * (1 - k); img.color = c;
         }
     }
 

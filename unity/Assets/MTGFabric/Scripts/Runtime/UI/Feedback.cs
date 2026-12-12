@@ -225,8 +225,9 @@ namespace MTGFabric.UI
         float age;
         TextMeshProUGUI text;
         Vector3 start;
+        float risePixels = 46f;
 
-        public static void Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34)
+        public static void Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34, float risePixels = 46f)
         {
             var t = Ui.Text(layer, (delta > 0 ? "+" : "") + delta, size, delta < 0 ? new Color(1f, 0.32f, 0.3f) : new Color(0.45f, 0.95f, 0.55f), TextAlignmentOptions.Center, "Life change");
             t.fontStyle = FontStyles.Bold;
@@ -239,6 +240,7 @@ namespace MTGFabric.UI
             var f = t.gameObject.AddComponent<FloatingNumber>();
             f.text = t;
             f.start = worldPosition;
+            f.risePixels = risePixels;
             f.Update();
         }
 
@@ -249,7 +251,7 @@ namespace MTGFabric.UI
             float pop = Anim.OutBack(Mathf.Clamp01(age / 0.16f), 2.2f);
             transform.localScale = Vector3.one * Mathf.Lerp(1.8f, 1f, pop);
             float rise = Anim.OutCubic(Mathf.Clamp01(age / 1.1f));
-            transform.position = start + Vector3.up * 46f * rise * transform.lossyScale.y;
+            transform.position = start + Vector3.up * risePixels * rise * transform.lossyScale.y;
             text.alpha = age < 0.7f ? 1f : 1f - (age - 0.7f) / 0.4f;
             if (age > 1.1f) Destroy(gameObject);
         }

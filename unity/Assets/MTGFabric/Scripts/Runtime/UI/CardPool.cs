@@ -71,6 +71,12 @@ namespace MTGFabric.UI
             Canvas.ForceUpdateCanvases(); // lay out first, then compare positions
             var gone = new List<int>();
             int entering = 0, leaving = 0;
+            // While a card dies or is exiled where it stands, its row keeps the gap: the others close in after.
+            float reflowWait = 0f;
+            if (exitStyle != null)
+                foreach (var kv in live)
+                    if (kv.Value != null && !used.Contains(kv.Key))
+                        reflowWait = Mathf.Max(reflowWait, FlyingCard.SlotHold(exitStyle(kv.Key)));
             foreach (var kv in live)
             {
                 var w = kv.Value;
@@ -92,7 +98,7 @@ namespace MTGFabric.UI
                 {
                     if ((w.transform.position - old).sqrMagnitude > 1f)
                     {
-                        w.SlideFrom(old);
+                        w.SlideFrom(old, 1f, reflowWait);
                         moved?.Invoke(kv.Key);
                     }
                 }
@@ -161,7 +167,16 @@ namespace MTGFabric.UI
         static readonly Color ExileLight = new Color(0.85f, 0.95f, 1f), WarpViolet = new Color(0.62f, 0.38f, 1f);
 
         /// <summary>The beat before it leaves, so you see it happen where it was (a death, an exile flare).</summary>
-        float Prelude => Mode == Style.Dies ? 0.26f : Mode == Style.Exiled ? 0.16f : Mode == Style.Warped ? 0.2f : 0f;
+        float Prelude => Mode == Style.Dies ? 0.3f : 0f;
+
+        /// <summary>Exile and warp play where the card was, no travel: each has its own look (a column of light, a
+        /// portal it sinks into), about 0.6 s, long enough to read.</summary>
+        public const float InPlace = 0.6f;
+
+        /// <summary>How long the card's slot stays taken (the row closes the gap after this).</summary>
+        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.3f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
+
+        UnityEngine.UI.Image shaft;
 
         void Start()
         {
@@ -195,10 +210,11 @@ namespace MTGFabric.UI
             if (!started)
             {
                 started = true;
-                if (Mode == Style.Exiled) ImpactRing.Spawn(fxLayer, from, FromHeight * 1.2f, 0.05f, ExileLight);
-                if (Mode == Style.Warped) ImpactRing.Spawn(fxLayer, from, FromHeight * 1.5f, 0f, WarpViolet);
+                if (Mode == Style.Exiled) { Sfx.Play("play"); LightShaft(); }
+                if (Mode == Style.Warped) { Sfx.Play("play"); ImpactRing.Spawn(fxLayer, from, FromHeight * 1.3f, 0f, WarpViolet); }
                 if (Mode == Style.Dies) Sfx.Play("damage");
             }
+            if (Mode == Style.Exiled || Mode == Style.Warped) { InPlaceStep(local); return; }
             float pre = Prelude;
             // The prelude: the card reacts where it is.
             if (local < pre)
@@ -209,9 +225,9 @@ namespace MTGFabric.UI
                     case Style.Dies:
                         // The killing blow flashes red, then the life drains out of it: it darkens and sags a little.
                         // A white impact flash, then the colour drains to ash (red is for targets, never for death).
-                        SetVeil(k < 0.2f
-                            ? new Color(1f, 1f, 1f, 0.75f * (1 - k / 0.2f))
-                            : new Color(0.16f, 0.15f, 0.16f, 0.72f * Anim.OutCubic((k - 0.2f) / 0.8f)));
+                        SetVeil(k < 0.27f
+                            ? new Color(1f, 1f, 1f, 0.9f * (1 - k / 0.27f))
+                            : new Color(0.16f, 0.15f, 0.16f, 0.72f * Anim.OutCubic((k - 0.27f) / 0.73f)));
                         transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
                         transform.localScale = Vector3.one * (1f - 0.05f * Anim.OutCubic(k));
                         break;
@@ -259,6 +275,69 @@ namespace MTGFabric.UI
                     Mode == Style.Exiled ? ExileLight : Mode == Style.Warped ? WarpViolet : new Color(0.75f, 0.7f, 0.65f));
                 Destroy(gameObject);
             }
+        }
+
+        /// <summary>Exile: lifted into a column of white light, bleached, and gone upward. Warp: a violet portal
+        /// opens under it, it twists and sinks into it, the portal snaps shut.</summary>
+        void InPlaceStep(float local)
+        {
+            float k = Mathf.Clamp01(local / InPlace);
+            float up = transform.lossyScale.y;
+            if (Mode == Style.Exiled)
+            {
+                float lift = Anim.OutCubic(Mathf.Clamp01(local / 0.15f));
+                float bleach = Mathf.Clamp01((local - 0.1f) / 0.18f);
+                float fade = Mathf.Clamp01((local - 0.3f) / 0.3f);
+                SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.45f * lift, 1f, bleach)));
+                transform.position = from + Vector3.up * (12f * lift + 44f * Anim.InCubic(fade)) * up;
+                float sx = 1f + 0.1f * lift - 0.35f * Anim.InCubic(fade);
+                transform.localScale = new Vector3(sx, 1f + 0.1f * lift + 0.12f * fade, 1);
+                transform.localRotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(startTilt, 0, lift));
+                if (group != null) group.alpha = 1f - fade;
+                if (shaft != null)
+                {
+                    float sh = Mathf.Clamp01(local / 0.12f) * (1f - Anim.InQuad(Mathf.Clamp01((local - 0.35f) / 0.25f)));
+                    shaft.color = new Color(0.8f, 0.95f, 1f, 0.75f * sh);
+                    shaft.rectTransform.sizeDelta = new Vector2(FromHeight * 0.9f, FromHeight * (2.6f + 0.8f * k)) / Mathf.Max(0.0001f, shaft.transform.parent.lossyScale.y);
+                }
+            }
+            else
+            {
+                float tint = Mathf.Clamp01(local / 0.15f);
+                float sink = Anim.InCubic(Mathf.Clamp01((local - 0.12f) / 0.33f));
+                SetVeil(new Color(WarpViolet.r, WarpViolet.g, WarpViolet.b, 0.65f * tint));
+                transform.localRotation = Quaternion.Euler(0, 0, startTilt + 12f * tint + 160f * sink);
+                transform.localScale = new Vector3(Mathf.Lerp(1f, 0.08f, sink), Mathf.Lerp(1f, 0.08f, sink), 1);
+                if (group != null) group.alpha = 1f - Mathf.Clamp01((sink - 0.7f) / 0.3f);
+                if (!closed && local >= 0.45f)
+                {
+                    closed = true; // the portal snaps shut: a small, bright inward ring
+                    ImpactRing.Spawn(fxLayer, from, FromHeight * 0.6f, 0f, new Color(0.85f, 0.7f, 1f));
+                }
+            }
+            if (local >= InPlace)
+            {
+                if (shaft != null) Destroy(shaft.gameObject);
+                Destroy(gameObject);
+            }
+        }
+
+        bool closed;
+
+        void LightShaft()
+        {
+            // A soft vertical column of light behind the card (an elongated radial glow), on the effects layer.
+            shaft = Ui.Panel(fxLayer, "Exile Light", new Color(0.8f, 0.95f, 1f, 0f), false);
+            shaft.sprite = Theme.Dot;
+            shaft.raycastTarget = false;
+            shaft.transform.position = from + Vector3.up * FromHeight * 0.5f;
+            shaft.rectTransform.sizeDelta = Vector2.zero;
+            shaft.transform.SetSiblingIndex(Mathf.Max(0, transform.GetSiblingIndex()));
+        }
+
+        void OnDestroy()
+        {
+            if (shaft != null) Destroy(shaft.gameObject);
         }
 
         void SetVeil(Color c)

@@ -804,6 +804,7 @@ namespace MTGFabric.UI
             if (s != null)
             {
                 drawnNow.Clear();
+                revealIndex = 0;
                 ArrivedOnBattlefield(int.MinValue); // remember which cards were on the battlefield before this state
                 pool.Begin();
                 RefreshOpponents(s);
@@ -1751,8 +1752,25 @@ namespace MTGFabric.UI
             w.FlipOnTheWay();
             w.FlightLength(Anim.Draw);
             var s = session.State;
-            if (s != null && s.turn != bannerTurn) w.DelayFlight(0.38f); // overlaps the banner's close
+            // A new turn: the draw comes as the banner closes (one moment at a time).
+            if (s != null && s.turn != bannerTurn) w.DelayFlight((Anim.BusyLeft > 0 ? Anim.BusyLeft + 0.1f : 0f) + BannerLength - 0.12f);
+            // One or two cards drawn: each stops big above the myHand to be read, then drops into its slot.
+            // (An opening myHand or a big draw just deals in.)
+            if (drawnNow.Count <= 2 && myHand != null)
+            {
+                int index = revealIndex++;
+                Canvas.ForceUpdateCanvases();
+                float handTop = myHand.rect.yMax;
+                Vector3 at = myHand.TransformPoint(new Vector2(myHand.rect.center.x + (drawnNow.Count == 2 ? (index == 0 ? -1 : 1) * myHand.rect.height * 0.9f : 0f),
+                    handTop + myHand.rect.height * 0.95f));
+                float height = w.CardHeight * w.transform.lossyScale.y;
+                float want = Screen.height * 0.34f;
+                w.RevealOnTheWay(at, Mathf.Clamp(want / Mathf.Max(1f, height), 1.2f, 3.2f));
+                Anim.Busy(Anim.Draw + 0.5f);
+            }
         }
+
+        int revealIndex;
 
         /// <summary>Cards drawn in this refresh (they fly off the library face down and turn over).</summary>
         readonly HashSet<int> drawnNow = new HashSet<int>();
@@ -1860,12 +1878,13 @@ namespace MTGFabric.UI
             var w = at.GetComponent<CardWidget>();
             if (w == null) return;
             // The slam, ring and sound come when the card actually touches down, not when it leaves the hand.
+            w.DropOnArrival();
             w.OnArrive(() =>
             {
                 if (w == null || at == null) return;
                 w.Slam();
                 Anim.Mark("land");
-                ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.5f, 0f);
+                ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.5f, 0f, new Color(0.92f, 0.86f, 0.7f));
                 Sfx.Play("play");
             });
         }
@@ -2009,8 +2028,8 @@ namespace MTGFabric.UI
         }
 
         float bannerDelay, bannerEnd;
-        const float BannerLength = 0.72f;
-        const float BannerHold = 0.6f, StrikeGap = 0.22f, DamageHold = 1.1f, AttackHold = 0.55f;
+        const float BannerLength = 0.88f;
+        const float BannerHold = 0.74f, StrikeGap = 0.22f, DamageHold = 1.1f, AttackHold = 0.55f;
         string lastSwing;
         bool holdAfterSwing;
 
@@ -2019,7 +2038,13 @@ namespace MTGFabric.UI
             var w = from != null ? from.GetComponent<CardWidget>() : null;
             if (w == null || to == null) return;
             Vector2 offset = from.InverseTransformPoint(to.TransformPoint(to.rect.center)) - (Vector3)from.rect.center;
-            w.Strike(offset * reach, delay);
+            // Lunge toward it but stop short of its edge (60 px clear): the blow reads, and a player's portrait and
+            // life total are never covered.
+            float k = to.lossyScale.x / Mathf.Max(0.0001f, from.lossyScale.x);
+            float stop = Mathf.Min(to.rect.width, to.rect.height) * 0.5f * k + w.CardHeight * 0.5f + 60f / Mathf.Max(0.0001f, from.lossyScale.x / root.lossyScale.x);
+            float len = offset.magnitude;
+            float reachLen = Mathf.Min(len * reach, Mathf.Max(0f, len - stop));
+            w.Strike(len > 0.01f ? offset / len * reachLen : Vector2.zero, delay);
             Ui.GetOrAdd<DrawOnTop>(w.gameObject).For(delay + CardWidget.StrikeLength);
         }
 
@@ -2132,7 +2157,10 @@ namespace MTGFabric.UI
             {
                 if (lastLife.TryGetValue(p.id, out int before) && before != p.life && playerAnchors.TryGetValue(p.id, out var at) && at != null)
                 {
-                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(new Vector3(at.rect.xMax + 24, at.rect.center.y)), p.life - before);
+                    // Big, on the portrait (art, not information), never over the name or the life total itself.
+                    // Yours (at the bottom) rises off the portrait; one at the top edge only drifts a little.
+                    bool top = at.position.y > root.position.y;
+                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center), p.life - before, 52, top ? 14f : 52f);
                     // The life plate punches and flashes: red for damage, green for life gained.
                     var plate = at.parent != null ? at.parent.Find("Life " + p.id) : null;
                     if (plate != null)
@@ -2395,7 +2423,7 @@ namespace MTGFabric.UI
             // Right of the portrait: name, counts, then zones and the command zone. The text is a click target too.
             float x = size + 18;
             var sb = new StringBuilder();
-            sb.Append("<b>").Append(p.id == session.Me?.id ? "You" : Short(p.name)).Append("</b>\n<size=15><color=#AEB6C4>");
+            sb.Append("<b>").Append(p.id == session.Me?.id ? "You" : Short(p.name)).Append("</b>\n<size=18><color=#AEB6C4>");
             sb.Append(Icons.Game(Icons.Cards)).Append(' ').Append(p.handCount).Append("    ");
             sb.Append(Icons.Game(Icons.Book)).Append(' ').Append(p.libraryCount).Append("</color></size>");
             foreach (var kv in p.counters)
@@ -2419,7 +2447,7 @@ namespace MTGFabric.UI
                 sb.Append("    ").Append(Icons.Game(Icons.CrossedSwords, "#F87171")).Append(" <b>").Append(cd.damage).Append("</b>")
                   .Append(from.Length > 0 ? " <size=80%><color=#F8A1A1>" + from + "</color></size>" : "");
             }
-            var t = Ui.Text(col, sb.ToString(), 18, Theme.Text, TextAlignmentOptions.TopLeft, "Player " + id);
+            var t = Ui.Text(col, sb.ToString(), 23, Theme.Text, TextAlignmentOptions.TopLeft, "Player " + id);
             t.rectTransform.anchorMin = new Vector2(0, 1);
             t.rectTransform.anchorMax = new Vector2(1, 1);
             t.rectTransform.pivot = new Vector2(0, 1);
@@ -3277,8 +3305,9 @@ namespace MTGFabric.UI
             band.sprite = Theme.Soft; // soft edges: a band of shadow, not a hard box
             band.type = Image.Type.Sliced;
             var ribbon = band.rectTransform;
-            ribbon.anchorMin = new Vector2(0, 0.62f);
-            ribbon.anchorMax = new Vector2(1, 0.62f);
+            // On the seam between the two battlefields (over the phase strip), not over anyone's creatures.
+            ribbon.anchorMin = new Vector2(0, SeamY);
+            ribbon.anchorMax = new Vector2(1, SeamY);
             ribbon.sizeDelta = new Vector2(0, 104);
             var lines = new List<RectTransform>();
             foreach (float edge in new[] { 0f, 1f })
@@ -3974,15 +4003,16 @@ namespace MTGFabric.UI
                 feed.sizeDelta = new Vector2(300, 0);
                 eventFeeds[playerId] = feed;
             }
-            // Beside the portrait, toward the middle of the table (below a top badge, above a bottom one).
+            // A reserved lane at the left end of the seam between the battlefields (left of the turn label): their
+            // events just above it, yours just below, growing away from the seam. Never over a portrait, a life total
+            // or a card row's middle.
             bool top = at.position.y > ((RectTransform)noticeLayer).position.y;
-            feed.anchorMin = feed.anchorMax = new Vector2(0.5f, 0.5f);
-            feed.pivot = new Vector2(0, top ? 1 : 0);
-            feed.position = at.position;
-            // The badges are drawn smaller than their layout size (TableScale): measure the portrait as it is shown.
-            float k = at.lossyScale.x / Mathf.Max(0.0001f, ((RectTransform)feed.parent).lossyScale.x);
-            // Right of the portrait and clear of its life total and name: never over the most important number.
-            feed.anchoredPosition += new Vector2(at.rect.width * 1.15f * k, top ? -at.rect.height * 1.05f * k : at.rect.height * 0.9f * k);
+            feed.anchorMin = feed.anchorMax = new Vector2(0.012f, top ? SeamY + 0.03f : SeamY - 0.045f);
+            feed.pivot = new Vector2(0, top ? 0 : 1);
+            feed.anchoredPosition = Vector2.zero;
+            feed.sizeDelta = new Vector2(250, feed.sizeDelta.y);
+            var colLayout = feed.GetComponent<VerticalLayoutGroup>();
+            if (colLayout != null) colLayout.childAlignment = top ? TextAnchor.LowerLeft : TextAnchor.UpperLeft;
 
             var pill = Ui.Round(Ui.Panel(feed, "Event", new Color(0.04f, 0.05f, 0.08f, 1f), false)); // opaque: readable over any card
             var t = Ui.Text(pill.transform, Icons.Symbols(line), 15, Theme.Text, TextAlignmentOptions.MidlineLeft);
@@ -4116,7 +4146,7 @@ namespace MTGFabric.UI
         TextMeshProUGUI text;
         CanvasGroup group;
         float age;
-        const float Open = 0.14f, Hold = 0.42f, Close = 0.16f;
+        const float Open = 0.18f, Hold = 0.5f, Close = 0.2f;
 
         public void Init(Image scrim, RectTransform ribbon, TextMeshProUGUI text, CanvasGroup group, float delay = 0)
         {
