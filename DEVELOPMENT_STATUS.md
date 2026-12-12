@@ -358,6 +358,12 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
 - **Campaign lives (2026-12-09).** Easy 3, Medium 2, Hard 1 (old saves 1). A lost fight costs a life and pays
   nothing (no gold, packs or shop); fallen heroes get up at 1 HP and the team goes back to the map (a lost boss is
   dealt again). No lives left: the run is lost. Shown as shields beside the purse. EditMode: 87 tests pass.
+- **Campaign gold per hero (2026-12-12, written in the cloud, NOT yet compiled in Unity).** Every hero has their own
+  `Hero.gold`; a fight or treasure pays EVERY hero the whole amount (`CampaignRules.PayEveryone`), and each hero
+  spends only their own (`CampaignRules.Spend`: shop cards, gear, healer, reroll, events). One human (AI allies
+  don't count) gets x3 (`Balance.SoloGoldMultiplier`). The old team purse `RunState.gold` is only read from saves
+  before version 3: `CampaignRules.Upgrade` (called by `RunStore.FromJson`) gives every hero a copy. The purse pill
+  shows MY gold; hero tooltips show each hero's. Campaign EditMode tests pass under .NET 8 outside Unity.
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

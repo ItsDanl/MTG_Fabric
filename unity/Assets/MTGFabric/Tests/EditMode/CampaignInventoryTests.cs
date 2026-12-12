@@ -117,7 +117,7 @@ namespace MTGFabric.Tests
             var run = Run();
             run.status = RunState.Status.Map;
             Rooms.OpenShop(run);
-            run.gold = 100;
+            run.Hero("ana").gold = 100;
             run.shelves["Lands"] = new List<string> { "Mana Confluence" };
             run.shelves["Instants"] = new List<string> { "Shock" };
             Assert.IsTrue(Rooms.Buy(run, "ana", "Shock"), "a card on any stall can be bought");
@@ -159,11 +159,11 @@ namespace MTGFabric.Tests
             CollectionAssert.AllItemsAreUnique(run.shelves["Instants"]);
             Rooms.Stock(run, "Lands", new[] { ("Mana Confluence", "mythic") }, new System.Random(1));
             Assert.AreEqual(70, Rooms.CardPrice(run, "Mana Confluence"));
-            run.gold = 69;
+            run.Hero("ana").gold = 69;
             Assert.IsFalse(Rooms.Buy(run, "ana", "Mana Confluence"), "too expensive");
-            run.gold = 100;
+            run.Hero("ana").gold = 100;
             Assert.IsTrue(Rooms.Buy(run, "ana", "Mana Confluence"));
-            Assert.AreEqual(30, run.gold);
+            Assert.AreEqual(30, run.Hero("ana").gold);
 
             run.Shop.cardsPerStall = 12; // a roguelike effect: bigger stalls
             Rooms.Stock(run, "Creatures", found, new System.Random(2));

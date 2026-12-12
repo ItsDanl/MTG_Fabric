@@ -10,7 +10,8 @@ namespace MTGFabric.Campaign
     /// </summary>
     public sealed class RunState
     {
-        public int version = 2;
+        /// <summary>Save format. 3: every hero has their own gold (<see cref="Hero.gold"/>); older runs had one team purse.</summary>
+        public int version = 3;
         public int seed;
         /// <summary>The run's join code: kept so a resumed run takes the same invite code, and friends their seats.</summary>
         public string joinCode;
@@ -48,6 +49,8 @@ namespace MTGFabric.Campaign
         public int livesLost;
         /// <summary>The enemy that just beat the team (they lost a life and moved on, unrewarded); cleared on the next move.</summary>
         public string defeatedBy;
+        /// <summary>The old shared team purse: only set in runs saved before version 3. <see cref="CampaignRules.Upgrade"/>
+        /// gives every hero a copy of it and sets it to 0. Gold now lives on each hero (<see cref="Hero.gold"/>).</summary>
         public int gold;
         /// <summary>Shared cards: one entry per copy. Anyone can grab them into their own cards.</summary>
         public List<string> inventory = new List<string>();
@@ -64,7 +67,7 @@ namespace MTGFabric.Campaign
         /// <summary>After a won fight: each human hero's card choices (pick one into the inventory, or skip).
         /// A hero who has chosen is no longer listed; an empty list = choices still being found.</summary>
         public Dictionary<string, List<string>> rewards = new Dictionary<string, List<string>>();
-        /// <summary>Gold the last fight gave (shown with the rewards).</summary>
+        /// <summary>Gold the last fight or treasure gave each hero (shown with the rewards).</summary>
         public int lastGold;
         /// <summary>In a room: what each human hero can still choose (hero id → option ids).
         /// A hero who is done is no longer listed; the team moves on when nobody is.</summary>
@@ -106,6 +109,8 @@ namespace MTGFabric.Campaign
         public string name;
         public bool ai;
         public int hp = CampaignRules.StartingMaxHp, maxHp = CampaignRules.StartingMaxHp;
+        /// <summary>This hero's own gold. Every reward pays every hero in full; each hero spends only their own.</summary>
+        public int gold;
         /// <summary>Forge starter deck the run began with ("Adventure - Low Green", ...).</summary>
         public string starterDeck;
         /// <summary>Current deck: one entry per copy (card names).</summary>

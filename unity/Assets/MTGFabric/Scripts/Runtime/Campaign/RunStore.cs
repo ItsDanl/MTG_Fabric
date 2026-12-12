@@ -9,7 +9,13 @@ namespace MTGFabric.Campaign
         public static string ToJson(RunState run, bool indented = false) =>
             JsonConvert.SerializeObject(run, indented ? Formatting.Indented : Formatting.None);
 
-        public static RunState FromJson(string json) => JsonConvert.DeserializeObject<RunState>(json);
+        /// <summary>Reads a run (a save, or the run the host sent) and brings an older one up to date.</summary>
+        public static RunState FromJson(string json)
+        {
+            var run = JsonConvert.DeserializeObject<RunState>(json);
+            if (run != null) CampaignRules.Upgrade(run);
+            return run;
+        }
 
         /// <summary>Writes to a temporary file first, so a crash mid-save never leaves a broken save behind.</summary>
         public static void Save(RunState run, string path)

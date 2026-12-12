@@ -51,7 +51,8 @@ namespace MTGFabric.Campaign
     /// Every balance number of the campaign in one place, so tuning is one file. Party size (1-4 heroes, AI allies
     /// included) scales the enemies and the gold. Heroes take their turns one after another (Hero 1, Hero 2, ...,
     /// then the enemy), so a bigger team gets more turns per enemy turn: the enemy gets more life per hero, and an
-    /// extra emblem from 3 heroes on. Every hero is fed from the same purse.
+    /// extra emblem from 3 heroes on. Gold is not split: every hero gets the whole reward in their own purse, and a
+    /// player alone (AI allies don't count: they never shop) gets <see cref="SoloGoldMultiplier"/> times as much.
     /// </summary>
     public static class Balance
     {
@@ -65,8 +66,9 @@ namespace MTGFabric.Campaign
 
         /// <summary>Enemy life × this: 1 hero ×1, 2 ×1.75, 3 ×2.5, 4 ×3.25 (each hero gets a full turn per enemy turn).</summary>
         public static float EnemyLifeScale(int heroes) => 1f + 0.75f * (Math.Max(1, heroes) - 1);
-        /// <summary>Gold × this: 1 hero ×1, 2 ×1.4, 3 ×1.8, 4 ×2.2 (more mouths, one purse).</summary>
-        public static float GoldScale(int heroes) => 1f + 0.4f * (Math.Max(1, heroes) - 1);
+        /// <summary>Gold × this when one human plays alone (with or without AI allies). Dan's number: x3.</summary>
+        public const int SoloGoldMultiplier = 3;
+        static int GoldScale(bool solo) => solo ? SoloGoldMultiplier : 1;
 
         /// <summary>Base life range per tier (Forge Adventure's own numbers are clamped into it, then scaled to the team).</summary>
         public static (int min, int max) LifeTier(string kind, int floor)
@@ -86,27 +88,29 @@ namespace MTGFabric.Campaign
             return (int)Math.Round(baseLife * EnemyLifeScale(heroes));
         }
 
-        /// <summary>Gold for winning a fight (before party scaling): a range.</summary>
+        /// <summary>Gold for winning a fight (before the solo bonus), paid to every hero: a range.</summary>
         static (int min, int max) BaseGold(string kind) =>
             kind == Encounter.Kinds.Boss ? (100, 100) : kind == Encounter.Kinds.Elite ? (55, 70) : (30, 40);
 
-        public static (int min, int max) GoldRange(string kind, int heroes)
+        /// <summary>What each hero gets for winning a fight of this kind (<paramref name="solo"/>: one human player).</summary>
+        public static (int min, int max) GoldRange(string kind, bool solo)
         {
             var (a, b) = BaseGold(kind);
-            float k = GoldScale(heroes);
-            return ((int)Math.Round(a * k), (int)Math.Round(b * k));
+            int k = GoldScale(solo);
+            return (a * k, b * k);
         }
 
-        public static int Gold(string kind, int heroes, Random rng)
+        public static int Gold(string kind, bool solo, Random rng)
         {
-            var (a, b) = GoldRange(kind, heroes);
+            var (a, b) = GoldRange(kind, solo);
             return a + rng.Next(b - a + 1);
         }
 
-        public static (int min, int max) TreasureGold(int heroes)
+        /// <summary>What each hero finds in a treasure (Hidden Cache).</summary>
+        public static (int min, int max) TreasureGold(bool solo)
         {
-            float k = GoldScale(heroes);
-            return ((int)Math.Round(20 * k), (int)Math.Round(30 * k));
+            int k = GoldScale(solo);
+            return (20 * k, 30 * k);
         }
 
         /// <summary>Boss emblems: an elite gets one, the boss two; one more for both with 3-4 heroes, and battles get
@@ -393,7 +397,8 @@ namespace MTGFabric.Campaign
             [Encounter.Kinds.Mystery] = "Unknown", [Encounter.Kinds.Shop] = "Shop",
         };
 
-        public static EncounterText For(Encounter e, int heroes, Func<string, string> emblemText = null, int curse = 0)
+        /// <param name="solo">One human player: gold shown with the solo bonus.</param>
+        public static EncounterText For(Encounter e, int heroes, Func<string, string> emblemText = null, int curse = 0, bool solo = false)
         {
             // Card text, not commentary: the facts that differ between cards (gold, emblems, choices), nothing the
             // screen or the type line already says.
@@ -409,7 +414,7 @@ namespace MTGFabric.Campaign
                     t.life = e.life + Math.Max(0, curse);
                     t.cost = string.Concat((e.colors ?? "").Select(c => "{" + c + "}"));
                     var lines = new List<string>();
-                    if (e.kind != Encounter.Kinds.Boss) lines.Add($"<b>{Range(Balance.GoldRange(e.kind, heroes))} gold</b>");
+                    if (e.kind != Encounter.Kinds.Boss) lines.Add($"<b>{Range(Balance.GoldRange(e.kind, solo))} gold</b>" + (heroes > 1 && !solo ? " each" : ""));
                     foreach (string em in e.emblems)
                     {
                         string et = emblemText?.Invoke(em);
@@ -427,7 +432,7 @@ namespace MTGFabric.Campaign
                     break;
                 case Encounter.Kinds.Treasure:
                     t.title = "Hidden Cache";
-                    t.rules = $"<b>{Range(Balance.TreasureGold(heroes))} gold</b>\nEach hero picks 1 of 3 rares";
+                    t.rules = $"<b>{Range(Balance.TreasureGold(solo))} gold</b>" + (heroes > 1 && !solo ? " each" : "") + "\nEach hero picks 1 of 3 rares";
                     break;
                 case Encounter.Kinds.Campfire:
                     t.title = "Campfire";

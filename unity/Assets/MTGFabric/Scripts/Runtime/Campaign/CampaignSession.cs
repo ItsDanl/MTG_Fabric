@@ -212,7 +212,7 @@ namespace MTGFabric.Campaign
         readonly Random rng = new Random();
 
         /// <summary>
-        /// The team took a card that isn't a fight. Treasure: gold and a rare card each (the reward screen).
+        /// The team took a card that isn't a fight. Treasure: gold (each hero gets it all) and a rare card each (the reward screen).
         /// Campfire, shop, event: every hero's choices (<see cref="Rooms"/>); the shop also gets cards for sale.
         /// </summary>
         void EnterNode()
@@ -222,10 +222,8 @@ namespace MTGFabric.Campaign
             if (node.kind == Encounter.Kinds.Treasure)
             {
                 Run.status = RunState.Status.Reward;
-                var (lo, hi) = Balance.TreasureGold(Run.heroes.Count);
-                Run.lastGold = lo + rng.Next(hi - lo + 1);
-                Run.stats.goldEarned += Run.lastGold;
-                Run.gold += Run.lastGold;
+                var (lo, hi) = Balance.TreasureGold(CampaignRules.IsSolo(Run));
+                CampaignRules.PayEveryone(Run, lo + rng.Next(hi - lo + 1)); // each hero gets it all
                 Run.rewards.Clear();
                 OfferCards();
                 return;
@@ -340,9 +338,7 @@ namespace MTGFabric.Campaign
             else Run.lastGold = 0; // a lost fight pays nothing
             if (Rooms.IsShop(Run))
             {
-                Run.lastGold = CampaignRules.GoldFor(node?.kind, Run.heroes.Count, rng);
-                Run.stats.goldEarned += Run.lastGold;
-                Run.gold += Run.lastGold;
+                CampaignRules.PayEveryone(Run, CampaignRules.GoldFor(node?.kind, Run, rng)); // each hero gets it all
                 StockShop();
             }
             Publish();

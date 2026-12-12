@@ -137,7 +137,7 @@ namespace MTGFabric.Campaign
 
         /// <summary>
         /// The shop after every won fight: one shelf for the team (cards found by the host, see
-        /// <see cref="CampaignHost"/>; equipment), the team's gold. Everyone shops; the team moves on when all left.
+        /// <see cref="CampaignHost"/>; equipment). Everyone shops with their own gold; the team moves on when all left.
         /// </summary>
         public static void OpenShop(RunState run)
         {
@@ -161,16 +161,19 @@ namespace MTGFabric.Campaign
         {
             switch (optionId)
             {
-                case "heal": return run.gold >= ShopHealPrice && hero != null && hero.hp < hero.maxHp;
-                case "reroll": return run.gold >= RerollCost(run) && run.shelves.Count > 0;
-                case "gambler.bet": return run.gold >= 20;
-                case "well.wish": return run.gold >= WellPrice;
-                case "seer.read": return run.gold >= SeerPrice && run.foresight == 0;
+                case "heal": return Gold(hero) >= ShopHealPrice && hero != null && hero.hp < hero.maxHp;
+                case "reroll": return Gold(hero) >= RerollCost(run) && run.shelves.Count > 0;
+                case "gambler.bet": return Gold(hero) >= 20;
+                case "well.wish": return Gold(hero) >= WellPrice;
+                case "seer.read": return Gold(hero) >= SeerPrice && run.foresight == 0;
                 default: return true;
             }
         }
 
-        /// <summary>A hero picks an option. Everything but the shop's healer and reroll finishes their visit.</summary>
+        /// <summary>A hero's own gold (0 for nobody).</summary>
+        public static int Gold(Hero hero) => hero?.gold ?? 0;
+
+        /// <summary>A hero picks an option. Prices come out of that hero's own gold. Everything but the shop's healer and reroll finishes their visit.</summary>
         public static bool Choose(RunState run, string heroId, string optionId, Random rng, IList<Item> items = null, string contentRoot = null)
         {
             var hero = run.Hero(heroId);
@@ -181,15 +184,11 @@ namespace MTGFabric.Campaign
                 case "rest": CampaignRules.Heal(run, hero, RestHeal); break;
                 case "train": CampaignRules.RaiseMaxHp(hero, TrainMaxHp); break;
                 case "heal":
-                    if (run.gold < ShopHealPrice || hero.hp >= hero.maxHp) return false;
-                    run.gold -= ShopHealPrice;
-                    run.stats.goldSpent += ShopHealPrice;
+                    if (hero.hp >= hero.maxHp || !CampaignRules.Spend(run, hero, ShopHealPrice)) return false;
                     CampaignRules.Heal(run, hero, ShopHeal);
                     return true; // still in the shop
                 case "reroll":
-                    if (run.gold < RerollCost(run)) return false;
-                    run.gold -= RerollCost(run);
-                    run.stats.goldSpent += RerollCost(run);
+                    if (!CampaignRules.Spend(run, hero, RerollCost(run))) return false; // whoever rerolls pays
                     run.stats.rerolls++;
                     run.rerolls++;
                     run.shelves.Clear(); // the host stocks every stall again
@@ -198,17 +197,17 @@ namespace MTGFabric.Campaign
                     run.shopItems.Clear();
                     return true;
                 case "glade.rest": CampaignRules.Heal(run, hero, 3); break;
-                case "glade.forage": run.gold += 10; run.stats.goldEarned += 10; break;
-                case "altar.offer": hero.hp = Math.Max(1, hero.hp - 3); run.gold += 30; run.stats.goldEarned += 30; break;
+                case "glade.forage": hero.gold += 10; run.stats.goldEarned += 10; break;
+                case "altar.offer": hero.hp = Math.Max(1, hero.hp - 3); hero.gold += 30; run.stats.goldEarned += 30; break;
                 case "hermit.tea": CampaignRules.Heal(run, hero, 5); break;
                 case "hermit.lesson": CampaignRules.RaiseMaxHp(hero, 1); break;
                 case "gambler.bet":
-                    if (run.gold < 20) return false;
+                    if (hero.gold < 20) return false;
                     bool win = rng.Next(2) == 0;
-                    run.gold += win ? 20 : -20;
+                    hero.gold += win ? 20 : -20;
                     if (win) run.stats.goldEarned += 20; else run.stats.goldSpent += 20;
                     break;
-                case "hoard.take": run.gold += HoardGold; run.stats.goldEarned += HoardGold; run.curse += HoardCurse; break;
+                case "hoard.take": hero.gold += HoardGold; run.stats.goldEarned += HoardGold; run.curse += HoardCurse; break;
                 case "armory.take":
                 {
                     var owned = new HashSet<string>(hero.items.Concat(hero.gear));
@@ -221,17 +220,13 @@ namespace MTGFabric.Campaign
                     break;
                 }
                 case "well.wish":
-                    if (run.gold < WellPrice) return false;
-                    run.gold -= WellPrice;
-                    run.stats.goldSpent += WellPrice;
+                    if (!CampaignRules.Spend(run, hero, WellPrice)) return false;
                     CampaignRules.RaiseMaxHp(hero, 1);
                     break;
                 case "sparring.fight": hero.hp = Math.Max(1, hero.hp - 3); CampaignRules.RaiseMaxHp(hero, 2); break;
                 case "sparring.watch": CampaignRules.Heal(run, hero, 2); break;
                 case "seer.read":
-                    if (run.gold < SeerPrice || run.foresight > 0) return false;
-                    run.gold -= SeerPrice;
-                    run.stats.goldSpent += SeerPrice;
+                    if (run.foresight > 0 || !CampaignRules.Spend(run, hero, SeerPrice)) return false;
                     run.foresight = 1;
                     break;
             }
@@ -245,9 +240,7 @@ namespace MTGFabric.Campaign
             var shelf = card == null ? null : ShelfOf(run, card);
             if (!IsShop(run) || !run.choices.ContainsKey(heroId) || shelf == null) return false;
             int price = CardPrice(run, card);
-            if (run.gold < price) return false;
-            run.gold -= price;
-            run.stats.goldSpent += price;
+            if (!CampaignRules.Spend(run, run.Hero(heroId), price)) return false; // the buyer's own gold
             run.stats.cardsBought++;
             run.stats.Of(heroId).cardsBought++;
             shelf[shelf.IndexOf(card)] = SoldPrefix + card; // stays on the shelf, marked sold
@@ -261,9 +254,7 @@ namespace MTGFabric.Campaign
             var hero = run.Hero(heroId);
             if (!IsShop(run) || hero == null || !run.choices.ContainsKey(heroId) || item == null || !run.shopItems.Contains(item.name)) return false;
             int price = ItemPrice(run, item);
-            if (run.gold < price) return false;
-            run.gold -= price;
-            run.stats.goldSpent += price;
+            if (!CampaignRules.Spend(run, hero, price)) return false; // the buyer's own gold
             run.stats.itemsBought++;
             run.stats.Of(heroId).itemsBought++;
             run.shopItems[run.shopItems.IndexOf(item.name)] = SoldPrefix + item.name;

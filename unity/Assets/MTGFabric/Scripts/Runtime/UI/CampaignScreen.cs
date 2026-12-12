@@ -221,7 +221,7 @@ namespace MTGFabric.UI
                     bool pathfinder = !h.ai && run.heroes.Count(x => !x.ai) > 1 && CampaignRules.Pathfinder(run)?.id == h.id;
                     var gear = Items.Of(h, contentRoot).ToList();
                     string tip = "<b>" + h.name + "</b>" + (h.ai ? " <color=#8A93A6>AI ally</color>" : "") +
-                                 $"\n<color=#C9CED8>{h.hp}/{h.maxHp} HP · {h.deck.Count}-card deck</color>" +
+                                 $"\n<color=#C9CED8>{h.hp}/{h.maxHp} HP · {h.deck.Count}-card deck · {h.gold} gold</color>" +
                                  (pathfinder ? "\n<color=#E8B85A>Pathfinder</color><color=#C9CED8>: breaks tied votes this floor.</color>" : "") +
                                  (gear.Count > 0 ? "\n\n<b>Equipment</b>\n<color=#C9CED8>" + string.Join("\n", gear.Select(i => i.name + " <color=#8A93A6>(" + i.slot + ")</color>")) + "</color>" : "");
                     Tooltip.Attach(pill, tip);
@@ -246,10 +246,12 @@ namespace MTGFabric.UI
             }
             if (run.status != RunState.Status.Lobby)
             {
-                // The team's purse and card pool.
+                // My own gold (everyone has their own purse) and the team's shared card pool.
                 var purse = Ui.Round(Ui.Panel(heroBar, "Team", new Color(0.04f, 0.05f, 0.07f, 0.85f)));
                 Ui.Size(purse, 150, 56);
-                var t = Ui.Text(purse.transform, "<color=#E8B85A>" + run.gold + "</color> gold\n<size=14><color=#8A93A6>" +
+                Tooltip.Attach(purse, "<b>Your gold</b>\n<color=#C9CED8>Every reward pays each hero in full; you spend only your own." +
+                    (CampaignRules.IsSolo(run) ? $"\nPlaying solo: gold ×{Balance.SoloGoldMultiplier}." : "") + "</color>");
+                var t = Ui.Text(purse.transform, "<color=#E8B85A>" + Rooms.Gold(run.Hero(session.MyHeroId)) + "</color> gold\n<size=14><color=#8A93A6>" +
                     run.inventory.Count + (run.inventory.Count == 1 ? " card" : " cards") + "</color></size>", 20, Theme.Text, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);
                 // Lives: fights the team can still lose (gold shields left, grey ones spent).
@@ -435,7 +437,7 @@ namespace MTGFabric.UI
         /// <summary>After a won fight: gold, then my three card choices (click one, or skip); then who's still choosing.</summary>
         void DrawReward(RunState run)
         {
-            var gold = Ui.Text(body, "<size=15><color=#8A93A6><cspace=0.4em>HIDDEN CACHE</cspace></color></size>\n<color=#E8B85A>+" + run.lastGold + " gold</color>", 34, Theme.Text, TextAlignmentOptions.Center);
+            var gold = Ui.Text(body, "<size=15><color=#8A93A6><cspace=0.4em>HIDDEN CACHE</cspace></color></size>\n<color=#E8B85A>+" + run.lastGold + " gold" + (CampaignRules.IsSolo(run) ? "" : " each") + "</color>", 34, Theme.Text, TextAlignmentOptions.Center);
             Ui.Anchor(gold.rectTransform, 0, 0.85f, 1, 0.99f);
             if (Theme.Display != null) gold.font = Theme.Display;
 
@@ -532,7 +534,7 @@ namespace MTGFabric.UI
             Canvas.ForceUpdateCanvases();
             var size = slot.rect.size;
             float w = Mathf.Min(size.x, size.y / EncounterCard.Ratio, 400);
-            var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), run.curse);
+            var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), run.curse, CampaignRules.IsSolo(run));
             var card = EncounterCard.Build(slot, e, text, w);
             card.anchoredPosition = Vector2.zero;
             var glow = Ui.Panel(slot, "Glow", new Color(0, 0, 0, 0.6f), false);
@@ -562,8 +564,9 @@ namespace MTGFabric.UI
             string about = o.about;
             if (id == "reroll") about = $"{Rooms.RerollCost(run)} gold";
             if (id == "seer.read" && run.foresight > 0) about = "Already read";
-            bool broke = (id == "well.wish" && run.gold < Rooms.WellPrice) || (id == "gambler.bet" && run.gold < 20) ||
-                         (id == "seer.read" && run.foresight == 0 && run.gold < Rooms.SeerPrice) || (id == "heal" && run.gold < Rooms.ShopHealPrice);
+            int gold = Rooms.Gold(me); // my own gold
+            bool broke = (id == "well.wish" && gold < Rooms.WellPrice) || (id == "gambler.bet" && gold < 20) ||
+                         (id == "seer.read" && run.foresight == 0 && gold < Rooms.SeerPrice) || (id == "heal" && gold < Rooms.ShopHealPrice);
             if (broke) about += "  <color=#E5A04D>not enough gold</color>";
             var b = Ui.Button(parent, "<b>" + o.title + "</b>" + (about.Length > 0 ? "\n<size=15><color=#9AA3B5>" + about + "</color></size>" : ""),
                 () => session.Choose(id), 20, "Option " + o.title);
@@ -577,7 +580,7 @@ namespace MTGFabric.UI
 
         /// <summary>
         /// The shop after a fight: a stall per card type (about 30 cards each; hover to read one, click to buy) and an
-        /// equipment stall (bought gear goes to my gear), then Reroll / Healer / Leave. Gold is the team's.
+        /// equipment stall (bought gear goes to my gear), then Reroll / Healer / Leave. I pay with my own gold.
         /// </summary>
         void DrawShop(RunState run)
         {
@@ -586,7 +589,7 @@ namespace MTGFabric.UI
             var t = Ui.Text(body, "Shop", 40, Theme.Gold, TextAlignmentOptions.TopLeft);
             if (Theme.Display != null) t.font = Theme.Display;
             Ui.Anchor(t.rectTransform, 0, 0.9f, 0.5f, 1);
-            string won = run.lastGold > 0 ? $"<color=#E8B85A>+{run.lastGold} gold</color>" : "";
+            string won = run.lastGold > 0 ? $"<color=#E8B85A>+{run.lastGold} gold{(CampaignRules.IsSolo(run) ? "" : " each")}</color>" : "";
             string hint = shopTab == GearStall ? "equip gear in DECK › EQUIPMENT" : "";
             var a = Ui.Text(body, won + (won.Length > 0 && hint.Length > 0 ? "   ·   " : "") + hint,
                 16, Theme.TextDim, TextAlignmentOptions.BottomLeft);
@@ -654,7 +657,7 @@ namespace MTGFabric.UI
                 bool sold = entry.StartsWith(Rooms.SoldPrefix);
                 string name = sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry;
                 int price = Rooms.CardPrice(run, name);
-                bool afford = run.gold >= price;
+                bool afford = Rooms.Gold(run.Hero(session.MyHeroId)) >= price;
                 var frame = CardFrame(shelf, name, grid.cellSize.x);
                 if (!sold) PriceTag(frame.rectTransform, price, afford);
                 var card = CardStateFor(name);
@@ -727,7 +730,7 @@ namespace MTGFabric.UI
                 label.fontSizeMin = 10;
                 label.fontSizeMax = 15;
                 b.GetComponent<Image>().color = new Color(0.05f, 0.07f, 0.1f, 0.9f);
-                b.interactable = !sold && run.gold >= Rooms.ItemPrice(run, item);
+                b.interactable = !sold && Rooms.Gold(run.Hero(session.MyHeroId)) >= Rooms.ItemPrice(run, item);
             }
         }
 
@@ -1424,7 +1427,7 @@ namespace MTGFabric.UI
                 slot.anchorMin = slot.anchorMax = slot.pivot = new Vector2(0.5f, 1);
                 slot.sizeDelta = new Vector2(cardW, cardH + noteH);
                 slot.anchoredPosition = new Vector2((c - (inRow - 1) / 2f) * (cardW + gap), -r * (cardH + noteH + gap));
-                var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em));
+                var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), solo: CampaignRules.IsSolo(run));
                 var card = EncounterCard.Build(slot, e, text, cardW);
                 card.anchorMin = card.anchorMax = card.pivot = new Vector2(0.5f, 1);
                 card.anchoredPosition = Vector2.zero;
@@ -1582,7 +1585,7 @@ namespace MTGFabric.UI
             for (int i = 0; i < n; i++)
             {
                 var e = run.hand[i];
-                var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), run.curse);
+                var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), run.curse, CampaignRules.IsSolo(run));
                 bool mine = e.id == myVote;
                 var slot = Ui.Rect(area, "Slot " + e.id);
                 slot.anchorMin = slot.anchorMax = slot.pivot = new Vector2(0.5f, 0.5f);
@@ -1746,7 +1749,7 @@ namespace MTGFabric.UI
             reveal = Ui.Stretch(scrim.rectTransform);
             revealUntil = Time.unscaledTime + 1.7f;
             Ui.Clickable(scrim.gameObject, ClearReveal);
-            var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), run.curse);
+            var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), run.curse, CampaignRules.IsSolo(run));
             int humans = run.heroes.Count(h => !h.ai);
             string lead = e.revealed ? "THE PATH REVEALS" : humans > 1 ? "THE TEAM CHOSE" : "YOU CHOSE";
             var t = Ui.Text(reveal, $"<size=16><color=#8A93A6><cspace=0.4em>{lead}</cspace></color></size>\n{text.title}", 44, Theme.Gold, TextAlignmentOptions.Center);

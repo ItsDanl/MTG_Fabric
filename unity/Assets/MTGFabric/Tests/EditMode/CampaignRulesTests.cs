@@ -45,14 +45,14 @@ namespace MTGFabric.Tests
 
             var run = Run();
             run.difficulty = "Easy";
-            run.gold = 40;
+            run.Hero("ana").gold = 40;
             CampaignRules.MoveTo(run, 1);
             CampaignRules.ApplyFightResult(run, false, new Dictionary<string, int> { ["ana"] = 0, ["ben"] = 4 });
             Assert.AreEqual(RunState.Status.Map, run.status, "a life lost: back to the map");
             Assert.AreEqual(2, CampaignRules.LivesLeft(run));
             Assert.AreEqual("Goblin", run.defeatedBy);
             Assert.IsNull(run.room, "no shop after a loss");
-            Assert.AreEqual(40, run.gold);
+            Assert.AreEqual(40, run.Hero("ana").gold, "a lost fight pays nothing and takes nothing");
             Assert.AreEqual(1, run.Hero("ana").hp, "a fallen hero gets back up at 1 HP");
             Assert.AreEqual(4, run.Hero("ben").hp);
             CollectionAssert.DoesNotContain(run.met, "Goblin", "an enemy that won can come back");
@@ -138,10 +138,11 @@ namespace MTGFabric.Tests
         }
 
         [Test]
-        public void GoldAndEnemyLifeGrowWithTheTeam()
+        public void SoloGoldIsTripled_EnemyLifeGrowsWithTheTeam()
         {
-            Assert.AreEqual((30, 40), Balance.GoldRange(Encounter.Kinds.Battle, 1));
-            Assert.Greater(Balance.GoldRange(Encounter.Kinds.Battle, 4).min, Balance.GoldRange(Encounter.Kinds.Battle, 2).max);
+            Assert.AreEqual((30, 40), Balance.GoldRange(Encounter.Kinds.Battle, false));
+            Assert.AreEqual((90, 120), Balance.GoldRange(Encounter.Kinds.Battle, true), "playing solo: x3");
+            Assert.AreEqual((60, 90), Balance.TreasureGold(true));
             Assert.AreEqual(14, Balance.EnemyLife(14, Encounter.Kinds.Battle, 1, 1));
             Assert.AreEqual(8, Balance.EnemyLife(3, Encounter.Kinds.Battle, 1, 1), "Forge's tiny enemies get a floor");
             Assert.AreEqual(50, Balance.EnemyLife(100, Encounter.Kinds.Boss, 12, 1), "and huge ones a ceiling");
@@ -165,11 +166,50 @@ namespace MTGFabric.Tests
             Assert.AreEqual(0, run.stats.Of("ben").votesWon);
             Assert.AreEqual(1, run.stats.fights.Count);
             Assert.IsTrue(run.stats.fights[0].won);
-            run.gold = 50;
+            run.Hero("ben").gold = 50;
             run.shelves["Instants"] = new List<string> { "Shock" };
             Assert.IsTrue(Rooms.Buy(run, "ben", "Shock"));
             Assert.AreEqual(Rooms.CardPrice(run, "Shock"), run.stats.goldSpent);
             Assert.AreEqual(1, run.stats.Of("ben").cardsBought);
+        }
+
+        [Test]
+        public void EveryHeroGetsTheWholeRewardAndSpendsOnlyTheirOwnGold()
+        {
+            var run = Run();
+            CampaignRules.PayEveryone(run, 55);
+            Assert.AreEqual(55, run.Hero("ana").gold, "a 55-gold fight gives 55 to each hero, not a split");
+            Assert.AreEqual(55, run.Hero("ben").gold);
+            Assert.AreEqual(55, run.lastGold);
+            Assert.IsTrue(CampaignRules.Spend(run, run.Hero("ana"), 50));
+            Assert.AreEqual(5, run.Hero("ana").gold);
+            Assert.AreEqual(55, run.Hero("ben").gold, "Ana's shopping doesn't touch Ben's gold");
+            Assert.IsFalse(CampaignRules.Spend(run, run.Hero("ana"), 6), "can't spend gold you don't have");
+            Assert.AreEqual(5, run.Hero("ana").gold);
+        }
+
+        [Test]
+        public void SoloMeansOneHuman_AIAlliesDontCount()
+        {
+            var run = new RunState();
+            run.heroes.Add(new Hero { id = "ana" });
+            run.heroes.Add(new Hero { id = "ai1", ai = true });
+            Assert.IsTrue(CampaignRules.IsSolo(run), "one human with an AI ally is still solo");
+            run.heroes.Add(new Hero { id = "ben" });
+            Assert.IsFalse(CampaignRules.IsSolo(run));
+        }
+
+        [Test]
+        public void AnOldSaveGivesEveryHeroACopyOfTheTeamPurse()
+        {
+            string old = "{\"version\":2,\"gold\":80,\"heroes\":[{\"id\":\"ana\"},{\"id\":\"ben\"}]}";
+            var run = RunStore.FromJson(old);
+            Assert.AreEqual(3, run.version);
+            Assert.AreEqual(0, run.gold);
+            Assert.AreEqual(80, run.Hero("ana").gold);
+            Assert.AreEqual(80, run.Hero("ben").gold);
+            var again = RunStore.FromJson(RunStore.ToJson(run));
+            Assert.AreEqual(80, again.Hero("ana").gold, "a new save is not upgraded twice");
         }
 
         [Test]

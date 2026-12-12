@@ -41,15 +41,16 @@ namespace MTGFabric.Tests
         }
 
         [Test]
-        public void ShopSellsCardsEquipmentAndHealingForTeamGold()
+        public void ShopSellsCardsEquipmentAndHealingForTheBuyersGold()
         {
             var run = At(Encounter.Kinds.Battle);
             Rooms.OpenShop(run);
             Assert.IsTrue(Rooms.IsShop(run));
-            run.gold = 100;
+            run.Hero("ana").gold = 100;
             run.shelves["Instants"] = new List<string> { "Llanowar Elves", "Giant Growth" };
+            Assert.IsFalse(Rooms.Buy(run, "ben", "Giant Growth"), "Ben has no gold of his own");
             Assert.IsTrue(Rooms.Buy(run, "ana", "Giant Growth"));
-            Assert.AreEqual(100 - Rooms.CardPrice(run, "Giant Growth"), run.gold);
+            Assert.AreEqual(100 - Rooms.CardPrice(run, "Giant Growth"), run.Hero("ana").gold);
             CollectionAssert.Contains(run.Hero("ana").cards, "Giant Growth", "the buyer's own card (they can share it)");
             Assert.IsFalse(Rooms.Buy(run, "ben", "Giant Growth"), "sold: one shelf for the team");
             Assert.AreEqual(Rooms.SoldPrefix + "Giant Growth", run.shelves["Instants"][1]);
@@ -65,9 +66,9 @@ namespace MTGFabric.Tests
             Assert.AreEqual(6, run.Hero("ana").hp);
             Assert.IsFalse(Rooms.BuyItem(run, "ana", better, null), "not enough gold left (58 of 60)");
 
-            int gold = run.gold;
+            int gold = run.Hero("ana").gold;
             Assert.IsTrue(Rooms.Choose(run, "ana", "reroll", new Random(1)));
-            Assert.AreEqual(gold - 10, run.gold);
+            Assert.AreEqual(gold - 10, run.Hero("ana").gold, "whoever rerolls pays");
             Assert.IsEmpty(run.shelves, "the host stocks every stall again");
             Assert.AreEqual(15, Rooms.RerollCost(run), "each reroll costs more");
 
@@ -142,7 +143,7 @@ namespace MTGFabric.Tests
             run.Hero("ana").hp = 2;
             Assert.IsTrue(Rooms.Choose(run, "ana", "altar.offer", new Random(1)));
             Assert.AreEqual(1, run.Hero("ana").hp);
-            Assert.AreEqual(30, run.gold);
+            Assert.AreEqual(30, run.Hero("ana").gold);
         }
 
         [Test]
@@ -165,7 +166,8 @@ namespace MTGFabric.Tests
             Open("hoard");
             Assert.IsTrue(Rooms.Choose(run, "ana", "hoard.take", new Random(1)));
             Assert.IsTrue(Rooms.Choose(run, "ben", "hoard.take", new Random(1)));
-            Assert.AreEqual(2 * Rooms.HoardGold, run.gold);
+            Assert.AreEqual(Rooms.HoardGold, run.Hero("ana").gold, "each hero fills their own pockets");
+            Assert.AreEqual(Rooms.HoardGold, run.Hero("ben").gold);
             Assert.AreEqual(2 * Rooms.HoardCurse, run.curse, "each hero who takes gold adds to the curse");
 
             Open("seer");

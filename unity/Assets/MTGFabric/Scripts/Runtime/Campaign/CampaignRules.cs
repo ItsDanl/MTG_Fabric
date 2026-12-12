@@ -106,8 +106,43 @@ namespace MTGFabric.Campaign
             else Rooms.OpenShop(run); // every won fight ends in the shop
         }
 
-        /// <summary>Gold for winning a fight of this kind (scaled to the team, see <see cref="Balance"/>).</summary>
-        public static int GoldFor(string kind, int heroes, Random rng) => Balance.Gold(kind, heroes, rng);
+        /// <summary>What each hero gets for winning a fight of this kind (see <see cref="Balance"/>).</summary>
+        public static int GoldFor(string kind, RunState run, Random rng) => Balance.Gold(kind, IsSolo(run), rng);
+
+        /// <summary>One human player (AI allies don't count: they don't shop yet), so gold gets the solo bonus.</summary>
+        public static bool IsSolo(RunState run) => run.heroes.Count(h => !h.ai) <= 1;
+
+        /// <summary>
+        /// A team reward: every hero gets the WHOLE amount in their own purse (a 55-gold fight gives 55 to each hero,
+        /// not 55 split between them). <see cref="RunState.lastGold"/> remembers it for the reward and shop screens.
+        /// </summary>
+        public static void PayEveryone(RunState run, int amount)
+        {
+            run.lastGold = amount;
+            foreach (var h in run.heroes) h.gold += amount;
+            run.stats.goldEarned += amount; // per hero: the end screen shows what each of you earned
+        }
+
+        /// <summary>A hero pays from their own purse. False (nothing paid) if they can't afford it.</summary>
+        public static bool Spend(RunState run, Hero hero, int price)
+        {
+            if (hero == null || hero.gold < price) return false;
+            hero.gold -= price;
+            run.stats.goldSpent += price;
+            return true;
+        }
+
+        /// <summary>
+        /// Brings a run saved by an older game up to date. Before version 3 the team shared one purse: every hero now
+        /// gets a copy of it, so nobody loses gold they could spend before.
+        /// </summary>
+        public static void Upgrade(RunState run)
+        {
+            if (run.version >= 3) return;
+            if (run.gold > 0) foreach (var h in run.heroes) h.gold = run.gold;
+            run.gold = 0;
+            run.version = 3;
+        }
 
         /// <summary>Treasure: a hero takes one of their offered cards into their own cards (null = skip).
         /// When no human hero has a choice left, the team goes back to the map.</summary>
