@@ -161,6 +161,11 @@ namespace MTGFabric.UI
 
         /// <summary>The card is still travelling to its place.</summary>
         public bool Flying => flyStart >= 0;
+        /// <summary>A long flight (drawn, played, revealed), not a short hop within its row.</summary>
+        public bool LongFlight => Flying && (flyLift > 0 || revealing);
+
+        /// <summary>Seconds until this card is at rest in its slot (0 when it is not moving).</summary>
+        public float FlightLeft => !Flying ? 0f : Mathf.Max(0f, flyStart + flyLength - Anim.Now) + (revealing ? revealHold + revealSettle : 0f);
 
         /// <summary>
         /// Starts the card's visuals at a world position; they fly into place. Short hops (a row making room) are a
@@ -283,11 +288,27 @@ namespace MTGFabric.UI
         float revealScale = 1f, revealHold, revealSettle;
         bool revealing;
 
+        /// <summary>
+        /// The card's slot moved (the row re-laid out) while it is in flight: keep the flight going from where it is
+        /// and just aim it at the new slot. (Restarting it from the old slot made cards jump, and dropped a reveal.)
+        /// </summary>
+        public void Reslot(Vector3 oldSlotWorld)
+        {
+            var parent = (RectTransform)transform.parent;
+            Vector2 delta = (Vector2)parent.InverseTransformPoint(oldSlotWorld) - (Vector2)parent.InverseTransformPoint(transform.position);
+            flyFrom += delta;
+            flyControl += delta;
+            if (revealing) revealAt += delta;
+            lastFlyPos += delta;
+            motionOffset += delta;
+        }
+
         /// <summary>The coming flight stops at <paramref name="world"/> at <paramref name="scale"/> times its size,
         /// holds there to be read, then settles into its slot (a drawn card).</summary>
         public void RevealOnTheWay(Vector3 world, float scale, float hold = 0.28f, float settle = 0.22f)
         {
-            if (!Flying) return;
+            if (!Flying) { Anim.Mark("reveal-skipped " + CardId); return; }
+            Anim.Mark("reveal " + CardId);
             var parent = (RectTransform)transform.parent;
             revealAt = (Vector2)parent.InverseTransformPoint(world) - (Vector2)parent.InverseTransformPoint(transform.position);
             revealScale = scale;

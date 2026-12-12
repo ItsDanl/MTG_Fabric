@@ -427,17 +427,27 @@ namespace MTGFabric.UI
             core.raycastTarget = false;
             core.rectTransform.sizeDelta = Vector2.one * size;
             var to = target.TransformPoint(target.rect.center);
+            lastTo = to;
             control = Anim.ArcControl(from, to, 0.22f);
+        }
+
+        Vector3 lastTo;
+
+        /// <summary>Where it is going: the target while it is shown, else where it last was (the casting card may
+        /// have moved on to the stack: the orb still arrives, it never just vanishes).</summary>
+        Vector3 Destination()
+        {
+            if (target != null && target.gameObject.activeInHierarchy) lastTo = target.TransformPoint(target.rect.center);
+            return lastTo;
         }
 
         void Update()
         {
             age += Anim.Dt;
             float local = age - delay;
-            if (target == null) { Destroy(gameObject); return; }
             if (local < 0) return;
             const float pop = 0.09f;
-            Vector3 to = target.TransformPoint(target.rect.center);
+            Vector3 to = Destination();
             if (local < pop)
             {
                 // Pops out of the source.

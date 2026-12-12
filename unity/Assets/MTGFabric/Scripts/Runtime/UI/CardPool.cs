@@ -36,15 +36,19 @@ namespace MTGFabric.UI
             return before.TryGetValue(id, out position) && beforeHeight.TryGetValue(id, out height);
         }
 
+        readonly System.Collections.Generic.Dictionary<int, Vector3> beforeSlot = new System.Collections.Generic.Dictionary<int, Vector3>();
+
         public void Begin()
         {
             before.Clear();
+            beforeSlot.Clear();
             beforeHeight.Clear();
             used.Clear();
             foreach (var kv in live)
                 if (kv.Value != null)
                 {
                     before[kv.Key] = kv.Value.Motion.position;
+                    beforeSlot[kv.Key] = kv.Value.transform.position; // where its slot is (a flying card is elsewhere)
                     beforeHeight[kv.Key] = kv.Value.CardHeight * kv.Value.Motion.lossyScale.y;
                 }
         }
@@ -98,7 +102,8 @@ namespace MTGFabric.UI
                 {
                     if ((w.transform.position - old).sqrMagnitude > 1f)
                     {
-                        w.SlideFrom(old, 1f, reflowWait);
+                        if (w.LongFlight) { if (beforeSlot.TryGetValue(kv.Key, out var slot)) w.Reslot(slot); } // on its way: retarget it
+                        else w.SlideFrom(old, 1f, reflowWait);
                         moved?.Invoke(kv.Key);
                     }
                 }
@@ -187,9 +192,15 @@ namespace MTGFabric.UI
             c.overrideSorting = true;
             c.sortingOrder = 27;
             from = transform.position;
+            baseScale = transform.localScale;
             startTilt = transform.localEulerAngles.z;
+            if (Target != null)
+            {
+                lastTo = Target.TransformPoint(Target.rect.center);
+                endHeight = Target.rect.height * Target.lossyScale.y;
+            }
             if (Target != null && FromHeight > 1)
-                endScale = Mathf.Clamp(Target.rect.height * Target.lossyScale.y / FromHeight, 0.15f, 1f);
+                endScale = Mathf.Clamp(endHeight / FromHeight, 0.15f, 1f);
             if (Mode != Style.Plain)
             {
                 // A veil over the card that colours it: dark for a death, white light for exile, violet for warp.
@@ -204,7 +215,8 @@ namespace MTGFabric.UI
         void Update()
         {
             age += Anim.Dt;
-            if (Target == null) { Destroy(gameObject); return; }
+            // The pile it flies to may be rebuilt meanwhile (the table redraws): keep going to where it was.
+            if (Target != null) lastTo = Target.TransformPoint(Target.rect.center);
             float local = age - Delay;
             if (local < 0) return;
             if (!started)
@@ -230,24 +242,24 @@ namespace MTGFabric.UI
                             ? new Color(0.6f, 0.04f, 0.04f, 0.7f * (1 - 0.5f * k / 0.27f))
                             : Color.Lerp(new Color(0.6f, 0.04f, 0.04f, 0.35f), new Color(0.04f, 0.03f, 0.04f, 0.58f), Anim.OutCubic((k - 0.27f) / 0.73f)));
                         transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
-                        transform.localScale = Vector3.one * (1f - 0.05f * Anim.OutCubic(k));
+                        transform.localScale = Scaled(Vector3.one * (1f - 0.05f * Anim.OutCubic(k)));
                         break;
                     case Style.Exiled:
                         // Bathed in white light, it lifts off the table and turns pale before being pulled away.
                         SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, 0.8f * Anim.OutCubic(k)));
-                        transform.localScale = Vector3.one * (1f + 0.08f * Anim.OutCubic(k));
+                        transform.localScale = Scaled(Vector3.one * (1f + 0.08f * Anim.OutCubic(k)));
                         transform.position = from + Vector3.up * 18f * Anim.OutCubic(k) * transform.lossyScale.y;
                         if (group != null) group.alpha = 1f - 0.25f * k;
                         break;
                     case Style.Warped:
                         SetVeil(new Color(WarpViolet.r, WarpViolet.g, WarpViolet.b, 0.6f * k));
                         transform.localRotation = Quaternion.Euler(0, 0, startTilt + 25f * Anim.InQuad(k));
-                        transform.localScale = new Vector3(1f - 0.25f * k, 1f + 0.08f * k, 1);
+                        transform.localScale = Scaled(new Vector3(1f - 0.25f * k, 1f + 0.08f * k, 1));
                         break;
                 }
                 return;
             }
-            Vector3 to = Target.TransformPoint(Target.rect.center);
+            Vector3 to = lastTo;
             if (control == Vector3.zero && Mode == Style.Exiled) from = transform.position; // continue from the lift
             if (control == Vector3.zero) control = Anim.ArcControl(from, to, Mode == Style.Exiled ? 0.05f : 0.15f);
             float t = Mathf.Clamp01((local - pre) / (Mode == Style.Exiled || Mode == Style.Warped ? Anim.Flight * 0.85f : Anim.Flight));
@@ -259,11 +271,11 @@ namespace MTGFabric.UI
             {
                 // Twisting away into the rift: spins and narrows as it goes.
                 transform.localRotation = Quaternion.Euler(0, 0, startTilt + 25f + 300f * Anim.InCubic(t));
-                transform.localScale = new Vector3(s * Mathf.Lerp(0.75f, 0.2f, e), s * 1.08f, 1);
+                transform.localScale = Scaled(new Vector3(s * Mathf.Lerp(0.75f, 0.2f, e), s * 1.08f, 1));
             }
             else
             {
-                transform.localScale = Vector3.one * s;
+                transform.localScale = Scaled(Vector3.one * s);
                 transform.localRotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(startTilt, 0, e) + Mathf.Sin(t * Mathf.PI) * -6f);
             }
             if (Mode == Style.Dies) SetVeil(new Color(0.04f, 0.03f, 0.04f, 0.58f));
@@ -272,7 +284,7 @@ namespace MTGFabric.UI
             if (group != null) group.alpha = t < fadeStart ? 1f : 1f - (t - fadeStart) / (1f - fadeStart);
             if (t >= 1f)
             {
-                if (Mode != Style.Plain) ImpactRing.Spawn(fxLayer, to, Target.rect.height * Target.lossyScale.y * 1.6f, 0f,
+                if (Mode != Style.Plain) ImpactRing.Spawn(fxLayer, to, endHeight * 1.6f, 0f,
                     Mode == Style.Exiled ? ExileLight : Mode == Style.Warped ? WarpViolet : new Color(0.75f, 0.7f, 0.65f));
                 Destroy(gameObject);
             }
@@ -292,7 +304,7 @@ namespace MTGFabric.UI
                 SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.4f * lift, 0.82f, bleach))); // pale, never a blank slab
                 transform.position = from + Vector3.up * (12f * lift + 44f * Anim.InCubic(fade)) * up;
                 float sx = 1f + 0.05f * lift - 0.35f * Anim.InCubic(fade);
-                transform.localScale = new Vector3(sx, 1f + 0.05f * lift + 0.12f * fade, 1);
+                transform.localScale = Scaled(new Vector3(sx, 1f + 0.05f * lift + 0.12f * fade, 1));
                 transform.localRotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(startTilt, 0, lift));
                 if (group != null) group.alpha = 1f - fade;
                 if (shaft != null)
@@ -318,7 +330,7 @@ namespace MTGFabric.UI
                     portalGlow.color = new Color(0.55f, 0.36f, 0.96f, 0.55f * (1f - shut));
                 }
                 transform.localRotation = Quaternion.Euler(0, 0, startTilt + 8f * tint + 90f * sink);
-                transform.localScale = new Vector3(Mathf.Lerp(1f, 0.08f, sink), Mathf.Lerp(1f, 0.08f, sink), 1);
+                transform.localScale = Scaled(new Vector3(Mathf.Lerp(1f, 0.08f, sink), Mathf.Lerp(1f, 0.08f, sink), 1));
                 transform.position = from + Vector3.down * FromHeight * 0.18f * sink;
                 if (group != null) group.alpha = 1f - Mathf.Clamp01((sink - 0.7f) / 0.3f);
                 if (!closed && local >= 0.45f)
@@ -371,6 +383,11 @@ namespace MTGFabric.UI
                 i.transform.SetSiblingIndex(Mathf.Max(0, transform.GetSiblingIndex()));
             }
         }
+
+        /// <summary>Its scale as it was when it left (a spotlight card is drawn smaller), times this.</summary>
+        Vector3 Scaled(Vector3 k) => new Vector3(k.x * baseScale.x, k.y * baseScale.y, 1);
+        Vector3 baseScale = Vector3.one, lastTo;
+        float endHeight = 80f;
 
         void SetVeil(Color c)
         {

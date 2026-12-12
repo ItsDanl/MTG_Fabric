@@ -1712,15 +1712,17 @@ namespace MTGFabric.UI
         {
             var s = session.State;
             if (s == null) return null;
-            var onStack = s.stack.FirstOrDefault(x => x.sourceCardId == cardId);
-            // The new top of the stack: the spotlight's card flies in from where this card was (RefreshSpotlight).
-            if (onStack != null && ReferenceEquals(onStack, s.stack[0])) return null;
-            if (onStack != null && stackAnchors.TryGetValue(onStack.id, out var st)) return st;
+            // Where it went first: a card exiled or put into a graveyard goes there (and dies, is exiled or warps
+            // where it stood), even while an ability of its own is still on the stack.
             foreach (var p in s.players)
             {
                 if (p.graveyard.Any(c => c.id == cardId)) return Get(zoneAnchors, (p.id, "graveyard"));
                 if (p.exile.Any(c => c.id == cardId)) return Get(zoneAnchors, (p.id, "exile"));
             }
+            var onStack = s.stack.FirstOrDefault(x => x.sourceCardId == cardId);
+            // The new top of the stack: the spotlight's card flies in from where this card was (RefreshSpotlight).
+            if (onStack != null && ReferenceEquals(onStack, s.stack[0])) return null;
+            if (onStack != null && stackAnchors.TryGetValue(onStack.id, out var st)) return st;
             return null; // to a hidden zone (hand, library): no way to tell whose, so it just fades
         }
 
@@ -1754,9 +1756,14 @@ namespace MTGFabric.UI
             var s = session.State;
             // A new turn: the draw comes as the banner closes (one moment at a time).
             if (s != null && s.turn != bannerTurn) w.DelayFlight((Anim.BusyLeft > 0 ? Anim.BusyLeft + 0.1f : 0f) + BannerLength - 0.12f);
-            // One or two cards drawn: each stops big above the myHand to be read, then drops into its slot.
-            // (An opening myHand or a big draw just deals in.)
-            if (drawnNow.Count <= 2 && myHand != null)
+            else if (bannerEnd - Anim.Now > 0.12f) w.DelayFlight(bannerEnd - Anim.Now - 0.12f); // banner still up
+            // One or two cards drawn: each stops big above the hand to be read, then drops into its slot.
+            // The opening hand (cards arriving one after another, or before the first turn has really begun) and
+            // big draws just deal in.
+            bool dealing = Anim.Now - lastDrawAt < 0.5f || firstBannerAt < 0 || Anim.Now < firstBannerAt + BannerLength + 1.2f;
+            lastDrawAt = Anim.Now;
+            if (dealing) Anim.Mark("deal " + w.CardId);
+            if (!dealing && drawnNow.Count <= 2 && myHand != null)
             {
                 int index = revealIndex++;
                 Canvas.ForceUpdateCanvases();
@@ -1765,13 +1772,17 @@ namespace MTGFabric.UI
                 Vector3 handTopWorld = myHand.TransformPoint(new Vector2(myHand.rect.center.x, myHand.rect.yMax));
                 float side = drawnNow.Count == 2 ? (index == 0 ? -1 : 1) * want * 0.42f : 0f;
                 Vector3 at = handTopWorld + new Vector3(side, want * 0.5f + Screen.height * 0.01f, 0);
+                at.x = root.TransformPoint(root.rect.center).x + side; // centred on the table, whatever the hand's width
                 float height = w.CardHeight * w.transform.lossyScale.y;
                 w.RevealOnTheWay(at, Mathf.Clamp(want / Mathf.Max(1f, height), 1.2f, 3.2f), 0.22f, 0.2f);
+                // Nothing moves on (and you can't play it) until it has been shown and is in your hand.
+                drawHoldUntil = Mathf.Max(drawHoldUntil, Anim.Now + w.FlightLeft);
                 Anim.Busy(Anim.Draw + 0.5f);
             }
         }
 
         int revealIndex;
+        float lastDrawAt = -10f, firstBannerAt = -1f, drawHoldUntil;
 
         /// <summary>Cards drawn in this refresh (they fly off the library face down and turn over).</summary>
         readonly HashSet<int> drawnNow = new HashSet<int>();
@@ -1910,6 +1921,9 @@ namespace MTGFabric.UI
             // The top of the stack is resolving: it gets its reading time first, then its effect.
             bool topLeaves = current != null && next != null && current.stack.Count > 0 && !next.stack.Any(x => x.id == current.stack[0].id);
             float read = topLeaves ? Mathf.Max(0f, spotlightReadable - Anim.Now) : 0f;
+            // Not even drawn yet (its state and its resolution arrived back to back): give it its full showcase.
+            if (topLeaves && spotlightItemId != current.stack[0].id)
+                read = Anim.Flight + ShowcaseHold + ShowcaseSettle + 0.25f + 0.05f;
             float resolve = Mathf.Max(read, ResolveStrike(current, next, read));
             float combat = CombatBefore(current, next);
             // A new turn waits until cards still leaving (a warp exile at end of turn, a death) have landed,
@@ -2010,6 +2024,7 @@ namespace MTGFabric.UI
             if (i == 0) return 0;
             holdAfterSwing = true;
             arrows.Clear(); // the arrows said who attacks whom; now the cards themselves show it
+            swingingUntil = Anim.Now + CardWidget.StrikeLength + StrikeGap * (i - 1) + DamageHold;
             Anim.Mark("combat-damage");
             Sfx.Play("spell");
             return CardWidget.StrikeHit + StrikeGap * (i - 1);
@@ -2021,6 +2036,7 @@ namespace MTGFabric.UI
         {
             if (holdAfterSwing) { holdAfterSwing = false; if (!now.gameOver) return DamageHold; }
             if (before == null || now.gameOver) return 0;
+            if (drawHoldUntil > Anim.Now) return drawHoldUntil - Anim.Now;
             // A new turn: the banner gets the stage. Nothing else moves until it has been read (it is closing
             // by the time the game goes on).
             if (now.turn != before.turn && now.turn > 0) return BannerHold + bannerDelay;
@@ -2031,9 +2047,9 @@ namespace MTGFabric.UI
             return 0;
         }
 
-        float bannerDelay, bannerEnd;
+        float bannerDelay, bannerEnd, swingingUntil;
         const float BannerLength = 0.88f;
-        const float BannerHold = 0.74f, StrikeGap = 0.22f, DamageHold = 1.1f, AttackHold = 0.55f;
+        const float BannerHold = 0.74f, StrikeGap = 0.09f, DamageHold = 1.1f, AttackHold = 0.55f;
         string lastSwing;
         bool holdAfterSwing;
 
@@ -2672,6 +2688,7 @@ namespace MTGFabric.UI
                 BuildSpotlight(s, top, out var w);
                 StackOptions(top);
                 spotlightSourceId = top.sourceCardId;
+                spotlightIsSpell = StackText.KindOf(top) == StackText.Kind.Spell;
                 // The card flies onto the stack from where it was: the spell you were casting (hovering), your hand,
                 // or the permanent whose ability this is; an opponent's spell comes from their portrait.
                 Canvas.ForceUpdateCanvases();
@@ -2698,7 +2715,8 @@ namespace MTGFabric.UI
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
                 spotlight.gameObject.SetActive(true);
                 Juice.Appear(spotlight.gameObject, 0.85f); // grows in (per frame, not per state message)
-                spotlight.GetComponent<AppearOnEnable>().Play();
+                // The panel comes in with its card (never its text alone while the card waits its turn).
+                spotlight.GetComponent<AppearOnEnable>().Play(Mathf.Max(0f, wait - 0.05f));
             }
             spotlight.gameObject.SetActive(true);
             spotlightHolder.SetAsLastSibling();
@@ -2713,6 +2731,7 @@ namespace MTGFabric.UI
         int spotlightSourceId = -1;
         /// <summary>When the spotlight's card lands (its target arrows grow out after that).</summary>
         float spotlightArrives, spotlightReadable;
+        bool spotlightIsSpell;
         const float ShowcaseScale = 1.4f, ShowcaseHold = 0.3f, ShowcaseSettle = 0.2f;
 
         /// <summary>
@@ -2725,6 +2744,19 @@ namespace MTGFabric.UI
             spotlightSourceId = -1;
             if (id <= 0 || s == null || !spotlight.gameObject.activeSelf) return false;
             if (s.stack.Any(x => x.sourceCardId == id)) return false; // still on the stack (something went on top of it)
+            if (!spotlightIsSpell)
+            {
+                // An ability or trigger is not a card going anywhere: its picture just fades where it was shown.
+                var h = spotlight.Find("Card");
+                var aw = h != null && h.childCount > 0 ? h.GetChild(0).GetComponent<CardWidget>() : null;
+                if (aw != null)
+                {
+                    var ghost = aw.Motion;
+                    ghost.SetParent(fxLayer, true);
+                    ghost.gameObject.AddComponent<FadeAway>().Duration = 0.25f;
+                }
+                return false;
+            }
             RectTransform target = null;
             foreach (var p in s.players)
             {
@@ -2764,9 +2796,18 @@ namespace MTGFabric.UI
             strip.pivot = new Vector2(0.5f, 1);
             strip.sizeDelta = new Vector2(0, height);
             strip.anchoredPosition = new Vector2(0, -4);
-            var edge = strip.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(red.r, red.g, red.b, 0.8f);
-            edge.effectDistance = new Vector2(2, -2);
+            // A thin red frame drawn ON the strip (an Outline effect draws red copies under it, which showed through
+            // as a pink slab while the spotlight faded in).
+            foreach (var (min, max) in new[] { (new Vector2(0, 1), new Vector2(1, 1)), (new Vector2(0, 0), new Vector2(1, 0)),
+                                               (new Vector2(0, 0), new Vector2(0, 1)), (new Vector2(1, 0), new Vector2(1, 1)) })
+            {
+                var line = Ui.Panel(strip, "Edge", new Color(red.r, red.g, red.b, 0.8f), false).rectTransform;
+                line.anchorMin = min;
+                line.anchorMax = max;
+                line.sizeDelta = new Vector2(min.x == max.x ? 2 : -10, min.y == max.y ? 2 : -10);
+                line.anchoredPosition = Vector2.zero;
+                line.GetComponent<Image>().raycastTarget = false;
+            }
             var label = Ui.Text(strip, Icons.Game(Icons.Target, "#F43F5E") + "  TARGET" + (top.targetCardIds.Count + top.targetPlayerIds.Count + top.targetStackIds.Count > 1 ? "S" : ""),
                 20, red, TextAlignmentOptions.MidlineLeft, "Label");
             label.fontStyle = FontStyles.Bold;
@@ -3128,6 +3169,14 @@ namespace MTGFabric.UI
         static readonly Color AttackArrow = new Color(1f, 0.42f, 0.24f, 0.95f);  // red-orange
         static readonly Color BlockArrow = new Color(0.45f, 0.68f, 1f, 0.95f);   // steel blue
 
+        /// <summary>How long until the card at this anchor stops moving (arrows wait for it, so they never point at
+        /// where a card is going to be).</summary>
+        static float Settle(RectTransform at)
+        {
+            var w = at != null ? at.GetComponent<CardWidget>() : null;
+            return w != null ? w.FlightLeft : 0f;
+        }
+
         /// <summary>Targets of everything on the stack, attackers to what they attack, blockers to what they block.</summary>
         void RefreshArrows(StateMessage s)
         {
@@ -3137,7 +3186,7 @@ namespace MTGFabric.UI
             foreach (var item in s.stack)
             {
                 stackAnchors.TryGetValue(item.id, out var from);
-                foreach (int id in item.targetCardIds) arrows.Draw(from, Get(cardAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
+                foreach (int id in item.targetCardIds) arrows.Draw(from, Get(cardAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(Settle(Get(cardAnchors, id)), Mathf.Max(0, spotlightArrives - Anim.Now)) + 0.05f);
                 foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
                 foreach (int id in item.targetStackIds) arrows.Draw(from, Get(stackAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
             }
@@ -3146,7 +3195,7 @@ namespace MTGFabric.UI
             float afterBanner = s.turn > 0 && s.turn != bannerTurn ? (Anim.BusyLeft > 0 ? Anim.BusyLeft + 0.1f : 0f) + BannerLength
                 : Mathf.Max(0, bannerEnd - Anim.Now);
             // Once the blows have landed (damage step, end of combat) the arrows have said their piece: clear them.
-            bool fought = IsDamageStep(s.phase) || s.phase == "COMBAT_END";
+            bool fought = IsDamageStep(s.phase) || s.phase == "COMBAT_END" || Anim.Now < swingingUntil;
             foreach (var a in fought ? Enumerable.Empty<CombatEntry>() : s.combat)
             {
                 var attacker = Get(cardAnchors, a.attackerId);
@@ -3154,8 +3203,11 @@ namespace MTGFabric.UI
                 float bend = (n % 2 == 0 ? 1 : -1) * (0.14f + 0.05f * (n / 2));
                 n++;
                 if (a.blockerIds.Count == 0)
-                    arrows.Draw(attacker, a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : Get(cardAnchors, a.defenderId), AttackArrow, bend, true, afterBanner);
-                foreach (int b in a.blockerIds) arrows.Draw(Get(cardAnchors, b), attacker, BlockArrow, -bend, true, afterBanner);
+                {
+                    var defender = a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : Get(cardAnchors, a.defenderId);
+                    arrows.Draw(attacker, defender, AttackArrow, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))));
+                }
+                foreach (int b in a.blockerIds) arrows.Draw(Get(cardAnchors, b), attacker, BlockArrow, -bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(Get(cardAnchors, b)))));
             }
             IncomingDamage(s);
         }
@@ -3349,6 +3401,7 @@ namespace MTGFabric.UI
             // Cards still leaving (a warp exile at the end of the last turn) finish first: one moment at a time.
             bannerDelay = Anim.BusyLeft > 0 ? Anim.BusyLeft + 0.1f : 0f;
             bannerEnd = Anim.Now + bannerDelay + BannerLength;
+            if (firstBannerAt < 0) firstBannerAt = Anim.Now;
             scrim.gameObject.AddComponent<TurnBannerMotion>().Init(scrim, ribbon, t, group, bannerDelay);
             banner = scrim.rectTransform;
         }

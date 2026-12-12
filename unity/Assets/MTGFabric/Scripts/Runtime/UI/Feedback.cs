@@ -201,6 +201,23 @@ namespace MTGFabric.UI
     }
 
     /// <summary>Fades a UI element out and removes it (turn banner).</summary>
+    /// <summary>Fades the object out where it is (keeping its size) and removes it.</summary>
+    public sealed class FadeAway : MonoBehaviour
+    {
+        public float Duration = 0.25f;
+        float age;
+        CanvasGroup group;
+
+        void Start() => group = Ui.GetOrAdd<CanvasGroup>(gameObject);
+
+        void Update()
+        {
+            age += Anim.Dt;
+            if (group != null) group.alpha = 1f - Mathf.Clamp01(age / Duration);
+            if (age >= Duration) Destroy(gameObject);
+        }
+    }
+
     public sealed class FadeOut : MonoBehaviour
     {
         public float Duration = 1f;

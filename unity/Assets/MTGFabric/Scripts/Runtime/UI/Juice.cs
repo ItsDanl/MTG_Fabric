@@ -131,10 +131,13 @@ namespace MTGFabric.UI
         void OnEnable() => Play();
 
         /// <summary>Plays the entrance again (e.g. a panel that stays shown but gets new content).</summary>
-        public void Play()
+        public void Play() => Play(0f);
+
+        /// <summary>Plays the entrance after <paramref name="delay"/> seconds (hidden until then).</summary>
+        public void Play(float delay)
         {
             group = Ui.GetOrAdd<CanvasGroup>(gameObject);
-            age = 0;
+            age = -delay / 0.2f;
             group.alpha = 0;
             transform.localScale = new Vector3(FromScale, FromScale, 1);
         }
@@ -143,6 +146,7 @@ namespace MTGFabric.UI
         {
             if (age >= 1) return;
             age = Mathf.Min(1, age + Anim.Dt / 0.2f);
+            if (age < 0) { group.alpha = 0; return; }
             float e = 1 - (1 - age) * (1 - age) * (1 - age); // ease out
             group.alpha = e;
             float s = Mathf.Lerp(FromScale, 1, e);
