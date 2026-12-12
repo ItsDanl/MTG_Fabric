@@ -563,24 +563,27 @@ namespace MTGFabric.UI
         void Step()
         {
             if (target != null && target.gameObject.activeInHierarchy) lastTo = target.TransformPoint(target.rect.center);
+            // One continuous cut from the attacker to the target: the head races there (accelerating into the hit),
+            // the tail stays on the attacker until the head lands, then snaps after it and the streak is gone.
             float t = Mathf.Clamp01(age / flight);
-            float e = Anim.InCubic(t) * 0.5f + t * 0.5f; // accelerating into the hit
-            Vector3 head = Vector3.Lerp(from, lastTo, e);
+            float head = Anim.InCubic(t) * 0.5f + t * 0.5f;
+            float tail = Anim.InQuad(Mathf.Clamp01((age - flight * 0.6f) / (flight * 0.9f)));
             Vector3 dir = lastTo - from;
             float k = Mathf.Max(0.0001f, transform.lossyScale.x);
             float total = dir.magnitude / k;
-            // The streak is long (up to 300 units) behind its head and thins as it arrives.
-            float length = Mathf.Min(300f, total * 0.6f) * (0.4f + 0.6f * Mathf.Sin(Mathf.Min(1f, t * 1.4f) * Mathf.PI * 0.5f));
-            transform.position = head - dir.normalized * (length * 0.5f * k);
+            Vector3 a = Vector3.Lerp(from, lastTo, tail), b = Vector3.Lerp(from, lastTo, head);
+            float length = Mathf.Max(0f, (head - tail) * total);
+            transform.position = (a + b) * 0.5f;
             transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
-            glow.rectTransform.sizeDelta = new Vector2(length + 60f, 70f);
-            core.rectTransform.sizeDelta = new Vector2(length, 22f);
-            if (t >= 1f)
+            float thin = 1f - 0.6f * tail; // it thins as it is spent
+            glow.rectTransform.sizeDelta = new Vector2(length + 60f, 70f * thin);
+            core.rectTransform.sizeDelta = new Vector2(length + 10f, 22f * thin);
+            if (t >= 1f && onHit != null)
             {
-                onHit?.Invoke();
+                onHit.Invoke();
                 onHit = null;
-                Destroy(gameObject);
             }
+            if (tail >= 1f) Destroy(gameObject);
         }
     }
 }
@@ -590,39 +593,64 @@ namespace MTGFabric.UI
     /// <summary>Small glowing specks that burst out and drift (ash from a death, gold motes from an exile).</summary>
     public sealed class Sparks : MonoBehaviour
     {
-        UnityEngine.UI.Image img;
+        UnityEngine.UI.Image img, core;
         Vector2 velocity;
         Color color;
-        float age, life;
+        float age, life, size;
 
+        /// <summary>
+        /// Bright streaking shards that fly out from a point and slow down (a hit, ash, exile motes). Each shard is a
+        /// stretched glow with a white-hot core, pointed along its motion so it reads as a streak even in one frame.
+        /// </summary>
         public static void Burst(RectTransform layer, Vector3 at, Color color, int count, float spread, float rise, float size = 12f)
         {
             if (layer == null) return;
+            float k = layer.lossyScale.x;
             for (int i = 0; i < count; i++)
             {
-                var im = Ui.Panel(layer, "Mote", color, false);
+                var im = Ui.Panel(layer, "Spark", color, false);
                 im.sprite = Theme.Dot;
                 im.raycastTarget = false;
+                var c = Ui.Panel(im.rectTransform, "Core", Color.Lerp(color, Color.white, 0.65f), false);
+                c.sprite = Theme.Dot;
+                c.raycastTarget = false;
+                Ui.Stretch(c.rectTransform);
+                c.rectTransform.offsetMin = new Vector2(0.3f, 0.3f) * size;
+                c.rectTransform.offsetMax = -new Vector2(0.3f, 0.3f) * size;
                 float ang = Random.Range(0f, Mathf.PI * 2f);
-                float r = Random.Range(0.2f, 1f) * spread;
-                im.transform.position = at + new Vector3(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r * 0.6f, 0) * layer.lossyScale.x;
-                im.rectTransform.sizeDelta = Vector2.one * size * Random.Range(0.6f, 1.4f);
+                float r = Random.Range(0f, 0.35f) * spread;
+                im.transform.position = at + new Vector3(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r, 0) * k;
                 var m = im.gameObject.AddComponent<Sparks>();
-                m.img = im;
+                m.img = im; m.core = c;
                 m.color = color;
-                m.life = Random.Range(0.4f, 0.7f);
-                m.velocity = new Vector2(Mathf.Cos(ang) * Random.Range(20f, 70f), rise * Random.Range(0.6f, 1.3f));
+                m.size = size * Random.Range(0.8f, 1.3f);
+                m.life = Random.Range(0.32f, 0.5f);
+                // Fast outward burst (it reaches roughly 'spread' units), plus an upward drift.
+                float speed = spread * Random.Range(9f, 16f);
+                m.velocity = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * speed + Vector2.up * rise * Random.Range(0.6f, 1.3f);
+                m.Step(0);
             }
         }
 
-        void Update()
+        void Update() => Step(Anim.Dt);
+
+        void Step(float dt)
         {
-            age += Anim.Dt;
-            float k = age / life;
-            if (k >= 1f) { Destroy(gameObject); return; }
-            transform.position += (Vector3)(velocity * Anim.Dt) * transform.lossyScale.x;
-            velocity *= 1f - 2.5f * Anim.Dt;
-            img.color = new Color(color.r, color.g, color.b, color.a * (1f - k * k));
+            age += dt;
+            float t = age / life;
+            if (t >= 1f) { Destroy(gameObject); return; }
+            transform.position += (Vector3)(velocity * dt) * transform.parent.lossyScale.x;
+            velocity *= Mathf.Max(0f, 1f - 6f * dt);
+            velocity += Vector2.up * 30f * dt;
+            // Stretched along its motion: long while fast, a round ember once it slows down.
+            float stretch = 1f + Mathf.Min(4f, velocity.magnitude / 110f);
+            float shrink = 1f - t * t;
+            img.rectTransform.sizeDelta = new Vector2(size * stretch, size) * (0.4f + 0.6f * shrink);
+            transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg);
+            float a = color.a * (1f - t * t);
+            img.color = new Color(color.r, color.g, color.b, a);
+            var hot = Color.Lerp(color, Color.white, 0.65f);
+            core.color = new Color(hot.r, hot.g, hot.b, a);
         }
     }
 

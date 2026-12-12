@@ -195,7 +195,7 @@ namespace MTGFabric.UI
         public const float InPlace = 0.6f;
 
         /// <summary>How long the card's slot stays taken (the row closes the gap after this).</summary>
-        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.2f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
+        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.45f : mode == Style.Exiled || mode == Style.Warped ? 0.42f : 0f;
 
         UnityEngine.UI.Image shaft;
         bool flared, sentSpark, ashed;
@@ -286,7 +286,7 @@ namespace MTGFabric.UI
             if (control == Vector3.zero && Mode == Style.Exiled) from = transform.position; // continue from the lift
             if (control == Vector3.zero) control = Anim.ArcControl(from, to, Mode == Style.Exiled ? 0.05f : 0.15f);
             float t = Mathf.Clamp01((local - pre) / (Mode == Style.Exiled || Mode == Style.Warped ? Anim.Flight * 0.85f : Anim.Flight));
-            float e = Mode == Style.Dies ? Anim.InQuad(t) * 0.6f + Anim.InOutCubic(t) * 0.4f : Anim.InOutCubic(t);
+            float e = Mode == Style.Dies ? Anim.InOutCubic(t) : Anim.InOutCubic(t);
             transform.position = Anim.Arc(from, control, to, e);
             float lift = Mode == Style.Plain ? 1f + 0.06f * Anim.Bump(Mathf.Min(1, t * 1.6f)) : 1f;
             // A dying card stays big and readable most of the way, then shrinks into the graveyard at the end.
@@ -307,11 +307,12 @@ namespace MTGFabric.UI
             if (Mode == Style.Exiled) SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.8f, 1f, t)));
             float fadeStart = Mode == Style.Dies ? 0.75f : 0.75f;
             if (group != null) group.alpha = t < fadeStart ? 1f : 1f - (t - fadeStart) / (1f - fadeStart);
-            if (Mode == Style.Dies && !ashed && t >= 0.55f && fxLayer != null)
+            if (Mode == Style.Dies && !ashed && t >= 0.02f && fxLayer != null)
             {
                 // The body crumbles: grey ash specks drift up off the card as it fades.
                 ashed = true;
-                Sparks.Burst(fxLayer, transform.position, new Color(0.62f, 0.58f, 0.55f, 0.9f), 14, 40f, 46f, 8f);
+                Sparks.Burst(fxLayer, transform.position, new Color(0.62f, 0.58f, 0.55f, 0.95f), 14, 34f, 90f, 12f);
+                Sparks.Burst(fxLayer, transform.position, new Color(1f, 0.45f, 0.15f, 1f), 6, 30f, 110f, 10f);
             }
             if (t >= 1f)
             {
@@ -346,7 +347,7 @@ namespace MTGFabric.UI
                     ImpactRing.Spawn(fxLayer, from, FromHeight * 0.9f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.06f, Color.white);
                     ImpactRing.Spawn(fxLayer, from, FromHeight * 2.1f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.12f, new Color(1f, 0.82f, 0.4f));
                     // Gold motes rise into the light with it.
-                    Sparks.Burst(fxLayer, from, new Color(1f, 0.88f, 0.5f, 1f), 16, 50f, 110f, 9f);
+                    Sparks.Burst(fxLayer, from, new Color(1f, 0.85f, 0.4f, 1f), 18, 40f, 150f, 12f);
                 }
                 if (!sentSpark && local >= 0.32f && Target != null)
                 {

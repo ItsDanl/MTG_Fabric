@@ -77,6 +77,8 @@ namespace MTGFabric.UI
         HoverPreview preview;
         int lastClickedId = -1;
         readonly Dictionary<int, int> lastLife = new Dictionary<int, int>();
+        // Combat damage already shown blow by blow at each portrait (its total then needs no second number).
+        readonly Dictionary<int, int> blowsShown = new Dictionary<int, int>();
         readonly HashSet<int> handIdsBefore = new HashSet<int>();
         int spotlightItemId = -1;
         RectTransform commandZone;
@@ -2008,19 +2010,23 @@ namespace MTGFabric.UI
             var alive = new HashSet<int>(next.players.SelectMany(p => p.battlefield).Select(c => c.id));
             var dealt = System.Text.RegularExpressions.Regex.Match((top.text ?? "") + " " + (top.source?.text ?? ""), @"deals (\d+) damage");
             int amount = dealt.Success ? int.Parse(dealt.Groups[1].Value) : 0;
+            // A damage spell flies as a hot ember; anything else as a saturated bolt of its own colour
+            // (the pale card tint read as a soft pink dot).
+            Color.RGBToHSV(color, out float hue, out _, out _);
+            var bolt = amount > 0 ? new Color(1f, 0.42f, 0.12f, 1f) : Color.HSVToRGB(hue, 0.75f, 1f);
             foreach (int id in top.targetCardIds)
             {
                 var to = Get(cardAnchors, id);
                 if (to == null) continue;
                 var w = to.GetComponent<CardWidget>();
                 bool kills = amount > 0 && !alive.Contains(id);
-                ManaOrb.Spawn(fxLayer, origin, to, color, read + n++ * 0.05f, 46, () =>
+                ManaOrb.Spawn(fxLayer, origin, to, bolt, read + n++ * 0.05f, 62, () =>
                 {
                     if (w == null) return;
                     w.HitFlash();
                     w.Shake();
                     arrows.Clear(); // the arrow has done its job: the hit replaces it
-                    Sparks.Burst(fxLayer, w.Motion.position, Color.Lerp(color, Color.white, 0.3f), 10, 26f, 50f, 10f);
+                    Sparks.Burst(fxLayer, w.Motion.position, bolt, 14, 36f, 40f, 15f);
                     if (kills && fxLayer != null) FloatingNumber.Spawn(fxLayer, w.Motion.position, -amount, 84, 22f).Follow(w.Motion);
                     Sfx.Play("hit");
                 });
@@ -2029,7 +2035,13 @@ namespace MTGFabric.UI
             {
                 var to = Get(playerAnchors, id);
                 if (to == null) continue;
-                ManaOrb.Spawn(fxLayer, origin, to, color, read + n++ * 0.05f, 46, () => { if (to != null) Juice.Punch(to, 0.2f); Sfx.Play("hit"); });
+                ManaOrb.Spawn(fxLayer, origin, to, bolt, read + n++ * 0.05f, 62, () =>
+                {
+                    if (to == null) return;
+                    Juice.Punch(to, 0.2f);
+                    Sparks.Burst(fxLayer, to.TransformPoint(to.rect.center), bolt, 14, 36f, 40f, 15f);
+                    Sfx.Play("hit");
+                });
             }
             if (n == 0) return 0;
             Anim.Mark("resolve-strike");
@@ -2061,6 +2073,7 @@ namespace MTGFabric.UI
             string sig = current.turn + ":" + string.Join(",", current.combat.Select(c => c.attackerId));
             if (sig == lastSwing) return 0; // first strike, then regular damage: one swing per combat
             lastSwing = sig;
+            blowsShown.Clear();
             int i = 0;
             bool hitsPlayer = false;
             foreach (var a in current.combat)
@@ -2077,7 +2090,14 @@ namespace MTGFabric.UI
                 if (attacker == null || target == null) continue;
                 float delay = i * StrikeGap;
                 bool atPlayer = a.blockerIds.Count == 0 && a.defenderIsPlayer;
-                Swing(attacker, target, 0.6f, delay, atPlayer, a.defenderId);
+                int blow = 0;
+                if (atPlayer)
+                {
+                    var card = current.players.SelectMany(p => p.battlefield).FirstOrDefault(c => c.id == a.attackerId);
+                    blow = Mathf.Max(0, card?.power ?? 0);
+                    if (blow > 0) blowsShown[a.defenderId] = (blowsShown.TryGetValue(a.defenderId, out int sum) ? sum : 0) + blow;
+                }
+                Swing(attacker, target, 0.6f, delay, atPlayer, a.defenderId, blow);
                 foreach (int b in a.blockerIds) Swing(Get(cardAnchors, b), attacker, 0.4f, delay);
                 if (atPlayer) hitsPlayer = true;
                 // A creature killed in this fight is gone before its damage could show: its number still pops
@@ -2156,7 +2176,7 @@ namespace MTGFabric.UI
         /// close the gap between them from where they stand (each covers its <paramref name="share"/> of it), so they
         /// meet without piling on top of each other.
         /// </summary>
-        void Swing(RectTransform from, RectTransform to, float share, float delay, bool atPlayer = false, int playerId = -1)
+        void Swing(RectTransform from, RectTransform to, float share, float delay, bool atPlayer = false, int playerId = -1, int blow = 0)
         {
             var w = from != null ? from.GetComponent<CardWidget>() : null;
             if (w == null || to == null) return;
@@ -2199,8 +2219,10 @@ namespace MTGFabric.UI
                         Juice.Punch(target, 0.35f);
                         Vector3 at = target.TransformPoint(target.rect.center);
                         ImpactRing.Spawn(fxLayer, at, 220f, 0f, new Color(1f, 0.35f, 0.25f, 1f));
-                        Sparks.Burst(fxLayer, at, new Color(1f, 0.55f, 0.3f, 1f), 10, 30f, 60f, 10f);
+                        Sparks.Burst(fxLayer, at, new Color(1f, 0.55f, 0.25f, 1f), 16, 40f, 40f, 16f);
                         ScreenShake.Play(tableRoot, 7f);
+                        // Each blow shows its own damage the moment it lands.
+                        if (blow > 0) FloatingNumber.Spawn(fxLayer, LifeNumberAt(target), -blow, 76, 30f);
                         ImpactRing.Spawn(fxLayer, at, 120f, 0.05f, new Color(1f, 0.9f, 0.8f, 1f));
                         Sfx.Play("hit");
                     });
@@ -2215,7 +2237,7 @@ namespace MTGFabric.UI
                     w.HitFlash();
                     if (share > 0.5f && fxLayer != null) // once per clash (the attacker's side)
                     {
-                        Sparks.Burst(fxLayer, w.Motion.position, new Color(1f, 0.8f, 0.5f, 1f), 9, 24f, 40f, 9f);
+                        Sparks.Burst(fxLayer, w.Motion.position, new Color(1f, 0.75f, 0.4f, 1f), 12, 34f, 30f, 14f);
                         ScreenShake.Play(tableRoot, 4f);
                     }
                 });
@@ -2383,10 +2405,10 @@ namespace MTGFabric.UI
                     // Big, on the portrait (art, not information), never over the name or the life total itself.
                     // Yours (at the bottom) rises off the portrait; one at the top edge only drifts a little.
                     bool top = at.position.y > root.position.y;
-                    // Beside the portrait, toward the table (the portrait sits in a corner: on it, half the number
-                    // was off screen or lost on the art).
-                    float side = at.rect.width * at.lossyScale.x * 0.5f + 46f * root.lossyScale.x;
-                    FloatingNumber.Spawn(fxLayer, at.TransformPoint(at.rect.center) + new Vector3(side, top ? -20f * root.lossyScale.y : 20f * root.lossyScale.y, 0), p.life - before, 92, top ? 10f : 40f);
+                    // Combat damage already shown blow by blow: no second, summed number.
+                    bool shown = blowsShown.TryGetValue(p.id, out int blows) && blows == before - p.life;
+                    blowsShown.Remove(p.id);
+                    if (!shown) FloatingNumber.Spawn(fxLayer, LifeNumberAt(at), p.life - before, 92, top ? 10f : 40f);
                     // The life plate punches and flashes: red for damage, green for life gained.
                     var plate = at.parent != null ? at.parent.Find("Life " + p.id) : null;
                     if (plate != null)
@@ -2401,6 +2423,17 @@ namespace MTGFabric.UI
                 }
                 lastLife[p.id] = p.life;
             }
+        }
+
+        /// <summary>
+        /// Where a life change number pops: beside the portrait, toward the table (the portrait sits in a corner: on
+        /// it, half the number was off screen or lost on the art).
+        /// </summary>
+        Vector3 LifeNumberAt(RectTransform at)
+        {
+            bool top = at.position.y > root.position.y;
+            float side = at.rect.width * at.lossyScale.x * 0.5f + 46f * root.lossyScale.x;
+            return at.TransformPoint(at.rect.center) + new Vector3(side, top ? -20f * root.lossyScale.y : 20f * root.lossyScale.y, 0);
         }
 
         /// <summary>The card under the pointer (P picks its art), or null.</summary>
@@ -2932,7 +2965,7 @@ namespace MTGFabric.UI
                 spotlight.gameObject.SetActive(true);
                 Juice.Appear(spotlight.gameObject, spotlightIsSpell ? 1f : 0.85f); // grows in (a spell's card flies to its final place: no second scale step)
                 // The panel comes in with its card (never its text alone while the card waits its turn).
-                spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight + 0.02f : wait);
+                spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight * 0.5f : wait);
                 // ...but the card itself is seen the whole way: it flies in from where it was, it never fades in.
                 if (spotlightIsSpell)
                 {
