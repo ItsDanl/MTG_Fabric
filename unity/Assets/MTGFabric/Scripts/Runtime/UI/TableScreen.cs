@@ -442,8 +442,8 @@ namespace MTGFabric.UI
             pool = new CardPool(fxLayer, _ => { }, ClickCard); // widgets preview through HoverStarted
             // The holder places and shrinks the spotlight (the spotlight itself plays a grow-in animation on its own
             // scale). It sits on the right, a bit above the middle of your side, drawn smaller (SpotScale) so it covers
-            // less of the board. SeeThrough lets clicks pass to the cards under it (your planeswalkers sit at the
-            // right end of your board) and fades it while the pointer is over it.
+            // less of the board. It stays solid; SeeThrough lets clicks pass to the cards under it (your planeswalkers
+            // sit at the right end of your board) and slides it off the right edge while the pointer is where it sits.
             spotlightHolder = Ui.Rect(root, "Stack Spotlight Holder");
             Ui.Anchor(spotlightHolder, 1, SpotY, 1, SpotY);
             spotlightHolder.pivot = new Vector2(1, 0.5f);
@@ -452,8 +452,17 @@ namespace MTGFabric.UI
             spotlightHolder.anchoredPosition = new Vector2(-24, 0);
             spotlightHolder.localScale = Vector3.one * SpotScale;
             spotlight = Ui.Stretch(Ui.Rect(spotlightHolder, "Stack Spotlight"));
+            // Where the spotlight sits at rest: the area that makes it slide away (it never moves itself).
+            var spotlightHome = Ui.Rect(root, "Stack Spotlight Home");
+            spotlightHome.anchorMin = spotlightHolder.anchorMin;
+            spotlightHome.anchorMax = spotlightHolder.anchorMax;
+            spotlightHome.pivot = spotlightHolder.pivot;
+            spotlightHome.sizeDelta = spotlightHolder.sizeDelta;
+            spotlightHome.anchoredPosition = spotlightHolder.anchoredPosition;
+            spotlightHome.localScale = spotlightHolder.localScale;
             spotlightSeeThrough = spotlightHolder.gameObject.AddComponent<SeeThrough>();
-            spotlightSeeThrough.Area = spotlight;
+            spotlightSeeThrough.Area = spotlightHome;
+            spotlightSeeThrough.Slide = true;
             spotlight.gameObject.SetActive(false);
             picker = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Card Picker", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
             picker.gameObject.SetActive(false);
@@ -2380,7 +2389,7 @@ namespace MTGFabric.UI
             row.anchorMax = new Vector2(1, 0);
             row.pivot = new Vector2(0.5f, 1);
             row.sizeDelta = new Vector2(0, 34);
-            row.anchoredPosition = new Vector2(0, -6);
+            row.anchoredPosition = new Vector2(0, -6 - SpotTargetsHeight(top));
             row.localScale = Vector3.one / SpotScale; // full size under the shrunken spotlight
             // The spotlight lets clicks through (SeeThrough); these buttons must stay clickable and solid.
             var rowGroup = row.gameObject.AddComponent<CanvasGroup>();
@@ -2447,6 +2456,108 @@ namespace MTGFabric.UI
 
         const float SpotCardWidth = CardWidget.BaseWidth * 2.4f + 24;
         const float SpotTextWidth = 300;
+        const float SpotTargetScale = 1.3f;
+
+        /// <summary>Height of the targets strip under the spotlight (0 without targets), in the spotlight's units.</summary>
+        float SpotTargetsHeight(StackItemState top) =>
+            top.targetCardIds.Count + top.targetPlayerIds.Count + top.targetStackIds.Count == 0 ? 0 : CardWidget.BaseHeight * SpotTargetScale + 58;
+
+        /// <summary>
+        /// Under the spotlight: what the spell or ability targets, big enough to see at a glance. A red TARGET label,
+        /// then each targeted card as an image with a red frame (also cards in a graveyard or exile, where no arrow
+        /// can point), each targeted player as a red chip, a targeted spell by name. Arrows still point at targets on
+        /// the battlefield.
+        /// </summary>
+        void SpotlightTargets(StackItemState top)
+        {
+            float height = SpotTargetsHeight(top);
+            if (height <= 0) return;
+            var red = Theme.Hex("#F43F5E");
+            var strip = Ui.Round(Ui.Panel(spotlight, "Targets", new Color(0.09f, 0.03f, 0.05f, 1f), false)).rectTransform;
+            strip.anchorMin = new Vector2(0, 0);
+            strip.anchorMax = new Vector2(1, 0);
+            strip.pivot = new Vector2(0.5f, 1);
+            strip.sizeDelta = new Vector2(0, height);
+            strip.anchoredPosition = new Vector2(0, -4);
+            var edge = strip.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(red.r, red.g, red.b, 0.8f);
+            edge.effectDistance = new Vector2(2, -2);
+            var label = Ui.Text(strip, Icons.Game(Icons.Target, "#F43F5E") + "  TARGET" + (top.targetCardIds.Count + top.targetPlayerIds.Count + top.targetStackIds.Count > 1 ? "S" : ""),
+                20, red, TextAlignmentOptions.MidlineLeft, "Label");
+            label.fontStyle = FontStyles.Bold;
+            label.characterSpacing = 6;
+            label.raycastTarget = false;
+            label.rectTransform.anchorMin = new Vector2(0, 1);
+            label.rectTransform.anchorMax = new Vector2(1, 1);
+            label.rectTransform.pivot = new Vector2(0, 1);
+            label.rectTransform.sizeDelta = new Vector2(-28, 36);
+            label.rectTransform.anchoredPosition = new Vector2(14, -4);
+            var row = Ui.Rect(strip, "Row");
+            Ui.Stretch(row, 14, 10, 14, 42);
+            Ui.HRow(row, 14, 0, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            foreach (int id in top.targetCardIds)
+            {
+                var c = session.FindCard(id);
+                if (c == null) continue;
+                var cell = Ui.Rect(row, "Target " + id);
+                Ui.Size(cell, CardWidget.BaseWidth * SpotTargetScale + 8, CardWidget.BaseHeight * SpotTargetScale);
+                var frame = Ui.Round(Ui.Panel(cell, "Frame", red, false)).rectTransform;
+                Ui.Stretch(frame, -3, -3, -3, -3);
+                var card = CardWidget.Create(cell, c.Face(), CardHighlight.None, SpotTargetScale, _ => { }, _ => { });
+                var crt = (RectTransform)card.transform;
+                crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 0.5f);
+                crt.anchoredPosition = Vector2.zero;
+                // Where it is, when that's not the battlefield (an arrow can't show it).
+                string zone = ZoneOf(c);
+                if (zone != null && zone != "battlefield")
+                {
+                    var tag = Ui.Text(cell, zone.ToUpperInvariant(), 13, Color.white, TextAlignmentOptions.Center, "Zone");
+                    tag.fontStyle = FontStyles.Bold;
+                    tag.raycastTarget = false;
+                    var trt = tag.rectTransform;
+                    trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 0);
+                    trt.pivot = new Vector2(0.5f, 0);
+                    trt.sizeDelta = new Vector2(CardWidget.BaseWidth * SpotTargetScale, 22);
+                    var back = Ui.Panel(cell, "Zone Back", new Color(red.r * 0.6f, red.g * 0.6f, red.b * 0.6f, 1f), false).rectTransform;
+                    back.anchorMin = back.anchorMax = back.pivot = trt.pivot;
+                    back.sizeDelta = trt.sizeDelta;
+                    tag.transform.SetAsLastSibling();
+                }
+            }
+            foreach (int id in top.targetPlayerIds)
+            {
+                var p = session.FindPlayer(id);
+                if (p == null) continue;
+                var chip = Ui.Round(Ui.Panel(row, "Target Player " + id, new Color(0.3f, 0.06f, 0.1f, 1f), false));
+                var t = Ui.Text(chip.transform, Icons.Game(Icons.Target, "#F43F5E") + " " + (session.MyPlayerIds.Contains(id) ? "You" : Short(p.name)), 24, Color.white, TextAlignmentOptions.Center);
+                t.raycastTarget = false;
+                Ui.Stretch(t.rectTransform, 10, 0, 10, 0);
+                Ui.Size(chip, Mathf.Max(140, t.preferredWidth + 40), 56);
+            }
+            foreach (int id in top.targetStackIds)
+            {
+                var item = session.State?.stack.FirstOrDefault(x => x.id == id);
+                var chip = Ui.Round(Ui.Panel(row, "Target Spell " + id, new Color(0.3f, 0.06f, 0.1f, 1f), false));
+                var t = Ui.Text(chip.transform, Icons.Game(Icons.Target, "#F43F5E") + " " + (item?.source?.name ?? FirstLine(item?.text ?? "a spell")), 22, Color.white, TextAlignmentOptions.Center);
+                t.raycastTarget = false;
+                Ui.Stretch(t.rectTransform, 10, 0, 10, 0);
+                Ui.Size(chip, Mathf.Max(160, t.preferredWidth + 40), 56);
+            }
+        }
+
+        /// <summary>Which zone a card is in, for any player ("graveyard", "exile", "hand", "battlefield"...), or null.</summary>
+        string ZoneOf(CardState c)
+        {
+            foreach (var p in session.State?.players ?? new List<PlayerState>())
+            {
+                if (p.graveyard.Any(x => x.id == c.id)) return "graveyard";
+                if (p.exile.Any(x => x.id == c.id)) return "exile";
+                if (p.hand.Any(x => x.id == c.id)) return "hand";
+                if (p.command.Any(x => x.id == c.id)) return "command zone";
+            }
+            return "battlefield";
+        }
+
         /// <summary>
         /// Over the spotlight: who has to answer the spell or ability now ("Waiting for Bob to respond", or "You can
         /// respond" in gold). Forge gives every player priority in turn before it resolves; this says whose it is.
@@ -2502,7 +2613,7 @@ namespace MTGFabric.UI
             bool mine = who != null && session.MyPlayerIds.Contains(who.id);
             var src = top.source?.Face();
 
-            var bg = Ui.Round(Ui.Panel(spotlight, "Background", Theme.Glass, false));
+            var bg = Ui.Round(Ui.Panel(spotlight, "Background", new Color(Theme.Glass.r, Theme.Glass.g, Theme.Glass.b, 1f), false)); // opaque (the user)
             Ui.Stretch(bg.rectTransform);
             var edge = Ui.Panel(spotlight, "Kind Edge", tint, false); // a coloured edge says the kind at a glance
             edge.rectTransform.anchorMin = new Vector2(0, 0.06f);
@@ -2578,6 +2689,7 @@ namespace MTGFabric.UI
             var card = src ?? new CardState { id = -top.id, name = FirstLine(top.text) };
             w = CardWidget.Create(holder, card, CardHighlight.None, 2.4f, Inspect, _ => session.ClickStackItem(top.id));
             if (lit >= 0) TextBoxGlow(w, tint);
+            SpotlightTargets(top);
 
             // The permanent the ability comes from pulses where it sits.
             StopSourceBeacon();
@@ -3689,9 +3801,19 @@ namespace MTGFabric.UI
         public bool Solid;
         /// <summary>The area that counts as "over it" (default: this object).</summary>
         public RectTransform Area;
-        /// <summary>How visible it stays while the pointer is over it.</summary>
+        /// <summary>How visible it stays while the pointer is over it (fade mode).</summary>
         public float HoverAlpha = 0.2f;
+        /// <summary>
+        /// Slide mode (the stack spotlight; the user didn't want it see-through): instead of fading, it slides right,
+        /// off the screen's edge, leaving a narrow tab, and comes back when the pointer leaves. Area must then be a
+        /// rectangle that does not move (where the panel sits at rest), or it would slide back and forth.
+        /// </summary>
+        public bool Slide;
+        /// <summary>Share of its width that slides off screen (the rest stays as a tab at the edge).</summary>
+        public float SlideShare = 0.88f;
         CanvasGroup group;
+        Vector2 home;
+        bool homeKnown;
 
         void Awake() => group = Ui.GetOrAdd<CanvasGroup>(gameObject);
 
@@ -3699,11 +3821,27 @@ namespace MTGFabric.UI
         {
             group.blocksRaycasts = Solid;
             var area = Area != null ? Area : (RectTransform)transform;
-            bool over = !Solid && area.gameObject.activeInHierarchy
+            bool over = !Solid && area.gameObject.activeInHierarchy && (!Slide || HasContent())
                 && RectTransformUtility.RectangleContainsScreenPoint(area, Input.mousePosition, null);
+            if (Slide)
+            {
+                var rt = (RectTransform)transform;
+                if (!homeKnown) { home = rt.anchoredPosition; homeKnown = true; }
+                group.alpha = 1;
+                Vector2 target = home + (over ? new Vector2(rt.rect.width * rt.localScale.x * SlideShare, 0) : Vector2.zero);
+                rt.anchoredPosition = Vector2.Lerp(rt.anchoredPosition, target, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+                return;
+            }
             // Ease toward the target so it doesn't flicker as the pointer crosses the edge.
-            float target = over ? HoverAlpha : 1f;
-            group.alpha = Mathf.MoveTowards(group.alpha, target, Time.unscaledDeltaTime * 6f);
+            float alpha = over ? HoverAlpha : 1f;
+            group.alpha = Mathf.MoveTowards(group.alpha, alpha, Time.unscaledDeltaTime * 6f);
+        }
+
+        /// <summary>Something is shown in it (an empty holder doesn't move away from the pointer).</summary>
+        bool HasContent()
+        {
+            foreach (Transform child in transform) if (child.gameObject.activeSelf) return true;
+            return false;
         }
     }
 

@@ -401,7 +401,9 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   sent the moment Forge asks that player. (Applied from the mulligan thread's patch.)
 - **Stack popup no longer blocks planeswalkers; hand higher (2026-12-12, cloud, not yet compiled in Unity).** The
   stack spotlight is drawn at 70% size, centred at half the screen height, inside a holder with `SeeThrough`
-  (TableScreen.cs): clicks pass through to the cards under it and it fades while the pointer is over it. It is
+  (TableScreen.cs): clicks pass through to the cards under it and, solid and opaque (the user: no see-through),
+  it slides off the right edge while the pointer is where it sits (`SeeThrough.Slide`). Targets show in a red strip
+  under it as card images (graveyard / exile too, with the zone named) and player chips (`SpotlightTargets`). It is
   clickable again only when the spotlighted item can be targeted (`selectableStackIds`). "Always pass / yes / no"
   stay full size and clickable (`CanvasGroup.ignoreParentGroups`). The top-right toasts are smaller (300 wide,
   14 pt), sit under the gear, let clicks through (no more click-to-dismiss) and fade under the pointer. Hand cards
