@@ -803,19 +803,21 @@ namespace MTGFabric.UI
             zoneAnchors.Clear();
             if (s != null)
             {
+                drawnNow.Clear();
                 ArrivedOnBattlefield(int.MinValue); // remember which cards were on the battlefield before this state
                 pool.Begin();
                 RefreshOpponents(s);
                 RefreshMe(s);
                 RefreshStack(s);
                 PlaceAttachments(s);
-                pool.End(ExitTarget, EntrySource, Moved);
+                pool.End(ExitTarget, EntrySource, Moved, id => drawnNow.Contains(id), ExitStyle);
                 LifeChanges(s);
                 DamageChanges(s);
                 MillChanges(s);
             }
             RefreshSpotlight(s);
             RefreshCasting(s);
+            if (s != null) ManaChanges(s); // after the spotlight and the casting card: the orbs fly to them
             RefreshMoments(s);
             RefreshPreparing(s);
             RefreshArrows(s);
@@ -1710,6 +1712,8 @@ namespace MTGFabric.UI
             var s = session.State;
             if (s == null) return null;
             var onStack = s.stack.FirstOrDefault(x => x.sourceCardId == cardId);
+            // The new top of the stack: the spotlight's card flies in from where this card was (RefreshSpotlight).
+            if (onStack != null && ReferenceEquals(onStack, s.stack[0])) return null;
             if (onStack != null && stackAnchors.TryGetValue(onStack.id, out var st)) return st;
             foreach (var p in s.players)
             {
@@ -1719,13 +1723,45 @@ namespace MTGFabric.UI
             return null; // to a hidden zone (hand, library): no way to tell whose, so it just fades
         }
 
+        /// <summary>How a card that left the table goes: a permanent that died, was exiled or warped away, or plain.</summary>
+        FlyingCard.Style ExitStyle(int cardId)
+        {
+            var s = session.State;
+            if (s == null || !battlefieldBefore.Contains(cardId)) return FlyingCard.Style.Plain; // from the hand, the stack...
+            foreach (var p in s.players)
+            {
+                if (p.graveyard.Any(c => c.id == cardId)) return FlyingCard.Style.Dies;
+                var exiled = p.exile.FirstOrDefault(c => c.id == cardId);
+                if (exiled != null) return IsWarp(exiled) ? FlyingCard.Style.Warped : FlyingCard.Style.Exiled;
+            }
+            return FlyingCard.Style.Plain;
+        }
+
+        /// <summary>A card with warp (exiled at the end step after a warp cast, cast again later from exile).</summary>
+        static bool IsWarp(CardState c) =>
+            (c.keywords != null && c.keywords.Any(k => k.StartsWith("Warp"))) || (c.text != null && c.text.Contains("Warp {"));
+
+        /// <summary>Cards drawn in this refresh (they fly off the library face down and turn over).</summary>
+        readonly HashSet<int> drawnNow = new HashSet<int>();
+
         /// <summary>Where a newly shown card comes from: your library (draws) or its controller's player bar.</summary>
         RectTransform EntrySource(int cardId)
         {
             var me = session.Me;
-            if (me != null && me.hand.Any(c => c.id == cardId)) { Sfx.Play("draw"); return Get(libraryAnchors, me.id) ?? Get(playerAnchors, me.id); }
-            if (ArrivedOnBattlefield(cardId)) Landed(cardId);
-            var card = session.FindCard(cardId);
+            if (me != null && me.hand.Any(c => c.id == cardId))
+            {
+                Sfx.Play("draw");
+                var library = Get(libraryAnchors, me.id);
+                if (library != null) drawnNow.Add(cardId); // turns face up on the way
+                return library ?? Get(playerAnchors, me.id);
+            }
+            // A permanent spell resolving: it comes down from the spotlight, where it was shown on the stack.
+            if (cardId == spotlightSourceId && spotlight.gameObject.activeSelf)
+            {
+                var shown = spotlight.Find("Card");
+                if (shown != null) return (RectTransform)shown;
+            }
+            var card = session.FindCard(cardId); // (landing: see Moved, called once its flight has started)
             return card == null ? null : Get(playerAnchors, card.controllerId);
         }
 
@@ -1805,12 +1841,18 @@ namespace MTGFabric.UI
         /// <summary>A permanent arrives: it slams down as its slide ends, and a gold ring bursts out under it.</summary>
         void Landed(int cardId)
         {
-            Sfx.Play("play");
             if (!cardAnchors.TryGetValue(cardId, out var at) || at == null) return;
             landedRecently.Add(cardId);
             var w = at.GetComponent<CardWidget>();
-            if (w != null) Juice.Punch(w.Motion, 0.22f);
-            ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.6f, 0.18f);
+            if (w == null) return;
+            // The slam, ring and sound come when the card actually touches down, not when it leaves the hand.
+            w.OnArrive(() =>
+            {
+                if (w == null || at == null) return;
+                w.Slam();
+                ImpactRing.Spawn(fxLayer, at.position, Mathf.Max(at.rect.width, 80) * 1.5f, 0f);
+                Sfx.Play("play");
+            });
         }
 
         // ------------------------------------------------------------------
@@ -1899,8 +1941,14 @@ namespace MTGFabric.UI
         Vector2 AttackLean(int cardId, float scale, bool mine)
         {
             var a = session.CombatOf(cardId);
-            if (a == null || a.attackerId != cardId) return Vector2.zero;
-            return new Vector2(0, (mine ? 1 : -1) * CardWidget.BaseHeight * scale * 0.14f);
+            if (a == null) return Vector2.zero;
+            float dir = mine ? 1 : -1;
+            float h = CardWidget.BaseHeight * scale;
+            // Attackers step well out of their row toward the defender (clear at a glance who is attacking);
+            // blockers step forward to meet them, a little less.
+            if (a.attackerId == cardId) return new Vector2(0, dir * h * 0.3f);
+            if (a.blockerIds.Contains(cardId)) return new Vector2(0, dir * h * 0.18f);
+            return Vector2.zero;
         }
 
         readonly Dictionary<int, int> lastDamage = new Dictionary<int, int>();
@@ -1928,6 +1976,63 @@ namespace MTGFabric.UI
                 lastDamage[c.id] = c.damage;
             }
             foreach (var id in lastDamage.Keys.Where(id => !seen.Contains(id)).ToList()) lastDamage.Remove(id);
+        }
+
+        StateMessage manaSeen;
+        readonly HashSet<int> tappedBefore = new HashSet<int>();
+
+        /// <summary>
+        /// Mana travelling: every mana source that was just tapped sends an orb of its colour to what it pays for:
+        /// the spell being cast, else the spell or ability on top of the stack, else its controller's mana pool.
+        /// </summary>
+        void ManaChanges(StateMessage s)
+        {
+            if (ReferenceEquals(s, manaSeen)) return;
+            bool first = manaSeen == null;
+            manaSeen = s;
+            float delay = 0;
+            var tappedNow = new HashSet<int>();
+            foreach (var p in s.players)
+                foreach (var c in p.battlefield)
+                {
+                    if (!c.tapped) continue;
+                    tappedNow.Add(c.id);
+                    if (first || tappedBefore.Contains(c.id) || !IsManaSource(c)) continue;
+                    if (s.combat.Any(a => a.attackerId == c.id)) continue; // tapped to attack, not for mana
+                    if (!cardAnchors.TryGetValue(c.id, out var at) || at == null) continue;
+                    RectTransform target = null;
+                    if (casting != null && castingHolder != null && castingHolder.gameObject.activeInHierarchy && session.MyPlayerIds.Contains(p.id))
+                        target = castingHolder;
+                    else if (s.stack.Count > 0 && stackAnchors.TryGetValue(s.stack[0].id, out var top) && top != null && top.gameObject.activeInHierarchy)
+                        target = top;
+                    else
+                        target = Get(playerAnchors, p.id);
+                    if (target == null) continue;
+                    var color = ManaOrb.ColorOf(ManaColor(c));
+                    var source = at.TransformPoint(at.rect.center);
+                    ImpactRing.Spawn(fxLayer, source, Mathf.Max(at.rect.width, 60) * 1.1f, delay, color); // the land flares as it gives its mana
+                    ManaOrb.Spawn(fxLayer, source, target, color, delay, Mathf.Clamp(at.rect.width * 0.34f, 22, 36));
+                    delay += 0.06f;
+                }
+            tappedBefore.Clear();
+            tappedBefore.UnionWith(tappedNow);
+        }
+
+        /// <summary>A permanent that makes mana when tapped (lands, mana creatures and rocks).</summary>
+        static bool IsManaSource(CardState c) =>
+            c.IsLand || (c.text != null && System.Text.RegularExpressions.Regex.IsMatch(c.text, @"\{T\}[^.]*: Add"));
+
+        /// <summary>The colour a mana source makes, as a mana letter (W U B R G, C for colourless).</summary>
+        static char ManaColor(CardState c)
+        {
+            string t = (c.typeLine ?? "") + " " + c.name;
+            if (t.Contains("Forest")) return 'G';
+            if (t.Contains("Island")) return 'U';
+            if (t.Contains("Swamp")) return 'B';
+            if (t.Contains("Mountain")) return 'R';
+            if (t.Contains("Plains")) return 'W';
+            var m = c.text == null ? null : System.Text.RegularExpressions.Regex.Match(c.text, @"Add \{([WUBRGC])\}");
+            return m != null && m.Success ? m.Groups[1].Value[0] : 'C';
         }
 
         void LifeChanges(StateMessage s)
@@ -2423,6 +2528,7 @@ namespace MTGFabric.UI
             var top = s?.stack.FirstOrDefault();
             if (top == null || session.GameOver != null)
             {
+                SendOffSpotlight(s);
                 spotlight.gameObject.SetActive(false);
                 spotlightItemId = -1;
                 StopSourceBeacon();
@@ -2432,12 +2538,21 @@ namespace MTGFabric.UI
             {
                 spotlightItemId = top.id;
                 Sfx.Play("spell"); // something new on the stack
+                SendOffSpotlight(s);
                 Ui.Clear(spotlight);
                 BuildSpotlight(s, top, out var w);
                 StackOptions(top);
-                // The spell we were casting flies from where it hovered onto the stack.
+                spotlightSourceId = top.sourceCardId;
+                // The card flies onto the stack from where it was: the spell you were casting (hovering), your hand,
+                // or the permanent whose ability this is; an opponent's spell comes from their portrait.
+                Canvas.ForceUpdateCanvases();
+                float myHeight = w.CardHeight * w.transform.lossyScale.y;
                 if (casting != null && top.sourceCardId == casting.id && castingHolder != null && castingHolder.gameObject.activeSelf)
                     w.SlideFrom(castingHolder.position);
+                else if (pool.WasAt(top.sourceCardId, out var wasPos, out float wasHeight) && myHeight > 1)
+                    w.SlideFrom(wasPos, wasHeight / myHeight);
+                else if (playerAnchors.TryGetValue(top.controllerId, out var from) && from != null && myHeight > 1)
+                    w.SlideFrom(from.TransformPoint(from.rect.center), from.rect.height * from.lossyScale.y / myHeight);
                 var rt = (RectTransform)w.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
@@ -2452,6 +2567,31 @@ namespace MTGFabric.UI
             spotlightSeeThrough.Solid = session.Selection.selectableStackIds.Contains(top.id);
             SpotlightWaiting(s);
             stackAnchors[top.id] = (RectTransform)spotlight.Find("Card");
+        }
+
+        /// <summary>The card shown by the spotlight (the source of the top stack item), -1 if none.</summary>
+        int spotlightSourceId = -1;
+
+        /// <summary>
+        /// The spotlighted item left the stack. A spell that went to a graveyard or exile flies there from the
+        /// spotlight (a permanent spell is flown down to the battlefield by the card pool, see EntrySource).
+        /// </summary>
+        void SendOffSpotlight(StateMessage s)
+        {
+            int id = spotlightSourceId;
+            spotlightSourceId = -1;
+            if (id <= 0 || s == null || !spotlight.gameObject.activeSelf) return;
+            if (s.stack.Any(x => x.sourceCardId == id)) return; // still on the stack (something went on top of it)
+            RectTransform target = null;
+            foreach (var p in s.players)
+            {
+                if (p.graveyard.Any(c => c.id == id)) target = Get(zoneAnchors, (p.id, "graveyard"));
+                else if (p.exile.Any(c => c.id == id)) target = Get(zoneAnchors, (p.id, "exile"));
+            }
+            var holder = spotlight.Find("Card");
+            var w = holder != null && holder.childCount > 0 ? holder.GetChild(0).GetComponent<CardWidget>() : null;
+            if (target == null || w == null) return;
+            FlyingCard.Launch(fxLayer, w, target);
         }
 
         const float SpotCardWidth = CardWidget.BaseWidth * 2.4f + 24;

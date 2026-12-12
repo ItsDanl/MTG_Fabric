@@ -1,0 +1,16 @@
+[metadata]
+Name:Animation showcase
+Description:One turn that shows every animation: draw, land, warp a creature (stack, mana), exile and destroy removal, attack and block, damage, deaths. Used by the capture rig.
+[state]
+turn=3
+activeplayer=p0
+activephase=UPKEEP
+removesummoningsickness=true
+p0life=40
+p1life=40
+p0hand=Forest;Mightform Harmonizer;Swords to Plowshares;Murder
+p0library=Llanowar Elves;Giant Growth;Forest;Forest;Grizzly Bears;Forest;Forest;Forest
+p0battlefield=Forest;Forest;Forest;Forest;Plains;Plains;Swamp;Swamp;Grizzly Bears;Centaur Courser;Llanowar Elves
+p1hand=Lightning Bolt;Shock
+p1library=Mountain;Mountain;Hill Giant;Mountain;Mountain;Mountain
+p1battlefield=Mountain;Mountain;Mountain;Mountain;Serra Angel;Hill Giant;Savannah Lions;Goblin Piker

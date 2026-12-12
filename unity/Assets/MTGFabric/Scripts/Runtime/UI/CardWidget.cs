@@ -46,7 +46,7 @@ namespace MTGFabric.UI
         public Vector2 Lift;
         /// <summary>Where the card leans to (eased): attackers lean toward the opponent they attack.</summary>
         public Vector2 Lean;
-        Vector2 leanNow;
+        Vector2 leanNow, leanVel;
 
         /// <summary>A short sideways shake (e.g. Forge refused the click).</summary>
         public void Shake() => shakeAge = 0;
@@ -145,20 +145,149 @@ namespace MTGFabric.UI
             Build(c, highlight, scale, stackCount, combatNote, battlefield);
         }
 
-        /// <summary>Starts the card's visuals at a world position; they ease into place.</summary>
-        public void SlideFrom(Vector3 worldPosition)
+        // ------------------------------------------------------------------
+        //  Flight: the card's visuals travel from where the card was to where the layout puts it.
+        // ------------------------------------------------------------------
+
+        Vector2 flyFrom, flyControl;
+        float flyStart = -1, flyLength, flyScaleFrom = 1, flyLift;
+        Vector2 lastFlyPos;
+        float tilt;
+        System.Action onArrive;
+
+        /// <summary>The card's height as drawn (in its own units), for flights that start or end at another size.</summary>
+        public float CardHeight => cardSize.y > 0 ? cardSize.y : BaseHeight;
+
+        /// <summary>The card is still travelling to its place.</summary>
+        public bool Flying => flyStart >= 0;
+
+        /// <summary>
+        /// Starts the card's visuals at a world position; they fly into place. Short hops (a row making room) are a
+        /// quick slide; real trips across the table arc, lift off the felt, lean into the turn and land.
+        /// </summary>
+        /// <param name="scaleFrom">Size at the start, relative to the card's size here (e.g. a small library pile).</param>
+        /// <param name="delay">Wait before leaving (cards in a sequence ripple one after another).</param>
+        public void SlideFrom(Vector3 worldPosition, float scaleFrom = 1f, float delay = 0f)
         {
             Vector2 here = ((RectTransform)transform.parent).InverseTransformPoint(transform.position);
             Vector2 there = ((RectTransform)transform.parent).InverseTransformPoint(worldPosition);
-            motionOffset = there - here;
-            motion.anchoredPosition = motionOffset;
+            flyFrom = there - here; // a card already in flight restarts from where it is drawn now
+            float dist = flyFrom.magnitude;
+            if (dist < 2f) { flyStart = -1; return; }
+            float canvasScale = Mathf.Max(0.01f, transform.lossyScale.x);
+            bool hop = dist * canvasScale < 140f * Mathf.Max(0.5f, Screen.height / 1080f) && Mathf.Approximately(scaleFrom, 1f);
+            flyLength = hop ? Anim.Reflow : Anim.Flight + Mathf.Clamp(dist / 4000f, 0f, 0.08f);
+            flyControl = hop ? flyFrom * 0.5f : (Vector2)Anim.ArcControl(flyFrom, Vector2.zero, 0.12f);
+            flyLift = hop ? 0f : 0.07f;
+            flyScaleFrom = Mathf.Clamp(scaleFrom, 0.25f, 2f);
+            flyStart = Anim.Now + delay;
+            lastFlyPos = flyFrom;
+            motionOffset = flyFrom;
+            motion.anchoredPosition = flyFrom;
+            if (!hop) Ui.GetOrAdd<DrawOnTop>(gameObject).For(delay + flyLength + 0.05f);
+        }
+
+        Image flipBack;
+        bool flipping;
+
+        /// <summary>The coming flight starts face down and turns face up on the way (a card drawn from the library).</summary>
+        public void FlipOnTheWay()
+        {
+            if (!Flying) return;
+            if (flipBack == null)
+            {
+                flipBack = Ui.Panel(motion, "Flip Back", Color.white, false);
+                flipBack.sprite = TableArt.CardBack;
+                flipBack.raycastTarget = false;
+                Ui.Round(flipBack);
+            }
+            flipBack.rectTransform.sizeDelta = cardSize.y > 0 ? cardSize : new Vector2(BaseWidth, BaseHeight);
+            flipBack.transform.SetAsLastSibling();
+            flipBack.gameObject.SetActive(true);
+            flipping = true;
+        }
+
+        /// <summary>Width factor of a card turning over (1 = flat, 0 = edge on) and whether the back shows.</summary>
+        float FlipWidth(float e)
+        {
+            if (!flipping) return 1f;
+            // Turns over during the middle of the trip: back until 35%, edge-on at 50%, face from there.
+            float k = Mathf.InverseLerp(0.2f, 0.65f, e);
+            bool back = k < 0.5f;
+            if (flipBack != null) flipBack.gameObject.SetActive(back);
+            return Mathf.Max(0.03f, Mathf.Abs(Mathf.Cos(k * Mathf.PI)));
+        }
+
+        void EndFlip()
+        {
+            flipping = false;
+            if (flipBack != null) flipBack.gameObject.SetActive(false);
+        }
+
+        float slamAge = -1;
+
+        /// <summary>The landing of a permanent: it comes down a touch big, presses into the felt and settles.</summary>
+        public void Slam() => slamAge = 0;
+
+        float SlamScale()
+        {
+            if (slamAge < 0) return 1f;
+            slamAge += Anim.Dt;
+            float t = slamAge / Anim.Land;
+            if (t >= 1f) { slamAge = -1; return 1f; }
+            return 1f + 0.08f * (1f - Anim.OutCubic(t)) - 0.035f * Anim.Bump(t);
+        }
+
+        /// <summary>Runs once when the current flight lands (e.g. the slam of a permanent arriving). Right away if not flying.</summary>
+        public void OnArrive(System.Action action)
+        {
+            if (!Flying) { action?.Invoke(); return; }
+            onArrive += action;
+        }
+
+        /// <summary>Where the flight puts the visuals this frame (offset from home), and their scale and lean.</summary>
+        float flipWidth = 1f;
+
+        void FlightStep(out float scale, out float lean)
+        {
+            scale = 1f;
+            lean = 0f;
+            flipWidth = 1f;
+            if (!Flying) { motionOffset = Vector2.zero; return; }
+            float t = (Anim.Now - flyStart) / flyLength;
+            if (t < 0) { motionOffset = flyFrom; scale = flyScaleFrom; flipWidth = FlipWidth(0); return; }
+            if (t >= 1f)
+            {
+                EndFlip();
+                flyStart = -1;
+                motionOffset = Vector2.zero;
+                tilt = 0;
+                var arrive = onArrive;
+                onArrive = null;
+                arrive?.Invoke();
+                return;
+            }
+            // Launch briskly, settle softly: you see it travel, and it eases into place.
+            float e = Anim.OutCubic(t);
+            Vector2 pos = Anim.Arc(flyFrom, flyControl, Vector2.zero, e);
+            // Lean into the direction of travel (like a card flicked across a table), easing upright as it lands.
+            float vx = (pos.x - lastFlyPos.x) / Mathf.Max(0.001f, Anim.Dt);
+            lastFlyPos = pos;
+            float want = Mathf.Clamp(-vx * 0.004f, -9f, 9f) * (1 - e);
+            tilt = Mathf.Lerp(tilt, want, Anim.Smooth(30f));
+            lean = tilt;
+            scale = Mathf.Lerp(flyScaleFrom, 1f, Anim.OutCubic(t)) * (1f + flyLift * Anim.Bump(Mathf.Min(1, t * 1.3f)));
+            flipWidth = FlipWidth(e);
+            motionOffset = pos;
         }
 
         void Update()
         {
-            float t = 1f - Mathf.Exp(-Ease * Anim.Dt);
-            motionOffset = Vector2.Lerp(motionOffset, Vector2.zero, t);
-            if (motionOffset.sqrMagnitude < 0.25f) motionOffset = Vector2.zero;
+            float t = Anim.Smooth(Ease);
+            FlightStep(out float flyScale, out float flyLean);
+            float slam = SlamScale();
+            motion.localScale = new Vector3(flyScale * slam * flipWidth, flyScale * slam, 1);
+            motion.localRotation = Quaternion.Euler(0, 0, flyLean);
             float shake = 0;
             if (shakeAge >= 0)
             {
@@ -166,7 +295,14 @@ namespace MTGFabric.UI
                 shake = shakeAge > 0.3f ? 0 : Mathf.Sin(shakeAge * 60) * 10 * (1 - shakeAge / 0.3f);
                 if (shakeAge > 0.3f) shakeAge = -1;
             }
-            leanNow = Vector2.Lerp(leanNow, Lean, 1f - Mathf.Exp(-8f * Anim.Dt));
+            // A springy step (attacking, blocking): quick, overshoots a hair and settles, so it reads as a deliberate move.
+            float dt = Anim.Dt;
+            for (int i = 0; i < 2; i++) // two half steps keep the spring steady on slow frames
+            {
+                leanVel += ((Lean - leanNow) * 260f - leanVel * 26f) * (dt * 0.5f);
+                leanNow += leanVel * (dt * 0.5f);
+            }
+            if ((Lean - leanNow).sqrMagnitude < 0.04f && leanVel.sqrMagnitude < 1f) { leanNow = Lean; leanVel = Vector2.zero; }
             // Flyers used to bob up and down (a 3 px sine). On screen that read as jitter: a few pixels moving every
             // frame snap from pixel to pixel, and a card that moves under a resting pointer flickers its hover.
             // Flying is shown by the deep, offset shadow alone: the card sits still, "lifted" off the table.

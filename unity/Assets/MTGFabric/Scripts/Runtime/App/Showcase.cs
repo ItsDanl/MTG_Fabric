@@ -186,6 +186,10 @@ namespace MTGFabric.App
                 case "order":
                     reply = ProtocolParser.ReplyIndices(r.requestId, Enumerable.Range(0, r.options.Count));
                     break;
+                case "chooseAbility" when r.options.Any(o => (o.label ?? "").Contains("Warp")):
+                    // The showcase films warp: prefer a warp cast when Forge offers one.
+                    reply = ProtocolParser.ReplyIndices(r.requestId, new[] { r.options.FindIndex(o => (o.label ?? "").Contains("Warp")) });
+                    break;
                 case "choose":
                 case "chooseEntity":
                 case "chooseAbility":

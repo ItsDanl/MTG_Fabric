@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: showcase.sh <name> <seconds> [board-file|game] [my-deck] [ai-deck]
+# Usage: showcase.sh <name> <seconds> [board-file|game] [my-deck] [ai-deck]   (paths without spaces)
 # Starts Forge (Linux Java) + the game (Wine, autopilot) and records the screen to ~/cap/<name>.mp4
 NAME=$1; SECS=${2:-90}; BOARD=${3:-game}
 R="$HOME/rel/full/MTG Fabric"
@@ -18,9 +18,9 @@ cd "$R/engine"
   mtgbridge.human.HumanGameServer "$R/engine/build/forge-gui" --port $PORT --config /tmp/sc-game.json > /tmp/forge.log 2>&1 &
 for i in $(seq 1 120); do grep -q READY /tmp/forge.log && break; sleep 1; done
 grep -q READY /tmp/forge.log || { echo "Forge did not start"; tail /tmp/forge.log; exit 1; }
-rm -rf ~/cap/frames/$NAME; mkdir -p ~/cap/frames/$NAME
-EXTRA_ENV="MTGFABRIC_CAPTURE=Z:${HOME//\//\\\\}\\cap\\frames\\$NAME MTGFABRIC_SHOWCASE=$WB MTGFABRIC_SERVER_PORT=$PORT ${THINK:+MTGFABRIC_THINK=$THINK}" ~/tools/run-game.sh > /tmp/game.log 2>&1 &
+FR=/tmp/frames/$NAME; rm -rf $FR; mkdir -p $FR ~/cap
+EXTRA_ENV="MTGFABRIC_CAPTURE=Z:\\tmp\\frames\\$NAME MTGFABRIC_SHOWCASE=$WB MTGFABRIC_SERVER_PORT=$PORT ${THINK:+MTGFABRIC_THINK=$THINK}" ~/tools/run-game.sh > /tmp/game.log 2>&1 &
 sleep $SECS
 pkill -f "MTG Fabric.exe"; pkill -f HumanGameServer
-ffmpeg -loglevel error -y -framerate 30 -i ~/cap/frames/$NAME/f%06d.png -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p ~/cap/$NAME.mp4
-echo "recorded ~/cap/$NAME.mp4 ($(ls ~/cap/frames/$NAME | wc -l) frames)"
+ffmpeg -loglevel error -y -framerate 30 -i $FR/f%06d.png -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p ~/cap/$NAME.mp4
+echo "recorded ~/cap/$NAME.mp4 ($(ls $FR | wc -l) frames)"

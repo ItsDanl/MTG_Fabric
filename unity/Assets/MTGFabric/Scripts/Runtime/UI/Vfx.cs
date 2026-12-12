@@ -169,7 +169,16 @@ namespace MTGFabric.UI
         UnityEngine.UI.Image img;
         float age;
 
-        public static void Spawn(RectTransform layer, Vector3 world, float size, float delay)
+        public static ImpactRing Spawn(RectTransform layer, Vector3 world, float size, float delay, Color tint)
+        {
+            var r = SpawnRing(layer, world, size, delay);
+            r.Tint = tint;
+            return r;
+        }
+
+        public static void Spawn(RectTransform layer, Vector3 world, float size, float delay) => SpawnRing(layer, world, size, delay);
+
+        static ImpactRing SpawnRing(RectTransform layer, Vector3 world, float size, float delay)
         {
             var i = Ui.Panel(layer, "Impact", new Color(1f, 0.85f, 0.5f, 0), false);
             i.sprite = Theme.Ring;
@@ -179,6 +188,7 @@ namespace MTGFabric.UI
             r.Delay = delay;
             r.img = i;
             i.rectTransform.sizeDelta = Vector2.zero;
+            return r;
         }
 
         void Update()
@@ -347,4 +357,136 @@ namespace MTGFabric.UI
         }
     }
 
+}
+
+namespace MTGFabric.UI
+{
+    /// <summary>
+    /// Mana travelling: a glowing orb in the mana's colour pops out of the land (or creature) that was tapped,
+    /// leaves a short trail, and is pulled into what it pays for (the spell being cast, the stack spotlight, or the
+    /// player's mana pool), where it flashes. Never blocks clicks.
+    /// </summary>
+    public sealed class ManaOrb : MonoBehaviour
+    {
+        public static readonly Color White = new Color(1f, 0.96f, 0.78f), Blue = new Color(0.35f, 0.66f, 1f),
+            Black = new Color(0.72f, 0.5f, 0.86f), Red = new Color(1f, 0.42f, 0.28f), Green = new Color(0.4f, 0.9f, 0.42f),
+            Colorless = new Color(0.86f, 0.84f, 0.8f);
+
+        public static Color ColorOf(char mana)
+        {
+            switch (char.ToUpperInvariant(mana))
+            {
+                case 'W': return White;
+                case 'U': return Blue;
+                case 'B': return Black;
+                case 'R': return Red;
+                case 'G': return Green;
+                default: return Colorless;
+            }
+        }
+
+        public static void Spawn(RectTransform layer, Vector3 from, RectTransform target, Color color, float delay, float size)
+        {
+            if (layer == null || target == null) return;
+            var rt = Ui.Rect(layer, "Mana Orb");
+            rt.position = from;
+            rt.sizeDelta = Vector2.zero;
+            var orb = rt.gameObject.AddComponent<ManaOrb>();
+            orb.layer = layer;
+            orb.target = target;
+            orb.color = color;
+            orb.delay = delay;
+            orb.size = size;
+            orb.from = from;
+        }
+
+        RectTransform layer, target;
+        Color color;
+        float delay, size, age, trailAt;
+        Vector3 from, control;
+        UnityEngine.UI.Image glow, core;
+
+        void Start()
+        {
+            glow = Ui.Panel(transform, "Glow", new Color(color.r, color.g, color.b, 0), false);
+            glow.sprite = Theme.Soft;
+            glow.type = UnityEngine.UI.Image.Type.Sliced;
+            glow.raycastTarget = false;
+            glow.rectTransform.sizeDelta = Vector2.one * size * 3.2f;
+            core = Ui.Panel(transform, "Core", new Color(1, 1, 1, 0), false);
+            core.sprite = Theme.Circle;
+            core.raycastTarget = false;
+            core.rectTransform.sizeDelta = Vector2.one * size;
+            var to = target.TransformPoint(target.rect.center);
+            control = Anim.ArcControl(from, to, 0.22f);
+        }
+
+        void Update()
+        {
+            age += Anim.Dt;
+            float local = age - delay;
+            if (target == null) { Destroy(gameObject); return; }
+            if (local < 0) return;
+            const float pop = 0.09f;
+            Vector3 to = target.TransformPoint(target.rect.center);
+            if (local < pop)
+            {
+                // Pops out of the source.
+                float k = Anim.OutBack(local / pop, 2f);
+                transform.localScale = Vector3.one * k;
+                SetAlpha(1);
+                return;
+            }
+            float t = Mathf.Clamp01((local - pop) / Anim.ManaFlight);
+            // Slow to leave, then pulled in fast: reads as being drawn into the spell.
+            float e = Anim.InOutCubic(t) * 0.6f + Anim.InCubic(t) * 0.4f;
+            transform.position = Anim.Arc(from, control, to, e);
+            transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.7f, e);
+            if (Anim.Now >= trailAt)
+            {
+                trailAt = Anim.Now + 0.025f;
+                Trail.Spawn(layer, transform.position, color, size * 0.7f * transform.localScale.x);
+            }
+            if (t >= 1f)
+            {
+                ImpactRing.Spawn(layer, to, size * 3.2f, 0f, color);
+                Destroy(gameObject);
+            }
+        }
+
+        void SetAlpha(float a)
+        {
+            glow.color = new Color(color.r, color.g, color.b, 0.9f * a);
+            core.color = new Color(Mathf.Lerp(color.r, 1, 0.55f), Mathf.Lerp(color.g, 1, 0.55f), Mathf.Lerp(color.b, 1, 0.55f), a);
+        }
+
+        /// <summary>One fading dot of an orb's trail.</summary>
+        sealed class Trail : MonoBehaviour
+        {
+            UnityEngine.UI.Image img;
+            float age;
+            Color color;
+
+            public static void Spawn(RectTransform layer, Vector3 at, Color color, float size)
+            {
+                var i = Ui.Panel(layer, "Mana Trail", color, false);
+                i.sprite = Theme.Circle;
+                i.raycastTarget = false;
+                i.transform.position = at;
+                i.rectTransform.sizeDelta = Vector2.one * size;
+                var t = i.gameObject.AddComponent<Trail>();
+                t.img = i;
+                t.color = color;
+            }
+
+            void Update()
+            {
+                age += Anim.Dt;
+                float k = age / 0.2f;
+                if (k >= 1) { Destroy(gameObject); return; }
+                img.color = new Color(color.r, color.g, color.b, 0.55f * (1 - k));
+                transform.localScale = Vector3.one * (1 - 0.6f * k);
+            }
+        }
+    }
 }

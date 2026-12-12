@@ -15,6 +15,7 @@ namespace MTGFabric.UI
     {
         readonly Dictionary<int, CardWidget> live = new Dictionary<int, CardWidget>();
         readonly Dictionary<int, Vector3> before = new Dictionary<int, Vector3>();
+        readonly Dictionary<int, float> beforeHeight = new Dictionary<int, float>();
         readonly HashSet<int> used = new HashSet<int>();
         readonly RectTransform fxLayer;
         readonly Action<CardState> onHover, onClick;
@@ -28,12 +29,24 @@ namespace MTGFabric.UI
 
         public CardWidget Find(int id) => live.TryGetValue(id, out var w) ? w : null;
 
+        /// <summary>Where the card was drawn before this refresh (world position, on-screen height), if it was shown.</summary>
+        public bool WasAt(int id, out Vector3 position, out float height)
+        {
+            height = 0;
+            return before.TryGetValue(id, out position) && beforeHeight.TryGetValue(id, out height);
+        }
+
         public void Begin()
         {
             before.Clear();
+            beforeHeight.Clear();
             used.Clear();
             foreach (var kv in live)
-                if (kv.Value != null) before[kv.Key] = kv.Value.Motion.position;
+                if (kv.Value != null)
+                {
+                    before[kv.Key] = kv.Value.Motion.position;
+                    beforeHeight[kv.Key] = kv.Value.CardHeight * kv.Value.Motion.lossyScale.y;
+                }
         }
 
         /// <summary>The widget for this card, placed at the end of <paramref name="parent"/>.</summary>
@@ -50,17 +63,27 @@ namespace MTGFabric.UI
 
         /// <param name="exitTarget">Where a card that left the table went (e.g. its owner's graveyard button), or null.</param>
         /// <param name="entrySource">Where a newly shown card comes from (e.g. its owner's library), or null.</param>
-        public void End(Func<int, RectTransform> exitTarget, Func<int, RectTransform> entrySource, Action<int> moved = null)
+        /// <param name="flipOnEntry">New cards that start face down and turn over on the way (your draws).</param>
+        /// <param name="exitStyle">How a card that left the table goes (dies to the graveyard, exiled, warped away...).</param>
+        public void End(Func<int, RectTransform> exitTarget, Func<int, RectTransform> entrySource, Action<int> moved = null,
+            Func<int, bool> flipOnEntry = null, Func<int, FlyingCard.Style> exitStyle = null)
         {
             Canvas.ForceUpdateCanvases(); // lay out first, then compare positions
             var gone = new List<int>();
+            int entering = 0, leaving = 0;
             foreach (var kv in live)
             {
                 var w = kv.Value;
                 if (w == null) { gone.Add(kv.Key); continue; }
                 if (!used.Contains(kv.Key))
                 {
-                    Fly(w, exitTarget(kv.Key));
+                    var target = exitTarget(kv.Key);
+                    if (target != null)
+                    {
+                        var ghost = FlyingCard.Launch(fxLayer, w, target, leaving++ * Anim.Stagger);
+                        if (ghost != null && exitStyle != null) ghost.Mode = exitStyle(kv.Key);
+                    }
+                    UnityEngine.Object.Destroy(w.gameObject);
                     gone.Add(kv.Key);
                     continue;
                 }
@@ -75,23 +98,19 @@ namespace MTGFabric.UI
                 else
                 {
                     var from = entrySource(kv.Key);
-                    if (from != null) w.SlideFrom(from.TransformPoint(from.rect.center));
+                    if (from != null)
+                    {
+                        // Starts at the size of what it comes from (a small library pile, a player portrait...).
+                        float fromHeight = from.rect.height * from.lossyScale.y;
+                        float myHeight = w.CardHeight * w.transform.lossyScale.y;
+                        float scale = myHeight > 1 ? Mathf.Clamp(fromHeight / myHeight, 0.3f, 2.6f) : 1f;
+                        w.SlideFrom(from.TransformPoint(from.rect.center), scale, entering++ * Anim.Stagger);
+                        if (flipOnEntry != null && flipOnEntry(kv.Key)) w.FlipOnTheWay();
+                    }
+                    moved?.Invoke(kv.Key); // e.g. the landing slam, timed to the end of the flight
                 }
             }
             foreach (int id in gone) live.Remove(id);
-        }
-
-        /// <summary>Detaches the card's visuals and lets them fly to the target and fade out.</summary>
-        void Fly(CardWidget w, RectTransform target)
-        {
-            var visual = w.Motion;
-            if (target != null && visual.childCount > 0)
-            {
-                visual.SetParent(fxLayer, true);
-                var ghost = visual.gameObject.AddComponent<FlyingCard>();
-                ghost.Target = target.TransformPoint(target.rect.center);
-            }
-            UnityEngine.Object.Destroy(w.gameObject);
         }
 
         public void Clear()
@@ -101,28 +120,134 @@ namespace MTGFabric.UI
         }
     }
 
-    /// <summary>Visual-only copy of a card on its way off the table: moves to the target, shrinks and fades.</summary>
+    /// <summary>
+    /// Visual-only copy of a card on its way off the table: it lifts, arcs to the target (a graveyard or exile pile,
+    /// the stack...), shrinks to the target's size and fades only at the very end, so you can follow where it went.
+    /// How it goes says why (<see cref="Style"/>): a creature that dies darkens first, an exiled card flares white and
+    /// is pulled away, a warped card twists out through a violet rift.
+    /// </summary>
     public sealed class FlyingCard : MonoBehaviour
     {
-        public Vector3 Target;
+        public enum Style { Plain, Dies, Exiled, Warped }
+
+        /// <summary>Detaches the widget's visuals onto the effects layer and sends them to the target.</summary>
+        public static FlyingCard Launch(RectTransform fxLayer, CardWidget w, RectTransform target, float delay = 0)
+        {
+            var visual = w.Motion;
+            if (visual.childCount == 0 || target == null) return null;
+            visual.SetParent(fxLayer, true);
+            var ghost = visual.gameObject.AddComponent<FlyingCard>();
+            ghost.Target = target;
+            ghost.Delay = delay;
+            ghost.fxLayer = fxLayer;
+            ghost.size = new Vector2(w.CardHeight * 100f / 140f, w.CardHeight);
+            ghost.FromHeight = w.CardHeight * visual.lossyScale.y;
+            return ghost;
+        }
+
+        public RectTransform Target;
+        public float Delay, FromHeight;
+        public Style Mode;
+        RectTransform fxLayer;
+        Vector2 size;
         CanvasGroup group;
-        float age;
-        const float Duration = 0.6f;
+        UnityEngine.UI.Image veil;
+        Vector3 from, control;
+        float age, endScale = 0.4f, startTilt;
+        bool started;
+
+        static readonly Color ExileLight = new Color(0.85f, 0.95f, 1f), WarpViolet = new Color(0.62f, 0.38f, 1f);
+
+        /// <summary>The beat before it leaves, so you see it happen where it was (a death, an exile flare).</summary>
+        float Prelude => Mode == Style.Dies ? 0.16f : Mode == Style.Exiled ? 0.18f : Mode == Style.Warped ? 0.22f : 0f;
 
         void Start()
         {
             group = Ui.GetOrAdd<CanvasGroup>(gameObject); // a dimmed hand card already has one
             group.blocksRaycasts = false;
+            from = transform.position;
+            startTilt = transform.localEulerAngles.z;
+            if (Target != null && FromHeight > 1)
+                endScale = Mathf.Clamp(Target.rect.height * Target.lossyScale.y / FromHeight, 0.15f, 1f);
+            if (Mode != Style.Plain)
+            {
+                // A veil over the card that colours it: dark for a death, white light for exile, violet for warp.
+                veil = Ui.Panel(transform, "Veil", new Color(0, 0, 0, 0), false);
+                Ui.Round(veil);
+                veil.rectTransform.sizeDelta = size;
+                veil.raycastTarget = false;
+                veil.transform.SetAsLastSibling();
+            }
         }
 
         void Update()
         {
             age += Anim.Dt;
-            float t = Mathf.Clamp01(age / Duration);
-            transform.position = Vector3.Lerp(transform.position, Target, 1f - Mathf.Exp(-8f * Anim.Dt));
-            transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.4f, t);
-            if (group != null) group.alpha = 1f - t * t;
-            if (t >= 1f) Destroy(gameObject);
+            if (Target == null) { Destroy(gameObject); return; }
+            float local = age - Delay;
+            if (local < 0) return;
+            if (!started)
+            {
+                started = true;
+                if (Mode == Style.Exiled) ImpactRing.Spawn(fxLayer, from, FromHeight * 1.4f, 0f, ExileLight);
+                if (Mode == Style.Warped) ImpactRing.Spawn(fxLayer, from, FromHeight * 1.5f, 0f, WarpViolet);
+                if (Mode == Style.Dies) Sfx.Play("damage");
+            }
+            float pre = Prelude;
+            // The prelude: the card reacts where it is.
+            if (local < pre)
+            {
+                float k = local / pre;
+                switch (Mode)
+                {
+                    case Style.Dies:
+                        SetVeil(new Color(0.05f, 0.02f, 0.02f, 0.55f * k));
+                        transform.position = from + new Vector3(Mathf.Sin(local * 70f) * 4f * (1 - k), 0, 0) * transform.lossyScale.x;
+                        break;
+                    case Style.Exiled:
+                        SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, 0.8f * Anim.OutCubic(k)));
+                        transform.localScale = Vector3.one * (1f + 0.06f * Anim.OutCubic(k));
+                        break;
+                    case Style.Warped:
+                        SetVeil(new Color(WarpViolet.r, WarpViolet.g, WarpViolet.b, 0.6f * k));
+                        transform.localRotation = Quaternion.Euler(0, 0, startTilt + 25f * Anim.InQuad(k));
+                        transform.localScale = new Vector3(1f - 0.25f * k, 1f + 0.08f * k, 1);
+                        break;
+                }
+                return;
+            }
+            Vector3 to = Target.TransformPoint(Target.rect.center);
+            if (control == Vector3.zero) control = Anim.ArcControl(from, to, Mode == Style.Exiled ? 0.05f : 0.15f);
+            float t = Mathf.Clamp01((local - pre) / (Mode == Style.Exiled || Mode == Style.Warped ? Anim.Flight * 0.85f : Anim.Flight));
+            float e = Mode == Style.Exiled || Mode == Style.Warped ? Anim.InCubic(t) * 0.5f + Anim.InOutCubic(t) * 0.5f : Anim.InOutCubic(t);
+            transform.position = Anim.Arc(from, control, to, e);
+            float lift = Mode == Style.Plain || Mode == Style.Dies ? 1f + 0.06f * Anim.Bump(Mathf.Min(1, t * 1.6f)) : 1f;
+            float s = Mathf.Lerp(Mode == Style.Exiled ? 1.06f : 1f, endScale, e) * lift;
+            if (Mode == Style.Warped)
+            {
+                // Twisting away into the rift: spins and narrows as it goes.
+                transform.localRotation = Quaternion.Euler(0, 0, startTilt + 25f + 300f * Anim.InCubic(t));
+                transform.localScale = new Vector3(s * Mathf.Lerp(0.75f, 0.2f, e), s * 1.08f, 1);
+            }
+            else
+            {
+                transform.localScale = Vector3.one * s;
+                transform.localRotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(startTilt, 0, e) + Mathf.Sin(t * Mathf.PI) * -6f);
+            }
+            if (Mode == Style.Dies) SetVeil(new Color(0.05f, 0.02f, 0.02f, 0.55f));
+            if (Mode == Style.Exiled) SetVeil(new Color(ExileLight.r, ExileLight.g, ExileLight.b, Mathf.Lerp(0.8f, 1f, t)));
+            if (group != null) group.alpha = t < 0.75f ? 1f : 1f - (t - 0.75f) / 0.25f;
+            if (t >= 1f)
+            {
+                if (Mode != Style.Plain) ImpactRing.Spawn(fxLayer, to, Target.rect.height * Target.lossyScale.y * 1.6f, 0f,
+                    Mode == Style.Exiled ? ExileLight : Mode == Style.Warped ? WarpViolet : new Color(0.75f, 0.7f, 0.65f));
+                Destroy(gameObject);
+            }
+        }
+
+        void SetVeil(Color c)
+        {
+            if (veil != null) veil.color = c;
         }
     }
 }
