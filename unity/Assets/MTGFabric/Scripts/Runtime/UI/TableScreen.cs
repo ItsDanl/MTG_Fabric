@@ -852,7 +852,7 @@ namespace MTGFabric.UI
             // Only once the game has a state: before that the waiting screen and the online lobby are showing, and
             // this (on a higher layer) covered them, so the lobby's buttons (Copy invite, READY) couldn't be clicked.
             bool show = s != null && s.turn == 0 && session.GameOver == null && session.PendingRequest == null
-                        && !Decision() && !session.Buttons.ok.enabled
+                        && !Decision() && !session.Buttons.ok.enabled && !WaitingMulligan()
                         && (asked.Length == 0 || asked.StartsWith("Waiting")); // never over a question
             if (preparing == null && show)
             {
@@ -2728,6 +2728,44 @@ namespace MTGFabric.UI
             session.State != null && session.State.mulligan && session.Me != null && session.Buttons.ok.label != "Keep" &&
             (session.Buttons.ok.enabled || session.Buttons.cancel.enabled);
 
+        // "Simultaneous" mulligans. Forge asks Keep / Mulligan one player at a time, but every opening hand is dealt
+        // before the first question. So while someone else decides you already see your hand, with "Waiting for X to
+        // mulligan", and you can lock in Keep or Mulligan early: it is sent the moment Forge asks you.
+        string earlyChoice; // "keep" or "mulligan" picked while waiting; null = not decided yet
+        bool keptHand;      // you kept your opening hand this game (no more early buttons)
+
+        /// <summary>Before turn 1, holding an opening hand, while Forge is asking someone else (or nobody yet).</summary>
+        bool WaitingMulligan()
+        {
+            var s = session.State;
+            return s != null && s.turn == 0 && session.GameOver == null && session.PendingRequest == null
+                   && session.Me != null && session.Me.hand.Count > 0 && !session.Buttons.ok.enabled && !Decision();
+        }
+
+        /// <summary>"Waiting for Bob to mulligan" (the server names who Forge is asking), or a general line.</summary>
+        string MulliganWaitText()
+        {
+            int id = session.State?.mulliganDeciderId ?? -1;
+            var p = id >= 0 && !session.MyPlayerIds.Contains(id) ? session.FindPlayer(id) : null;
+            return p != null ? "Waiting for " + Short(p.name) + " to mulligan..." : "Waiting for the other players...";
+        }
+
+        /// <summary>
+        /// Sends the locked-in choice once Forge really asks us (Keep button live and its question shown).
+        /// Returns true when something was sent.
+        /// </summary>
+        bool SendEarlyChoice()
+        {
+            var b = session.Buttons;
+            if (earlyChoice == null || !b.ok.enabled || b.ok.label != "Keep" || !b.cancel.enabled) return false;
+            if (!(session.Prompt?.message ?? "").Contains("keep your hand")) return false; // the question isn't up yet
+            string choice = earlyChoice;
+            earlyChoice = null;
+            if (choice == "keep") { keptHand = true; session.PressOk(); }
+            else session.PressCancel(); // Forge labels Cancel "Mulligan" here
+            return true;
+        }
+
         void RefreshMoments(StateMessage s)
         {
             if (s == null) return;
@@ -2892,7 +2930,10 @@ namespace MTGFabric.UI
         void RefreshDecision()
         {
             CoinTossMoment();
-            bool show = Decision();
+            if (session.State != null && (session.State.turn > 0 || session.GameOver != null)) { earlyChoice = null; keptHand = false; }
+            bool sentEarly = SendEarlyChoice();
+            bool waiting = !sentEarly && WaitingMulligan();
+            bool show = !sentEarly && (Decision() || waiting);
             if (decision == null)
             {
                 decision = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Decision", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
@@ -2906,6 +2947,11 @@ namespace MTGFabric.UI
             var b = session.Buttons;
             bool tucking = Tucking();
             bool mulligan = b.ok.label == "Keep" || tucking;
+            if (waiting)
+            {
+                ShowWaitingHand();
+                return;
+            }
             if (ChoosingStarter())
             {
                 coinTossed = true; // the toss is already decided: you won it
@@ -2961,9 +3007,57 @@ namespace MTGFabric.UI
                 Theme.Ghost(cancelB);
                 Ui.Size(cancelB, 340);
             }
-            var okB = Ui.Primary(Ui.Button(row, b.ok.label, () => session.PressOk(), 26, "Decision OK"));
+            string okLabel = b.ok.label;
+            var okB = Ui.Primary(Ui.Button(row, okLabel, () => { if (okLabel == "Keep") keptHand = true; session.PressOk(); }, 26, "Decision OK"));
             okB.interactable = b.ok.enabled;
             Ui.Size(okB, 340);
+        }
+
+        /// <summary>
+        /// Your opening hand while another player decides: who we are waiting for, the hand (look, don't click),
+        /// and Mulligan / Keep buttons that lock in your answer early (click the chosen one again to undo).
+        /// </summary>
+        void ShowWaitingHand()
+        {
+            var title = Ui.Text(decision, keptHand ? "You kept this hand" : "Your opening hand", 34, Color.white, TextAlignmentOptions.Center);
+            Ui.Anchor(title.rectTransform, 0.1f, 0.84f, 0.9f, 0.94f);
+            title.fontStyle = FontStyles.Bold;
+            if (Theme.Display != null) title.font = Theme.Display;
+            var wait = Ui.Text(decision, MulliganWaitText(), 22, Theme.Gold, TextAlignmentOptions.Center, "Mulligan Waiting");
+            Ui.Anchor(wait.rectTransform, 0.1f, 0.78f, 0.9f, 0.84f);
+
+            var cards = Ui.Rect(decision, "Hand");
+            Ui.Anchor(cards, 0.05f, 0.32f, 0.95f, 0.76f);
+            float scale = root.rect.height * 0.4f / CardWidget.BaseHeight;
+            Ui.HRow(cards, -CardWidget.BaseHeight * scale * 0.45f, 0, TextAnchor.MiddleCenter);
+            foreach (var c in session.Me.hand)
+            {
+                var w = CardWidget.Create(cards, c, CardHighlight.None, scale, _ => { }, (System.Action<CardState>)(_ => { }));
+                w.gameObject.AddComponent<HoverLift>();
+            }
+            if (keptHand) return; // nothing left to decide
+
+            var row = Ui.Rect(decision, "Choices");
+            Ui.Anchor(row, 0.3f, 0.14f, 0.7f, 0.24f);
+            Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter);
+            void Choice(string key, string label, string name)
+            {
+                bool picked = earlyChoice == key;
+                var btn = Ui.Button(row, picked ? "Locked in: " + label : label, () =>
+                {
+                    earlyChoice = picked ? null : key; // click the locked-in one again to undo
+                    Sfx.Play("click");
+                    RefreshDecision();
+                }, 26, name);
+                if (picked) Ui.Primary(btn); else Theme.Ghost(btn);
+                Ui.Size(btn, 340);
+            }
+            // Same order as the real question: Mulligan left, Keep right.
+            Choice("mulligan", "Mulligan", "Early Mulligan");
+            Choice("keep", "Keep", "Early Keep");
+            var hint = Ui.Text(decision, earlyChoice == null ? "Decide now: it's sent as soon as it's your turn to choose."
+                : "Locked in. Click it again to change your mind.", 18, Theme.TextDim, TextAlignmentOptions.Center);
+            Ui.Anchor(hint.rectTransform, 0.1f, 0.07f, 0.9f, 0.12f);
         }
 
         /// <summary>Campaign fights: the game-over screen offers only Continue (back to the run's map).</summary>

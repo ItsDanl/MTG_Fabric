@@ -65,6 +65,8 @@ namespace MTGFabric.Protocol
         public bool gameOver;
         /// <summary>A player is putting cards on the bottom after a mulligan (Forge's GameView.isMulligan).</summary>
         public bool mulligan;
+        /// <summary>Before turn 1: the player Forge is asking Keep / Mulligan right now; -1 = nobody (or an AI).</summary>
+        public int mulliganDeciderId = -1;
         /// <summary>"day" or "night" once a daybound card has made it day; null before that.</summary>
         public string dayTime;
         public List<PlayerState> players = new List<PlayerState>();

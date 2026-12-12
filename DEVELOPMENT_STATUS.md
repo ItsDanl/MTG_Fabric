@@ -393,6 +393,12 @@ Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditM
   `presence`, `concedeFor` (docs/PROTOCOL.md). Java tested in the cloud with `tools/away_test.py` (two scripted
   seats: away → game waits → rejoin after 200 s → host concedes for the away seat → game over; parent process killed
   mid-game → engine keeps going): all pass. New EditMode tests: `RejoinTests` (8).
+- **"Simultaneous" mulligans (2026-12-12, written in the cloud, not yet compiled in Unity or Java).** Forge still
+  asks Keep / Mulligan one player at a time (rules unchanged, no Forge patch), but all hands are dealt first. The
+  server tells every screen who is being asked (state `mulliganDeciderId`, `JsonGuiGame.trackMulliganDecider`); the
+  other screens drop the "Shuffling up" cover and show their own hand with "Waiting for X to mulligan..." and
+  Mulligan / Keep buttons that lock in an answer early (`TableScreen.ShowWaitingHand` / `SendEarlyChoice`): it is
+  sent the moment Forge asks that player. (Applied from the mulligan thread's patch.)
 
 ## Incomplete / known gaps
 - Horde mode (decklist: hordemagic.com Eldrazi list) not started. No balancing yet (user's instruction).

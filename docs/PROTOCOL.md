@@ -205,6 +205,9 @@ Same as v1, plus:
   so the client must be able to show and click cards from any zone, not only the battlefield and hand.
 - `manaPool`: floating mana, e.g. `{"G":2,"C":1}` (keys W U B R G C).
 - `mulligan`: true while a player puts cards on the bottom after a mulligan (Forge's `GameView.isMulligan`).
+- `mulliganDeciderId` (only before turn 1, only while a human is being asked): the player Forge is asking Keep / Mulligan
+  right now. Forge asks one player at a time, but every opening hand is dealt first, so the other screens show their own
+  hand with "Waiting for X to mulligan" and may lock in an answer early (the client sends it when Forge asks them).
 - Card `reminders`: `[{"title":"Ward {2}","text":"Whenever this permanent becomes the target…"}]`, every keyword on
   the card with Forge's reminder text, parameters filled in. Card `text` is Forge's Oracle text.
 - Stack item `yieldKey` (abilities only: Forge's auto-yield key) and `optionalTrigger` (a "you may" trigger).

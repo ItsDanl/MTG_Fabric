@@ -76,6 +76,12 @@ public class JsonGuiGame extends AbstractGuiGame {
     private static final List<JsonGuiGame> SCREENS = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** The emotes players can send (a fixed set, no free text). */
     private static final Set<String> EMOTES = Set.of("hello", "gg", "nice", "thinking", "oops", "wow");
+    /**
+     * The player being asked Keep / Mulligan right now, or -1. Forge asks one player at a time; every screen is
+     * told who it is (state "mulliganDeciderId") so the others can show "Waiting for X to mulligan" over their
+     * own opening hand instead of a blank table.
+     */
+    private static volatile int mulliganDeciderId = -1;
 
     public JsonGuiGame(ClientConnection client) {
         this.client = client;
@@ -104,6 +110,9 @@ public class JsonGuiGame extends AbstractGuiGame {
                 savedInterrupts = null;
             }
         }
+        // Only before the first turn: the opening-hand decisions.
+        int decider = mulliganDeciderId;
+        if (decider >= 0 && gv.getTurn() == 0) state.addProperty("mulliganDeciderId", decider);
         client.send(state);
         sendNewLogEntries(gv);
     }
@@ -214,12 +223,31 @@ public class JsonGuiGame extends AbstractGuiGame {
             if (controller != null) IDLE_CHECK.schedule(controller::selectButtonOk, 50, java.util.concurrent.TimeUnit.MILLISECONDS);
             return;
         }
+        trackMulliganDecider(owner, label1, enable1);
         JsonObject m = new JsonObject();
         m.addProperty("type", "buttons");
         m.add("ok", button(label1, enable1));
         m.add("cancel", button(label2, enable2));
         m.addProperty("focusOk", focus1);
         client.send(m);
+    }
+
+    /**
+     * Forge shows Keep / Mulligan (OK button labelled "Keep") to the player whose turn it is to decide. When it
+     * appears, that player becomes the decider; when their buttons change to anything else (they kept, or moved on
+     * to putting cards on the bottom), they no longer are. Every screen gets a fresh state either way.
+     */
+    private void trackMulliganDecider(PlayerView owner, String label1, boolean enable1) {
+        boolean asking = enable1 && "Keep".equals(label1);
+        int before = mulliganDeciderId;
+        if (asking) {
+            if (owner != null) mulliganDeciderId = owner.getId();
+            else if (!myPlayerIds.isEmpty()) mulliganDeciderId = myPlayerIds.iterator().next();
+        }
+        else if (!asking && before >= 0 && (owner == null ? myPlayerIds.contains(before) : owner.getId() == before))
+            mulliganDeciderId = -1;
+        if (mulliganDeciderId != before)
+            for (JsonGuiGame screen : SCREENS) screen.queueState();
     }
 
     private static JsonObject button(String label, boolean enabled) {
