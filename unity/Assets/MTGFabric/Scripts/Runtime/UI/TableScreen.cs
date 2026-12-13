@@ -54,25 +54,12 @@ namespace MTGFabric.UI
         RectTransform spotlightCardSpot;
         RectTransform spotlight, spotlightHolder, fxLayer, promptBanner, decision, banner, gameOverPanel;
         /// <summary>Shadowed table edges; a gold edge glow and a livelier prompt while the game waits on you.</summary>
-        Image vignette, edgeGlow, bannerGlow, turnGlow;
+        Image vignette, edgeGlow;
 
-        static Sprite bottomFade;
-        /// <summary>A vertical fade: full at the bottom, gone at the top (eased).</summary>
-        static Sprite BottomFade()
-        {
-            if (bottomFade != null) return bottomFade;
-            var tex = new Texture2D(4, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            for (int y = 0; y < 64; y++)
-            {
-                float a = Mathf.Pow(1 - y / 63f, 2.2f);
-                for (int x = 0; x < 4; x++) tex.SetPixel(x, y, new Color(1, 1, 1, a));
-            }
-            tex.Apply();
-            return bottomFade = Sprite.Create(tex, new Rect(0, 0, 4, 64), new Vector2(0.5f, 0.5f));
-        }
         Outline bannerEdge;
         bool awaitingMe;
         string lastBannerText = "";
+        string promptDetails = ""; // Forge's full prompt, shown on hover when the banner shortened it
         int bannerTurn = -1;
         HoverPreview preview;
         int lastClickedId = -1;
@@ -226,13 +213,9 @@ namespace MTGFabric.UI
             edgeGlow = Ui.Panel(root, "Your Move Glow", Color.clear, false);
             edgeGlow.sprite = Theme.Vignette;
             Ui.Stretch(edgeGlow.rectTransform);
-            // Your turn: a warm gold light rising from the bottom of the screen for the whole turn (calmer than the
-            // edge glow, which means "the game waits on you").
-            turnGlow = Ui.Panel(root, "Your Turn Glow", Color.clear, false);
-            turnGlow.sprite = BottomFade();
-            turnGlow.rectTransform.anchorMin = Vector2.zero;
-            turnGlow.rectTransform.anchorMax = new Vector2(1, 0.22f);
-            turnGlow.rectTransform.offsetMin = turnGlow.rectTransform.offsetMax = Vector2.zero;
+            // Whose turn it is reads on the phase strip ("YOUR TURN" in gold beside it, the current step lit gold):
+            // the big gold light that used to rise from the bottom of the screen for the whole turn is gone (the user:
+            // too much glow, and it hid what "the game waits on you" meant).
 
             // Table view: every board on one pannable, zoomable table. Windows view: opponents as windows.
             var viewport = Ui.Panel(centre, "Table View", new Color(0, 0, 0, 0.001f));
@@ -365,14 +348,14 @@ namespace MTGFabric.UI
             promptBanner.anchorMin = promptBanner.anchorMax = new Vector2(0.5f, SeamY);
             promptBanner.pivot = new Vector2(0.5f, 1);
             promptBanner.anchoredPosition = new Vector2(0, -34);
-            bannerGlow = Ui.Glow(promptBanner, Theme.Gold, 26);
-            bannerGlow.color = Color.clear;
             bannerEdge = promptBanner.gameObject.AddComponent<Outline>();
             bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
             bannerEdge.effectDistance = new Vector2(1, -1);
             promptText = Ui.Text(promptBanner, "", 23, Theme.Text, TextAlignmentOptions.Center);
             Ui.Stretch(promptText.rectTransform, 24, 10, 24, 10);
             promptText.overflowMode = TextOverflowModes.Overflow;
+            promptText.lineSpacing = -6;
+            Tooltip.Attach(promptBanner.GetComponent<Image>(), "");
             promptBanner.gameObject.SetActive(false);
 
             // The stack: floats at the right edge, only while something is on it.
@@ -577,7 +560,8 @@ namespace MTGFabric.UI
             turnText.textWrappingMode = TextWrappingModes.NoWrap;
             turnText.rectTransform.anchorMin = turnText.rectTransform.anchorMax = new Vector2(0.5f, SeamY);
             turnText.rectTransform.pivot = new Vector2(1, 0.5f);
-            turnText.rectTransform.sizeDelta = new Vector2(260, 40);
+            turnText.rectTransform.sizeDelta = new Vector2(300, 56);
+            turnText.lineSpacing = -18;
             turnText.rectTransform.anchoredPosition = new Vector2(-width / 2 - 14, 0);
 
             fullControlTag = Ui.Text(centre, "", 13, Theme.AutoTap, TextAlignmentOptions.Bottom, "Full Control");
@@ -770,23 +754,12 @@ namespace MTGFabric.UI
             if (edgeGlow == null) return;
             float t = Anim.Now;
             float wave = 0.5f + 0.5f * Mathf.Sin(t * 2.6f);
-            float target = awaitingMe ? 0.3f + 0.2f * wave : 0; // strong enough to notice on a dark table
+            float target = awaitingMe ? 0.1f + 0.06f * wave : 0; // a hint at the edges, not a wash over the table
             var g = edgeGlow.color;
             float a = Mathf.MoveTowards(g.a, target, Anim.Dt * 1.6f);
             edgeGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, a);
-            if (turnGlow != null)
-            {
-                var st = session.State;
-                bool myTurn = st != null && !st.gameOver && session.MyPlayerIds.Contains(st.activePlayerId);
-                float slow = 0.5f + 0.5f * Mathf.Sin(t * 1.3f);
-                float want = myTurn ? 0.32f + 0.08f * slow : 0;
-                float now = Mathf.MoveTowards(turnGlow.color.a, want, Anim.Dt * 1.2f);
-                turnGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, now);
-            }
             if (bannerEdge != null)
                 bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, awaitingMe ? 0.55f + 0.45f * wave : 0.45f);
-            if (bannerGlow != null)
-                bannerGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, awaitingMe ? 0.18f + 0.2f * wave : 0);
         }
 
         Image playmat;
@@ -929,14 +902,21 @@ namespace MTGFabric.UI
 
         string phaseOverride;
         StateMessage phaseOverrideFor;
+        int lastTurnCue = -1;
 
         void RefreshTopBar(StateMessage s)
         {
             if (s == null) { turnText.text = ""; return; }
             var active = session.FindPlayer(s.activePlayerId);
             bool mine = active != null && session.MyPlayerIds.Contains(active.id);
-            turnText.text = (s.dayTime == "day" ? "<color=#FCD34D>DAY</color>  ·  " : s.dayTime == "night" ? "<color=#93C5FD>NIGHT</color>  ·  " : "")
+            // Whose turn, big, then the turn number and day/night small under it: "YOUR TURN" in gold, theirs in white.
+            string who = mine ? "<color=#E2C275>YOUR TURN</color>"
+                : "<color=#E8EAF0>" + (active != null ? Short(active.name).ToUpperInvariant() + "'S TURN" : "TURN") + "</color>";
+            string small = (s.dayTime == "day" ? "<color=#FCD34D>DAY</color>  ·  " : s.dayTime == "night" ? "<color=#93C5FD>NIGHT</color>  ·  " : "")
                 + "TURN " + s.turn;
+            turnText.text = "<b>" + who + "</b>\n<size=13><color=#8A93A6>" + small + "</color></size>";
+            if (mine && lastTurnCue != s.turn && turnText.gameObject.activeInHierarchy) Juice.Punch(turnText.rectTransform, 0.2f);
+            lastTurnCue = mine ? s.turn : -1;
             fullControlTag.text = session.FullControl ? (session.FullControlLocked ? "FULL CONTROL  ·  LOCKED" : "FULL CONTROL") : "";
             // The blows of combat play before Forge's damage-step state arrives: the strip says DAMAGE as they land.
             if (!ReferenceEquals(s, phaseOverrideFor)) phaseOverride = null;
@@ -1091,17 +1071,16 @@ namespace MTGFabric.UI
             text = System.Text.RegularExpressions.Regex.Replace(text, @"\b1 cards\b", "1 card"); // Forge: "Select 1 cards"
             // The Pay 2 life button says it: Forge's "click on your life total" sentence goes.
             text = System.Text.RegularExpressions.Regex.Replace(text, @"\s*Click on your life total[^.]*\.", "");
-            // Forge's prompts are "Card - what it does\n\nInstruction": the card is on screen, the instruction is the prompt.
-            var blocks = System.Text.RegularExpressions.Regex.Split(text, @"\n\s*\n");
-            if (blocks.Length > 1 && System.Text.RegularExpressions.Regex.IsMatch(blocks[0], @"^[^.\n]{2,60}? - "))
-                text = string.Join("\n", blocks.Skip(1));
-            var lines = System.Text.RegularExpressions.Regex.Replace(text, @" \(\d+\)", "")
-                .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-            // Forge's "Card - what it does" line repeats the card that is already on screen (casting / stack): with an
-            // instruction after it, the instruction alone is the prompt.
-            if (lines.Count > 1 && System.Text.RegularExpressions.Regex.IsMatch(lines[0], @"^[^.]{2,60}? - ")) lines.RemoveAt(0);
-            text = string.Join("  ·  ", lines);
+            // Read at a glance: a small dim context (the card) over one bold instruction (what to do now). Forge's long
+            // rules text is not lost: it is in the banner's tooltip.
+            var parts = MTGFabric.Game.PromptText.Split(System.Text.RegularExpressions.Regex.Replace(text, @" \(\d+\)", ""));
+            text = parts.Instruction;
+            string context = parts.Context;
+            promptDetails = parts.Details;
             text = Icons.Symbols(text);
+            if (context.Length > 0 && text.Length > 0)
+                text = "<size=15><color=#8A93A6>" + Icons.Symbols(context) + "</color></size>\n<b>" + text + "</b>";
+            else if (text.Length > 0) text = "<b>" + text + "</b>";
             if (session.GameOver != null)
                 text = session.GameOver.draw ? "Game over: draw." : $"Game over: {session.GameOver.winner} won after {session.GameOver.turns} turns.";
             else if (text.Length > 0 && session.Selection.max > 1 && !text.Contains("can be targeted")) // Forge's own count otherwise
@@ -1128,15 +1107,8 @@ namespace MTGFabric.UI
             // At most 960 wide, wrapped, never cut: the box grows upward to fit.
             float width = Mathf.Clamp(promptText.GetPreferredValues(text, 9999, 0).x + 52, 320, 960);
             promptBanner.sizeDelta = new Vector2(width, promptText.GetPreferredValues(text, width - 48, 0).y + 22);
-            // Its gold halo follows the banner (a sibling behind it, so the banner's own glass stays dark).
-            var halo = bannerGlow.rectTransform;
-            halo.anchorMin = promptBanner.anchorMin;
-            halo.anchorMax = promptBanner.anchorMax;
-            halo.pivot = promptBanner.pivot;
-            halo.anchoredPosition = promptBanner.anchoredPosition + new Vector2(0, 26);
-            halo.sizeDelta = promptBanner.sizeDelta + new Vector2(52, 52);
-            halo.gameObject.SetActive(promptBanner.gameObject.activeSelf);
-            halo.SetSiblingIndex(promptBanner.GetSiblingIndex());
+            // Hover the banner for Forge's whole text when it was shortened.
+            promptBanner.GetComponent<Tooltip>().Text = promptDetails.Length > 0 ? Icons.Symbols(promptDetails) : null;
 
             var b = session.Buttons;
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen && session.Me?.lost != true;
@@ -3965,6 +3937,11 @@ namespace MTGFabric.UI
             if (!show) return;
             decision.SetAsLastSibling();
             Ui.Clear(decision);
+            // A yes/no question is a box over a visible, scrollable table; every other decision keeps the dim curtain.
+            bool question = ForgeQuestion() && !waiting;
+            var curtain = decision.GetComponent<Image>();
+            curtain.color = new Color(0, 0, 0, question ? 0f : Stage.DimAlpha);
+            curtain.raycastTarget = !question;
             var b = session.Buttons;
             bool tucking = Tucking();
             bool mulligan = b.ok.label == "Keep" || tucking;
@@ -4049,19 +4026,60 @@ namespace MTGFabric.UI
             var b = session.Buttons;
             var q = QuestionText.Describe(session.Prompt.message, b.ok.label, b.cancel.label);
             var about = session.Prompt.cardId.HasValue ? session.FindCard(session.Prompt.cardId.Value) : null;
-            var col = Stage.Column(decision, about);
-            Stage.Title(col, Icons.Symbols(q.Title), string.IsNullOrEmpty(q.Detail) ? null : Icons.Symbols(q.Detail));
+            // A box over the table, not a curtain: the board and the game log stay in sight and the log can still be
+            // scrolled (the user: a question must not black out the screen; you may need to check what just happened).
+            const float Width = 760, CardH = 190;
+            var box = Ui.Round(Ui.Panel(decision, "Question", new Color(0.04f, 0.05f, 0.07f, 0.97f))).rectTransform;
+            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f);
+            box.anchoredPosition = new Vector2(0, root.rect.height * 0.06f);
+            var rim = box.gameObject.AddComponent<Outline>();
+            rim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.7f);
+            rim.effectDistance = new Vector2(2, -2);
+            var shadow = box.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0, 0, 0, 0.6f);
+            shadow.effectDistance = new Vector2(0, -8);
+            var h = Ui.HRow(box, 22, 22, TextAnchor.MiddleLeft);
+            h.childForceExpandHeight = false; // the answers keep their own height: nothing stretches (the tall buttons)
+            var fit = box.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            box.sizeDelta = new Vector2(Width, 0);
 
-            // The answers sit right under the words (not in the screen's corner): the dark one left, the gold one right.
+            // The card it is about, small on the left (hover it to read it big).
+            if (about != null && !about.faceDown)
+            {
+                var holder = Ui.Rect(box, "About");
+                Ui.Size(holder, CardH * CardWidget.BaseWidth / CardWidget.BaseHeight, CardH, 0, 0);
+                var w = CardWidget.Create(holder, about.Face(), CardHighlight.None, CardH / CardWidget.BaseHeight, _ => { }, _ => { });
+                var wr = (RectTransform)w.transform;
+                wr.anchorMin = wr.anchorMax = new Vector2(0.5f, 0.5f);
+                Hover.Attach(w.gameObject, () => Inspect(about), () => Inspect(null));
+            }
+
+            var col = Ui.Rect(box, "Words");
+            var v = Ui.VCol(col, 10, 0);
+            v.childAlignment = TextAnchor.MiddleLeft;
+            Ui.Size(col, -1, -1, 1, 0);
+            var title = Ui.Text(col, Icons.Symbols(q.Title), 30, Color.white, TextAlignmentOptions.Left);
+            title.fontStyle = FontStyles.Bold;
+            if (Theme.Display != null) title.font = Theme.Display;
+            if (!string.IsNullOrEmpty(q.Detail))
+            {
+                // At most three lines: the card itself (hover) has the rest.
+                var detail = Ui.Text(col, Icons.Symbols(q.Detail), 18, Theme.TextDim, TextAlignmentOptions.Left);
+                detail.maxVisibleLines = 3;
+                detail.overflowMode = TextOverflowModes.Ellipsis;
+            }
+            // The answers right under the words, sized to their labels: the dark one left, the gold one right.
             var row = Ui.Rect(col, "Choices");
-            Ui.HRow(row, 20, 4, TextAnchor.MiddleCenter);
-            Ui.Size(row, -1, 72);
-            var no = Ui.Button(row, Icons.Symbols(q.No), () => session.PressCancel(), 22, "Question No");
-            Ui.Size(no, Mathf.Max(240, no.GetComponentInChildren<TextMeshProUGUI>().preferredWidth + 60));
-            var yes = Ui.Button(row, Icons.Symbols(q.Yes), () => session.PressOk(), 22, "Question Yes");
-            Ui.Size(yes, Mathf.Max(240, yes.GetComponentInChildren<TextMeshProUGUI>().preferredWidth + 60));
+            var hr = Ui.HRow(row, 14, 0, TextAnchor.MiddleLeft);
+            Ui.Size(row, -1, 58, -1, 0); // fixed height: never a share of leftover space
+            var no = Ui.Button(row, Icons.Symbols(q.No), () => session.PressCancel(), 21, "Question No");
+            Ui.Size(no, Mathf.Clamp(no.GetComponentInChildren<TextMeshProUGUI>().preferredWidth + 56, 170, 300), 58, 0, 0);
+            var yes = Ui.Button(row, Icons.Symbols(q.Yes), () => session.PressOk(), 21, "Question Yes");
+            Ui.Size(yes, Mathf.Clamp(yes.GetComponentInChildren<TextMeshProUGUI>().preferredWidth + 56, 170, 300), 58, 0, 0);
             // Forge's default answer is gold (focusOk: usually yes).
             if (b.focusOk) { Ui.Primary(yes); Theme.Ghost(no); } else { Ui.Primary(no); Theme.Ghost(yes); }
+            Juice.Appear(box.gameObject, 0.92f);
         }
 
         /// <summary>

@@ -35,6 +35,15 @@ namespace MTGFabric.Game
         /// already names the answers (Top / Bottom, Heads / Tails, Cast / Put into hand) they are kept; plain
         /// Yes / No are replaced by what the answer does where the question is known.
         /// </summary>
+        /// <summary>The commander question, short (the user: the rule's full wording was a wall of text).</summary>
+        static Question Commander(Question q, string commander, bool plain)
+        {
+            q.Title = "Send " + commander + " to the command zone?";
+            q.Detail = "";
+            if (plain) { q.Yes = "Command zone"; q.No = "Leave it"; }
+            return q;
+        }
+
         public static Question Describe(string message, string yes = "Yes", string no = "No")
         {
             string text = Clean(message);
@@ -59,18 +68,18 @@ namespace MTGFabric.Game
                     return q;
                 }
                 if (effect.IndexOf("command zone", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    string commander = affected ?? source;
-                    q.Title = "Send " + commander + " to the command zone?";
-                    q.Detail = "Your commander is about to leave the battlefield. You can put it back in the command zone instead, to cast it again later.";
-                    if (plain) { q.Yes = "Command zone"; q.No = "Let it go"; }
-                    return q;
-                }
+                    return Commander(q, affected ?? source, plain);
                 q.Title = affected != null && affected != source ? "Apply " + source + " to " + affected + "?" : "Use " + source + "'s effect?";
                 q.Detail = effect;
                 if (plain) { q.Yes = "Use it"; q.No = "Don't use it"; }
                 return q;
             }
+
+            // --- The commander rule after it has already moved: "Helga, Skittish Seer: If a commander is in a graveyard
+            // or in exile and that card was put into that zone since the last time state-based actions were checked,
+            // its owner may put it into the command zone."
+            if ((m = Regex.Match(first, @"^(.+?): If a commander .*command zone", RegexOptions.IgnoreCase)).Success)
+                return Commander(q, m.Groups[1].Value.Trim(), plain);
 
             // --- "May" triggers: "Use triggered ability of X?" + "(trigger description)" + "Attacker: / Triggered by:".
             if ((m = Regex.Match(first, @"^Use triggered ability of (.+?)\?$")).Success)

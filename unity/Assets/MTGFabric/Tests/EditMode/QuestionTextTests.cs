@@ -29,6 +29,16 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void CommanderAlreadyMoved_IsShort()
+        {
+            var q = QuestionText.Describe("Helga, Skittish Seer: If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.");
+            Assert.AreEqual("Send Helga, Skittish Seer to the command zone?", q.Title);
+            Assert.AreEqual("", q.Detail);
+            Assert.AreEqual("Command zone", q.Yes);
+            Assert.AreEqual("Leave it", q.No);
+        }
+
+        [Test]
         public void OtherReplacement_UsesTheEffectText()
         {
             var q = QuestionText.Describe("Apply replacement effect of Mox Diamond?\r\nMox Diamond - If Mox Diamond would enter, you may discard a land card instead.");
