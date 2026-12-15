@@ -3722,6 +3722,9 @@ namespace MTGFabric.UI
         {
             var b = session.Buttons;
             if (session.PendingRequest != null || session.Prompt == null || !b.ok.enabled || !b.cancel.enabled) return false;
+            // Play or draw and Keep have their own opening view (the coin lands between its heading and its answers);
+            // in the question box the coin sat on the question.
+            if (b.ok.label == "Play" || b.ok.label == "Keep") return false;
             return session.Prompt.question || (b.ok.label == "Yes" && b.cancel.label == "No");
         }
 
