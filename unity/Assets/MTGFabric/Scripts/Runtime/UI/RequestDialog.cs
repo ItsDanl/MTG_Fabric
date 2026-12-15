@@ -724,8 +724,9 @@ namespace MTGFabric.UI
             {
                 var c = session.FindCard(o.cardId.Value);
                 if (c != null && o.kind == "card" && o.label != c.name) return o.label + "  (" + c.name + ")";
-                // Forge names the plain spell "Mulldrifter - Creature 2 / 2" next to "Evoke {2}{U}…": say what it does.
-                if (c != null && o.kind == "ability" && o.label.StartsWith(c.name + " - ")) return "Cast " + c.name;
+                // Forge names the plain spell "Mulldrifter - Creature 2 / 2" next to "Evoke {2}{U}…": say what it does
+                // (keeping what another card's way of casting it changes, e.g. Dracogenesis: without paying its cost).
+                if (c != null && o.kind == "ability" && StackText.CastLabel(o.label, c.name) is string cast) return cast;
             }
             return o.label;
         }

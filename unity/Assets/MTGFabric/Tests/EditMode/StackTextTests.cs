@@ -8,6 +8,22 @@ namespace MTGFabric.Tests
     public class StackTextTests
     {
         [Test]
+        public void CastLabel_PlainSpell() =>
+            Assert.AreEqual("Cast Mulldrifter", StackText.CastLabel("Mulldrifter - Creature 2 / 2", "Mulldrifter"));
+
+        [Test]
+        public void CastLabel_KeepsWhatAnotherCardChanges() =>
+            Assert.AreEqual("Cast The Ur-Dragon without paying its mana cost (Dracogenesis)",
+                StackText.CastLabel("The Ur-Dragon - Creature 10 / 10 by Dracogenesis (333) (without paying its mana cost)", "The Ur-Dragon"));
+
+        [Test]
+        public void CastLabel_OtherLabelsAreNotRewritten()
+        {
+            Assert.IsNull(StackText.CastLabel("Evoke {2}{U}", "Mulldrifter"));
+            Assert.IsNull(StackText.CastLabel("", "Mulldrifter"));
+        }
+
+        [Test]
         public void WardReferencesTheResponsibleSpellAcrossResponses()
         {
             var spell = new StackItemState { id = 8, source = new CardState { name = "Lightning Bolt" } };

@@ -927,6 +927,37 @@ namespace MTGFabric.Tests
             return Rect.MinMaxRect(c[0].x, c[0].y, c[2].x, c[2].y);
         }
 
+        /// <summary>Dracogenesis: the Dragon commander is cast from the command zone without paying its mana cost.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator DracogenesisCastsTheDragonCommanderForFree()
+        {
+            yield return LoadScenario("27-dracogenesis-commander");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true
+                && Me.command.Any(c => c.name == "The Ur-Dragon"), 10, "Priority with the commander in the command zone");
+            int dragon = Me.command.Single(c => c.name == "The Ur-Dragon").id;
+            yield return WaitUntil(() => Session.HighlightFor(dragon) == CardHighlight.Playable, 10,
+                () => "the commander is not playable: " + Session.HighlightFor(dragon));
+            ClickCardWidget(dragon);
+            yield return WaitUntil(() => Session.PendingRequest != null || Session.Prompt?.payingMana == true || Session.State.stack.Count > 0, 10,
+                () => "clicking the commander did nothing. Prompt: " + Session.Prompt?.message);
+            Debug.Log($"[slice] after click: request={Session.PendingRequest?.kind} paying={Session.Prompt?.payingMana} stack={Session.State.stack.Count} dialog={GameObject.Find("Request Dialog")?.activeInHierarchy}");
+            Assert.IsNotNull(Session.PendingRequest, "Forge offers the free cast as a choice");
+            var dialog = GameObject.Find("Request Dialog");
+            Assert.IsTrue(dialog != null && dialog.activeInHierarchy, "the choice is shown");
+            var free = dialog.GetComponentsInChildren<Button>().FirstOrDefault(b => b.GetComponentInChildren<TMPro.TextMeshProUGUI>()?.text.Contains("without paying") == true);
+            Assert.IsNotNull(free, "the free cast is one of the choices: " + string.Join(" | ",
+                dialog.GetComponentsInChildren<TMPro.TextMeshProUGUI>().Select(t => t.text)));
+            free.onClick.Invoke();
+            yield return null;
+            AnswerOpenDialog(); // Done, when the pick needs it
+            yield return WaitUntil(() =>
+            {
+                if (Session.State.stack.Count > 0 && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled) Session.PressOk();
+                return Me.battlefield.Any(c => c.id == dragon);
+            }, 15, () => "the Ur-Dragon never resolved. Prompt: " + Session.Prompt?.message + " paying=" + Session.Prompt?.payingMana);
+            Assert.AreEqual(1, Me.commanderCasts[dragon.ToString()]);
+        }
+
         IEnumerator StartFreshGame(string myDeck, string aiDeck)
         {
             yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "FabricApp did not start");

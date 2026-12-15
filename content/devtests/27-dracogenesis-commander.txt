@@ -1,0 +1,12 @@
+[metadata]
+Name:Dracogenesis commander
+Description:Dracogenesis lets you cast Dragon spells without paying their mana costs: cast The Ur-Dragon from the command zone for free.
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0battlefield=Dracogenesis
+p0command=The Ur-Dragon|IsCommander
+p1battlefield=Savannah Lions|Tapped
