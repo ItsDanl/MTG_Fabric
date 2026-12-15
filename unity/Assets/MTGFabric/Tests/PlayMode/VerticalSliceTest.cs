@@ -678,12 +678,9 @@ namespace MTGFabric.Tests
             yield return WaitUntil(() => Session.Prompt?.payingMana == true, 5, "Payment");
             var pool = GameObject.Find("Mana Pool");
             Assert.IsNotNull(pool);
-            var chips = pool.GetComponentsInChildren<Button>();
-            Assert.AreEqual(2, chips.Length);
-            Assert.IsTrue(chips.All(b => b.interactable));
-            ClickButton("Spend C");
-            yield return WaitUntil(() => !Me.manaPool.ContainsKey("C"), 5, "Colorless payment");
-            ClickButton("Spend G");
+            // Floating mana pays first, as in Arena: the table spends {C} and {G} itself, without clicks or tapping a mana source.
+            yield return WaitUntil(() => Me.manaPool.Count == 0, 5, "Floating mana spent automatically");
+            Assert.IsFalse(Me.battlefield.Single(c => c.name == "Llanowar Elves").tapped, "the Elves stay untapped: floating mana paid");
             yield return WaitUntil(() => Session.State.stack.FirstOrDefault()?.source?.name == "Intruder Alarm"
                 && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled,
                 10, "Priority to tap mana creatures before the trigger resolves");
