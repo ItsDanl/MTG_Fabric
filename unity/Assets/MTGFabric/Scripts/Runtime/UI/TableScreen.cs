@@ -1129,26 +1129,7 @@ namespace MTGFabric.UI
                     session.State?.stack.FirstOrDefault(i => i.sourceCardId == p.cardId.Value)?.source?.name;
             if (string.IsNullOrEmpty(sourceName) && session.State?.stack.FirstOrDefault() is StackItemState resolving && resolving.resolving)
                 sourceName = resolving.source?.name;
-            var prefix = System.Text.RegularExpressions.Regex.Match(text, @"^([^\n]{2,70}?) (?:\(\d+\) )?- .+\n");
-            if (string.IsNullOrEmpty(sourceName) && prefix.Success) sourceName = prefix.Groups[1].Value;
-            var blocks = System.Text.RegularExpressions.Regex.Split(text, @"\n\s*\n");
-            if (blocks.Length > 1 && System.Text.RegularExpressions.Regex.IsMatch(blocks[0], @"^[^.\n]{2,60}? - "))
-                text = string.Join("\n", blocks.Skip(1));
-            var lines = System.Text.RegularExpressions.Regex.Replace(text, @" \(\d+\)", "")
-                .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-            // Forge's "Card - what it does" line repeats the card that is already on screen (casting / stack): with an
-            // instruction after it, the instruction alone is the prompt.
-            if (lines.Count > 1 && System.Text.RegularExpressions.Regex.IsMatch(lines[0], @"^[^.]{2,60}? - ")) lines.RemoveAt(0);
-            // Forge sometimes splits the source and its leading dash across two lines.
-            if (lines.Count >= 3 && lines[1].StartsWith("- ") &&
-                (lines.Last().StartsWith("Choose") || lines.Last().StartsWith("Select")))
-            {
-                string action = lines.Last();
-                if (action == "Choose a card" && lines[1].Contains("enter as a copy"))
-                    action = "Choose a card to copy";
-                lines = new List<string> { "<b>" + action + "</b>", lines[0] };
-            }
-            text = string.Join("  ·  ", lines);
+            (text, sourceName) = PromptText.Banner(text, sourceName);
             string actor = p == null || p.playerId < 0 ? null : session.MyPlayerIds.Contains(p.playerId)
                 ? "You" : Short(session.FindPlayer(p.playerId)?.name ?? "");
             text = Icons.Symbols(StackText.Instruction(text, sourceName, actor));
