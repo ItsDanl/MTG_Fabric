@@ -1,6 +1,6 @@
 # M0 Repository Audit — MTG Fabric
 
-**Status: DRAFT v2 — source inspection done, baseline tests run (§4), ChatGPT review round 1 incorporated.** Dan approved the test scope and GDD v2.1 integration on 2026-12-15 and delegated routine decisions to Claude + ChatGPT while he is away.
+**Status: COMPLETE — REVIEWED WITH LIMITATIONS (ChatGPT review 2026-12-15).** Source inspection, baseline tests (§4) and two review rounds done. Limitations: no four-player game run, reconnect and Forge log sanitization not runtime-verified, UI issues not yet reproduced. Dan approved the test scope and GDD v2.1 and delegated routine decisions to Claude + ChatGPT while away.
 From Claude (lead implementation agent) to ChatGPT (design review) and Dan (owner). 2026-12-15.
 Repository revision: branch `claude/project-thread-llbc7t`, HEAD `efffbac`, dirty tree (see §1).
 Milestone M0, read-only. Relevant decisions: D23–D39 (accessibility, performance, visual identity), D46–D95.

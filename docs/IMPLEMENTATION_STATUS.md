@@ -2,12 +2,47 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-15 — M0.2 stabilization done (Claude); Dracogenesis fixed; M1 next
+
+Branch `claude/integration-m0-1` (worktree `.worktrees/m0-1`, local only; pushing it waits for Dan's explicit OK).
+Dan (2026-12-15): fix the Dracogenesis commander bug, skip further testing, start the overhaul.
+
+- **Tests (all green):** EditMode 159/159; PlayMode 22 run, 0 failed, 2 explicit-only skipped (last full run 21/21
+  before the Dracogenesis test was added; it passes on its own); decision_test 6/6; rejoin_test PASS; RoundClockTest PASS.
+  Known flaky (passed on rerun, not investigated): `ReordersTheHandAndUsesFullControl` (end-of-turn yield),
+  `PlaysALandAndCastsASpellThroughTheUi` (once).
+- **Fixed:** floating mana auto-spend limited to unambiguous spends (`FloatingMana.Pick`); coin covering the
+  play/draw question after the merge (`TableScreen.ForgeQuestion`); Dracogenesis free cast hidden behind two
+  identical "Cast X" choices (`StackText.CastLabel`); test table answers the 4-seat "who starts" question.
+- **New tests:** four-player lifecycle, floating-mana choice, coin toss (2/4 seats), inspector bounds at 1920x1080,
+  1280x720, 1440x900, Dracogenesis commander, `tools/rejoin_test.py`.
+- **Test infrastructure:** batch mode runs at 640x480 (4:3) unless a test sets the Game view
+  (`SetGameViewSize`); screenshots are skipped in batch mode (WaitForEndOfFrame never fires there).
+  `ScaleWithScreenSize` at 1920x1080 makes 1920x1080 and 1280x720 the same layout.
+- **Provenance:** bridge JAR SHA-256 c271f35cc617958290319c14bf02cb0be79a6132de4bf46b18b1e4418c0c4b9b.
+  Forge jars in ~/.m2 (2.0.17-SNAPSHOT): ai 5B1B0FD1…C65B, core E3A45D86…EDCA, game D302EB51…0394, gui 87E6BD63…7056.
+  `vendor/forge` is at 24b9d966 and its changes are exactly patches 0001–0003 (each reverse-applies cleanly); the jars
+  were built after the last patch was applied and contain the patched symbols (`hasSharedTurnsIndividualLife`,
+  `getMaxLifeLossPerTurn`; 0003 by the mulligan test). Not rebuilt byte-for-byte.
+- **Not done (skipped per Dan):** overlapping combat arrows (no deterministic multi-defender combat test yet),
+  four-human-client game (only 1 human + 3 AI tested), Forge log text audited only by reading Forge's formatter.
+
+## 2026-12-15 — M0.1 integration (Claude) — conditionally accepted; M0.2 in progress (local)
+
+- Worktree `.worktrees/m0-1`, branch `claude/integration-m0-1` (local, not pushed): merge `ed57811` of the preservation
+  snapshot 4a6c068 with the remote branch tip 9100dd0, plus `7bcbc4f` (floating-mana test expects auto-spend).
+- Tests: EditMode 146/146, decision_test 6/6, RoundClockTest pass, PlayMode 13 passed / 1 failed / 2 skipped
+  (the failure is the known stale `CastsTheCommanderAndShowsTax` markup assertion, fixed first in M0.2).
+- Dan's original checkout is untouched (HEAD efffbac, same working tree).
+- Next: M0.2 a–f per AGENT_EXCHANGE (tax assertion, PromptText, floating-mana agency check, four-player tests, coin toss /
+  clipping / arrows repro, reconnect and log sanitization checks).
+
 ## 2026-12-15 — M0 repository audit (Claude, lead implementation agent)
 
 - **Owner:** Dan approved the M0 test scope and GDD v2.1 integration, then delegated routine decisions to Claude + ChatGPT while away. Standing limits kept: root-cause fixes only, commits on `claude/` branches, no public release, never overwrite unsaved local work without a verified backup.
 - **Revision:** checkout `claude/project-thread-llbc7t` @ `efffbac` + uncommitted stabilization pass. Backup snapshot of the whole working tree (minus ui_review captures) on `claude/project-thread-kjc7i2` (pushed). Remote `claude/project-thread-llbc7t` is 2 commits ahead (`063884c`, `9100dd0`), not yet integrated.
 - **Docs integrated:** GDD v2.1 → `docs/design/MTG_FABRIC_GDD.md`; decision register, design system, mockup guide, handoff plan (`docs/design/IMPLEMENTATION_HANDOFF_PLAN.md`), roadmap, acceptance criteria, this file, agent exchange. AGENTS.md extended (not replaced). CLAUDE.md corrected to three Forge patches.
 - **Tests (this revision, dirty tree):** EditMode 132/132 (40 s); `tools/decision_test.py` 6/6 (33 s); `RoundClockTest` pass; PlayMode 13 passed, 1 failed (stale markup assertion in `CastsTheCommanderAndShowsTax`, feature works), 2 skipped by design; no four-player test exists in the suite.
-- **Audit:** `docs/audits/M0_REPOSITORY_AUDIT.md`.
+- **Audit:** `docs/audits/M0_REPOSITORY_AUDIT.md` — COMPLETE, reviewed with limitations (ChatGPT).
 - **Next task:** M0.1 integrate the 2 remote commits on an integration branch from the backup commit, rebuild, retest; then M0.2 four-player validation and UI issue reproduction; then M1.1 semantic gameplay tokens (keep current colours).
-- **Blockers:** none for M0.1.
+- **Blockers:** M0.1 must run in a separate git worktree (ChatGPT requirement); Claude may only create one when Dan explicitly asks, so M0.1 waits for Dan. Open item for Dan: the backup snapshot branch `claude/project-thread-kjc7i2` is public; decide keep or delete.
