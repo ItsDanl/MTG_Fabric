@@ -30,7 +30,11 @@ namespace MTGFabric.Tests
 
         /// <summary>A test that ends mid-game leaves a game to rejoin (and its engine running): give it up.</summary>
         [TearDown]
-        public void ForgetLeftGame() => FabricApp.Instance?.ForgetLeftGame();
+        public void ForgetLeftGame()
+        {
+            FabricApp.Instance?.ShowMenu();
+            FabricApp.Instance?.ForgetLeftGame();
+        }
         PlayerState Me => Session?.Me;
 
         [UnityTest, Timeout(360000)]
@@ -183,7 +187,9 @@ namespace MTGFabric.Tests
         [UnityTest, Timeout(480000)]
         public IEnumerator AttacksAndBlocksThroughTheUi()
         {
-            yield return StartFreshGame("test-library-search", "green-omnath");
+            // Start with two ready attackers and a must-attack opponent. Random hands
+            // could lose before drawing a second creature, without testing combat at all.
+            yield return LoadScenario("20-combat-cycle");
 
             bool attacked = false, blocked = false;
             float deadline = Time.realtimeSinceStartup + 360;
@@ -310,29 +316,58 @@ namespace MTGFabric.Tests
                 .First(b => b.name == "Help" && b.GetComponentInChildren<TMPro.TextMeshProUGUI>()?.text != "?").onClick.Invoke();
         }
 
-        /// <summary>The start menu lists decks and starts a real game with the selected ones.</summary>
+        /// <summary>Changing the player portrait selects the commander Forge deals and survives returning to Play.</summary>
         [UnityTest, Timeout(300000)]
         public IEnumerator StartsAGameFromTheMenu()
         {
             yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "FabricApp did not start");
-            FabricApp.Instance.ShowMenu();
-            yield return null;
-            Assert.IsTrue(GameObject.Find("Menu") != null, "menu is shown");
-            Assert.IsNotNull(GameObject.Find("Deck green-omnath"), "repo test decks are listed");
-            GameObject.Find("Deck green-omnath").GetComponent<Button>().onClick.Invoke();
-            GameObject.Find("Button 3 opponents").GetComponent<Button>().onClick.Invoke();
-            yield return Screenshot("00-menu");
-            GameObject.Find("Start game").GetComponent<Button>().onClick.Invoke();
-            yield return WaitUntil(() => Me != null && Me.name.Contains("green-omnath") && Session.State.players.Count == 4,
-                StartupTimeout, () => "no 4-player game from the menu. " + FabricApp.Instance.Server?.Tail);
-            // Let a few turns pass so every board has permanents, then look at the 4-player table.
-            float until = Time.realtimeSinceStartup + 60;
-            while (Time.realtimeSinceStartup < until && Session.GameOver == null)
+            void Click(string name)
             {
-                Proceed();
-                yield return new WaitForSecondsRealtime(0.3f);
+                var button = GameObject.Find(name)?.GetComponent<Button>();
+                Assert.IsTrue(button != null && button.IsInteractable(), "Expected active button " + name);
+                button.onClick.Invoke();
             }
-            yield return Screenshot("09-four-players");
+
+            void AssertPortrait(string deck)
+            {
+                var labels = GameObject.Find("Seat You").GetComponentsInChildren<TMPro.TextMeshProUGUI>();
+                Assert.IsTrue(labels.Any(t => t.text.Contains(deck)), "Expected player portrait for " + deck);
+                Assert.AreEqual(deck, Path.GetFileNameWithoutExtension(PlayerPrefs.GetString("MyDeck")));
+            }
+
+            string previous = PlayerPrefs.GetString("MyDeck", null);
+            bool hadDevMode = PlayerPrefs.HasKey("devMode"), devMode = Preferences.DevMode;
+            try
+            {
+                Preferences.DevMode = true; // expose the repo decks
+                FabricApp.Instance.ShowMenu();
+                yield return null;
+                // Force a change even when Omnath was already the saved deck.
+                foreach (string deck in new[] { "eldrazi-kozilek", "green-omnath" })
+                {
+                    Click("Seat You");
+                    yield return null;
+                    Click("Choose " + deck);
+                    yield return null;
+                    AssertPortrait(deck);
+                }
+                yield return Screenshot("00-menu");
+                Click("Start game");
+                yield return WaitUntil(() => Me != null && Me.command.Count > 0,
+                    StartupTimeout, () => "No player commander from Forge. " + FabricApp.Instance.Server?.Tail);
+                Assert.IsTrue(Me.command.Any(c => Me.commanderIds.Contains(c.id) && c.name == "Omnath, Locus of Mana"),
+                    "Expected Omnath as the local player's commander");
+                FabricApp.Instance.ShowMenu();
+                yield return null;
+                AssertPortrait("green-omnath");
+            }
+            finally
+            {
+                if (previous == null) PlayerPrefs.DeleteKey("MyDeck");
+                else PlayerPrefs.SetString("MyDeck", previous);
+                if (hadDevMode) Preferences.DevMode = devMode;
+                else PlayerPrefs.DeleteKey("devMode");
+            }
         }
 
         /// <summary>Cast the commander from the command zone; Forge counts the cast and the player bar shows the tax.</summary>
@@ -474,6 +509,192 @@ namespace MTGFabric.Tests
         {
             s = System.Text.RegularExpressions.Regex.Replace(s ?? "", @"[^A-Za-z0-9]+", "-").Trim('-');
             return s.Length > 28 ? s.Substring(0, 28) : s;
+        }
+
+        IEnumerator LoadScenario(string name)
+        {
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            FabricApp.Instance.StartGame(MTGFabric.Engine.GameSetup.TestTable(
+                Path.Combine(root, "bridge/test-decks/green-omnath.txt"),
+                Path.Combine(root, "bridge/test-decks/eldrazi-kozilek.txt"),
+                Path.Combine(root, "content/devtests/" + name + ".txt")));
+            // DevPanel handles Play and Keep. GameView reports turn 1 for a loaded puzzle.
+            yield return WaitUntil(() => Me != null && Me.battlefield.Count > 0 && Session.State.turn > 0,
+                StartupTimeout, "Scenario startup");
+            yield return new WaitForSecondsRealtime(1.4f);
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator SagittarsCanBlockTwice()
+        {
+            yield return LoadScenario("18-extra-block");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Select creatures to block") == true, 8, "Block prompt");
+            var archer = Me.battlefield.Single(c => c.name == "Selesnya Sagittars");
+            Assert.AreEqual(2, archer.blockCapacity);
+            int Blocks() => Session.State.combat.Count(a => a.blockerIds.Contains(archer.id));
+            var targets = Session.State.combat.Select(a => a.attackerId).ToArray();
+            yield return new WaitForSecondsRealtime(1.5f);
+            var bears = Me.battlefield.Single(c => c.name == "Grizzly Bears");
+            int angel = targets.Single(id => Session.FindCard(id).name == "Serra Angel");
+            var ground = targets.Where(id => id != angel).ToArray();
+            var blocker = FindCardWidget("My Board", archer.id);
+            var handler = blocker.GetComponent<BattlefieldDrag>();
+            var slot = blocker.transform.position;
+            Assert.IsNotNull(handler);
+            Assert.IsTrue(Session.State.combat.All(a => a.legalBlockerIds.Contains(archer.id)), "Reach can block the flyer");
+            Assert.IsFalse(Session.State.combat.Single(a => a.attackerId == angel).legalBlockerIds.Contains(bears.id));
+            DragCardOnto(archer.id, targets[0]);
+            yield return WaitUntil(() => Blocks() == 1, 5, "First block");
+            ClickCardWidget(archer.id);
+            ClickCardWidget(targets[1]);
+            yield return WaitUntil(() => Blocks() == 2, 5, "Second block");
+            yield return null;
+            Assert.AreSame(handler, FindCardWidget("My Board", archer.id).GetComponent<BattlefieldDrag>());
+            Assert.Less(Vector3.Distance(slot, blocker.transform.position), 1f, "Assigning blockers must not move their slots");
+            DragCardOnto(archer.id, targets[0]);
+            yield return WaitUntil(() => Blocks() == 1, 5, "Dragging to an existing assignment toggles just that pair");
+            DragCardOnto(bears.id, ground[0]);
+            yield return WaitUntil(() => Session.State.combat.Any(a => a.attackerId == ground[0] && a.blockerIds.Contains(bears.id)), 5, "Ground block");
+            DragCardOnto(bears.id, ground[1]);
+            yield return WaitUntil(() => Session.State.combat.Any(a => a.attackerId == ground[1] && a.blockerIds.Contains(bears.id)), 5, "Reassign an ordinary blocker");
+            Assert.AreEqual(1, Blocks(), "Changing another assignment must not remove the Sagittars");
+            ClickButton("Cancel");
+            yield return WaitUntil(() => Session.State.combat.All(a => a.blockerIds.Count == 0), 5, "Clear all assignments");
+
+            // Three unblocked attackers are lethal. Forge exits before the last animated
+            // swing is done. The result must survive the server closing its socket.
+            float end = Time.realtimeSinceStartup + 20;
+            while (Session.GameOver == null && Time.realtimeSinceStartup < end)
+            {
+                Assert.IsNull(Session.FatalError);
+                if (Session.Buttons.ok.enabled) Session.PressOk();
+                yield return new WaitForSecondsRealtime(0.35f);
+            }
+            Assert.IsNotNull(Session.GameOver);
+            Assert.AreEqual("Test opponent", Session.GameOver.winner);
+            yield return WaitUntil(() => GameObject.Find("Game Over") != null, 8, "Combat result panel");
+            Assert.IsNull(Session.FatalError);
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator FullControlStopsBetweenCombatDamageSteps()
+        {
+            yield return LoadScenario("01-big-block");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Select creatures to block") == true, 8, "Block prompt");
+            var attackers = Session.State.combat.Select(a => Session.FindCard(a.attackerId)).ToArray();
+            int initialLife = Me.life;
+            int firstDamage = attackers.Single(c => c.name == "White Knight").power.Value;
+            Session.SetFullControl(true);
+
+            // Pass through blockers only. Wait for a fresh Forge prompt after the Knight hits.
+            var slashes = new System.Collections.Generic.HashSet<Slash>();
+            PromptMessage passed = null;
+            yield return WaitUntil(() =>
+            {
+                Assert.IsNull(Session.FatalError);
+                slashes.UnionWith(UnityEngine.Object.FindObjectsByType<Slash>(FindObjectsSortMode.None));
+                if (!Session.Buttons.ok.enabled || Session.Prompt == passed) return false;
+                if (Session.State.phase != "COMBAT_DECLARE_BLOCKERS") return Session.Prompt.message.StartsWith("Priority:");
+                passed = Session.Prompt;
+                Session.PressOk();
+                return false;
+            }, 20, "Priority after first strike");
+            Assert.AreEqual("COMBAT_FIRST_STRIKE_DAMAGE", Session.State.phase);
+            Assert.AreEqual(initialLife - firstDamage, Me.life);
+            Assert.AreEqual(1, slashes.Count, "Only White Knight has struck");
+
+            ClickCardWidget(Me.battlefield.First(c => c.name == "Forest").id);
+            yield return WaitUntil(() => Me.manaPool.ContainsKey("G"), 5, "Float mana between damage steps");
+            Assert.AreEqual("COMBAT_FIRST_STRIKE_DAMAGE", Session.State.phase);
+            Session.PressOk();
+            yield return WaitUntil(() =>
+            {
+                slashes.UnionWith(UnityEngine.Object.FindObjectsByType<Slash>(FindObjectsSortMode.None));
+                return Session.State.phase == "COMBAT_DAMAGE" && Me.life == initialLife - attackers.Sum(c => c.power.Value);
+            }, 12, "Regular damage");
+            Assert.AreEqual(attackers.Length, slashes.Count, "One portrait strike per attacker");
+            Session.SetFullControl(false);
+
+            var marker = GameObject.Find("Phase Damage/Pip/Stop opponents").GetComponent<Button>();
+            marker.onClick.Invoke();
+            Assert.Contains("COMBAT_FIRST_STRIKE_DAMAGE", Session.OpponentTurnStops.ToList());
+            Assert.Contains("COMBAT_DAMAGE", Session.OpponentTurnStops.ToList());
+            marker.onClick.Invoke();
+            Assert.IsFalse(Session.OpponentTurnStops.Any(p => p == "COMBAT_FIRST_STRIKE_DAMAGE" || p == "COMBAT_DAMAGE"));
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator DeclineExertForSingleAttacker()
+        {
+            yield return LoadScenario("23-optional-exert");
+            PromptMessage passed = null;
+            yield return WaitUntil(() =>
+            {
+                if (Session.Prompt?.message.StartsWith("Select creatures to attack") == true) return true;
+                if (Session.Prompt != passed && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled)
+                {
+                    passed = Session.Prompt;
+                    Session.PressOk();
+                }
+                return false;
+            }, 12, "Declare attackers");
+            int id = Me.battlefield.Single(c => c.name == "Glory-Bound Initiate").id;
+            ClickCardWidget(id);
+            yield return WaitUntil(() => Session.CombatOf(id)?.attackerId == id
+                && GameObject.Find("OK")?.GetComponent<Button>()?.interactable == true, 5, "Confirm attack");
+            ClickButton("OK");
+            yield return WaitUntil(() => Session.PendingRequest?.kind == "choose", 8, "Optional exert");
+            Assert.AreEqual(id, Session.PendingRequest.options.Single().cardId);
+            ClickButton("Button Choose none");
+            yield return WaitUntil(() => Session.State.phase == "MAIN2", 15, "Finish combat without exerting");
+            Assert.AreEqual(37, Session.Opponents.Single().life);
+            Assert.AreEqual(40, Me.life, "Unexerted Initiate should not gain life");
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator RememberLandfallOrderThroughTheUi()
+        {
+            yield return LoadScenario("21-landfall-activation");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            ClickCardWidget(Me.hand.Single(c => c.name == "Plains").id);
+            yield return WaitUntil(() => Session.PendingRequest?.kind == "order", 8, "Landfall order");
+            var request = Session.PendingRequest;
+            Assert.IsTrue(request.canRemember);
+            Assert.AreEqual(2, request.options.Count);
+            ClickButton("Button Done and remember");
+            yield return WaitUntil(() => Session.State.stack.Count == 2, 8, "Both landfall triggers");
+            CollectionAssert.AreEqual(request.options.Select(o => o.cardId.Value),
+                Session.State.stack.Select(s => s.sourceCardId));
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator FloatingManaAndIntruderAlarm()
+        {
+            yield return LoadScenario("19-intruder-alarm");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            Assert.AreEqual(1, Me.manaPool["C"]);
+            ClickCardWidget(Me.hand.Single(c => c.name == "Grizzly Bears").id);
+            yield return WaitUntil(() => Session.Prompt?.payingMana == true, 5, "Payment");
+            var pool = GameObject.Find("Mana Pool");
+            Assert.IsNotNull(pool);
+            var chips = pool.GetComponentsInChildren<Button>();
+            Assert.AreEqual(2, chips.Length);
+            Assert.IsTrue(chips.All(b => b.interactable));
+            ClickButton("Spend C");
+            yield return WaitUntil(() => !Me.manaPool.ContainsKey("C"), 5, "Colorless payment");
+            ClickButton("Spend G");
+            yield return WaitUntil(() => Session.State.stack.FirstOrDefault()?.source?.name == "Intruder Alarm"
+                && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled,
+                10, "Priority to tap mana creatures before the trigger resolves");
+            ClickCardWidget(Me.battlefield.Single(c => c.name == "Llanowar Elves").id);
+            yield return WaitUntil(() => Me.manaPool.ContainsKey("G") && Me.battlefield.Any(c => c.name == "Llanowar Elves" && c.tapped),
+                5, "Float mana in response");
+            if (Session.State.stack.Count > 0 && Session.Buttons.ok.enabled) Session.PressOk();
+            yield return WaitUntil(() => Session.State.stack.Count == 0
+                && !Session.State.players.SelectMany(p => p.battlefield).Any(c => c.IsCreature && c.tapped), 6, "Untap both sides");
+            Assert.IsTrue(Me.battlefield.Any(c => c.name == "Grizzly Bears"));
+            Assert.IsFalse(Session.State.players.SelectMany(p => p.battlefield).Any(c => c.IsCreature && c.tapped));
         }
 
         IEnumerator StartFreshGame(string myDeck, string aiDeck)

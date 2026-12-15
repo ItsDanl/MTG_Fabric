@@ -6,6 +6,21 @@ namespace MTGFabric.Tests
     /// <summary>Deck text as Moxfield exports it (lines from a real plain-text export, 2026-11-25).</summary>
     public class DeckModelTests
     {
+        [Test]
+        public void PrintedTitlesKeepTheirArtAndUseRulesNames()
+        {
+            var d = DeckModel.Parse("test", "Commander\n1 Miku, Font of Pop\nDeck\n1 Bucklebury Ferry (LTC) 401 *F*\n1 Starbase Yorktown (SDS) 28\n1 Unknown (SDS) 28\nSideboard\n1 Dracula, Lord of Blood / Dracula, Lord of Bats (VOW) 338");
+            Assert.AreEqual("Giada, Font of Hope", d.Commanders[0].Name);
+            Assert.AreEqual("SLD#1586", d.Commanders[0].Printing);
+            Assert.AreEqual("Oboro, Palace in the Clouds", d.Main[0].Name);
+            Assert.AreEqual("LTC#401", d.Main[0].Printing);
+            Assert.AreEqual("Talon Gates of Madara", d.Main[1].Name);
+            Assert.AreEqual("SDS#28", d.Main[1].Printing);
+            Assert.AreEqual("Unknown", d.Main[2].Name);
+            Assert.AreEqual("Voldaren Bloodcaster", d.Sideboard[0].Name);
+            Assert.AreEqual(d.ToText(), DeckModel.Parse("again", d.ToText()).ToText());
+        }
+
         const string PlainExport =
             "1 Nissa, Resurgent Animist (PWCS) 2025-2 *F*\n" +
             "1 Amulet of Vigor (PLST) WWK-121 *F*\n" +

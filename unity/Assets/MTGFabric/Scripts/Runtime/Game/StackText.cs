@@ -14,6 +14,33 @@ namespace MTGFabric.Game
     /// </summary>
     public static class StackText
     {
+        public static string ActionLabel(string label, bool mine)
+        {
+            if (string.Equals(label?.Trim(), "End Turn", StringComparison.OrdinalIgnoreCase))
+                return mine ? "End turn" : "Pass this turn";
+            return label;
+        }
+
+        public static string TypeLabel(StackItemState item) =>
+            item.copy ? "COPY" : KindOf(item) == Kind.Spell ? "SPELL" : Label(KindOf(item));
+
+        public static string Link(StackItemState item, IList<StackItemState> stack)
+        {
+            var parent = stack.FirstOrDefault(x => x.id == item.causeId);
+            if (parent == null) return null;
+            string name = parent.source?.name ?? Clean(parent.text);
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            return item.triggerMode == "BecomesTarget" ? "Targeted by " + name : "Triggered by " + name;
+        }
+
+        public static string Instruction(string text, string source, string player)
+        {
+            if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(source)) return text;
+            if (text.IndexOf(source, StringComparison.OrdinalIgnoreCase) >= 0) return text;
+            return "<size=16><color=#EAD2A6>" + (string.IsNullOrEmpty(player) ? "" : player + "  /  ")
+                + source + "</color></size>\n" + text;
+        }
+
         public enum Kind { Spell, Activated, Triggered }
 
         public static Kind KindOf(StackItemState item)

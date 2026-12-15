@@ -37,7 +37,7 @@ public class BoosterPacks {
         PrintStream out = System.out;
         try {
             String res = args[0].endsWith("/") || args[0].endsWith("\\") ? args[0] : args[0] + "/";
-            int count = Math.max(1, Math.min(8, Integer.parseInt(args[1])));
+            int count = Math.max(1, Math.min(32, Integer.parseInt(args[1])));
             Random rng = args.length > 2 ? new Random(Long.parseLong(args[2])) : new Random();
             System.setOut(new PrintStream(OutputStream.nullOutputStream())); // Forge's loading chatter
             HeadlessMatch.startEngine(res);

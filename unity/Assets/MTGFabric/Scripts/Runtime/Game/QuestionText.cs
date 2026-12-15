@@ -18,6 +18,12 @@ namespace MTGFabric.Game
     /// </summary>
     public static class QuestionText
     {
+        static Question Commander(string name) => new Question
+        {
+            Title = "Send " + (string.IsNullOrWhiteSpace(name) ? "your commander" : name) + " to command zone?",
+            Yes = "Command zone", No = "Leave it"
+        };
+
         public sealed class Question
         {
             /// <summary>The question, short ("Draw or dredge?").</summary>
@@ -35,7 +41,7 @@ namespace MTGFabric.Game
         /// already names the answers (Top / Bottom, Heads / Tails, Cast / Put into hand) they are kept; plain
         /// Yes / No are replaced by what the answer does where the question is known.
         /// </summary>
-        public static Question Describe(string message, string yes = "Yes", string no = "No")
+        public static Question Describe(string message, string yes = "Yes", string no = "No", string commanderName = null)
         {
             string text = Clean(message);
             var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
@@ -44,6 +50,10 @@ namespace MTGFabric.Game
             bool plain = IsPlain(yes) && IsPlain(no);
             var q = new Question { Yes = string.IsNullOrEmpty(yes) ? "Yes" : yes, No = string.IsNullOrEmpty(no) ? "No" : no };
             Match m;
+
+            var named = Regex.Match(first, @"^(.+?): If a commander is in a graveyard or in exile", RegexOptions.IgnoreCase);
+            if (named.Success)
+                return Commander(named.Groups[1].Value);
 
             // --- Replacement effects: "Apply replacement effect of X?" / "... of X to Y?" + the effect's description.
             if ((m = Regex.Match(first, @"^Apply replacement effect of (.+?)(?: to (.+?))?\?$")).Success)
@@ -60,11 +70,7 @@ namespace MTGFabric.Game
                 }
                 if (effect.IndexOf("command zone", System.StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    string commander = affected ?? source;
-                    q.Title = "Send " + commander + " to the command zone?";
-                    q.Detail = "Your commander is about to leave the battlefield. You can put it back in the command zone instead, to cast it again later.";
-                    if (plain) { q.Yes = "Command zone"; q.No = "Let it go"; }
-                    return q;
+                    return Commander(affected ?? (source == "Commander Effect" ? commanderName : source));
                 }
                 q.Title = affected != null && affected != source ? "Apply " + source + " to " + affected + "?" : "Use " + source + "'s effect?";
                 q.Detail = effect;

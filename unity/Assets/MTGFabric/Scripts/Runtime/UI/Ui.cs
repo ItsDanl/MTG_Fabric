@@ -9,14 +9,14 @@ namespace MTGFabric.UI
     /// <summary>Colours and sizes shared by every screen (one visual language, see docs/design/ui-ux-decisions.md).</summary>
     public static class Theme
     {
-        public static readonly Color Background = Hex("#0F1218");
-        public static readonly Color Panel = Hex("#181D27");
-        public static readonly Color PanelLight = Hex("#222938");
-        public static readonly Color PanelActive = Hex("#24324A");
+        public static readonly Color Background = Hex("#08121D");
+        public static readonly Color Panel = Hex("#102030");
+        public static readonly Color PanelLight = Hex("#193044");
+        public static readonly Color PanelActive = Hex("#1C4252");
         public static readonly Color AllyPanel = Hex("#16292A");
-        public static readonly Color Text = Hex("#E6E9EF");
-        public static readonly Color TextDim = Hex("#8A93A6");
-        public static readonly Color Accent = Hex("#5B8DEF");
+        public static readonly Color Text = Hex("#F1F6FA");
+        public static readonly Color TextDim = Hex("#B0C1CF");
+        public static readonly Color Accent = Hex("#6DD9CB");
 
         // Highlight language (never colour alone: each also has a text badge on the card).
         public static readonly Color Playable = Hex("#3B82F6");   // blue: you can play/use it
@@ -69,21 +69,17 @@ namespace MTGFabric.UI
         public static readonly Color Gold = Hex("#E8B85A");
         public static readonly Color GoldDeep = Hex("#8A5420");
         public static readonly Color Steel = Hex("#3A4452");
-        public static readonly Color Glass = new Color(0.05f, 0.07f, 0.1f, 0.78f);
+        public static readonly Color Glass = new Color(0.04f, 0.09f, 0.14f, 0.94f);
 
         /// <summary>A quiet secondary button: dark glass with a hairline edge.</summary>
         public static void Ghost(Button b)
         {
-            var img = b.GetComponent<Image>();
-            img.color = new Color(0.06f, 0.08f, 0.11f, 0.85f);
-            var o = Ui.GetOrAdd<Outline>(b.gameObject);
-            o.effectColor = new Color(1, 1, 1, 0.16f);
-            o.effectDistance = new Vector2(1, -1);
+            Metalwork.Apply(b, Metalwork.Finish.Iron);
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null) { t.color = Theme.Text; t.characterSpacing = 2; }
         }
 
-        static Sprite tableSurface, rounded, soft, circle, goldButton, seam;
+        static Sprite tableSurface, rounded, soft, circle, seam;
 
         /// <summary>The table: slate-teal centre falling off to near black, fine grain, generated once (no image files).</summary>
         public static Sprite TableSurface()
@@ -291,16 +287,6 @@ namespace MTGFabric.UI
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         }
 
-        /// <summary>The main action button: warm gold gradient, light bevel on top, dark rim.</summary>
-        public static Sprite GoldButton => goldButton != null ? goldButton : goldButton = Shape(64, 14, 1.2f, (x, y) =>
-        {
-            var c = Color.Lerp(GoldDeep, Hex("#D08F38"), y);
-            if (y > 0.9f) c = Color.Lerp(c, Hex("#FFE2A0"), 0.6f);       // top bevel
-            if (y < 0.06f || x < 0.04f || x > 0.96f) c *= 0.6f;           // dark rim
-            c.a = 1;
-            return c;
-        });
-
         /// <summary>Horizontal light line, brightest in the middle: the seam between the two sides of the table.</summary>
         public static Sprite Seam
         {
@@ -393,11 +379,12 @@ namespace MTGFabric.UI
 
         public static Button Button(Transform parent, string label, UnityAction onClick, float fontSize = 18, string name = null)
         {
-            var img = Panel(parent, name ?? ("Button " + label), new Color(0.16f, 0.19f, 0.25f, 0.92f));
+            var img = Panel(parent, name ?? ("Button " + label), new Color(0.12f, 0.22f, 0.30f, 0.97f));
             Round(img);
             var b = img.gameObject.AddComponent<Button>();
             var colors = b.colors;
-            colors.highlightedColor = new Color(1.25f, 1.25f, 1.25f);
+            colors.highlightedColor = new Color(1.15f, 1.4f, 1.4f);
+            colors.fadeDuration = 0.09f;
             colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
             colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.5f);
             b.colors = colors;
@@ -433,21 +420,14 @@ namespace MTGFabric.UI
             return img;
         }
 
-        /// <summary>The one warm, prominent button style (main action, primary choice in a popup).</summary>
+        /// <summary>The prominent enamel button style (main action, primary choice in a popup).</summary>
         public static Button Primary(Button b)
         {
-            var img = b.GetComponent<Image>();
-            img.sprite = Theme.GoldButton;
-            img.type = Image.Type.Sliced;
-            img.color = Color.white;
-            var colors = b.colors;
-            colors.disabledColor = new Color(0.62f, 0.6f, 0.58f, 0.8f); // still gold, just quieter
-            b.colors = colors;
-            if (b.GetComponent<Shine>() == null) b.gameObject.AddComponent<Shine>();
+            Metalwork.Apply(b, Metalwork.Finish.Ember);
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null)
             {
-                // Warm white on gold, lifted by a soft dark underlay.
+                // Warm white on enamel, lifted by a soft dark underlay.
                 t.color = Theme.Hex("#FFF4E0");
                 t.fontStyle = FontStyles.Bold;
                 if (Theme.Display != null) t.font = Theme.Display;

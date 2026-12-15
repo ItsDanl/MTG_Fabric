@@ -9,6 +9,9 @@ import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.card.CounterType;
 import forge.game.combat.CombatView;
+import forge.game.combat.Combat;
+import forge.game.combat.CombatUtil;
+import forge.game.card.Card;
 import forge.game.player.PlayerView;
 import forge.game.spellability.StackItemView;
 import forge.util.collect.FCollection;
@@ -47,6 +50,7 @@ public class StateJson {
         root.addProperty("phase", game.getPhase() == null ? "" : game.getPhase().name());
         PlayerView active = game.getPlayerTurn();
         root.addProperty("activePlayerId", active == null ? -1 : active.getId());
+        root.addProperty("round", MatchFlow.round(game.getGame(), game.getTurn(), active == null ? -1 : active.getId()));
         // Who Forge is waiting on to act or pass right now (responding to a spell or trigger, or acting in a phase).
         forge.game.player.Player priority = game.getGame() == null ? null : game.getGame().getPhaseHandler().getPriorityPlayer();
         root.addProperty("priorityPlayerId", priority == null ? -1 : priority.getId());
@@ -94,22 +98,51 @@ public class StateJson {
                 s.add("targetCardIds", tc);
                 s.add("targetPlayerIds", tp);
                 s.add("targetStackIds", ts);
+                MatchFlow.describe(game.getGame(), item, s);
                 stack.add(s);
             }
         }
         root.add("stack", stack);
-        root.add("combat", combat(game.getCombat()));
+        root.add("combat", combat(game, viewers));
         return root;
     }
 
     /** One entry per attacker, read the same way Forge desktop draws its combat arrows (TargetingOverlay). */
-    private static JsonArray combat(CombatView combat) {
+    private static JsonArray combat(GameView view, List<PlayerView> viewers) {
+        CombatView combat = view.getCombat();
         JsonArray arr = new JsonArray();
         if (combat == null) return arr;
+        Combat live = view.getGame() == null ? null : view.getGame().getCombat();
+        var choices = new java.util.HashMap<Integer, JsonArray>();
+        if (live != null && viewers != null && view.getPhase() == forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS) {
+            var attacks = live.getAttackers();
+            for (Card attack : attacks) choices.put(attack.getId(), new JsonArray());
+            for (var viewer : viewers) {
+                var player = view.getGame().getPlayer(viewer);
+                if (player == null || viewer.getHasLost()) continue;
+                for (Card blocker : player.getCreaturesInPlay()) {
+                    Combat preview = live;
+                    // For a single blocker dragging onto a different attacker means moving it.
+                    // Evaluate that choice on detached assignments, never mutate the real combat.
+                    if (live.isBlocking(blocker) && forge.game.card.BlockCapacity.of(blocker.getView()) == 1) {
+                        preview = new Combat(live, new forge.game.IEntityMap() {
+                            public forge.game.Game getGame() { return view.getGame(); }
+                            public forge.game.GameObject map(forge.game.GameObject object) { return object; }
+                        });
+                        preview.undoBlockingAssignment(blocker);
+                    }
+                    for (Card attack : attacks) {
+                        if (CombatUtil.canBlock(attack, blocker, preview))
+                            choices.get(attack.getId()).add(blocker.getId());
+                    }
+                }
+            }
+        }
         for (CardView attacker : combat.getAttackers()) {
             JsonObject a = new JsonObject();
             a.addProperty("attackerId", attacker.getId());
             GameEntityView defender = combat.getDefender(attacker);
+            if (defender instanceof PlayerView player && player.getHasLost()) continue;
             if (defender != null) {
                 a.addProperty("defenderId", defender.getId());
                 a.addProperty("defenderIsPlayer", defender instanceof PlayerView);
@@ -118,6 +151,7 @@ public class StateJson {
             FCollection<CardView> planned = combat.getPlannedBlockers(attacker); // includes blocks being declared
             if (planned != null) for (CardView b : planned) blockers.add(b.getId());
             a.add("blockerIds", blockers);
+            if (choices.containsKey(attacker.getId())) a.add("legalBlockerIds", choices.get(attacker.getId()));
             arr.add(a);
         }
         return arr;
@@ -178,9 +212,9 @@ public class StateJson {
 
         // Mana pool (floating mana), e.g. {"G": 2, "C": 1}. Needed for manual mana tapping.
         JsonObject pool = new JsonObject();
-        for (byte color : forge.card.MagicColor.WUBRGC) {
+        for (byte color : forge.card.mana.ManaAtom.MANATYPES) {
             int n = p.getMana(color);
-            if (n > 0) pool.addProperty(forge.card.MagicColor.toShortString(color), n);
+            if (n > 0) pool.addProperty(color == forge.card.mana.ManaAtom.COLORLESS ? "C" : forge.card.MagicColor.toShortString(color), n);
         }
         o.add("manaPool", pool);
         o.add("battlefield", cards(p.getBattlefield(), viewers));
@@ -258,6 +292,8 @@ public class StateJson {
                 o.add("back", back);
             }
         }
+        if (!hidden && state.getType() != null && state.getType().isCreature())
+            o.addProperty("blockCapacity", forge.game.card.BlockCapacity.of(c));
         o.addProperty("tapped", c.isTapped());
         o.addProperty("summoningSick", c.isSick());
         o.addProperty("token", c.isToken());

@@ -1,0 +1,12 @@
+[metadata]
+Name:Optional exert
+Description:Attack with both creatures. Choose neither, one or both to exert. Only an exerted Initiate should gain life.
+[state]
+turn=3
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p1life=40
+p0battlefield=Gust Walker;Glory-Bound Initiate
+p1battlefield=Island

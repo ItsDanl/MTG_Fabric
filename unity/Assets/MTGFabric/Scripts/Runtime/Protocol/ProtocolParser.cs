@@ -92,8 +92,8 @@ namespace MTGFabric.Protocol
         public static string Undo() => Action("undo");
 
         /// <summary>Lobby: the deck I'll play (its text, name and commander, for the others to see).</summary>
-        public static string LobbyDeck(string deckText, string deckName, string commander) =>
-            new JObject { ["type"] = "lobbyDeck", ["deckText"] = deckText, ["deckName"] = deckName, ["commander"] = commander }
+        public static string LobbyDeck(string deckText, string deckName, string commander, int bracket = 0) =>
+            new JObject { ["type"] = "lobbyDeck", ["deckText"] = deckText, ["deckName"] = deckName, ["commander"] = commander, ["bracket"] = bracket }
                 .ToString(Newtonsoft.Json.Formatting.None);
 
         /// <summary>Lobby (host only): start with the players who are here.</summary>

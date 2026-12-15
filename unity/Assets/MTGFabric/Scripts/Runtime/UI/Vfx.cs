@@ -3,6 +3,97 @@ using UnityEngine;
 
 namespace MTGFabric.UI
 {
+    // One mesh per event. The arc tips and sparks share a clock and material, with no
+    // individual particle objects, input targets or dependency on the gameplay RNG.
+    [RequireComponent(typeof(CanvasRenderer))]
+    public sealed class SpellPulse : UnityEngine.UI.MaskableGraphic
+    {
+        public enum Style { Arrival, Restore, Strike }
+        Style style;
+        float age, radius, duration;
+
+        public static void Play(RectTransform layer, Vector3 point, Color tint, float radius, Style style)
+        {
+            if (!layer || !layer.gameObject.activeInHierarchy) return;
+            var rect = Ui.Rect(layer, style.ToString());
+            rect.position = point;
+            rect.sizeDelta = Vector2.one * radius * 3;
+            var pulse = rect.gameObject.AddComponent<SpellPulse>();
+            pulse.raycastTarget = false;
+            pulse.color = tint;
+            pulse.radius = radius;
+            pulse.style = style;
+            pulse.duration = style == Style.Strike ? 0.32f : 0.64f;
+        }
+
+        void Update()
+        {
+            age += Anim.Dt;
+            if (age >= duration) Destroy(gameObject);
+            else SetVerticesDirty();
+        }
+
+        static Vector2 Polar(float angle) => new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+
+        static void Stroke(UnityEngine.UI.VertexHelper mesh, Vector2 a, Vector2 b, float width, Color ca, Color cb)
+        {
+            int start = mesh.currentVertCount;
+            var normal = Vector2.Perpendicular((b - a).normalized) * width;
+            mesh.AddVert(a - normal, ca, Vector2.zero);
+            mesh.AddVert(a + normal, ca, Vector2.zero);
+            mesh.AddVert(b + normal * 0.65f, cb, Vector2.zero);
+            mesh.AddVert(b - normal * 0.65f, cb, Vector2.zero);
+            mesh.AddTriangle(start, start + 1, start + 2);
+            mesh.AddTriangle(start, start + 2, start + 3);
+        }
+
+        protected override void OnPopulateMesh(UnityEngine.UI.VertexHelper mesh)
+        {
+            mesh.Clear();
+            if (duration <= 0) return;
+            float t = Mathf.Clamp01(age / duration);
+            float eased = 1 - (1 - t) * (1 - t);
+            var core = Color.Lerp(color, Color.white, 0.62f);
+            core.a = Mathf.Min(1, (1 - t) * 1.7f);
+            var tail = color;
+            tail.a = 0;
+            if (style != Style.Strike)
+            {
+                // Counter-rotating crescents trace the edge of the card.
+                for (int j = 0; j < 6; j++)
+                {
+                    float sign = j < 3 ? 1 : -1;
+                    float r = radius * (0.66f + eased * 0.35f + sign * 0.07f);
+                    float start = j * Mathf.PI * 2 / 3 + sign * eased * 2.3f;
+                    for (int i = 0; i < 16; i++)
+                    {
+                        float angle = start + sign * i * 0.088f;
+                        var a = Polar(angle) * r;
+                        var b = Polar(angle + sign * 0.088f) * r;
+                        var ink = Color.Lerp(tail, core, i / 16f);
+                        Stroke(mesh, a, b, 1.5f * (1 - t), ink, Color.Lerp(tail, core, (i + 1) / 16f));
+                        ink.a *= 0.16f;
+                        Stroke(mesh, a, b, 5 * (1 - t), ink, ink);
+                    }
+                }
+            }
+            for (int i = 0; i < 24; i++)
+            {
+                var dir = Polar(i * 2.39996f);
+                float speed = 0.65f + (i * 17 % 23) * 0.025f;
+                var tip = dir * radius * (style == Style.Strike ? 0.1f + eased * speed : 0.56f + eased * speed * 0.6f);
+                if (style == Style.Restore)
+                {
+                    tip.y += radius * (t * t - 0.3f);
+                    dir = Vector2.up;
+                }
+                float length = radius * (style == Style.Strike ? 0.46f : 0.16f) * (1 - t);
+                Stroke(mesh, tip - dir * length, tip, 2 * (1 - t), tail, core);
+                Stroke(mesh, tip - dir * length, tip, 0.8f * (1 - t), tail, Color.Lerp(core, color, 0.25f));
+            }
+        }
+    }
+
     /// <summary>
     /// Summoning sickness: small "z"s rise from the card's top corner and fade, now and then, like a sleeping
     /// creature. Purely visual, never blocks the pointer.
@@ -125,38 +216,6 @@ namespace MTGFabric.UI
             var size = new Vector2(Base.width * zoom, Base.height * zoom);
             var centre = Base.center + new Vector2(Mathf.Sin(t * 0.031f), Mathf.Cos(t * 0.023f)) * 0.03f;
             image.uvRect = new Rect(centre - size / 2, size);
-        }
-    }
-
-    /// <summary>A band of light sweeps across the element every few seconds (the gold buttons).</summary>
-    public sealed class Shine : MonoBehaviour
-    {
-        RectTransform band;
-        float next;
-
-        void Start()
-        {
-            gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
-            var img = Ui.Panel(transform, "Shine", new Color(1, 0.96f, 0.85f, 0.35f), false);
-            img.sprite = Theme.Soft;
-            img.type = UnityEngine.UI.Image.Type.Sliced;
-            band = img.rectTransform;
-            band.anchorMin = new Vector2(0, 0);
-            band.anchorMax = new Vector2(0, 1);
-            band.sizeDelta = new Vector2(46, 30);
-            band.localRotation = Quaternion.Euler(0, 0, -18);
-            band.anchoredPosition = new Vector2(-80, 0);
-            next = Anim.Now + Random.Range(1f, 3f);
-        }
-
-        void Update()
-        {
-            if (band == null) return;
-            float w = ((RectTransform)transform).rect.width;
-            float k = (Anim.Now - next) / 0.7f;
-            if (k < 0) return;
-            band.anchoredPosition = new Vector2(Mathf.Lerp(-80, w + 80, k), 0);
-            if (k >= 1) next = Anim.Now + Random.Range(3.5f, 6f);
         }
     }
 

@@ -54,11 +54,16 @@ handoff. Keep `DEVELOPMENT_STATUS.md` updated.
   `UI_SHOW_AUTOTAP_PREVIEW` (without them the `selection` message has no playable/auto-tap info).
 
 ## Updates (friends' copies)
+- Preferred with Unity closed: double-click `Update friends.cmd`, or run `.\tools\release.ps1`
+  for a local tested package. For a requested public update use `.\tools\release.ps1 -Publish`.
+  To reuse that exact package, run `.\tools\release.ps1 -Resume <run-id> -Publish`.
+  This verifies package hashes, checks uploaded sizes before changing latest.json, then reads it back.
+  See README.md for paths. GitHub Releases and source pushes are separate.
 - Unity menu **MTG Fabric › Publish update**: build → `tools/package-windows.ps1` (full zip + `game`/`engine` update zips +
   `version.json`) → `tools/publish-update.ps1` (GitHub releases `game-<ver>`, `engine-<ver>`, and `updates/latest.json`).
   Needs the GitHub CLI (`gh auth login`).
 - In the game: Settings › Updates (`Engine/Updater.cs`): checks `latest.json`, downloads, a PowerShell script swaps the
-  files after the game closes and restarts it. Game version = package time (UTC, `yyyy.MM.dd.HHmm`); engine version =
+  files after the game closes and restarts it. Game version = package time (UTC, `yyyy.MM.dd.HHmmss`); engine version =
   Forge commit + Java version. Updating Forge itself happens on the dev PC, never on friends' PCs.
 
 ## Git rules

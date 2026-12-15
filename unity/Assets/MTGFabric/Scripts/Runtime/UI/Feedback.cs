@@ -7,30 +7,56 @@ namespace MTGFabric.UI
     /// <summary>
     /// Sound effects by event ("hover", "hit"...). Each event plays a random clip from its set: your own files first
     /// (the <see cref="UserFolder"/>: drop .mp3 / .ogg / .wav files into the event's folder), else the built-in clips
-    /// (Resources/Audio/&lt;event&gt;). Settings › Sounds lists every event, plays it, and opens the folder.
+    /// (original Table bank, then Resources/Audio/&lt;event&gt;). Settings › Sounds lists and previews events.
     /// </summary>
     public static class Sfx
     {
-        static AudioSource source;
+        // Independent sources keep a new click from changing a ringing cue's pitch.
+        const int VoiceCount = 10;
+        static readonly AudioSource[] voices = new AudioSource[VoiceCount];
+        static readonly string[] playing = new string[VoiceCount];
+        static readonly float[] level = new float[VoiceCount];
+        static readonly System.Random variation = new System.Random();
+        static readonly Dictionary<string, int> lastTake = new Dictionary<string, int>();
         static readonly Dictionary<string, AudioClip[]> builtIn = new Dictionary<string, AudioClip[]>();
         static readonly Dictionary<string, AudioClip[]> custom = new Dictionary<string, AudioClip[]>();
         static readonly Dictionary<string, float> lastPlayed = new Dictionary<string, float>();
-        public static float Volume = 0.35f;
+        static float volume = 0.35f;
+        public static float Volume
+        {
+            get => volume;
+            set
+            {
+                volume = Mathf.Clamp01(value);
+                for (int i = 0; i < voices.Length; i++)
+                    if (voices[i]) voices[i].volume = level[i] * volume;
+            }
+        }
 
         /// <summary>Every event the game plays, in the order Settings shows them: id, name, when it plays, loudness.</summary>
         public static readonly (string id, string name, string when, float gain)[] Events =
         {
-            ("hover", "Hover", "Pointer over a card", 0.35f),
-            ("click", "Click", "Buttons", 0.6f),
-            ("select", "Select", "Choosing a card, target, attacker or blocker", 0.7f),
-            ("open", "Open", "A choice or popup appears", 0.6f),
-            ("draw", "Draw", "Drawing and dealing cards", 1f),
-            ("play", "Play", "A card lands on the table; a vote", 1f),
-            ("spell", "Cast", "A spell goes on the stack; the chosen encounter", 1f),
-            ("tap", "Tap", "Tapping a permanent", 1f),
-            ("swing", "Swing", "A creature lunges in combat", 0.8f),
-            ("hit", "Hit", "A swing connects", 0.9f),
-            ("damage", "Damage", "Life or a creature takes damage", 1f),
+            ("hover", "Hover", "Pointer over a card", 0.17f),
+            ("click", "Click", "Buttons", 0.44f),
+            ("select", "Select", "Choosing a card, attacker or blocker", 0.47f),
+            ("target", "Target", "Selecting a target", 0.53f),
+            ("open", "Open", "A choice or popup appears", 0.47f),
+            ("draw", "Draw", "Drawing and dealing cards", 0.56f),
+            ("play", "Play", "A card lands on the table; a vote", 0.69f),
+            ("spell", "Cast", "A spell goes on the stack; the chosen encounter", 0.82f),
+            ("trigger", "Trigger", "A triggered ability joins the stack", 0.56f),
+            ("ability", "Activate", "An activated ability joins the stack", 0.64f),
+            ("copy", "Copy", "A copy joins the stack", 0.54f),
+            ("resolve", "Resolve", "A spell or ability resolves", 0.44f),
+            ("counter", "Counter", "A spell or ability is countered", 0.79f),
+            ("summon", "Summon", "A creature enters the battlefield", 0.77f),
+            ("destroy", "Destroy", "A permanent is destroyed", 0.72f),
+            ("turn", "Turn", "A new turn begins", 0.56f),
+            ("tap", "Tap", "Tapping a permanent", 0.52f),
+            ("untap", "Untap", "A permanent untaps", 0.36f),
+            ("swing", "Swing", "A creature lunges in combat", 0.74f),
+            ("hit", "Hit", "A swing connects", 0.97f),
+            ("damage", "Damage", "Life or a creature takes damage", 0.72f),
             ("confirm", "Confirm", "A purchase or a done choice", 0.7f),
             ("error", "Error", "Something can't be done", 0.8f),
             ("win", "Victory", "Winning a game", 1f),
@@ -56,36 +82,73 @@ namespace MTGFabric.UI
             if (Volume <= 0) return;
             // The same sound many times in one moment (hovering along the hand, a board of hits) plays once.
             float now = Anim.Now;
-            if (lastPlayed.TryGetValue(name, out float last) && now - last < 0.045f) return;
-            lastPlayed[name] = now;
-            if (source == null)
+            float gap = name == "hover" ? .14f : name == "trigger" || name == "untap" ? .09f : .045f;
+            if (lastPlayed.TryGetValue(name, out float last) && now >= last && now - last < gap) return;
+            if (!voices[0])
             {
                 var go = new GameObject("Sfx");
                 Object.DontDestroyOnLoad(go);
-                source = go.AddComponent<AudioSource>();
+                for (int i = 0; i < voices.Length; i++)
+                {
+                    voices[i] = go.AddComponent<AudioSource>();
+                    voices[i].playOnAwake = false;
+                    voices[i].spatialBlend = 0;
+                }
                 if (Object.FindAnyObjectByType<AudioListener>() == null) go.AddComponent<AudioListener>();
                 Reload();
             }
+            // Reserve two voices for combat impacts and decisions. A mass trigger,
+            // draw or untap can never consume the whole mix, even with custom clips.
+            bool important = name == "hit" || name == "error" || name == "counter" || name == "win" || name == "lose";
+            int slot = -1, active = 0, same = 0;
+            for (int i = 0; i < voices.Length; i++)
+            {
+                if (voices[i].isPlaying)
+                {
+                    active++;
+                    if (playing[i] == name) same++;
+                }
+                else if (slot < 0 && (important || i < VoiceCount - 2)) slot = i;
+            }
+            if (slot < 0 || same >= 2) return;
             var takes = Clips(name);
             if (takes.Length == 0) return;
-            source.pitch = 1f + Random.Range(-pitchJitter, pitchJitter); // a little variety between plays
-            source.PlayOneShot(takes[Random.Range(0, takes.Length)], Volume * Gain(name));
+            int take = variation.Next(takes.Length);
+            if (takes.Length > 1 && lastTake.TryGetValue(name, out int previous) && previous == take)
+                take = (take + 1 + variation.Next(takes.Length - 1)) % takes.Length;
+            lastTake[name] = take;
+            lastPlayed[name] = now;
+            playing[slot] = name;
+            level[slot] = Gain(name) / Mathf.Sqrt(1 + active * (important ? .10f : .28f));
+            var source = voices[slot];
+            source.volume = Volume * level[slot];
+            source.pitch = 1f + ((float)variation.NextDouble() * 2 - 1) * pitchJitter;
+            source.clip = takes[take];
+            source.Play();
         }
 
         /// <summary>The clips an event plays now: yours if you added any, else the built-in ones.</summary>
         public static AudioClip[] Clips(string name)
         {
             if (custom.TryGetValue(name, out var mine) && mine.Length > 0) return mine;
-            if (!builtIn.TryGetValue(name, out var takes)) builtIn[name] = takes = Resources.LoadAll<AudioClip>("Audio/" + name);
-            return takes;
+            return Stock(name);
         }
 
         /// <summary>How many of your own files an event has (Settings shows "Yours" or "Built-in").</summary>
         public static int CustomCount(string name) => custom.TryGetValue(name, out var c) ? c.Length : 0;
-        public static int BuiltInCount(string name)
+        public static int BuiltInCount(string name) => Stock(name).Length;
+
+        static AudioClip[] Stock(string name)
         {
-            if (!builtIn.TryGetValue(name, out var takes)) builtIn[name] = takes = Resources.LoadAll<AudioClip>("Audio/" + name);
-            return takes.Length;
+            if (builtIn.TryGetValue(name, out var cached)) return cached;
+            var clips = new List<AudioClip>();
+            for (int i = 0; ; i++)
+            {
+                var clip = Resources.Load<AudioClip>("Audio/Table/" + name + "-" + i);
+                if (!clip) break;
+                clips.Add(clip);
+            }
+            return builtIn[name] = clips.Count != 0 ? clips.ToArray() : Resources.LoadAll<AudioClip>("Audio/" + name);
         }
 
         /// <summary>Called when your sounds finished (re)loading.</summary>

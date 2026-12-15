@@ -91,11 +91,12 @@ public class DeckText {
                 unknown.add(m.group(2).trim());
                 continue;
             }
-            // Forge's card request format "Name|SET|number" selects a printing; fall back to any printing.
-            String request = cardName;
-            if (set != null && StaticData.instance().getCommonCards().getCard(cardName, set, number) != null)
-                request = cardName + "|" + set + (number != null ? "|" + number : "");
-            deck.getOrCreate(section).add(request, count);
+            // A bare numeric field in Forge's text syntax can be an art index.
+            // Resolve the actual collector number before adding the PaperCard.
+            var printing = set != null && number != null
+                    ? StaticData.instance().getCommonCards().getCard(cardName, set, number) : null;
+            if (printing != null) deck.getOrCreate(section).add(printing, count);
+            else deck.getOrCreate(section).add(cardName + (set == null ? "" : "|" + set), count);
             if (section != DeckSection.Sideboard) total += count;
         }
 
@@ -118,7 +119,9 @@ public class DeckText {
      */
     static String forgeName(String written) {
         String name = written.replaceAll("\\s+/{1,2}\\s+", " // ");
-        if (HeadlessMatch.findCard(name) != null) return name;
+        // Lazy Forge only registers print nicknames after the base card has loaded.
+        String base = CardAliases.canonical(name);
+        if (HeadlessMatch.findCard(base) != null) return base;
         int slash = name.indexOf(" // ");
         if (slash > 0 && HeadlessMatch.findCard(name.substring(0, slash)) != null) return name.substring(0, slash);
         return null;

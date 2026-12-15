@@ -458,9 +458,14 @@ namespace MTGFabric.Campaign
                 if (CampaignRules.DeliverOwedPacks(Run, readyPacks) > 0) { UpgradeAllies(); Publish(); }
                 return;
             }
-            if (MakePacks == null || makingPacks || heroes == 0 || readyPacks.Count >= heroes + owed) return;
+            // Amortize Forge startup across starter packs and two fights. Reserve room for
+            // late lobby joins so starting a run doesn't cause another cold launch.
+            int reserve = Run.status == RunState.Status.Lobby
+                ? System.Math.Max(4, heroes) * (CampaignRules.StarterPacks + 2)
+                : owed + 2 * heroes;
+            if (MakePacks == null || makingPacks || heroes == 0 || readyPacks.Count >= reserve) return;
             makingPacks = true;
-            MakePacks(heroes + owed - readyPacks.Count, packs =>
+            MakePacks(reserve - readyPacks.Count, packs =>
             {
                 makingPacks = false;
                 if (packs != null)

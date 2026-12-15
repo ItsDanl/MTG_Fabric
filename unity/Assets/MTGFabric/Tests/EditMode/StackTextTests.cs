@@ -7,6 +7,40 @@ namespace MTGFabric.Tests
     /// <summary>Stack wording and rules-text highlight, with stack texts captured from real games (2026-11-26).</summary>
     public class StackTextTests
     {
+        [Test]
+        public void WardReferencesTheResponsibleSpellAcrossResponses()
+        {
+            var spell = new StackItemState { id = 8, source = new CardState { name = "Lightning Bolt" } };
+            var ward = new StackItemState { id = 9, kind = "trigger", causeId = 8, triggerMode = "BecomesTarget" };
+            var response = new StackItemState { id = 10, copy = true };
+            Assert.AreEqual("Targeted by Lightning Bolt", StackText.Link(ward, new[] { response, ward, spell }));
+            Assert.IsNull(StackText.Link(ward, new[] { ward }));
+            Assert.AreEqual("COPY", StackText.TypeLabel(response));
+            Assert.AreEqual("Pass this turn", StackText.ActionLabel("End turn", false));
+            Assert.AreEqual("End turn", StackText.ActionLabel("End Turn", true));
+            StringAssert.Contains("Walking Atlas", StackText.Instruction("Select a land", "Walking Atlas", "You"));
+        }
+
+        [Test]
+        public void RepeatedSnapshotsAndOutcomesDoNotReplay()
+        {
+            using (var pipe = new MTGFabric.Engine.ForgeConnection())
+            {
+                var game = new GameSession(pipe);
+                int outcomes = 0;
+                game.Fx += _ => outcomes++;
+                foreach (var source in new[] { new CardState { name = "Source" }, null })
+                    pipe.Incoming.Enqueue(new StateMessage { stack = { new StackItemState { id = 23, kind = "trigger", source = source } } });
+                for (int i = 0; i < 2; i++)
+                    pipe.Incoming.Enqueue(new FxMessage { fx = "stack", stackId = 23, outcome = "countered" });
+                game.Pump();
+                Assert.AreEqual(1, outcomes);
+                Assert.AreEqual(2, game.History.Count);
+                Assert.AreEqual("Source", game.StackItem(23).source.name);
+                Assert.AreEqual("countered", game.Outcome(23));
+            }
+        }
+
         const string SolemnOracle =
             "When Solemn Simulacrum enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\n" +
             "When Solemn Simulacrum dies, you may draw a card.";

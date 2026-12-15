@@ -64,19 +64,19 @@ namespace MTGFabric.UI
 
         /// <summary>A swing with its own wind-up (<paramref name="windBack"/>, an offset away from the target): when the
         /// lunge itself must stay short (the phase strip is right in front), a big draw-back still gives it a throw.</summary>
-        public void Strike(Vector2 towards, float delay, Vector2 windBack)
+        public void Strike(Vector2 towards, float delay, Vector2 windBack, bool sound = true)
         {
             strikeBack = windBack;
             strikeTo = towards;
             strikeDelay = delay;
             strikeAge = 0;
-            strikeSounds = 0;
+            swingPending = sound;
         }
 
-        int strikeSounds; // 1 = swing played, 2 = hit played
+        bool swingPending;
 
         /// <summary>Length of a <see cref="Strike"/> (without its delay); the hit lands at <see cref="StrikeHit"/>.</summary>
-        public const float StrikeLength = 0.62f, StrikeHit = 0.3f, HitStop = 0.05f;
+        public const float StrikeLength = 0.58f, StrikeHit = 0.25f, HitStop = 0.055f;
 
         Vector2 StrikeOffset()
         {
@@ -85,23 +85,20 @@ namespace MTGFabric.UI
             float t = strikeAge - strikeDelay;
             if (t <= 0) return Vector2.zero;
             if (t >= StrikeLength) { strikeAge = -1; return Vector2.zero; }
-            float k;
-            if (t >= 0.14f && strikeSounds == 0) { strikeSounds = 1; Sfx.Play("swing"); }
-            if (t >= StrikeHit && strikeSounds == 1) { strikeSounds = 2; Sfx.Play("hit"); }
-            if (strikeBack != Vector2.zero)
+            const float wind = .145f;
+            if (t >= wind && swingPending) { swingPending = false; Sfx.Play("swing"); }
+            Vector2 back = strikeBack != Vector2.zero ? strikeBack : -.15f * strikeTo;
+            if (t < wind) return back * Mathf.SmoothStep(0, 1, t / wind);
+            if (t < StrikeHit)
             {
-                // Explicit wind-up: back, then snap forward through home to the (short) blow, then recoil.
-                if (t < 0.14f) return strikeBack * Mathf.Sin(t / 0.14f * Mathf.PI * 0.5f);
-                if (t < StrikeHit) { float u = (t - 0.14f) / (StrikeHit - 0.14f); return Vector2.Lerp(strikeBack, strikeTo, u * u); }
-                if (t < StrikeHit + HitStop) return strikeTo;
-                float r = (t - StrikeHit - HitStop) / (StrikeLength - StrikeHit - HitStop);
-                return strikeTo * (1 - (1 - Mathf.Pow(1 - r, 3)));
+                float speed = (t - wind) / (StrikeHit - wind);
+                return Vector2.Lerp(back, strikeTo, speed * speed);
             }
-            if (t < 0.14f) k = -0.12f * Mathf.Sin(t / 0.14f * Mathf.PI * 0.5f);           // wind-up: draw back
-            else if (t < StrikeHit) { float u = (t - 0.14f) / (StrikeHit - 0.14f); k = Mathf.Lerp(-0.12f, 1f, u * u); } // lunge (accelerating)
-            else if (t < StrikeHit + HitStop) k = 1f; // hit-stop: the blow lands and holds for a beat
-            else { float u = (t - StrikeHit - HitStop) / (StrikeLength - StrikeHit - HitStop); k = 1 - (1 - Mathf.Pow(1 - u, 3)); } // recoil home
-            return strikeTo * k;
+            if (t < StrikeHit + HitStop) return strikeTo;
+            float recoil = (t - StrikeHit - HitStop) / (StrikeLength - StrikeHit - HitStop);
+            // Pull past rest, then damp the last few pixels without moving the grid slot.
+            return strikeTo * Mathf.Pow(1 - recoil, 3) +
+                back * (.55f * Mathf.Sin(recoil * Mathf.PI) * (1 - recoil));
         }
 
         /// <summary>The layer that moves the card's visuals (for animations and hand poses).</summary>
@@ -475,8 +472,30 @@ namespace MTGFabric.UI
             }
         }
 
+        Image blockTarget;
+
+        // Independent of the ordinary view binding: beginning a drag must not rebuild a card.
+        public void BlockTarget(bool visible, bool assigned = false)
+        {
+            if (!visible)
+            {
+                if (blockTarget) blockTarget.enabled = false;
+                return;
+            }
+            if (!blockTarget)
+            {
+                var frame = (RectTransform)turn.Find("Frame");
+                blockTarget = Ui.Round(Ui.Panel(turn, "Block target", Color.white, false));
+                blockTarget.rectTransform.sizeDelta = frame.sizeDelta + Vector2.one * 12;
+                blockTarget.transform.SetSiblingIndex(frame.GetSiblingIndex());
+            }
+            blockTarget.color = assigned ? Theme.Gold : Theme.Accent;
+            blockTarget.enabled = true;
+        }
+
         void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote, bool battlefield)
         {
+            blockTarget = null;
             float w = BaseWidth * scale, h = BaseHeight * scale;
             Ui.Size((RectTransform)transform, h, h); // square cell: fits the card upright or tapped
             // The shadow stays below the card when it taps (light from above): its shape turns, its offset doesn't.

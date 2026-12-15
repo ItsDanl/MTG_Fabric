@@ -1,0 +1,12 @@
+[metadata]
+Name:Landfall and activated land placement
+Description:Play Plains, order both triggers, then activate Walking Atlas to put Forest onto the battlefield and reorder the same two triggers.
+[state]
+turn=6
+activeplayer=p0
+activephase=MAIN2
+p0life=40
+p1life=40
+p0hand=Plains;Forest
+p0battlefield=Walking Atlas;Steppe Lynx;Akoum Hellhound
+p1battlefield=Island

@@ -1,0 +1,13 @@
+[metadata]
+Name:Floating mana and Intruder Alarm
+Description:Spend floating colorless and green mana to cast Grizzly Bears. Tap the Elves before the untap trigger resolves.
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0hand=Grizzly Bears
+p0manapool=G 1
+p0battlefield=Intruder Alarm;Llanowar Elves;Birds of Paradise|Tapped
+p1battlefield=Savannah Lions|Tapped

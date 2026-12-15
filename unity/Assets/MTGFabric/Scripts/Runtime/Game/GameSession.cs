@@ -42,6 +42,10 @@ namespace MTGFabric.Game
         /// <summary>Changes on every new entry (the count stops changing once the history is full).</summary>
         public int HistoryVersion { get; private set; }
         readonly HashSet<int> seenStackIds = new HashSet<int>();
+        readonly Dictionary<int, string> outcomes = new Dictionary<int, string>();
+        readonly Dictionary<int, StackItemState> recentStack = new Dictionary<int, StackItemState>();
+        public string Outcome(int id) => outcomes.TryGetValue(id, out var value) ? value : null;
+        public StackItemState StackItem(int id) => recentStack.TryGetValue(id, out var item) ? item : null;
         const int MaxHistory = 200;
 
         /// <summary>Raised on the main thread after one or more messages were applied in a frame.</summary>
@@ -136,7 +140,7 @@ namespace MTGFabric.Game
                     break;
                 }
             }
-            if (connection.Status == ConnectionStatus.Closed && FatalError == null && GameOver == null)
+            if (connection.Status == ConnectionStatus.Closed && connection.Incoming.IsEmpty && FatalError == null && GameOver == null)
             {
                 FatalError = connection.CloseReason ?? "Disconnected from the Forge server.";
                 PendingRequest = null;
@@ -166,6 +170,12 @@ namespace MTGFabric.Game
                     SendStops(notify: false); // part of this batch's single Changed
                     break;
                 case StateMessage s:
+                    foreach (var item in s.stack)
+                    {
+                        if (recentStack.TryGetValue(item.id, out var earlier) && item.source == null)
+                            item.source = earlier.source;
+                        recentStack[item.id] = item;
+                    }
                     State = s;
                     // History = what was played: every spell or ability the first time it appears on the stack.
                     foreach (var item in s.stack)
@@ -175,7 +185,8 @@ namespace MTGFabric.Game
                                 Player = FindPlayer(item.controllerId)?.name ?? "?",
                                 Mine = MyPlayerIds.Contains(item.controllerId),
                                 Card = item.source,
-                                Text = item.source?.name ?? FirstLine(item.text),
+                                Text = StackText.TypeLabel(item) + "  " + (item.source?.name ?? FirstLine(item.text))
+                                    + (StackText.Link(item, s.stack) is string cause ? "  /  " + cause : ""),
                             });
                     break;
                 case LogMessage lm:
@@ -227,6 +238,17 @@ namespace MTGFabric.Game
                     DevBoard?.Invoke(db.text);
                     break;
                 case FxMessage fx:
+                    if (fx.fx == "stack")
+                    {
+                        if (fx.stackId < 0 || outcomes.ContainsKey(fx.stackId)) break;
+                        outcomes[fx.stackId] = fx.outcome;
+                        var finished = StackItem(fx.stackId);
+                        if (finished == null) break;
+                        if (fx.outcome != "resolved") // Forge already logs normal resolutions
+                            AddEntry(new HistoryEntry { Kind = fx.outcome == "fizzled" ? "NO VALID TARGET" :
+                                fx.outcome == "countered" ? "COUNTERED" : "REMOVED",
+                                Text = finished.source?.name ?? FirstLine(finished.text), Card = finished.source });
+                    }
                     Fx?.Invoke(fx);
                     break;
                 case LobbyMessage lobby:
@@ -348,7 +370,7 @@ namespace MTGFabric.Game
         public bool UseMana(string color) => Send(ProtocolParser.UseMana(color));
         public bool AlphaStrike() => Send(ProtocolParser.AlphaStrike());
         public bool Undo() => Send(ProtocolParser.Undo());
-        public bool SendLobbyDeck(string deckText, string deckName, string commander) => Send(ProtocolParser.LobbyDeck(deckText, deckName, commander));
+        public bool SendLobbyDeck(string deckText, string deckName, string commander, int bracket = 0) => Send(ProtocolParser.LobbyDeck(deckText, deckName, commander, bracket));
         public bool SendReady(bool ready) => Send(ProtocolParser.Ready(ready));
         public bool SendLobbyStart() => Send(ProtocolParser.LobbyStart());
 
@@ -440,7 +462,7 @@ namespace MTGFabric.Game
         public static readonly string[] StopPhases =
         {
             "UPKEEP", "DRAW", "MAIN1", "COMBAT_BEGIN", "COMBAT_DECLARE_ATTACKERS", "COMBAT_DECLARE_BLOCKERS",
-            "COMBAT_DAMAGE", "COMBAT_END", "MAIN2", "END_OF_TURN",
+            "COMBAT_FIRST_STRIKE_DAMAGE", "COMBAT_DAMAGE", "COMBAT_END", "MAIN2", "END_OF_TURN",
         };
         public HashSet<string> MyTurnStops { get; } = new HashSet<string> { "MAIN1", "MAIN2" };
         public HashSet<string> OpponentTurnStops { get; } = new HashSet<string> { "END_OF_TURN" };

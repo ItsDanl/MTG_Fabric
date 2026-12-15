@@ -50,8 +50,7 @@ namespace MTGFabric.UI
         {
             Ui.Clear(list);
             Section("UPDATES");
-            UpdateRow(false);
-            UpdateRow(true);
+            UpdateRow();
 
             Section("SOUND");
             VolumeSlider("Sound effects");
@@ -103,7 +102,7 @@ namespace MTGFabric.UI
         void SoundTools()
         {
             if (!listening) { Sfx.Reloaded += Redraw; listening = true; }
-            var row = Ui.Round(Ui.Panel(list, "Sound tools", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Sound tools", Theme.Panel));
             Ui.Size(row, -1, 60);
             var t = Ui.Text(row.transform, "Your sounds <color=#8A93A6>mp3 · ogg · wav</color>", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
@@ -121,7 +120,7 @@ namespace MTGFabric.UI
         /// <summary>One event: its name and when it plays, whose sound it uses, and a play button.</summary>
         void SoundRow(string id, string name, string when)
         {
-            var row = Ui.Round(Ui.Panel(list, "Sound " + id, new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Sound " + id, Theme.Panel));
             Ui.Size(row, -1, 52);
             var t = Ui.Text(row.transform, name + "  <size=15><color=#8A93A6>" + when + "</color></size>", 19, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
@@ -156,7 +155,7 @@ namespace MTGFabric.UI
                 firewallBusy = true;
                 System.Threading.Tasks.Task.Run(() => { firewallOpen = Engine.Firewall.IsOpen(game, java); firewallBusy = false; pendingRedraw = true; });
             }
-            var row = Ui.Round(Ui.Panel(list, "Firewall", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Firewall", Theme.Panel));
             Ui.Size(row, -1, 60);
             string state = firewallBusy ? "<color=#8A93A6>checking…</color>"
                 : firewallOpen == true ? "<color=#4CC38A>allowed</color>" : "<color=#E5A04D>not allowed: friends can't join games you host</color>";
@@ -172,6 +171,7 @@ namespace MTGFabric.UI
                     Redraw();
                     System.Threading.Tasks.Task.Run(() => { firewallOpen = Engine.Firewall.Allow(game, java); firewallBusy = false; pendingRedraw = true; });
                 }, 16, "Allow firewall");
+                Theme.Ghost(allow);
                 var art = (RectTransform)allow.transform;
                 Ui.Anchor(art, 0.8f, 0, 1, 1);
                 art.offsetMin = new Vector2(4, 9);
@@ -192,40 +192,38 @@ namespace MTGFabric.UI
             if (pendingRedraw && list.gameObject.activeInHierarchy) { pendingRedraw = false; Redraw(); }
         }
 
-        /// <summary>One part (game or engine): installed version, what's new, and the Check / Update button.</summary>
-        void UpdateRow(bool engine)
+        void UpdateRow()
         {
-            var row = Ui.Round(Ui.Panel(list, engine ? "Update engine" : "Update game", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
-            Ui.Size(row, -1, 60);
-            string mine = engine ? Engine.Updater.EngineVersion : Engine.Updater.GameVersion;
-            bool isNew = engine ? Engine.Updater.EngineNew : Engine.Updater.GameNew;
-            var latest = engine ? Engine.Updater.Latest?.engine : Engine.Updater.Latest?.game;
-            string state;
-            if (!Engine.Updater.CanUpdate) state = "<color=#8A93A6>updates work in the packaged game</color>";
-            else if (Engine.Updater.Busy && Engine.Updater.Progress > 0 && Engine.Updater.Progress < 1) state = $"<color=#E8B85A>downloading {Engine.Updater.Progress:P0}</color>";
-            else if (isNew) state = $"<color=#E8B85A>new: {latest.version} · {latest.size / (1024 * 1024)} MB</color>";
-            else if (Engine.Updater.Latest != null) state = "<color=#4CC38A>up to date</color>";
-            else state = Engine.Updater.Status != null ? "<color=#E5A04D>" + Engine.Updater.Status + "</color>" : "";
-            if (Engine.Updater.Status != null && Engine.Updater.Status.StartsWith("Installing")) state = "<color=#E8B85A>" + Engine.Updater.Status + "</color>";
-            var t = Ui.Text(row.transform, (engine ? "Engine" : "Game") + $"  <size=15><color=#8A93A6>{mine}</color>   {state}</size>",
-                20, Theme.Text, TextAlignmentOptions.MidlineLeft);
-            t.raycastTarget = false;
-            t.textWrappingMode = TextWrappingModes.NoWrap;
+            var row = Ui.Round(Ui.Panel(list, "Game updates", Theme.Panel));
+            Ui.Size(row, -1, 86);
+            var latest = Engine.Updater.Latest;
+            bool available = Engine.Updater.GameNew || Engine.Updater.EngineNew;
+            string state = Engine.Updater.Status;
+            if (!Engine.Updater.CanUpdate) state = "Updates are available in the installed game.";
+            else if (Engine.Updater.Busy)
+            {
+                state = state ?? "Checking...";
+                if (state.StartsWith("Downloading")) state += $"  {Engine.Updater.Progress:P0}";
+            }
+            else if (state == null && available)
+            {
+                long bytes = (Engine.Updater.GameNew ? latest.game.size : 0) + (Engine.Updater.EngineNew ? latest.engine.size : 0);
+                state = $"Update available  /  {bytes / (1024 * 1024)} MB  /  Restarts automatically";
+            }
+            else if (state == null) state = latest != null ? "Up to date" : "Check for updates and install";
+            var t = Ui.Text(row.transform, $"Game  {Engine.Updater.GameVersion}    <size=15>Engine  {Engine.Updater.EngineVersion}</size>\\n" +
+                $"<size=18><color=#EAD2A6>{state}</color></size>", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             Ui.Anchor(t.rectTransform, 0, 0, 0.78f, 1);
             t.rectTransform.offsetMin = new Vector2(20, 0);
             if (!Engine.Updater.CanUpdate) return;
-            var b = Ui.Button(row.transform, isNew ? "Update" : "Check", () =>
-            {
-                if (isNew) _ = Engine.Updater.Install(engine);
-                else _ = Engine.Updater.Check();
-            }, 16, (isNew ? "Update " : "Check ") + (engine ? "engine" : "game"));
-            if (isNew) Ui.Primary(b); else Theme.Ghost(b);
+            var b = Ui.Button(row.transform, "Update", () => _ = Engine.Updater.UpdateAll(), 20, "Update");
+            if (available) Ui.Primary(b); else Theme.Ghost(b);
             b.interactable = !Engine.Updater.Busy;
             var brt = (RectTransform)b.transform;
             Ui.Anchor(brt, 0.8f, 0, 1, 1);
             brt.offsetMin = new Vector2(4, 9);
             brt.offsetMax = new Vector2(-12, -9);
-            if (isNew) Tooltip.Attach(b.GetComponent<Image>(), "<b>Downloads and installs it</b>\n<color=#C9CED8>The game closes and opens again by itself. Your decks and runs are kept.</color>");
+            Tooltip.Attach(b.GetComponent<Image>(), "<b>Checks and installs game and engine updates</b>\n<color=#C9CED8>The game closes and opens again by itself. Your decks and runs are kept.</color>");
         }
 
         string logsStatus;
@@ -233,7 +231,7 @@ namespace MTGFabric.UI
         /// <summary>Collect logs: one zip on the Desktop with every log, to send when something went wrong.</summary>
         void LogsRow()
         {
-            var row = Ui.Round(Ui.Panel(list, "Collect logs", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Collect logs", Theme.Panel));
             Ui.Size(row, -1, 60);
             string state = logsStatus ?? (Engine.CrashLog.LastRunCrashed != null
                 ? "<color=#E5A04D>the game didn't close normally last time</color>"
@@ -266,9 +264,10 @@ namespace MTGFabric.UI
 
         void Section(string title)
         {
-            var t = Ui.Text(list, title, 14, Theme.TextDim, TextAlignmentOptions.BottomLeft, "Heading");
-            t.characterSpacing = 10;
-            Ui.Size(t, -1, 40);
+            var t = Ui.Text(list, title, 17, Theme.Hex("#EAD2A6"), TextAlignmentOptions.BottomLeft, "Heading");
+            t.characterSpacing = 5;
+            t.fontStyle = FontStyles.Bold;
+            Ui.Size(t, -1, 44);
         }
 
         void Note(string text)
@@ -284,7 +283,7 @@ namespace MTGFabric.UI
         /// </summary>
         void VolumeSlider(string label)
         {
-            var row = Ui.Round(Ui.Panel(list, "Option " + label, new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Option " + label, Theme.Panel));
             Ui.Size(row, -1, 60);
             var t = Ui.Text(row.transform, label, 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
@@ -347,16 +346,17 @@ namespace MTGFabric.UI
 
         void Segments(string label, string[] options, int selected, Action<int> pick)
         {
-            var row = Ui.Round(Ui.Panel(list, "Option " + label, new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Option " + label, Theme.Panel));
             Ui.Size(row, -1, 60);
+            float split = options.Length > 4 ? .31f : .45f;
             var t = Ui.Text(row.transform, label, 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
             t.rectTransform.anchorMin = new Vector2(0, 0);
-            t.rectTransform.anchorMax = new Vector2(0.45f, 1);
+            t.rectTransform.anchorMax = new Vector2(split, 1);
             t.rectTransform.offsetMin = new Vector2(20, 0);
             t.rectTransform.offsetMax = Vector2.zero;
             var chips = Ui.Rect(row.transform, "Choices");
-            chips.anchorMin = new Vector2(0.45f, 0);
+            chips.anchorMin = new Vector2(split, 0);
             chips.anchorMax = new Vector2(1, 1);
             chips.offsetMin = new Vector2(0, 9);
             chips.offsetMax = new Vector2(-12, -9);

@@ -28,7 +28,8 @@ namespace MTGFabric.UI
         string shownInvite;
         readonly Action leave;
         readonly Button deckButton;
-        readonly Image deckBadge, deckGlow;
+        readonly Image deckBadge;
+        readonly TextMeshProUGUI packStatus;
         readonly TextMeshProUGUI deckBadgeText;
         bool deckOpen;
         float deckScroll = 1, teamScroll = 1;
@@ -42,7 +43,7 @@ namespace MTGFabric.UI
             var bg = Ui.Panel(canvas, "Campaign", Color.white);
             bg.sprite = Theme.TableSurface();
             root = Ui.Stretch(bg.rectTransform);
-            var shade = Ui.Panel(root, "Shade", new Color(0.02f, 0.03f, 0.04f, 0.55f), false);
+            var shade = Ui.Panel(root, "Shade", new Color(0.025f, 0.055f, 0.095f, 0.62f), false);
             Ui.Stretch(shade.rectTransform);
 
             var back = Ui.Button(root, Icons.Game(Icons.Exile), () => leave(), 22, "Leave");
@@ -72,7 +73,7 @@ namespace MTGFabric.UI
             drt.sizeDelta = new Vector2(200, 54);
             drt.anchoredPosition = new Vector2(-16, -14);
             Tooltip.Attach(deckButton.GetComponent<Image>(), "<b>Edit your deck</b>\n<color=#C9CED8>Open packs, swap cards, wear gear, and share things with the team (right-click anything).</color>");
-            deckBadge = Ui.Round(Ui.Panel(deckButton.transform, "Badge", Theme.Hex("#E5484D"), false));
+            deckBadge = Ui.Round(Ui.Panel(deckButton.transform, "Badge", Theme.PanelActive, false));
             var bart = deckBadge.rectTransform;
             bart.anchorMin = bart.anchorMax = bart.pivot = new Vector2(1, 1);
             bart.sizeDelta = new Vector2(30, 26);
@@ -80,14 +81,10 @@ namespace MTGFabric.UI
             deckBadgeText = Ui.Text(deckBadge.transform, "", 15, Color.white, TextAlignmentOptions.Center);
             Ui.Stretch(deckBadgeText.rectTransform);
             deckBadgeText.fontStyle = FontStyles.Bold;
-            // A soft gold halo behind the button (drawn first, so the button sits on it).
-            deckGlow = Ui.Round(Ui.Panel(root, "Deck glow", new Color(1f, 0.82f, 0.4f, 0.45f), false));
-            var grt = deckGlow.rectTransform;
-            grt.anchorMin = grt.anchorMax = grt.pivot = new Vector2(1, 1);
-            grt.sizeDelta = drt.sizeDelta + new Vector2(14, 14);
-            grt.anchoredPosition = drt.anchoredPosition + new Vector2(7, 7);
-            deckGlow.transform.SetSiblingIndex(deckButton.transform.GetSiblingIndex());
-            deckGlow.gameObject.AddComponent<Pulse>();
+            packStatus = Ui.Text(drt, "", 16, Theme.Accent, TextAlignmentOptions.Center, "Pack status");
+            Ui.Anchor(packStatus.rectTransform, 0, 0, 1, 0);
+            packStatus.rectTransform.offsetMin = new Vector2(0, -27);
+            packStatus.rectTransform.offsetMax = Vector2.zero;
             session.Changed += Redraw;
             Cards.PreferredPrintings.Changed += ArtChanged;
             Redraw();
@@ -172,12 +169,13 @@ namespace MTGFabric.UI
             FillTextFaces();
         }
 
-        /// <summary>The EDIT DECK badge: how many unopened packs I have (hidden at 0); the button glows while I have any.</summary>
+        /// <summary>The EDIT DECK badge: how many unopened packs I have and any still being prepared.</summary>
         void RedrawDeckBadge(RunState run)
         {
             int packs = run.Hero(session.MyHeroId)?.packs.Count ?? 0;
             deckBadge.gameObject.SetActive(packs > 0);
-            deckGlow.gameObject.SetActive(packs > 0 && deckButton.gameObject.activeSelf);
+            int pending = run.Hero(session.MyHeroId)?.packsOwed ?? 0;
+            packStatus.text = pending > 0 ? $"Preparing packs ({pending})" : packs > 0 ? "Open packs in your deck" : "";
             deckBadgeText.text = packs.ToString();
         }
 

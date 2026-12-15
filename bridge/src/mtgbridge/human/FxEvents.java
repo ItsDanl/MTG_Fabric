@@ -19,8 +19,43 @@ public final class FxEvents {
     private long lastAt;
     private int burst;
 
-    public FxEvents(List<ClientConnection> clients) {
+    private final forge.game.Game game;
+    private final java.util.Map<Integer, java.util.Deque<Integer>> pending = new java.util.HashMap<>();
+
+    public FxEvents(List<ClientConnection> clients, forge.game.Game game) {
         this.clients = clients;
+        this.game = game;
+    }
+
+    @Subscribe
+    public synchronized void cast(forge.game.event.GameEventSpellAbilityCast e) {
+        if (e.sa() != null && e.si() != null)
+            pending.computeIfAbsent(e.sa().getId(), ignored -> new java.util.ArrayDeque<>()).push(e.si().getId());
+    }
+
+    @Subscribe
+    public synchronized void resolved(forge.game.event.GameEventSpellResolved e) {
+        if (e.spell() != null) finish(e.spell().getId(), e.hasFizzled() ? "fizzled" : "resolved");
+    }
+
+    @Subscribe
+    public synchronized void removed(forge.game.event.GameEventSpellRemovedFromStack e) {
+        if (e.sa() == null) { pending.clear(); return; }
+        var action = game.getStack().getResolvingAbility();
+        boolean counter = action != null && action.getApi() == forge.game.ability.ApiType.Counter;
+        finish(e.sa().getId(), counter ? "countered" : "removed");
+    }
+
+    private void finish(int ability, String outcome) {
+        var ids = pending.get(ability);
+        if (ids == null || ids.isEmpty()) return;
+        JsonObject m = new JsonObject();
+        m.addProperty("type", "fx");
+        m.addProperty("fx", "stack");
+        m.addProperty("stackId", ids.pop());
+        m.addProperty("outcome", outcome);
+        if (ids.isEmpty()) pending.remove(ability);
+        for (ClientConnection c : clients) c.send(m);
     }
 
     @Subscribe

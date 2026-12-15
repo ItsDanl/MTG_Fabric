@@ -18,6 +18,7 @@ namespace MTGFabric.UI
         readonly Dictionary<int, Vector3> seenAt = new Dictionary<int, Vector3>();
         readonly Dictionary<int, float> beforeHeight = new Dictionary<int, float>();
         readonly HashSet<int> used = new HashSet<int>();
+        readonly Dictionary<Transform, int> nextGridSlot = new Dictionary<Transform, int>();
         readonly RectTransform fxLayer;
         readonly Action<CardState> onHover, onClick;
 
@@ -46,6 +47,7 @@ namespace MTGFabric.UI
             beforeSlot.Clear();
             beforeHeight.Clear();
             used.Clear();
+            nextGridSlot.Clear();
             foreach (var kv in live)
                 if (kv.Value != null)
                 {
@@ -63,7 +65,13 @@ namespace MTGFabric.UI
             if (!live.TryGetValue(id, out var w) || w == null)
                 live[id] = w = CardWidget.CreateEmpty(parent, id, onHover, onClick);
             if (w.transform.parent != parent) w.transform.SetParent(parent, false);
-            w.transform.SetAsLastSibling();
+            if (parent.TryGetComponent<UnityEngine.UI.GridLayoutGroup>(out _))
+            {
+                nextGridSlot.TryGetValue(parent, out int slot);
+                nextGridSlot[parent] = slot + 1;
+                if (w.transform.GetSiblingIndex() != slot) w.transform.SetSiblingIndex(slot);
+            }
+            else w.transform.SetAsLastSibling();
             w.gameObject.SetActive(true);
             return w;
         }
