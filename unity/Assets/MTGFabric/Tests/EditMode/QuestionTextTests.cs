@@ -24,11 +24,21 @@ namespace MTGFabric.Tests
         public void CommanderReplacement_NamesTheCommander()
         {
             var q = QuestionText.Describe("Apply replacement effect of Atraxa (12) to Atraxa (12)?\r\nIf a commander would be put into its owner's graveyard or exile from anywhere, that player may put it into the command zone instead.");
-            Assert.AreEqual("Send Atraxa to command zone?", q.Title);
+            Assert.AreEqual("Send Atraxa to the command zone?", q.Title);
             Assert.AreEqual("Command zone", q.Yes);
             Assert.IsEmpty(q.Detail);
-            Assert.AreEqual("Send Helga, Skittish Seer to command zone?",
+            Assert.AreEqual("Send Helga, Skittish Seer to the command zone?",
                 QuestionText.Describe("Helga, Skittish Seer: If a commander is in a graveyard or in exile ...").Title);
+        }
+
+        [Test]
+        public void CommanderAlreadyMoved_IsShort()
+        {
+            var q = QuestionText.Describe("Helga, Skittish Seer: If a commander is in a graveyard or in exile and that card was put into that zone since the last time state-based actions were checked, its owner may put it into the command zone.");
+            Assert.AreEqual("Send Helga, Skittish Seer to the command zone?", q.Title);
+            Assert.AreEqual("", q.Detail);
+            Assert.AreEqual("Command zone", q.Yes);
+            Assert.AreEqual("Leave it", q.No);
         }
 
         [Test]

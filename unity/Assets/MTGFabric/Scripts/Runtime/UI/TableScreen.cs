@@ -908,6 +908,7 @@ namespace MTGFabric.UI
 
         string phaseOverride;
         StateMessage phaseOverrideFor;
+        int lastTurnCue = -1;
 
         void RefreshTopBar(StateMessage s)
         {
@@ -918,6 +919,9 @@ namespace MTGFabric.UI
                 + (mine ? "<b>YOUR TURN</b>  " : "") + (s.round > 0 ? "ROUND " + s.round : "TURN " + s.turn);
             turnBadge.color = mine ? Theme.Accent : Theme.Panel;
             turnText.color = mine ? Theme.Background : Theme.TextDim;
+            // "YOUR TURN" arrives with a small punch, once per turn, so the start of your turn is noticed.
+            if (mine && lastTurnCue != s.turn && turnText.gameObject.activeInHierarchy) Juice.Punch(turnBadge.rectTransform, 0.2f);
+            lastTurnCue = mine ? s.turn : -1;
             fullControlTag.text = session.FullControl ? (session.FullControlLocked ? "FULL CONTROL  ·  LOCKED" : "FULL CONTROL") : "";
             // The blows of combat play before Forge's damage-step state arrives: the strip says DAMAGE as they land.
             if (!ReferenceEquals(s, phaseOverrideFor)) phaseOverride = null;
@@ -1018,7 +1022,7 @@ namespace MTGFabric.UI
             {
                 string color = h.Kind == "DAMAGE" ? "#FF9885" : h.Kind == "LIFE" ? "#77E6B4" : "#92C2F9";
                 string kind = h.Kind == "STACK_RESOLVE" ? "RESOLVED" : h.Kind.Replace('_', ' ');
-                text = $"<color={color}><size=12><b>{Icons.Game(LogIcon(h.Kind))}  {kind}</b></size></color>\n{Icons.Symbols(clean)}";
+                text = $"<color={color}><size=12><b>{Icons.Game(LogIcon(h.Kind))}  {kind}</b></size></color>\n{Icons.Symbols(ShortNames(MTGFabric.Game.LogText.Rewrite(h.Kind, clean, h.Card?.name)))}";
             }
             else text = clean;
             var t = Ui.Text(historyContent, text, 16, Theme.Text);
@@ -1059,6 +1063,32 @@ namespace MTGFabric.UI
         {
             int i = playerName.IndexOf(" (", System.StringComparison.Ordinal);
             return i > 0 ? playerName.Substring(0, i) : playerName;
+        }
+
+        string floatTriedFor = "";
+
+        /// <summary>
+        /// Floating mana pays first, as in Arena: while Forge asks you to pay a mana cost and your pool holds mana the
+        /// cost can use, it is spent (one mana per step, through Forge's own pool action, which refuses what doesn't
+        /// fit). Before, floating mana sat in a small button under your portrait that was easy to miss, so spells
+        /// tapped fresh lands or seemed unpayable.
+        /// </summary>
+        void SpendFloatingMana()
+        {
+            var me = session.Me;
+            string msg = session.Prompt?.message ?? "";
+            int at = msg.IndexOf("Pay Mana Cost:", System.StringComparison.Ordinal);
+            if (me == null || at < 0 || me.manaPool.Count == 0 || !session.IsConnected || session.GameOver != null) return;
+            if (session.Prompt.playerId >= 0 && !session.MyPlayerIds.Contains(session.Prompt.playerId)) return;
+            string cost = msg.Substring(at);
+            // Try each pool colour once per (cost, pool) situation: a refusal changes nothing, so it is not repeated.
+            string situation = cost + "|" + string.Join(",", me.manaPool.Select(kv => kv.Key + kv.Value));
+            if (situation == floatTriedFor) return;
+            bool generic = System.Text.RegularExpressions.Regex.IsMatch(cost, @"\{(\d+|X)\}");
+            string pick = me.manaPool.Keys.FirstOrDefault(k => cost.Contains("{" + k + "}") || cost.Contains(k + "/") || cost.Contains("/" + k + "}"))
+                          ?? (generic ? (me.manaPool.ContainsKey("C") ? "C" : me.manaPool.Keys.FirstOrDefault()) : null);
+            floatTriedFor = situation;
+            if (pick != null) session.UseMana(pick);
         }
 
         void RefreshPrompt()
@@ -1156,6 +1186,8 @@ namespace MTGFabric.UI
             surface.raycastTarget = contentHeight > 82;
             if (surface.raycastTarget) Tooltip.Attach(surface, text);
             else if (surface.TryGetComponent<Tooltip>(out var tip)) tip.Text = "";
+
+            SpendFloatingMana();
             var b = session.Buttons;
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen && session.Me?.lost != true;
             Ui.SetLabel(okButton, ContextLabel(p?.message ?? "", b.ok.label));
@@ -3995,7 +4027,11 @@ namespace MTGFabric.UI
             if (!show) return;
             decision.SetAsLastSibling();
             Ui.Clear(decision);
-            decision.GetComponent<Image>().color = new Color(0, 0, 0, Stage.DimAlpha);
+            // A yes/no question is a box over a visible, scrollable table; every other decision keeps the dim curtain.
+            bool question = ForgeQuestion() && !waiting;
+            var curtain = decision.GetComponent<Image>();
+            curtain.color = new Color(0, 0, 0, question ? 0f : Stage.DimAlpha);
+            curtain.raycastTarget = !question;
             var b = session.Buttons;
             bool tucking = Tucking();
             bool mulligan = b.ok.label == "Keep" || tucking;
@@ -4080,11 +4116,64 @@ namespace MTGFabric.UI
             var b = session.Buttons;
             var prompt = session.Prompt;
             var me = session.Me;
-            var about = prompt.cardId ?? (me?.commanderIds.Count == 1 ? me.commanderIds[0] : -1);
-            var q = QuestionText.Describe(prompt.message, b.ok.label, b.cancel.label, prompt.sourceName ?? session.FindCard(about)?.name);
-            var row = Stage.Question(decision, q.Title, q.Detail);
-            Stage.Answer(Ui.Button(row, Icons.Symbols(q.No), () => session.PressCancel(), 20, "Question No"), !b.focusOk);
-            Stage.Answer(Ui.Button(row, Icons.Symbols(q.Yes), () => session.PressOk(), 20, "Question Yes"), b.focusOk);
+            // The commander question may name no card: with one commander, it is that one.
+            int aboutId = prompt.cardId ?? (me?.commanderIds.Count == 1 ? me.commanderIds[0] : -1);
+            var about = session.FindCard(aboutId);
+            var q = QuestionText.Describe(prompt.message, b.ok.label, b.cancel.label, prompt.sourceName ?? about?.name);
+            // A box over the table, not a curtain: the board and the game log stay in sight and the log can still be
+            // scrolled (the user: a question must not black out the screen; you may need to check what just happened).
+            const float Width = 760, CardH = 190;
+            var box = Ui.Round(Ui.Panel(decision, "Question", new Color(0.04f, 0.05f, 0.07f, 0.97f))).rectTransform;
+            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f);
+            box.anchoredPosition = new Vector2(0, root.rect.height * 0.06f);
+            var rim = box.gameObject.AddComponent<Outline>();
+            rim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.7f);
+            rim.effectDistance = new Vector2(2, -2);
+            var shadow = box.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0, 0, 0, 0.6f);
+            shadow.effectDistance = new Vector2(0, -8);
+            var h = Ui.HRow(box, 22, 22, TextAnchor.MiddleLeft);
+            h.childForceExpandHeight = false; // the answers keep their own height: nothing stretches (the tall buttons)
+            var fit = box.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            box.sizeDelta = new Vector2(Width, 0);
+
+            // The card it is about, small on the left (hover it to read it big).
+            if (about != null && !about.faceDown)
+            {
+                var holder = Ui.Rect(box, "About");
+                Ui.Size(holder, CardH * CardWidget.BaseWidth / CardWidget.BaseHeight, CardH, 0, 0);
+                var w = CardWidget.Create(holder, about.Face(), CardHighlight.None, CardH / CardWidget.BaseHeight, _ => { }, _ => { });
+                var wr = (RectTransform)w.transform;
+                wr.anchorMin = wr.anchorMax = new Vector2(0.5f, 0.5f);
+                Hover.Attach(w.gameObject, () => Inspect(about), () => Inspect(null));
+            }
+
+            var col = Ui.Rect(box, "Words");
+            var v = Ui.VCol(col, 10, 0);
+            v.childAlignment = TextAnchor.MiddleLeft;
+            Ui.Size(col, -1, -1, 1, 0);
+            var title = Ui.Text(col, Icons.Symbols(q.Title), 30, Color.white, TextAlignmentOptions.Left);
+            title.fontStyle = FontStyles.Bold;
+            if (Theme.Display != null) title.font = Theme.Display;
+            if (!string.IsNullOrEmpty(q.Detail))
+            {
+                // At most three lines: the card itself (hover) has the rest.
+                var detail = Ui.Text(col, Icons.Symbols(q.Detail), 18, Theme.TextDim, TextAlignmentOptions.Left);
+                detail.maxVisibleLines = 3;
+                detail.overflowMode = TextOverflowModes.Ellipsis;
+            }
+            // The answers right under the words, sized to their labels: the dark one left, the gold one right.
+            var row = Ui.Rect(col, "Choices");
+            var hr = Ui.HRow(row, 14, 0, TextAnchor.MiddleLeft);
+            Ui.Size(row, -1, 58, -1, 0); // fixed height: never a share of leftover space
+            var no = Ui.Button(row, Icons.Symbols(q.No), () => session.PressCancel(), 21, "Question No");
+            Ui.Size(no, Mathf.Clamp(no.GetComponentInChildren<TextMeshProUGUI>().preferredWidth + 56, 170, 300), 58, 0, 0);
+            var yes = Ui.Button(row, Icons.Symbols(q.Yes), () => session.PressOk(), 21, "Question Yes");
+            Ui.Size(yes, Mathf.Clamp(yes.GetComponentInChildren<TextMeshProUGUI>().preferredWidth + 56, 170, 300), 58, 0, 0);
+            // Forge's default answer is gold (focusOk: usually yes).
+            if (b.focusOk) { Ui.Primary(yes); Theme.Ghost(no); } else { Ui.Primary(no); Theme.Ghost(yes); }
+            Juice.Appear(box.gameObject, 0.92f);
         }
 
         /// <summary>

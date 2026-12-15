@@ -20,7 +20,7 @@ namespace MTGFabric.Game
     {
         static Question Commander(string name) => new Question
         {
-            Title = "Send " + (string.IsNullOrWhiteSpace(name) ? "your commander" : name) + " to command zone?",
+            Title = "Send " + (string.IsNullOrWhiteSpace(name) ? "your commander" : name) + " to the command zone?",
             Yes = "Command zone", No = "Leave it"
         };
 
@@ -77,6 +77,12 @@ namespace MTGFabric.Game
                 if (plain) { q.Yes = "Use it"; q.No = "Don't use it"; }
                 return q;
             }
+
+            // --- The commander rule after it has already moved: "Helga, Skittish Seer: If a commander is in a graveyard
+            // or in exile and that card was put into that zone since the last time state-based actions were checked,
+            // its owner may put it into the command zone."
+            if ((m = Regex.Match(first, @"^(.+?): If a commander .*command zone", RegexOptions.IgnoreCase)).Success)
+                return Commander(m.Groups[1].Value.Trim());
 
             // --- "May" triggers: "Use triggered ability of X?" + "(trigger description)" + "Attacker: / Triggered by:".
             if ((m = Regex.Match(first, @"^Use triggered ability of (.+?)\?$")).Success)
