@@ -401,13 +401,17 @@ namespace MTGFabric.Tests
             Assert.IsTrue(Me.battlefield.Any(c => c.id == commander), "the commander never resolved");
             Assert.AreEqual(1, Me.commanderCasts[commander.ToString()], "Forge counts one cast from the command zone");
             yield return null;
-            StringAssert.Contains(Icons.Crown + "</color> +2", GameObject.Find("Player " + Me.id).GetComponent<TMPro.TextMeshProUGUI>().text);
+            // What the player sees, whatever the markup around it: the crown followed by the +2 tax.
+            var badge = GameObject.Find("Player " + Me.id).GetComponent<TMPro.TextMeshProUGUI>();
+            badge.ForceMeshUpdate();
+            StringAssert.Contains(Icons.Crown + " +2", badge.GetParsedText());
 
             // Concede (Forge's own): the game ends and the Victory / Defeat screen shows.
             Session.Concede();
             yield return WaitUntil(() => Session.GameOver != null, 30, "conceding did not end the game");
-            yield return new WaitForSecondsRealtime(1.5f);
-            Assert.IsNotNull(GameObject.Find("Game Over"), "the game-over screen shows");
+            // Victory / Defeat comes after the table's deliberate pause; the engine closing meanwhile is not an error.
+            yield return WaitUntil(() => GameObject.Find("Game Over") != null, 10, "the game-over screen shows");
+            Assert.IsNull(Session.FatalError, "the game end is not reported as a lost connection");
             yield return Screenshot("11-game-over");
         }
 
