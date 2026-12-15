@@ -21,8 +21,8 @@ handoff. Keep `DEVELOPMENT_STATUS.md` updated.
   Do not rebuild Forge's decision system in C#.
 - **Protocol:** JSON Lines over TCP on localhost (default port 7777). v1 = AI-only stream (`GameServer`),
   v2 = humans (`human/HumanGameServer`). Spec: `docs/PROTOCOL.md`. Extend it, don't replace it.
-- **Forge is vendored unchanged** in `vendor/forge/` (git-ignored, downloaded separately) **except our two
-  patches** in `patches/` (shared turns with individual life; per-turn life-loss cap). Apply with
+- **Forge is vendored unchanged** in `vendor/forge/` (git-ignored, downloaded separately) **except our three
+  patches** in `patches/` (shared turns with individual life; per-turn life-loss cap; free Commander mulligan). Apply with
   `bash tools/apply-forge-patches.sh` (Git Bash). Never edit Forge files directly — add a new numbered patch.
 - **Our content** (custom cards, boss emblems) lives in `content/custom_cards/` in Forge script format,
   loaded by `CustomContent.java`. Never mixed into Forge's folders.

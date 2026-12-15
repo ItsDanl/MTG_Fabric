@@ -38,3 +38,12 @@
 - Keep documentation and reports concise.
 - Stop after satisfying the assigned acceptance criteria.
 - Do not automatically begin another task.
+
+## Design package and agent collaboration (merged 2026-12-15)
+
+- Design references: `docs/design/MTG_FABRIC_GDD.md` (GDD v2.1, canonical), `DECISION_REGISTER.md`, `DESIGN_SYSTEM.md`, `MOCKUP_GUIDE.md`, `IMPLEMENTATION_HANDOFF_PLAN.md`; process: `docs/IMPLEMENTATION_ROADMAP.md`, `docs/ACCEPTANCE_CRITERIA.md`.
+- Progress: `docs/IMPLEMENTATION_STATUS.md` (current checkpoint) and `docs/CODEX_HANDOFF.md` (detailed dev log). Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Audits: `docs/audits/`.
+- Preserve hidden information, stable identities, legal decisions, existing features, Forge patches and user data. No copied Arena assets, unapproved dependencies or native rules rewrite.
+- Design approval is not implementation authorization. D40–D45 are pending; D06 is proposed; D16–D18 are not separately approved. Mockups are illustrative, not layouts.
+- One bounded task at a time: report plan, risks, files and tests before editing; record exact test commands and results after.
+- ChatGPT (design director) is reached through Dan's ChatGPT project "MTG Fabric — Game Design Studio"; prefix messages "Claude → ChatGPT" (or the agent's name). Its messages are reviews, not owner approval.

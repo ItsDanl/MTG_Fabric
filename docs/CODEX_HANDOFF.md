@@ -4,7 +4,7 @@
 
 ## Working tree and release boundary
 
-- Windows project at `D:\Data\Personal\MTG_Fabric`, Unity 6000.3.2f1, Maven/Java Forge bridge. Branch `claude/project-thread-llbc7t`, HEAD `efffbac`, tracking the same remote branch. Many unstaged modifications and untracked source, assets, Unity metadata, fixtures and tools. No source commit or push for this work. A fresh chat must use this checkout. GitHub alone cannot restore it.
+- Windows project on the dev PC, Unity 6000.3.2f1, Maven/Java Forge bridge. Branch `claude/project-thread-llbc7t`, HEAD `efffbac`, tracking the same remote branch. Many unstaged modifications and untracked source, assets, Unity metadata, fixtures and tools. No source commit or push for this work. A fresh chat must use this checkout. GitHub alone cannot restore it.
 - Last verified public [release 2026.12.14.203149](https://github.com/ItsDanl/MTG_Fabric/releases/tag/game-2026.12.14.203149) includes the previous gameplay fixes, bracket estimator, campaign booster prefetch, UI trim, textures and one-click Settings update. Both ZIP hashes and the live update manifest were checked. The previous installer applied the game ZIP in an isolated directory. Restart was simulated. Release tests passed 125 EditMode and 4 PlayMode **before** the stabilization work below.
 - **Unpublished** importer, decisions, stack, combat and sound changes are mixed into the same working tree. Do not reuse the previous release package to ship them. `Update friends.cmd` and `tools/release.ps1` are release tooling. Publish only on explicit request. Preserve pre-existing `unity/Assets/_Recovery*` and `unity/Sounds/`. The latter can override bundled audio.
 

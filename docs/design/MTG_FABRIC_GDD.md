@@ -1,6 +1,25 @@
-# MTG Fabric — GDD v2.0 working consolidation
+# MTG Fabric — Living GDD v2.1
 
-2026-12-15. Ready for owner-directed read-only audit, not blanket implementation. This addendum supersedes conflicting historical proposals below.
+2026-12-15 · Current project-context edition · Pre-production / M0 pending.
+
+## Current resume checkpoint and authority
+
+This standalone document is the current design reference for ChatGPT, Claude and future implementation agents. The owner retains final authority. The current checkpoint and consolidated requirements supersede conflicting historical planning text below; the preserved v1.1 baseline remains valuable for detailed requirements. Repository evidence determines implementation status, not mockups or historical assumptions.
+
+- All eleven conceptual design areas have been reviewed. D46–D95 are explicitly approved as recorded below. D40–D45 remain pending; early register gaps (including D06 proposed and D16–D18 not separately enumerated) must not be inferred as approvals from historical progress counts.
+- Current implementation agent: Claude, temporarily while Astra is unavailable. ChatGPT is design and technical reviewer. Astra may resume later from the same repository documentation. No engine migration or new project is authorized.
+- Owner intends Claude to operate the local machine and communicate directly in this ChatGPT conversation via browser/keyboard interaction. This is an owner-described workflow, not a verified automatic integration. Claude should prefix reports `Claude → ChatGPT`; self-identification does not authenticate the sender or confer owner approval. ChatGPT cannot independently inspect local actions unless evidence is supplied.
+- Next task: safely integrate the supplied handoff documentation (merge existing instructions, never blindly overwrite), then perform M0 read-only repository audit. No production implementation, dependency installation, engine version change or destructive operation is authorized by this document. Owner approval is required before implementation and major scope/architecture changes.
+- Record revision, working-tree status, observed files/symbols, existing features, gaps, tests and results, blockers and proposed next bounded task. Send audit report to ChatGPT for review; stop and await owner authorization. Do not expose credentials or unrelated private information.
+- Persist decisions and reports in `docs/AGENT_EXCHANGE.md` and `docs/IMPLEMENTATION_STATUS.md`; use `AGENTS.md` for shared instructions and `CLAUDE.md` for Claude-specific entry instructions. Keep one active implementation agent; no conflicting concurrent edits. On switching agents, read current status, Git revision, outstanding changes and relevant design requirements before continuing.
+- Handoff archive: `MTG_Fabric_Complete_Handoff.zip` (documentation-only alternative also exists). Replace its canonical GDD at `docs/design/MTG_FABRIC_GDD.md` with this edition after reviewing local changes. The archive itself is not revised by this standalone update.
+- No local repository audit, Unity compilation, gameplay tests or production code changes have been verified by ChatGPT. Artistic references are illustrative; Living Stack has schematic studies but no dedicated completed artistic render. Exact dimensions, timings, performance targets, provider access and event coverage remain provisional.
+
+## Implementation roadmap (proposed, audit may revise)
+
+M0 repository audit; M1 shared visual foundation; M2 battlefield; M3 gameplay interaction and Living Stack; M4 combat and audiovisual effects; M5 application and personalization; M6 deck-building suite; M7 cooperative campaign; M8 integration and polish. First playable target: polished Commander match preserving existing Forge gameplay. Accessibility, performance and testing apply throughout. Work one owner-approved bounded task at a time.
+
+## Approved recent decision register
 
 | ID | Status | Choice | Requirement |
 |---|---|---|---|
@@ -410,3 +429,9 @@ Current stage: final design consolidation after visual identity approval (D31–
 -   1.0 --- Approved D23-C, D24-B, D25-C, D26-C, D27-C, D28-B, D29-C, D30-C and project-wide principles. Recorded proposed specifications, benchmarks and unresolved dependencies. Next: final visual identity. No code changes or tests.
 
 -   1.1 --- Approved D31-C, D32-C, D33-C, D34-C, D35-C, D36-A, D37-C, D38-C, D39-C. Recorded modern iconography override, owner artistic preference, candidate visual tokens and consolidation plan. Next: mockups and bounded handoff planning. No code changes or tests.
+
+
+## Consolidation change log (current)
+
+- 2.0 — Working consolidation in the complete handoff archive; preserved v1.1 and added approved D46–D95, pending personalization reconciliation and consolidated requirements.
+- 2.1 — Standalone project-context edition; recorded Claude/ChatGPT collaboration, future Astra resumption, current M0 checkpoint, authority boundaries and proposed roadmap. No new feature approvals or implementation claims. Historical baseline retained.
