@@ -1068,10 +1068,10 @@ namespace MTGFabric.UI
         string floatTriedFor = "";
 
         /// <summary>
-        /// Floating mana pays first, as in Arena: while Forge asks you to pay a mana cost and your pool holds mana the
-        /// cost can use, it is spent (one mana per step, through Forge's own pool action, which refuses what doesn't
-        /// fit). Before, floating mana sat in a small button under your portrait that was easy to miss, so spells
-        /// tapped fresh lands or seemed unpayable.
+        /// Floating mana pays first, as in Arena, when that takes no choice away (<see cref="FloatingMana.Pick"/>):
+        /// one mana per step, through Forge's own pool action, which refuses what doesn't fit. Before, floating mana
+        /// sat in a small button under your portrait that was easy to miss, so spells tapped fresh lands or seemed
+        /// unpayable. Ambiguous spends stay with the player (the pool's chips).
         /// </summary>
         void SpendFloatingMana()
         {
@@ -1084,9 +1084,7 @@ namespace MTGFabric.UI
             // Try each pool colour once per (cost, pool) situation: a refusal changes nothing, so it is not repeated.
             string situation = cost + "|" + string.Join(",", me.manaPool.Select(kv => kv.Key + kv.Value));
             if (situation == floatTriedFor) return;
-            bool generic = System.Text.RegularExpressions.Regex.IsMatch(cost, @"\{(\d+|X)\}");
-            string pick = me.manaPool.Keys.FirstOrDefault(k => cost.Contains("{" + k + "}") || cost.Contains(k + "/") || cost.Contains("/" + k + "}"))
-                          ?? (generic ? (me.manaPool.ContainsKey("C") ? "C" : me.manaPool.Keys.FirstOrDefault()) : null);
+            string pick = FloatingMana.Pick(cost, me.manaPool);
             floatTriedFor = situation;
             if (pick != null) session.UseMana(pick);
         }

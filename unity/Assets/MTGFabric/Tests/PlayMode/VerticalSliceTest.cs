@@ -698,6 +698,34 @@ namespace MTGFabric.Tests
             Assert.IsFalse(Session.State.players.SelectMany(p => p.battlefield).Any(c => c.IsCreature && c.tapped));
         }
 
+        [UnityTest]
+        public IEnumerator FloatingManaChoiceStaysWithThePlayer()
+        {
+            yield return LoadScenario("24-floating-mana-choice");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            Assert.AreEqual(1, Me.manaPool["R"]);
+            Assert.AreEqual(1, Me.manaPool["G"]);
+            ClickCardWidget(Me.hand.Single(c => c.name == "Myr Servitor").id);
+            yield return WaitUntil(() => Session.Prompt?.payingMana == true, 5, "Payment");
+            // {1} from red or green is a real choice (keep green for the next spell?): nothing is spent for you.
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.AreEqual(2, Me.manaPool.Values.Sum(), "the table spent floating mana the player had to choose");
+            Assert.IsTrue(Session.Prompt?.payingMana == true);
+            var chips = GameObject.Find("Mana Pool").GetComponentsInChildren<Button>();
+            Assert.AreEqual(2, chips.Length);
+            Assert.IsTrue(chips.All(b => b.interactable));
+            ClickButton("Spend G");
+            yield return WaitUntil(() =>
+            {
+                if (Session.State.stack.Count > 0 && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled)
+                    Session.PressOk(); // pass priority so the Servitor resolves
+                return Me.battlefield.Any(c => c.name == "Myr Servitor");
+            }, 10, "Myr Servitor resolves");
+            Assert.IsFalse(Me.manaPool.ContainsKey("G"));
+            Assert.AreEqual(1, Me.manaPool["R"], "the red the player kept is still floating");
+            Assert.IsFalse(Me.battlefield.Single(c => c.name == "Llanowar Elves").tapped);
+        }
+
         IEnumerator StartFreshGame(string myDeck, string aiDeck)
         {
             yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "FabricApp did not start");

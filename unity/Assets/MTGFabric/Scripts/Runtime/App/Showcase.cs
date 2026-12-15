@@ -146,7 +146,7 @@ namespace MTGFabric.App
             }
             if (ok == "auto" || text.StartsWith("pay ") || text.Contains("pay the mana"))
             {
-                // (Floating mana is spent by the table itself before this: see TableScreen.SpendFloatingMana.)
+                // (Unambiguous floating mana is spent by the table itself before this: see FloatingMana.Pick.)
                 session.PressOk();
                 return;
             }
