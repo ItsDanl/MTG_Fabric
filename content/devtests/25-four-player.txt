@@ -1,0 +1,13 @@
+[metadata]
+Name:Four-player Commander lifecycle
+Description:Four seats. Bolt the third seat (out, the game goes on), pass a full round, then Flame Rift ends it: Victory.
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=4
+p2life=3
+p3life=4
+p0hand=Lightning Bolt;Flame Rift
+p0battlefield=Mountain;Mountain

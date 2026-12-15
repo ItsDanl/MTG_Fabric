@@ -726,6 +726,85 @@ namespace MTGFabric.Tests
             Assert.IsFalse(Me.battlefield.Single(c => c.name == "Llanowar Elves").tapped);
         }
 
+        /// <summary>
+        /// Four-seat Commander through the real engine and table: one seat is knocked out mid-game (the game goes on,
+        /// its turn is skipped), a full round passes, then the last two opponents fall at once: Victory, not
+        /// "connection lost", even though the engine closes right after.
+        /// </summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator FourPlayerCommanderLifecycle()
+        {
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            var setup = MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                new[] { deck("eldrazi-kozilek"), deck("eldrazi-kozilek"), deck("eldrazi-kozilek") });
+            setup.dev = true;
+            setup.board = Path.Combine(root, "content/devtests/25-four-player.txt");
+            FabricApp.Instance.StartGame(setup);
+            yield return WaitUntil(() => Me != null && Me.hand.Any(c => c.name == "Flame Rift") && Session.State.players.Count == 4
+                && Session.State.players.Skip(1).All(p => p.life <= 4), StartupTimeout,
+                () => $"four-seat board. Prompt: {Session?.Prompt?.message} | OK: {Session?.Buttons.ok.label}/{Session?.Buttons.ok.enabled}"
+                    + $" | request: {Session?.PendingRequest?.kind} {Session?.PendingRequest?.title} {Session?.PendingRequest?.message} | players: {Session?.State?.players.Count}");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            var seats = Session.State.players.Select(p => p.id).ToList();
+            Assert.AreEqual(Me.id, seats[0]);
+            foreach (int id in seats) Assert.IsNotNull(GameObject.Find("Player " + id), "a panel for every seat");
+            int startTurn = Session.State.turn;
+
+            // Bolt the third seat, across the table (once Forge marks it playable and the board has settled, as in
+            // LoadScenario: a click while the placed cards still fly in is not a cast).
+            int bolt = Me.hand.Single(c => c.name == "Lightning Bolt").id;
+            yield return WaitUntil(() => Session.HighlightFor(bolt) == CardHighlight.Playable, 10, "Bolt playable");
+            yield return new WaitForSecondsRealtime(1.4f);
+            ClickCardWidget(bolt);
+            yield return WaitUntil(() => Session.Selection.selectablePlayerIds.Contains(seats[2]), 5, "Bolt asks for a target");
+            GameObject.Find("Player " + seats[2]).GetComponent<Button>().onClick.Invoke();
+            yield return WaitUntil(() =>
+            {
+                if (Session.Prompt?.payingMana == true && Session.Buttons.ok.enabled) Session.PressOk(); // Auto-pay
+                else if (Session.State.stack.Count > 0 && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled)
+                    Session.PressOk();
+                return Session.FindPlayer(seats[2])?.lost == true;
+            }, 15, "the third seat is out");
+            Assert.IsNull(Session.GameOver, "one seat out does not end a four-player game");
+            Assert.AreEqual(3, Session.State.players.Count(p => !p.lost));
+
+            // A full round: the two remaining opponents take their turns, the knocked-out seat is skipped.
+            var activeSeen = new System.Collections.Generic.HashSet<int>();
+            float deadline = Time.realtimeSinceStartup + 120;
+            while (!(Session.State.activePlayerId == Me.id && Session.State.turn > startTurn && Session.State.phase.StartsWith("MAIN")))
+            {
+                Assert.Less(Time.realtimeSinceStartup, deadline, "the round never came back to you");
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                activeSeen.Add(Session.State.activePlayerId);
+                if (!AnswerOpenDialog() && Session.Buttons.ok.enabled && Session.PendingRequest == null) Session.PressOk();
+                yield return new WaitForSecondsRealtime(0.3f);
+            }
+            Assert.IsTrue(activeSeen.Contains(seats[1]) && activeSeen.Contains(seats[3]), "both remaining opponents had a turn");
+            Assert.IsFalse(activeSeen.Contains(seats[2]), "the knocked-out seat has no turn");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true
+                && Me.battlefield.Count(c => c.name == "Mountain" && !c.tapped) == 2, 10, "your main phase, Mountains untapped");
+
+            // Flame Rift: 4 damage to each player. Both opponents at 4 fall together.
+            int rift = Me.hand.Single(c => c.name == "Flame Rift").id;
+            yield return WaitUntil(() => Session.HighlightFor(rift) == CardHighlight.Playable, 10, "Flame Rift playable");
+            yield return new WaitForSecondsRealtime(0.6f);
+            ClickCardWidget(rift);
+            yield return WaitUntil(() =>
+            {
+                if (Session.Prompt?.payingMana == true && Session.Buttons.ok.enabled) Session.PressOk();
+                else if (Session.State.stack.Count > 0 && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled)
+                    Session.PressOk();
+                return Session.GameOver != null;
+            }, 20, "the game ends");
+            Assert.IsFalse(Session.GameOver.draw);
+            Assert.AreEqual(Me.name, Session.GameOver.winner);
+            yield return WaitUntil(() => GameObject.Find("Game Over") != null, 10, "the Victory screen shows");
+            Assert.IsNull(Session.FatalError, "the game end is not reported as a lost connection");
+            yield return Screenshot("25-four-player-victory");
+        }
+
         IEnumerator StartFreshGame(string myDeck, string aiDeck)
         {
             yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "FabricApp did not start");
