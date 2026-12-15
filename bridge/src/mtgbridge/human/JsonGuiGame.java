@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import forge.LobbyPlayer;
-import forge.card.MagicColor;
 import forge.deck.CardPool;
 import forge.game.GameEntityView;
 import forge.game.GameView;
@@ -813,7 +812,8 @@ public class JsonGuiGame extends AbstractGuiGame {
                 GameView gv = getGameView();
                 for (StackItemView s : gv.getStack()) if (s.getId() == a.get("stackId").getAsInt()) controller.selectStackItem(s);
             }
-            case "useMana" -> controller.useMana(MagicColor.fromName(a.get("color").getAsString()));
+            // ManaAtom codes, as Forge's own mana pool buttons send (MagicColor's colorless is 0, which matches nothing).
+            case "useMana" -> controller.useMana(forge.card.mana.ManaAtom.fromName(a.get("color").getAsString()));
             case "undo" -> controller.undoLastAction();
             case "alphaStrike" -> controller.alphaStrike();
             case "concede" -> controller.concede();

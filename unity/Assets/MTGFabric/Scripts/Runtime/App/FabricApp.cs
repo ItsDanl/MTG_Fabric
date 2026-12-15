@@ -279,7 +279,8 @@ namespace MTGFabric.App
                     case ServerStatus.Ready when !connectStarted:
                         Connect("127.0.0.1", server.Port);
                         break;
-                    case ServerStatus.Exited when session == null || (session.GameOver == null && session.FatalError == null):
+                    // (Not while its last messages, "gameOver" among them, are still being played out on the table.)
+                    case ServerStatus.Exited when session == null || (session.GameOver == null && session.FatalError == null && !session.HasUnread):
                         ShowError("The Forge rules engine stopped", "Exit code " + server.ExitCode + ".\n\n" + server.Tail);
                         server = null;
                         return;

@@ -177,10 +177,13 @@ public class StateJson {
         }
 
         // Mana pool (floating mana), e.g. {"G": 2, "C": 1}. Needed for manual mana tapping.
+        // Forge keys the pool by ManaAtom codes (colorless = ManaAtom.COLORLESS), not MagicColor's (colorless = 0):
+        // reading it with MagicColor's codes hid colorless floating mana (Sol Ring, Wastes...) from the table.
         JsonObject pool = new JsonObject();
-        for (byte color : forge.card.MagicColor.WUBRGC) {
-            int n = p.getMana(color);
-            if (n > 0) pool.addProperty(forge.card.MagicColor.toShortString(color), n);
+        String[] names = { "W", "U", "B", "R", "G", "C" };
+        for (int i = 0; i < forge.card.mana.ManaAtom.MANATYPES.length; i++) {
+            int n = p.getMana(forge.card.mana.ManaAtom.MANATYPES[i]);
+            if (n > 0) pool.addProperty(names[i], n);
         }
         o.add("manaPool", pool);
         o.add("battlefield", cards(p.getBattlefield(), viewers));

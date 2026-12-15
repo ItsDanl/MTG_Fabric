@@ -72,6 +72,8 @@ namespace MTGFabric.Game
         public bool IsConnected => connection.Status == ConnectionStatus.Connected && FatalError == null;
 
         /// <summary>The connection dropped during the game, and the server gave this seat a token to come back with.</summary>
+        /// <summary>Messages received but not applied yet (the table is pacing them).</summary>
+        public bool HasUnread => !connection.Incoming.IsEmpty;
         public bool CanRejoin => connection.Status == ConnectionStatus.Closed && GameOver == null && Hello?.token != null;
 
         /// <summary>The message that takes this seat back on a new connection.</summary>
@@ -136,7 +138,10 @@ namespace MTGFabric.Game
                     break;
                 }
             }
-            if (connection.Status == ConnectionStatus.Closed && FatalError == null && GameOver == null)
+            // A closed socket is only a lost connection once everything it delivered has been shown. The server sends
+            // "gameOver" and exits half a second later; while the table is still pacing the last combat, that message
+            // waits in the queue, and calling the closed socket "lost" then kicked players out of a game they had won.
+            if (connection.Status == ConnectionStatus.Closed && FatalError == null && GameOver == null && !HasUnread)
             {
                 FatalError = connection.CloseReason ?? "Disconnected from the Forge server.";
                 PendingRequest = null;

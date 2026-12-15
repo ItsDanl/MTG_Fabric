@@ -59,6 +59,7 @@ namespace MTGFabric.UI
         Outline bannerEdge;
         bool awaitingMe;
         string lastBannerText = "";
+        Image bannerInfo;
         string promptDetails = ""; // Forge's full prompt, shown on hover when the banner shortened it
         int bannerTurn = -1;
         HoverPreview preview;
@@ -355,7 +356,14 @@ namespace MTGFabric.UI
             Ui.Stretch(promptText.rectTransform, 24, 10, 24, 10);
             promptText.overflowMode = TextOverflowModes.Overflow;
             promptText.lineSpacing = -6;
-            Tooltip.Attach(promptBanner.GetComponent<Image>(), "");
+            // The banner never takes clicks (it sits over the battlefield, where you click the cards it asks for): the
+            // full text hangs on a small "i" at its right end instead, shown only when the banner shortened Forge's words.
+            bannerInfo = Ui.Round(Ui.Panel(promptBanner, "More", new Color(1, 1, 1, 0.12f)));
+            bannerInfo.rectTransform.anchorMin = bannerInfo.rectTransform.anchorMax = new Vector2(1, 0.5f);
+            bannerInfo.rectTransform.sizeDelta = new Vector2(24, 24);
+            bannerInfo.rectTransform.anchoredPosition = new Vector2(-18, 0);
+            Ui.Stretch(Ui.Text(bannerInfo.transform, "<b>i</b>", 16, Theme.Text, TextAlignmentOptions.Center).rectTransform);
+            Tooltip.Attach(bannerInfo, "");
             promptBanner.gameObject.SetActive(false);
 
             // The stack: floats at the right edge, only while something is on it.
@@ -1003,7 +1011,11 @@ namespace MTGFabric.UI
             else if (h.Kind == "TURN")
                 text = "<color=#E2C275><size=12><cspace=2>" + ShortNames(h.Text).ToUpperInvariant() + "</cspace></size></color>";
             else if (h.Kind != null)
-                text = "<color=#5D6575>" + Icons.Game(LogIcon(h.Kind)) + "</color> <color=#AEB5C2><size=13>" + Icons.Symbols(ShortNames(h.Text)) + "</size></color>";
+            {
+                // Forge's log in plain words ("X attacks Y with A and B", "You: 40 → 36 life (−4)"): see LogText.
+                string plain = MTGFabric.Game.LogText.Rewrite(h.Kind, h.Text, h.Card?.name);
+                text = "<color=#5D6575>" + Icons.Game(LogIcon(h.Kind)) + "</color> <color=#C3C9D4>" + Icons.Symbols(ShortNames(plain)) + "</color>";
+            }
             else
                 text = h.Text;
             var t = Ui.Text(historyContent, text, 14, Theme.Text);
@@ -1044,6 +1056,32 @@ namespace MTGFabric.UI
         {
             int i = playerName.IndexOf(" (", System.StringComparison.Ordinal);
             return i > 0 ? playerName.Substring(0, i) : playerName;
+        }
+
+        string floatTriedFor = "";
+
+        /// <summary>
+        /// Floating mana pays first, as in Arena: while Forge asks you to pay a mana cost and your pool holds mana the
+        /// cost can use, it is spent (one mana per step, through Forge's own pool action, which refuses what doesn't
+        /// fit). Before, floating mana sat in a small button under your portrait that was easy to miss, so spells
+        /// tapped fresh lands or seemed unpayable.
+        /// </summary>
+        void SpendFloatingMana()
+        {
+            var me = session.Me;
+            string msg = session.Prompt?.message ?? "";
+            int at = msg.IndexOf("Pay Mana Cost:", System.StringComparison.Ordinal);
+            if (me == null || at < 0 || me.manaPool.Count == 0 || !session.IsConnected || session.GameOver != null) return;
+            if (session.Prompt.playerId >= 0 && !session.MyPlayerIds.Contains(session.Prompt.playerId)) return;
+            string cost = msg.Substring(at);
+            // Try each pool colour once per (cost, pool) situation: a refusal changes nothing, so it is not repeated.
+            string situation = cost + "|" + string.Join(",", me.manaPool.Select(kv => kv.Key + kv.Value));
+            if (situation == floatTriedFor) return;
+            bool generic = System.Text.RegularExpressions.Regex.IsMatch(cost, @"\{(\d+|X)\}");
+            string pick = me.manaPool.Keys.FirstOrDefault(k => cost.Contains("{" + k + "}") || cost.Contains(k + "/") || cost.Contains("/" + k + "}"))
+                          ?? (generic ? (me.manaPool.ContainsKey("C") ? "C" : me.manaPool.Keys.FirstOrDefault()) : null);
+            floatTriedFor = situation;
+            if (pick != null) session.UseMana(pick);
         }
 
         void RefreshPrompt()
@@ -1108,7 +1146,11 @@ namespace MTGFabric.UI
             float width = Mathf.Clamp(promptText.GetPreferredValues(text, 9999, 0).x + 52, 320, 960);
             promptBanner.sizeDelta = new Vector2(width, promptText.GetPreferredValues(text, width - 48, 0).y + 22);
             // Hover the banner for Forge's whole text when it was shortened.
-            promptBanner.GetComponent<Tooltip>().Text = promptDetails.Length > 0 ? Icons.Symbols(promptDetails) : null;
+            bannerInfo.GetComponent<Tooltip>().Text = promptDetails.Length > 0 ? Icons.Symbols(promptDetails) : null;
+            bannerInfo.gameObject.SetActive(promptDetails.Length > 0);
+            if (promptDetails.Length > 0) promptBanner.sizeDelta += new Vector2(40, 0); // room for the "i"
+
+            SpendFloatingMana();
 
             var b = session.Buttons;
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen && session.Me?.lost != true;
@@ -2590,14 +2632,15 @@ namespace MTGFabric.UI
             {
                 var pool = Ui.Rect(myInfoBar, "Mana Pool");
                 Ui.Anchor(pool, 0, 0, 1, 0);
-                pool.sizeDelta = new Vector2(0, 30);
-                pool.anchoredPosition = new Vector2(0, -20); // just under the badge
+                pool.sizeDelta = new Vector2(0, 36);
+                pool.anchoredPosition = new Vector2(0, -14); // just under the badge, on screen
                 Ui.HRow(pool, 4, 0, TextAnchor.MiddleCenter);
                 foreach (var kv in me.manaPool)
                 {
                     string color = kv.Key;
-                    var b = Ui.Button(pool, kv.Value + " " + Icons.ManaCost("{" + color + "}"), () => session.UseMana(color), 16);
-                    Ui.Size(b, 48);
+                    var b = Ui.Button(pool, kv.Value + " " + Icons.ManaCost("{" + color + "}"), () => session.UseMana(color), 20);
+                    Ui.Size(b, 64);
+                    Tooltip.Attach(b.GetComponent<Image>(), "<b>Floating mana</b>\nSpent first when you pay a cost. Click to spend it now.");
                 }
             }
 

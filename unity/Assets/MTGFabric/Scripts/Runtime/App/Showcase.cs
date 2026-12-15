@@ -52,6 +52,7 @@ namespace MTGFabric.App
         readonly HashSet<string> tried = new HashSet<string>();
         int landTurn = -1;
         int nudges;
+        static readonly bool Float = Environment.GetEnvironmentVariable("MTGFABRIC_FLOAT") == "1";
 
         public Autopilot(GameSession session)
         {
@@ -143,7 +144,12 @@ namespace MTGFabric.App
                 session.PressOk();
                 return;
             }
-            if (ok == "auto" || text.StartsWith("pay ") || text.Contains("pay the mana")) { session.PressOk(); return; }
+            if (ok == "auto" || text.StartsWith("pay ") || text.Contains("pay the mana"))
+            {
+                // (Floating mana is spent by the table itself before this: see TableScreen.SpendFloatingMana.)
+                session.PressOk();
+                return;
+            }
             var cards = sel.selectableCardIds.Where(id => !sel.chosenIds.Contains(id)).ToList();
             var players = sel.selectablePlayerIds;
             if (sel.min > 0 || (cards.Count > 0 || players.Count > 0) && !MyMain())
@@ -167,6 +173,14 @@ namespace MTGFabric.App
                 var spells = options.Except(lands).ToList();
                 int pick = 0;
                 if (lands.Count > 0 && landTurn != s.turn) { pick = lands[0]; landTurn = s.turn; }
+                else if (spells.Count > 0 && Float && !tried.Contains("float" + s.turn))
+                {
+                    // Float mana first (tap a land with priority), then cast: the pool must pay for it.
+                    tried.Add("float" + s.turn);
+                    var land = me.battlefield.FirstOrDefault(c => !c.tapped && (c.typeLine ?? "").Contains("Land"));
+                    if (land != null) { session.ClickCard(land.id); decidedFor = null; return; }
+                    pick = spells[0];
+                }
                 else if (spells.Count > 0) pick = spells[0];
                 if (pick != 0) { tried.Add(s.turn + ":" + pick); if (UI.TableScreen.PlayFromHand != null) UI.TableScreen.PlayFromHand(pick); else session.ClickCard(pick); return; }
             }
