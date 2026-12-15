@@ -1,0 +1,16 @@
+[metadata]
+Name:Four-player inspector
+Description:Long-text cards on every seat and in hand, to check the card inspector stays on screen wherever it opens.
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p2life=40
+p3life=40
+p0hand=Teferi's Protection;Smothering Tithe;Sakashima the Impostor;Lightning Bolt
+p0battlefield=Nissa, Who Shakes the World;Doubling Season;Forest;Forest
+p1battlefield=Kozilek, the Great Distortion;Smothering Tithe
+p2battlefield=Sakashima the Impostor;Doubling Season
+p3battlefield=Nissa, Who Shakes the World;Smothering Tithe

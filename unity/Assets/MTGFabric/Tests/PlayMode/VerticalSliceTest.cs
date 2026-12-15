@@ -805,6 +805,128 @@ namespace MTGFabric.Tests
             yield return Screenshot("25-four-player-victory");
         }
 
+        /// <summary>
+        /// The coin toss must not sit over its own answer: while Forge asks (Play / Keep, or with four seats who
+        /// starts), every answer button is the first thing under the pointer, during the flip and after it.
+        /// </summary>
+        [UnityTest, Timeout(240000)]
+        public IEnumerator CoinTossLeavesTheAnswerClickable([Values(2, 4)] int seats)
+        {
+            yield return SetGameViewSize(1920, 1080);
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            FabricApp.Instance.StartGame(MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                Enumerable.Repeat(deck("eldrazi-kozilek"), seats - 1)));
+            yield return WaitUntil(() => Me != null && AnswerButtons().Any(), StartupTimeout, "no opening question");
+            Debug.Log("[slice] screen " + Screen.width + "x" + Screen.height + ", asked: " + Session.Prompt?.message + " | " + string.Join(", ", AnswerButtons().Select(b => b.name)) + " OK=" + Session.Buttons.ok.label);
+            yield return new WaitForSecondsRealtime(0.4f); // mid-flip
+            AssertAnswersOnTop("during the coin flip");
+            yield return Screenshot("coin-toss-flip");
+            yield return new WaitForSecondsRealtime(2f); // landed (and faded, when someone else won)
+            AssertAnswersOnTop("after the coin landed");
+            yield return Screenshot("coin-toss-landed");
+            Session.Concede();
+        }
+
+        static System.Collections.Generic.IEnumerable<Button> AnswerButtons() =>
+            UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+                .Where(b => b.isActiveAndEnabled && b.interactable && (b.name.StartsWith("Decision") || b.name.StartsWith("Question") || b.name.StartsWith("Starter")));
+
+        void AssertAnswersOnTop(string when)
+        {
+            // Nor may the coin cover the question's words (it is drawn above the table's views).
+            var coin = GameObject.Find("Coin Holder");
+            var question = GameObject.Find("Question");
+            if (coin != null && question != null && coin.activeInHierarchy && question.activeInHierarchy)
+                Assert.IsFalse(WorldRect((RectTransform)coin.transform).Overlaps(WorldRect((RectTransform)question.transform)),
+                    $"the coin {WorldRect((RectTransform)coin.transform)} covers the question {WorldRect((RectTransform)question.transform)} {when}");
+            var buttons = AnswerButtons().ToList();
+            if (coin != null && coin.activeInHierarchy)
+                foreach (var b in buttons)
+                    Assert.IsFalse(WorldRect((RectTransform)coin.transform).Overlaps(WorldRect((RectTransform)b.transform)), $"the coin covers '{b.name}' {when}");
+            Assert.IsNotEmpty(buttons, "no answer on screen " + when + ". Prompt: " + Session.Prompt?.message + " | OK: "
+                + Session.Buttons.ok.label + "/" + Session.Buttons.ok.enabled + " | Cancel: " + Session.Buttons.cancel.label + "/" + Session.Buttons.cancel.enabled
+                + " | request: " + Session.PendingRequest?.kind + " | buttons: " + string.Join(", ",
+                    UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b => b.isActiveAndEnabled && b.interactable).Select(b => b.name)));
+            foreach (var b in buttons)
+            {
+                var data = new PointerEventData(EventSystem.current)
+                    { position = RectTransformUtility.WorldToScreenPoint(null, ((RectTransform)b.transform).TransformPoint(((RectTransform)b.transform).rect.center)) };
+                var hits = new System.Collections.Generic.List<RaycastResult>();
+                EventSystem.current.RaycastAll(data, hits);
+                var top = hits.FirstOrDefault().gameObject;
+                Assert.IsTrue(top != null && top.transform.IsChildOf(b.transform),
+                    $"'{b.name}' is covered by '{(top == null ? "nothing" : top.name)}' {when}");
+            }
+        }
+
+        /// <summary>The card inspector opened over any card, on any of four seats or in hand, stays inside the screen.</summary>
+        [UnityTest, Timeout(240000)]
+        public IEnumerator FourPlayerInspectorStaysOnScreen([Values(1920, 1280, 1440)] int width)
+        {
+            // 1920x1080 and 1280x720 (the targets, both 16:9) and 1440x900 (16:10: the UI then scales by width).
+            int height = width == 1440 ? 900 : width * 9 / 16;
+            yield return SetGameViewSize(width, height);
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            var setup = MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                new[] { deck("eldrazi-kozilek"), deck("eldrazi-kozilek"), deck("eldrazi-kozilek") });
+            setup.dev = true;
+            setup.board = Path.Combine(root, "content/devtests/26-four-player-inspector.txt");
+            FabricApp.Instance.StartGame(setup);
+            yield return WaitUntil(() => Me != null && Me.hand.Any(c => c.name == "Teferi's Protection") && Session.State.players.Count == 4
+                && Session.State.players.All(p => p.battlefield.Count >= 2), StartupTimeout, "four-seat board");
+            yield return new WaitForSecondsRealtime(1.4f);
+            var canvas = (RectTransform)GameObject.Find("Table").GetComponentInParent<Canvas>().rootCanvas.transform;
+            var screen = WorldRect(canvas);
+            var cards = Session.State.players.SelectMany(p => p.battlefield).Concat(Me.hand).Select(c => c.id).ToList();
+            var problems = new System.Collections.Generic.List<string>();
+            foreach (int id in cards)
+            {
+                var widget = FindCardWidget("Table", id);
+                if (widget == null) continue; // grouped into a pile (e.g. lands)
+                var data = new PointerEventData(EventSystem.current) { position = RectTransformUtility.WorldToScreenPoint(null, widget.transform.position) };
+                ExecuteEvents.Execute(widget, data, ExecuteEvents.pointerEnterHandler);
+                yield return null;
+                yield return null;
+                var preview = GameObject.Find("Hover Preview");
+                if (preview != null)
+                    foreach (var r in preview.GetComponentsInChildren<RectTransform>().Where(r => r.gameObject.activeInHierarchy && r.rect.width > 1 && r.name != "Shadow"))
+                        // (the soft drop shadow may bleed past the edge: it is not content)
+                    {
+                        var box = WorldRect(r);
+                        if (box.xMin < screen.xMin - 1 || box.xMax > screen.xMax + 1 || box.yMin < screen.yMin - 1 || box.yMax > screen.yMax + 1)
+                            { problems.Add($"{Session.FindCard(id)?.name}: '{r.name}' {box} outside {screen}"); break; }
+                    }
+                if (problems.Count == 1 && problems[0].StartsWith(Session.FindCard(id)?.name ?? "?")) yield return Screenshot("inspector-clipped");
+                ExecuteEvents.Execute(widget, data, ExecuteEvents.pointerExitHandler);
+                yield return null;
+            }
+            Assert.IsEmpty(problems, string.Join("\n", problems));
+        }
+
+        /// <summary>The Game view's size (the screen the UI lays out for); checked, since batch mode may not honour it.</summary>
+        static IEnumerator SetGameViewSize(int width, int height)
+        {
+#if UNITY_EDITOR
+            UnityEditor.PlayModeWindow.SetCustomRenderingResolution((uint)width, (uint)height, "MTG Fabric test");
+#endif
+            yield return null;
+            yield return null;
+            Debug.Log($"[slice] screen {Screen.width}x{Screen.height} (asked {width}x{height})");
+            Assert.AreEqual(width, Screen.width, "screen width");
+            Assert.AreEqual(height, Screen.height, "screen height");
+        }
+
+        static Rect WorldRect(RectTransform r)
+        {
+            var c = new Vector3[4];
+            r.GetWorldCorners(c);
+            return Rect.MinMaxRect(c[0].x, c[0].y, c[2].x, c[2].y);
+        }
+
         IEnumerator StartFreshGame(string myDeck, string aiDeck)
         {
             yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "FabricApp did not start");
@@ -927,7 +1049,8 @@ namespace MTGFabric.Tests
         static IEnumerator Screenshot(string name)
         {
             string dir = Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS");
-            if (string.IsNullOrEmpty(dir)) yield break;
+            // Batch mode never reaches the end of a frame (WaitForEndOfFrame would hang the run): no screenshots there.
+            if (string.IsNullOrEmpty(dir) || Application.isBatchMode) yield break;
             yield return new WaitForSecondsRealtime(0.3f);
             yield return new WaitForEndOfFrame();
             Directory.CreateDirectory(dir);
