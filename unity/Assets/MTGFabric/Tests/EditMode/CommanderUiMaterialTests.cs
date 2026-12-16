@@ -1,3 +1,6 @@
+using System;
+using System.Reflection;
+using Object = UnityEngine.Object;
 using MTGFabric.UI;
 using NUnit.Framework;
 using UnityEngine;
@@ -65,6 +68,43 @@ namespace MTGFabric.Tests
                 Object.DestroyImmediate(swatch);
                 Object.DestroyImmediate(texture);
             }
+        }
+    }
+
+    public class CommanderEnamelSwatchTests
+    {
+        [Test]
+        public void FallbackIsAQuietDeterministicTileRatherThanADirectionalGradient()
+        {
+            var method = typeof(CommanderUiMaterial).GetMethod("BrushedPixels", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.NotNull(method);
+            var grain = (Color32[])method.Invoke(null, null);
+            CollectionAssert.AreEqual(grain, (Color32[])method.Invoke(null, null));
+            Assert.AreEqual(64 * 64, grain.Length);
+            int min = 255, max = 0, sum = 0, dx = 0, dy = 0, seam = 0;
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 64; x++)
+                {
+                    var pixel = grain[64 * y + x];
+                    Assert.AreEqual(pixel.r, pixel.g);
+                    Assert.AreEqual(pixel.g, pixel.b);
+                    min = Math.Min(min, pixel.a);
+                    max = Math.Max(max, pixel.a);
+                    sum += pixel.a;
+                    int h = Math.Abs(pixel.a - grain[64 * y + ((x + 1) & 63)].a);
+                    dx += h;
+                    dy += Math.Abs(pixel.a - grain[64 * ((y + 1) & 63) + x].a);
+                    if (x == 63) seam += h;
+                }
+            Assert.That(max - min, Is.GreaterThan(128));
+            Assert.That(sum / (double)grain.Length, Is.InRange(50, 80));
+            Assert.That(dx, Is.LessThan(dy)); // fine horizontal brushing
+            Assert.That(seam / 64.0, Is.InRange(dx / 4096.0 * 0.75, dx / 4096.0 * 1.25));
+
+            var overlayAlpha = (float)typeof(CommanderUiMaterial).GetField("Opacity", BindingFlags.Static | BindingFlags.NonPublic)
+                .GetRawConstantValue();
+            // Dark Theme.Panel lift is bounded to six 8-bit levels even at the brightest fleck.
+            Assert.Less((210 - 20) * overlayAlpha * max / 255.0, 6.0);
         }
     }
 }
