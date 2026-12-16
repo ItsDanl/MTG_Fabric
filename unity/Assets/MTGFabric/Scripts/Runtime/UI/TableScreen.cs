@@ -100,6 +100,7 @@ namespace MTGFabric.UI
         readonly Dictionary<int, TextMeshProUGUI> lifeLabels = new Dictionary<int, TextMeshProUGUI>();
         readonly HashSet<int> handIdsBefore = new HashSet<int>();
         int spotlightItemId = -1;
+        RectTransform spotlightCardHolder;
         RectTransform commandZone;
         readonly Dictionary<int, OpponentPanel> panels = new Dictionary<int, OpponentPanel>();
         string lastSides = ""; // which other players were opponents/allies when the boards were last arranged
@@ -3942,6 +3943,7 @@ namespace MTGFabric.UI
         RectTransform StackAnchor(int id)
         {
             var at = Get(stackAnchors, id);
+            if (CommanderSeats && at != null && !at.gameObject.activeInHierarchy) return null;
             if (at == null || at.parent != stackContent) return at;
             var viewport = stackScroll.viewport;
             float y = viewport.InverseTransformPoint(at.TransformPoint(at.rect.center)).y;
@@ -3974,6 +3976,17 @@ namespace MTGFabric.UI
         bool stackExpanded;
         int hoveredStackId = -1;
 
+        // Destroy is deferred: finding "Card" by name can return the previous, disabled holder
+        // throughout this frame. A Details row must not stand in for a missing spotlight either.
+        void BindCommanderSpotlight(int id)
+        {
+            if (id == spotlightItemId && spotlightCardHolder != null && spotlightCardHolder.parent == spotlight
+                && spotlightCardHolder.gameObject.activeInHierarchy)
+                stackAnchors[id] = spotlightCardHolder;
+            else
+                stackAnchors.Remove(id);
+        }
+
         void ToggleStackDetails()
         {
             var state = session.State;
@@ -3982,11 +3995,13 @@ namespace MTGFabric.UI
                 ? 1 : stackScroll.verticalNormalizedPosition;
             stackExpanded = !stackExpanded;
             Ui.SetLabel(stackToggle, stackExpanded ? "Compact" : "Details");
+            if (CommanderSeats) stackAnchors.Clear(); // compact drops deeper and grouped rows
             RefreshStack(state);
             Canvas.ForceUpdateCanvases();
             stackScroll.StopMovement();
             stackScroll.verticalNormalizedPosition = Mathf.Clamp01(position);
-            if (spotlightItemId == state.stack[0].id && spotlight.Find("Card") is RectTransform card)
+            if (CommanderSeats) BindCommanderSpotlight(state.stack[0].id);
+            else if (spotlightItemId == state.stack[0].id && spotlight.Find("Card") is RectTransform card)
                 stackAnchors[spotlightItemId] = card;
             RefreshArrows(state);
         }
@@ -4410,6 +4425,8 @@ namespace MTGFabric.UI
                 }
                 spotlight.gameObject.SetActive(false);
                 spotlightItemId = -1;
+                spotlightCardHolder = null;
+                if (CommanderSeats && top != null) stackAnchors.Remove(top.id);
                 StopSourceBeacon();
                 return;
             }
@@ -4518,7 +4535,8 @@ namespace MTGFabric.UI
             // Clickable only when you can pick it (a counterspell's target); otherwise clicks go to the cards under it.
             spotlightSeeThrough.Solid = session.Selection.selectableStackIds.Contains(top.id);
             SpotlightWaiting(s);
-            stackAnchors[top.id] = (RectTransform)spotlight.Find("Card");
+            if (CommanderSeats) BindCommanderSpotlight(top.id);
+            else stackAnchors[top.id] = (RectTransform)spotlight.Find("Card");
         }
 
         /// <summary>The card shown by the spotlight (the source of the top stack item), -1 if none.</summary>
@@ -4899,6 +4917,7 @@ namespace MTGFabric.UI
 
             // Right column: the card.
             var holder = Ui.Rect(spotlight, "Card");
+            spotlightCardHolder = holder;
             holder.anchorMin = new Vector2(1, 0);
             holder.anchorMax = new Vector2(1, 1);
             holder.pivot = new Vector2(1, 0.5f);
