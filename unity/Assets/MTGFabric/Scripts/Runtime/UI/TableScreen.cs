@@ -552,6 +552,7 @@ namespace MTGFabric.UI
             ApplyView();
             preview = HoverPreview.Create(root);
             CardWidget.HoverStarted += ShowPreview;
+            CardWidget.DetailsRequested += ShowDetails; // right-click: full details and rulings
             CardWidget.HoverEnded += HidePreview;
             Cards.PreferredPrintings.Changed += ArtChanged;
         }
@@ -3161,10 +3162,18 @@ namespace MTGFabric.UI
         void ArtChanged(string cardName) => Refresh(); // widgets redraw (their key includes the art version)
 
         /// <summary>The game's screen is going away: stop listening to the card-wide events.</summary>
+        void ShowDetails(CardState c)
+        {
+            preview.Hide();
+            CardDetails.Show(tableRoot.parent, c, LiveInfo(c));
+        }
+
         public void Dispose()
         {
             CardWidget.HoverStarted -= ShowPreview;
             CardWidget.HoverEnded -= HidePreview;
+            CardWidget.DetailsRequested -= ShowDetails;
+            CardDetails.Close();
             Cards.PreferredPrintings.Changed -= ArtChanged;
         }
 
@@ -4781,6 +4790,14 @@ namespace MTGFabric.UI
                 if (!w) continue;
                 w.TargetRing(true, new Color(TargetArrow.r, TargetArrow.g, TargetArrow.b, 0.85f));
                 ringedTargets.Add(id);
+            }
+            // Its source on the table (an ability or trigger of a permanent): a gold ring, so you see what it comes
+            // from as well as where it goes (GDD D71). A spell's source is the card on the stack itself: no ring.
+            if (item.sourceCardId > 0 && !item.targetCardIds.Contains(item.sourceCardId) && pool.Find(item.sourceCardId) is CardWidget source
+                && session.State.players.Any(p => p.battlefield.Any(c => c.id == item.sourceCardId)))
+            {
+                source.TargetRing(true, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.8f));
+                ringedTargets.Add(item.sourceCardId);
             }
         }
 

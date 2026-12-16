@@ -478,7 +478,7 @@ namespace MTGFabric.App
             table.RevealArrows(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt));
             if (EscapeMenu.HasKeyboard) return; // the Esc menu / online help is open (or closed by this frame's Esc)
             if (Input.GetKeyDown(KeyCode.F2)) table.ToggleDevTools(); // works while typing in its search box too
-            if (PrintingPicker.IsOpen) return; // it handles Esc itself
+            if (PrintingPicker.IsOpen || CardDetails.IsOpen) return; // they handle Esc themselves
             if (table.RequestOpen) return;
             if (Ui.Typing()) return;
             // P over a card: choose the art you want to see for it (saved, used everywhere).

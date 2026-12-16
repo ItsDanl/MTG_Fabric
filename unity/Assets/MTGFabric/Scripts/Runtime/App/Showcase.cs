@@ -62,10 +62,20 @@ namespace MTGFabric.App
             if (think <= 0) think = 0.9f;
         }
 
+        // Rig only: MTGFABRIC_DETAILS=<card name> opens that card's details window once, from round 2 on, as a
+        // right-click would (the rig can't reliably right-click under Wine).
+        static readonly string DetailsOf = Environment.GetEnvironmentVariable("MTGFABRIC_DETAILS")?.Replace('_', ' '); // _ for spaces
+        bool detailsShown;
+
         public void Tick()
         {
             if (session.GameOver != null) return;
             float now = Anim.Now;
+            if (DetailsOf != null && !detailsShown && session.State?.turn >= 2)
+            {
+                var card = session.State.players.SelectMany(p => p.battlefield).FirstOrDefault(c => c.name == DetailsOf);
+                if (card != null) { detailsShown = true; UI.CardWidget.RequestDetails(card); }
+            }
             if (!ReferenceEquals(session.Prompt, lastPrompt) || !ReferenceEquals(session.PendingRequest, lastRequest)
                 || !ReferenceEquals(session.Selection, lastSelection))
             {

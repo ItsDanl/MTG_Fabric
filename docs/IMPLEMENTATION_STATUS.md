@@ -2,6 +2,19 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 ~10:45 UTC — Cloud session round 5: inspection and source highlighting
+
+Same branch and verification limits (Unity C# compiler + cloud rig; **not yet compiled/tested in the Unity editor**).
+- Source highlighting (GDD D71): hovering a stack entry also rings its source permanent in gold (abilities and
+  triggers), next to the target rings.
+- Card details (GDD D14/D68): **right-click any card you can see** (never a face-down one) for a window with the card
+  large, its text as Forge has it now, what is live about it in this game, and its official rulings from Scryfall
+  (dated, WotC or Scryfall, cached on disk for 30 days, an older copy offline, "no official rulings" when none).
+  "Open on Scryfall" link; Esc or a click outside closes it. New `UI/CardDetails.cs` (+ .meta), `CardData.Rulings`.
+  Right-clicks under Wine are unreliable, so the rig opened it through a rig-only hook (`MTGFABRIC_DETAILS=<name>`,
+  Showcase.cs). Rig: window shows (Hill Giant, "no official rulings"), rulings cached; check the real right-click
+  on the PC.
+
 ## 2026-12-16 ~10:15 UTC — Cloud session round 4: depth and Forge-event effects (running summary)
 
 Same branch and verification limits (Unity C# compiler + cloud rig; **not yet compiled/tested in the Unity editor**).

@@ -800,10 +800,18 @@ namespace MTGFabric.UI
         }
 
         void OnDisable() => overCard = false;
+        /// <summary>A card was right-clicked: the table opens <see cref="CardDetails"/> for it.</summary>
+        public static event Action<CardState> DetailsRequested;
+
+        /// <summary>Opens the details as a right-click would (the capture rig's autopilot).</summary>
+        public static void RequestDetails(CardState card) { if (card != null && !card.faceDown) DetailsRequested?.Invoke(card); }
+
         public void OnPointerClick(PointerEventData e)
         {
             // Unity still sends the click at the end of a drag; the drag handler decides that gesture.
             if (e.button == PointerEventData.InputButton.Left && !e.dragging) onClick?.Invoke(card);
+            // Right-click: the card's full details and rulings (any card you can see; never a face-down one).
+            else if (e.button == PointerEventData.InputButton.Right && card != null && !card.faceDown) DetailsRequested?.Invoke(card);
         }
 
         /// <summary>
