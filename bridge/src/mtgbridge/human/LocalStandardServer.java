@@ -54,6 +54,8 @@ import java.util.concurrent.TimeUnit;
  * Each proof is HMAC-SHA256 over ASCII "MAGIC role session port clientNonce serverNonce\n" with exactly
  * those separators. Roles are server-challenge / client-proof / server-accept. This authenticates this
  * local launch; it is not encryption or security against a compromised owner process/OS.
+ * The child supports at most 256 combined main and sideboard cards per deck as a resource budget,
+ * independent of the native Forge format's rules.
  */
 public final class LocalStandardServer {
     static final String MAGIC = "MTGFABRIC-LOCAL-STANDARD/1";
@@ -94,6 +96,8 @@ public final class LocalStandardServer {
                     try {
                         duel = GameSetup.prepareLocalStandard(options.assets().resolve("res"),
                                 options.humanDeck(), options.aiDeck(), () -> configureForge(options.assets()));
+                    } catch (LocalStandardDeckBounds.Rejected limit) {
+                        throw new Refused(limit.getMessage()); // only fixed, nonsensitive diagnostics from the preflight
                     } catch (Exception invalidSetup) {
                         // Neither private input paths nor arbitrary deck text belong on the production child's stdout/stderr.
                         throw new Refused("A deck is not legal under the pinned Standard catalog, or the catalog is unavailable.");

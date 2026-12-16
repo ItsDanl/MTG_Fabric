@@ -24,7 +24,7 @@ HEX64 = re.compile(r"[0-9a-f]{64}")
 
 class Child:
     def __init__(self, jar, assets, base, name, args=None, record=None, silence=False, rotated=False,
-                 wrong_profile=False, reused_profile=False):
+                 wrong_profile=False, reused_profile=False, too_many_cards=False):
         self.root = base / name
         self.root.mkdir()
         self.log = self.root / "child.log"
@@ -34,7 +34,12 @@ class Child:
         self.port = None
         human, ai = self.root / "private-human-list.txt", self.root / "private-ai-list.txt"
         human.write_text(MAIN, encoding="utf-8")
-        ai.write_text("Deck\n59 Mountain\n1 Sol Ring (C21) 263\n" if rotated else "Deck\n60 Plains\n", encoding="utf-8")
+        ai_text = "Deck\n60 Plains\n\nSideboard:\n1 Plains\n"
+        if rotated:
+            ai_text = "Deck\n59 Mountain\n1 Sol Ring (C21) 263\n"
+        if too_many_cards:
+            ai_text = "Deck\n250 Plains\n\nSideboard:\n7 Plains\n"
+        ai.write_text(ai_text, encoding="utf-8")
         profile = self.root / "profile"
         profile.mkdir()
         env = os.environ.copy()
@@ -354,6 +359,11 @@ def run():
             output = child.end(2, timeout=50)
             require("READY LOCAL-STANDARD" not in output and expected in output,
                     f"Wrong rejection for {label}; see {child.log}")
+            require("private-human-list" not in output and "private-ai-list" not in output,
+                    f"Private deck paths leaked in {label}; see {child.log}")
+            if options.get("too_many_cards"):
+                require("Lazy card database" not in output and " loaded: " not in output,
+                        "A resource-budget denial initialized Forge or materialized deck data")
         print(f"PASS {label}: denied before READY")
 
     denied("wildcard", "Expected --local-standard-v1", args=lambda a: ["0.0.0.0" if s == "127.0.0.1" else s for s in a])
@@ -364,6 +374,7 @@ def run():
            record=f"{MAGIC} START {secrets.token_hex(16)} {'0' * 64}\n")
     denied("wrong-profile", "paths inside scratch", wrong_profile=True)
     denied("reused-profile", "single-use scratch profile", reused_profile=True)
+    denied("combined-card-budget", "at most 256 cards per deck, including its sideboard", too_many_cards=True)
     denied("rotated-ai-deck", "not legal under the pinned Standard catalog", rotated=True)
 
     with Child(jar, assets, root, "owner-eof-mid-handshake") as child:

@@ -137,24 +137,32 @@ public final class GameSetup {
      */
     static OfflineStandard prepareLocalStandard(Path res, Path humanSnapshot, Path aiSnapshot,
                                                 Runnable initializeForge) throws Exception {
+        var human = readBoundedSnapshot(humanSnapshot);
+        var ai = readBoundedSnapshot(aiSnapshot);
         GameFormat catalog = BundledStandardCatalog.readPinned(res, initializeForge);
-        return prepareOfflineStandard(catalog, readLocalStandardDeck(humanSnapshot, "Local Standard player"),
-                readLocalStandardDeck(aiSnapshot, "Local Standard AI"));
+        return prepareOfflineStandard(catalog, parseLocalStandardDeck(human, "Local Standard player"),
+                parseLocalStandardDeck(ai, "Local Standard AI"));
     }
 
-    private static Deck readLocalStandardDeck(Path snapshot, String safeName) throws Exception {
-        final int maxBytes = 256 * 1024;
+    private static List<String> readBoundedSnapshot(Path snapshot) throws Exception {
+        final int maxBytes = LocalStandardDeckBounds.MAX_SNAPSHOT_BYTES;
         try (var input = Files.newInputStream(snapshot)) {
             byte[] bytes = input.readNBytes(maxBytes + 1);
             if (bytes.length == 0 || bytes.length > maxBytes)
-                throw new IllegalArgumentException(safeName + " deck exceeds the supported text size.");
+                throw new LocalStandardDeckBounds.Rejected("Each local Standard deck snapshot must be nonempty and at most 256 KiB.");
             String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-            var problems = new ArrayList<String>();
-            var deck = DeckText.read(safeName, text.lines().toList(), problems, false);
-            if (deck == null || !problems.isEmpty())
-                throw new IllegalArgumentException(safeName + " deck has invalid card entries.");
-            return deck;
+            List<String> lines = text.lines().toList();
+            LocalStandardDeckBounds.countWithinLimit(lines);
+            return lines;
         }
+    }
+
+    private static Deck parseLocalStandardDeck(List<String> lines, String safeName) {
+        var problems = new ArrayList<String>();
+        var deck = DeckText.read(safeName, lines, problems, false);
+        if (deck == null || !problems.isEmpty())
+            throw new IllegalArgumentException(safeName + " deck has invalid card entries.");
+        return deck;
     }
 
     /**
