@@ -437,8 +437,14 @@ public class HumanGameServer {
         final java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(true);
         final java.util.concurrent.atomic.AtomicBoolean startAsked = new java.util.concurrent.atomic.AtomicBoolean(false);
         final java.util.concurrent.atomic.AtomicInteger screens = new java.util.concurrent.atomic.AtomicInteger();
+        final LobbyChat<ClientConnection> chat = new LobbyChat<>(System::nanoTime);
         final Runnable broadcast = () -> {
-            synchronized (lock) { sendLobby(setup, humanSeats, bySeat, joins, canStart(setup, humanSeats, bySeat, joins)); }
+            synchronized (lock) {
+                if (!open.get()) return;
+                List<LobbyUpdate> updates = lobbyUpdates(setup, humanSeats, bySeat, joins,
+                        canStart(setup, humanSeats, bySeat, joins));
+                for (LobbyUpdate update : updates) update.client().queueLobbyUpdate(update.message());
+            }
         };
 
         // New screens, on their own thread (accept wakes every half second to see whether the lobby closed).
@@ -453,7 +459,7 @@ public class HumanGameServer {
                     try {
                         s.setSoTimeout(0);
                         int n = screens.incrementAndGet();
-                        ClientConnection c = new ClientConnection(s, "player" + n);
+                        ClientConnection c = new ClientConnection(s, "player" + n, true);
                         JsonObject hello = hello(setup, n, c);
                         JsonObject msg = c.joined.get(120, java.util.concurrent.TimeUnit.SECONDS);
                         String sent = msg == null || !msg.has("code") ? null : msg.get("code").getAsString();
@@ -473,6 +479,12 @@ public class HumanGameServer {
                                     bySeat.put(seat, c);
                                     helloBySeat.put(seat, hello);
                                     joins.put(seat, msg);
+                                    var mailbox = chat.admit(c, setup.seats.indexOf(seat) + 1, msg.get("name"), c::isOpen);
+                                    c.enableLobbyChat(mailbox, request -> {
+                                        synchronized (lock) {
+                                            if (open.get()) chat.receive(c, request);
+                                        }
+                                    });
                                 }
                             }
                         }
@@ -482,7 +494,7 @@ public class HumanGameServer {
                         System.out.println("Lobby: " + (seat == hostSeat ? "the host" : "a player") + " joined (seat " + (setup.seats.indexOf(seat) + 1) + ")");
                         broadcast.run();
                     } catch (Exception e) {
-                        System.out.println("Lobby: a join failed: " + e.getMessage());
+                        System.out.println("Lobby: a join failed.");
                     }
                 }, "lobby-join");
                 join.setDaemon(true);
@@ -501,7 +513,9 @@ public class HumanGameServer {
                 // Players who left free their seat.
                 for (GameSetup.Seat seat : new ArrayList<>(bySeat.keySet())) {
                     if (seat == hostSeat || bySeat.get(seat).isOpen()) continue;
-                    bySeat.remove(seat);
+                    ClientConnection left = bySeat.remove(seat);
+                    chat.remove(left);
+                    left.disableLobbyChat();
                     helloBySeat.remove(seat);
                     joins.remove(seat);
                     changed = true;
@@ -509,9 +523,10 @@ public class HumanGameServer {
                 }
                 boolean full = humanSeats.stream().allMatch(bySeat::containsKey);
                 boolean ask = startAsked.getAndSet(false);
-                if (!hostLeft && canStart(setup, humanSeats, bySeat, joins) && (full || ask)) {
-                    go = true;
+                if (hostLeft || canStart(setup, humanSeats, bySeat, joins) && (full || ask)) {
+                    go = !hostLeft;
                     open.set(false);
+                    chat.freeze();
                 }
             }
             if (hostLeft) {
@@ -520,7 +535,9 @@ public class HumanGameServer {
                 err.addProperty("type", "error");
                 err.addProperty("title", "The host left");
                 err.addProperty("message", "The host closed the lobby.");
-                synchronized (lock) { for (ClientConnection c : bySeat.values()) c.send(err); }
+                List<ClientConnection> closing;
+                synchronized (lock) { closing = List.copyOf(bySeat.values()); }
+                finishLobbyWrites(closing, err);
                 Thread.sleep(500);
                 System.exit(0);
             }
@@ -531,6 +548,7 @@ public class HumanGameServer {
         acceptor.join(2000);
         server.setSoTimeout(0);
 
+        List<ClientConnection> starting;
         synchronized (lock) {
             // Seats nobody took are dropped; the decks picked in the lobby are the ones played.
             setup.seats.removeIf(x -> x.human && !bySeat.containsKey(x));
@@ -545,11 +563,40 @@ public class HumanGameServer {
                 join.add("deckText", c.lobbyDeck.get("deckText"));
                 e.getKey().deck = null;
             }
-            JsonObject go = new JsonObject();
-            go.addProperty("type", "lobbyStart");
-            for (ClientConnection c : bySeat.values()) c.send(go);
+            starting = List.copyOf(bySeat.values());
         }
-        System.out.println("Lobby: starting with " + bySeat.size() + " player(s)");
+        // A frame already on a client's writer precedes this; every pending chat/snapshot is invalidated.
+        JsonObject go = new JsonObject();
+        go.addProperty("type", "lobbyStart");
+        finishLobbyWrites(starting, go);
+        System.out.println("Lobby: starting with " + starting.size() + " player(s)");
+    }
+
+    // Queue every terminal first so a stalled screen cannot delay another screen's start. A single
+    // short deadline reserves wire order for healthy screens without entering any socket writer monitor.
+    static void finishLobbyWrites(List<ClientConnection> screens, JsonObject terminal) {
+        finishLobbyWrites(screens, terminal, 750);
+    }
+
+    static void finishLobbyWrites(List<ClientConnection> screens, JsonObject terminal, long waitMillis) {
+        final var clock = java.util.concurrent.TimeUnit.NANOSECONDS;
+        var completions = screens.stream().map(c -> c.queueLobbyTerminal(terminal)).toList();
+        long limit = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(waitMillis);
+        boolean interrupted = false;
+        for (int i = 0; i < screens.size(); i++) {
+            var done = completions.get(i);
+            boolean delivered = false;
+            try {
+                long remaining = limit - System.nanoTime();
+                delivered = done.isDone() ? done.getNow(false) : remaining > 0 && done.get(remaining, clock);
+            } catch (InterruptedException stop) {
+                interrupted = true;
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failed) {
+                // The old invite socket, not its seat identity, is retired below.
+            }
+            screens.get(i).completeLobbyHandoff(delivered);
+        }
+        if (interrupted) Thread.currentThread().interrupt();
     }
 
     /** Everyone present has a deck and is ready, the host is here, and there are at least two players (people or AI). */
@@ -574,9 +621,11 @@ public class HumanGameServer {
         return seat.deck;
     }
 
-    /** Tells every screen in the lobby who is at the table: names, decks, ready, empty seats, AI seats. */
-    static void sendLobby(GameSetup setup, List<GameSetup.Seat> humanSeats, Map<GameSetup.Seat, ClientConnection> bySeat,
-                          Map<GameSetup.Seat, JsonObject> joins, boolean canStart) {
+    private record LobbyUpdate(ClientConnection client, JsonObject message) { }
+
+    /** Prepare the existing lobby snapshot while its state is locked. No network write here. */
+    private static List<LobbyUpdate> lobbyUpdates(GameSetup setup, List<GameSetup.Seat> humanSeats,
+            Map<GameSetup.Seat, ClientConnection> bySeat, Map<GameSetup.Seat, JsonObject> joins, boolean canStart) {
         com.google.gson.JsonArray seats = new com.google.gson.JsonArray();
         int n = 0;
         for (GameSetup.Seat seat : setup.seats) {
@@ -606,18 +655,19 @@ public class HumanGameServer {
             }
             seats.add(o);
         }
-        int index = 0;
+        List<LobbyUpdate> updates = new ArrayList<>();
         for (GameSetup.Seat seat : humanSeats) {
-            index++;
             ClientConnection c = bySeat.get(seat);
             if (c == null) continue;
             JsonObject m = new JsonObject();
             m.addProperty("type", "lobby");
+            m.addProperty("chatVersion", LobbyChat.VERSION);
             m.addProperty("mode", setup.mode);
             m.add("seats", seats);
             m.addProperty("you", setup.seats.indexOf(seat) + 1); // your seat number
             m.addProperty("canStart", canStart); // the host may start now (everyone present is ready)
-            c.send(m);
+            updates.add(new LobbyUpdate(c, m));
         }
+        return updates;
     }
 }
