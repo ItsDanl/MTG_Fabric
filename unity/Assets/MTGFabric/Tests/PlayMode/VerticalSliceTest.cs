@@ -680,11 +680,7 @@ namespace MTGFabric.Tests
             Session.PressOk();
             yield return WaitUntil(() => Me.battlefield.Any(c => c.id == pumped && c.power >= 2 && c.toughness >= 3), 10, "pump");
             yield return new WaitForSecondsRealtime(0.45f);
-            // The real mouse may rest over the hand in this window: its card preview would cover the board.
-            var preview = GameObject.Find("Hover Preview");
-            if (preview != null) preview.SetActive(false);
             yield return Screenshot("landfall-pump");
-            if (preview != null) preview.SetActive(true);
         }
 
         [UnityTest, Timeout(150000)]
@@ -1183,9 +1179,13 @@ namespace MTGFabric.Tests
             // Batch mode never reaches the end of a frame (WaitForEndOfFrame would hang the run): no screenshots there.
             if (string.IsNullOrEmpty(dir) || Application.isBatchMode) yield break;
             yield return new WaitForSecondsRealtime(0.3f);
+            // The real mouse may rest over the window: a card preview under it would cover the table in the shot.
+            var preview = GameObject.Find("Hover Preview");
+            if (preview != null) preview.SetActive(false);
             yield return new WaitForEndOfFrame();
             Directory.CreateDirectory(dir);
             var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            if (preview != null) preview.SetActive(true);
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
             UnityEngine.Object.Destroy(tex);
             Debug.Log("[slice] screenshot " + name);
