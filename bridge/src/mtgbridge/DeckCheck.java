@@ -20,6 +20,10 @@ import java.util.List;
 public class DeckCheck {
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && "--format".equals(args[0])) {
+            System.exit(StandardDeckCheck.run(args));
+            return;
+        }
         if (args.length < 2) {
             System.out.println("Usage: DeckCheck <forge-res-folder> <deck.txt> [<deck.txt> ...]");
             return;
