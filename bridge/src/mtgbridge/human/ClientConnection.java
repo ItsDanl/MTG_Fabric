@@ -64,6 +64,9 @@ public class ClientConnection {
     private volatile long disconnectedAt;
     private volatile boolean conceded; // conceded while away (by another player): questions get defaults
     private final String label;
+    private final boolean inviteLobbyOrigin;
+    private volatile LobbyChat.Mailbox lobbyChatOutput;
+    private volatile Consumer<JsonObject> lobbyChatInput;
     // Player actions run here, one at a time, in the order they arrived.
     private final java.util.concurrent.ExecutorService actionThread = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "client-actions");
@@ -72,8 +75,62 @@ public class ClientConnection {
     });
 
     public ClientConnection(Socket socket, String label) throws IOException {
+        this(socket, label, false);
+    }
+
+    ClientConnection(Socket socket, String label, boolean inviteLobbyOrigin) throws IOException {
         this.label = label;
+        this.inviteLobbyOrigin = inviteLobbyOrigin;
         connect(socket);
+    }
+
+    void enableLobbyChat(LobbyChat.Mailbox mailbox, Consumer<JsonObject> input) {
+        Socket initialSocket = socket;
+        lobbyChatOutput = mailbox;
+        lobbyChatInput = input;
+        Thread writer = new Thread(() -> {
+            try {
+                LobbyChat.Frame frame;
+                while ((frame = mailbox.take()) != null) sendLobbyChat(initialSocket, mailbox, frame);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            } finally {
+                mailbox.close();
+            }
+        }, "lobby-chat-writer");
+        writer.setDaemon(true);
+        writer.start();
+    }
+
+    void disableLobbyChat() {
+        lobbyChatInput = null;
+        LobbyChat.Mailbox mailbox = lobbyChatOutput;
+        lobbyChatOutput = null;
+        if (mailbox != null) mailbox.close();
+    }
+
+    synchronized void sendLobbyUpdate(JsonObject msg) {
+        LobbyChat.Mailbox mailbox = lobbyChatOutput;
+        if (mailbox == null || !mailbox.active()) return;
+        send(msg);
+        if (open) mailbox.advertised();
+    }
+
+    private synchronized void sendLobbyChat(Socket initialSocket, LobbyChat.Mailbox mailbox, LobbyChat.Frame frame) {
+        boolean sent = false;
+        try {
+            if (!open || socket != initialSocket || lobbyChatOutput != mailbox || !mailbox.canWrite(frame)) return;
+            send(frame.body());
+            sent = open;
+        } finally {
+            mailbox.finish(frame, sent);
+        }
+    }
+
+    private synchronized Consumer<JsonObject> currentLobbyChatInput(Socket initialSocket) {
+        // An opt-in/send arriving while the ad/ACK flushes observes its completed write, not a scheduling race.
+        // Only this connection's reader waits, and the lobby state lock is not held or acquired here.
+        return open && socket == initialSocket ? lobbyChatInput : null;
     }
 
     public void setActionHandler(Consumer<JsonObject> handler) { this.actionHandler = handler; }
@@ -176,7 +233,9 @@ public class ClientConnection {
     }
 
     private void readLoop(Socket s) {
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))) {
+        try (BufferedReader in = new BufferedReader(inviteLobbyOrigin
+                ? new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8.newDecoder())
+                : new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = in.readLine()) != null) {
                 if (line.isBlank()) continue;
@@ -184,11 +243,19 @@ public class ClientConnection {
                 try {
                     msg = JsonParser.parseString(line).getAsJsonObject();
                 } catch (Exception e) {
-                    System.out.println("[" + label + "] ignoring bad JSON: " + line);
+                    System.out.println("[" + label + "] ignoring bad JSON");
                     continue;
                 }
-                String type = msg.has("type") ? msg.get("type").getAsString() : "";
-                if (type.equals("join")) {
+                String type = inviteLobbyOrigin ? LobbyChat.string(msg.get("type"))
+                        : msg.has("type") ? msg.get("type").getAsString() : "";
+                if (type == null) continue;
+                if (LobbyChat.isRequest(type)) {
+                    var handler = lobbyChatInput == null ? null : currentLobbyChatInput(s);
+                    if (handler != null && s == socket) {
+                        JsonObject request = LobbyChat.strictRequest(line);
+                        if (request != null) handler.accept(request);
+                    }
+                } else if (type.equals("join")) {
                     joined.complete(msg);
                 } else if (type.equals("lobbyDeck")) {
                     lobbyDeck = msg;
@@ -213,7 +280,8 @@ public class ClientConnection {
                         try {
                             actionHandler.accept(action);
                         } catch (Exception e) {
-                            System.out.println("[" + label + "] action failed: " + action + " -> " + e);
+                            if (inviteLobbyOrigin) System.out.println("[" + label + "] action failed");
+                            else System.out.println("[" + label + "] action failed: " + action + " -> " + e);
                         }
                     });
                 }
@@ -228,6 +296,7 @@ public class ClientConnection {
     private void markDisconnected(String why) {
         if (!open) return;
         open = false;
+        if (inviteLobbyOrigin) disableLobbyChat();
         disconnectedAt = System.currentTimeMillis();
         joined.complete(null);
         System.out.println("[" + label + "] " + why + "; the seat waits for it to come back (until the game ends)");
