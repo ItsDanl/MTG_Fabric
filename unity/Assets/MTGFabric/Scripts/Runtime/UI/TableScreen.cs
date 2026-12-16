@@ -4073,6 +4073,10 @@ namespace MTGFabric.UI
                 + "|" + string.Join(",", top.targetPlayerIds) + "|" + string.Join(",", top.targetStackIds);
             if (top.id != spotlightItemId || signature != spotlightSignature)
             {
+                // One trigger or ability after another (twelve Soul Warden triggers): the spotlight swaps its contents
+                // in place. Fading out and growing in again for each one left it blank most of the time.
+                bool chained = spotlight.gameObject.activeSelf && spotlightItemId != -1 && !spotlightIsSpell
+                    && StackText.KindOf(top) != StackText.Kind.Spell && !s.stack.Any(x => x.id == spotlightItemId);
                 spotlightItemId = top.id;
                 spotlightSignature = signature;
                 bool fresh = presented.Add(top.id);
@@ -4083,6 +4087,7 @@ namespace MTGFabric.UI
                 bool sentOff = SendOffSpotlight(s);
                 if (manaLandsAt > Anim.Now) wait = Mathf.Max(wait, manaLandsAt - Anim.Now - Anim.Flight + 0.06f);
                 if (sentOff) wait = Mathf.Max(wait, 0.24f);
+                if (chained) wait = 0f;
                 Anim.Mark("stack");
                 Ui.Clear(spotlight);
                 BuildSpotlight(s, top, out var w);
@@ -4136,9 +4141,13 @@ namespace MTGFabric.UI
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
                 spotlight.gameObject.SetActive(true);
-                Juice.Appear(spotlight.gameObject, spotlightIsSpell ? 1f : 0.85f); // grows in (a spell's card flies to its final place: no second scale step)
-                // The panel comes in with its card (never its text alone while the card waits its turn).
-                spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight * 0.3f : wait);
+                if (chained) Juice.Punch(spotlight, 0.06f); // the next one in the chain: a small beat, no fade
+                else
+                {
+                    Juice.Appear(spotlight.gameObject, spotlightIsSpell ? 1f : 0.85f); // grows in (a spell's card flies to its final place: no second scale step)
+                    // The panel comes in with its card (never its text alone while the card waits its turn).
+                    spotlight.GetComponent<AppearOnEnable>().Play(spotlightIsSpell ? wait + Anim.Flight * 0.3f : wait);
+                }
                 // ...but the card itself is seen the whole way: it flies in from where it was, it never fades in.
                 if (spotlightIsSpell)
                 {
@@ -4736,11 +4745,16 @@ namespace MTGFabric.UI
             // hold Alt (manual reveal), while you are choosing a stack object, or when the stack is short anyway.
             bool revealAll = revealArrows || session.Selection.selectableStackIds.Count > 0 || s.stack.Count <= 2;
             RingStackTargets(s);
+            // What the next object answers (a counterspell's target) is the point now: its own arrows step aside
+            // (an arrow from a spell being countered to its old target read as if it would still hit). Hover or Alt
+            // still shows them.
+            var answered = s.stack.Count > 0 ? new HashSet<int>(s.stack[0].targetStackIds) : new HashSet<int>();
             foreach (var item in s.stack)
             {
                 bool hoveringOther = hoveredStackId >= 0 && item.id != hoveredStackId;
                 bool shown = revealAll || item.id == hoveredStackId || (item == s.stack[0] && hoveredStackId < 0);
                 if (!shown || (hoveringOther && !revealAll)) continue;
+                if (answered.Contains(item.id) && item.id != hoveredStackId && !revealArrows) continue;
                 var from = StackAnchor(item.id);
                 foreach (int id in item.targetCardIds) arrows.Draw(from, VisibleAnchor(id), TargetArrow, 0.16f, false, Mathf.Max(Settle(VisibleAnchor(id)), Mathf.Max(0, spotlightArrives - Anim.Now)) + 0.05f);
                 foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
