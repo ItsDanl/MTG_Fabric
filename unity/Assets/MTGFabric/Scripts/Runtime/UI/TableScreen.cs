@@ -2202,7 +2202,19 @@ namespace MTGFabric.UI
             // The new top of the stack: the spotlight's card flies in from where this card was (RefreshSpotlight).
             if (onStack != null && ReferenceEquals(onStack, s.stack[0])) return null;
             if (onStack != null && stackAnchors.TryGetValue(onStack.id, out var st)) return st;
-            return null; // to a hidden zone (hand, library): no way to tell whose, so it just fades
+            // A permanent that went to a hidden zone: its owner's hand or library, when that one just grew (Forge
+            // puts a bounced or tucked card in its owner's zone). It was public on the table, so showing where it
+            // goes reveals nothing; a card in your own hand is the same card and moves there by itself.
+            TrackBattlefield(s);
+            if (battlefieldBefore.Contains(cardId) && ownerBefore.TryGetValue(cardId, out int owner)
+                && countsBefore.TryGetValue(owner, out var was) && countsNow.TryGetValue(owner, out var now))
+            {
+                if (now.library > was.library) return Get(libraryAnchors, owner);
+                if (now.hand > was.hand)
+                    return panels.TryGetValue(owner, out var panel) && panel.HandBacks.gameObject.activeInHierarchy
+                        ? panel.HandBacks : Get(playerAnchors, owner);
+            }
+            return null; // somewhere else hidden: it just goes
         }
 
         /// <summary>How a card that left the table goes: a permanent that died, was exiled or warped away, or plain.</summary>
@@ -2346,6 +2358,25 @@ namespace MTGFabric.UI
         StateMessage battlefieldSeen;
         HashSet<int> battlefieldBefore = new HashSet<int>(), battlefieldNow = new HashSet<int>();
 
+        // Who owned each permanent, and each player's hand and library sizes, one state back: where a permanent went
+        // when it left for a hidden zone (bounced to an opponent's hand, tucked into a library).
+        Dictionary<int, int> ownerBefore = new Dictionary<int, int>(), ownerNow = new Dictionary<int, int>();
+        Dictionary<int, (int hand, int library)> countsBefore = new Dictionary<int, (int, int)>(), countsNow = new Dictionary<int, (int, int)>();
+
+        void TrackBattlefield(StateMessage s)
+        {
+            if (ReferenceEquals(s, battlefieldSeen)) return;
+            battlefieldSeen = s;
+            battlefieldBefore = battlefieldNow;
+            battlefieldNow = new HashSet<int>(s.players.SelectMany(p => p.battlefield).Select(c => c.id));
+            landedRecently.Clear();
+            ownerBefore = ownerNow;
+            ownerNow = new Dictionary<int, int>();
+            foreach (var c in s.players.SelectMany(p => p.battlefield)) ownerNow[c.id] = c.ownerId;
+            countsBefore = countsNow;
+            countsNow = s.players.ToDictionary(p => p.id, p => (Mathf.Max(p.handCount, p.hand.Count), p.libraryCount));
+        }
+
         /// <summary>
         /// The card is on the battlefield now and wasn't in the state before, and hasn't landed yet: only then it
         /// slams down. A widget made again for a card already there (a pile splitting, an equipment attaching, the
@@ -2355,13 +2386,7 @@ namespace MTGFabric.UI
         {
             var s = session.State;
             if (s == null) return false;
-            if (!ReferenceEquals(s, battlefieldSeen))
-            {
-                battlefieldSeen = s;
-                battlefieldBefore = battlefieldNow;
-                battlefieldNow = new HashSet<int>(s.players.SelectMany(p => p.battlefield).Select(c => c.id));
-                landedRecently.Clear();
-            }
+            TrackBattlefield(s);
             return battlefieldNow.Contains(cardId) && !battlefieldBefore.Contains(cardId) && !landedRecently.Contains(cardId);
         }
 

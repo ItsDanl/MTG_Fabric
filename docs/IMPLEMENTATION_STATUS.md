@@ -26,6 +26,10 @@ Same branch and verification limits (Unity C# compiler + cloud rig; **not yet co
   - The "damage coming" badge stayed through the whole damage hold after the blows landed; hidden once they land.
 - Decision prompts: paying for a spell says what you pay for when Forge has named its targets ("**Pay {W}** · Exile
   Serra Angel" instead of "Pay Mana Cost: {W}"). Two new `PromptTextTests` cases (not yet run; regexes checked).
+- Zone moves tied to Forge's result: a permanent that leaves for a hidden zone used to just vanish. It now flies to
+  its owner's library (tucked: Griptide) or hand (bounced: Unsummon; their portrait, or their hand backs in Focus
+  view) when that zone just grew in Forge's state (`TrackBattlefield`, `ExitTarget`). Rig: the tucked Hill Giant
+  flies to the library; the bounce flight is short and should get a look on the PC.
 
 ## 2026-12-16 ~08:30 UTC — Cloud session round 2: stack spotlight finished, hand play feel
 
