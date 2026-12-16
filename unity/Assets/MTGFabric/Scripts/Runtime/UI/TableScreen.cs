@@ -987,6 +987,12 @@ namespace MTGFabric.UI
             // Every frame (a question opens after the table's redraw): a view over a card being previewed drops the
             // preview, which belongs to the table underneath. A preview placed at the pointer (dialog rows) stays.
             var view = TopView();
+            if (responseHandCard != null)
+                responseHandCard.SetResponseEdge(QuietCommanderActions && view == null && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard
+                    && endTurnAsk == null && !gearMenu.gameObject.activeSelf && session.IsConnected && okButton.interactable
+                    && okButton.GetComponent<ButtonJuice>()?.Waiting != true
+                    && responseHandCard.gameObject.activeInHierarchy && responseHandCard.transform.parent == myHand
+                    && !responseHandCard.Flying);
             var anchor = preview.Anchor;
             if (view != null && anchor != null && anchor != preview.transform.parent && !anchor.IsChildOf(view)) preview.Hide();
             // A centre-stage view just closed (e.g. a pick that answered on click): ignore table clicks for a moment,
@@ -3582,6 +3588,8 @@ namespace MTGFabric.UI
             return gutter + Mathf.Clamp(Mathf.FloorToInt(spare), 0, Mathf.RoundToInt(StackRail + HandLeft - right));
         }
 
+        CardWidget responseHandCard;
+
         void RefreshHand(PlayerState me)
         {
             // Hand: overlapping fan (each card shows ~70% of its width), tighter when it would not fit.
@@ -3593,6 +3601,11 @@ namespace MTGFabric.UI
             var pad = row.padding;
             if (pad.right != right) row.padding = new RectOffset(pad.left, right, pad.top, pad.bottom);
             row.spacing = total <= 1 ? 0 : Mathf.Min(HandStep - cell, (width - total * cell) / (total - 1));
+            var previousResponse = responseHandCard;
+            responseHandCard = null;
+            int? responseId = CommanderHandResponse.EligibleCard(QuietCommanderActions,
+                session.IsConnected && session.GameOver == null && session.PendingRequest == null && session.Buttons.ok.enabled && !Decision(),
+                session.State, me, session.Prompt, session.Selection);
             bool anyPlayable = me.hand.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable);
             for (int i = 0; i < me.hand.Count; i++)
             {
@@ -3600,6 +3613,7 @@ namespace MTGFabric.UI
                 var widget = pool.Get(c.id, myHand);
                 BattlefieldDrag.Detach(widget);
                 widget.Bind(c, session.HighlightFor(c.id), HandScale);
+                if (responseId == c.id) responseHandCard = widget;
                 // While something in hand is playable, the rest is dimmed so the options stand out.
                 var group = Ui.GetOrAdd<CanvasGroup>(widget.Motion.gameObject);
                 group.alpha = anyPlayable && session.HighlightFor(c.id) == CardHighlight.None ? 0.75f : 1f;
@@ -3608,6 +3622,7 @@ namespace MTGFabric.UI
                     index => session.ReorderHand(c.id, Mathf.Min(index, handSize - 1)),
                     session.HighlightFor(c.id) == CardHighlight.Playable, fitFan: focusCommander);
             }
+            if (previousResponse != null && previousResponse != responseHandCard) previousResponse.SetResponseEdge(false);
         }
 
         const float HandScale = 1.75f * TableScale; // a big hand: cards read without hovering
