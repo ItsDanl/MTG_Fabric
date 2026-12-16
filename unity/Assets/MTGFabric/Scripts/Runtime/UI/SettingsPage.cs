@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using MTGFabric.Game;
 using TMPro;
 using UnityEngine;
@@ -18,6 +19,9 @@ namespace MTGFabric.UI
         readonly TMP_InputField search;
         readonly Button clearSearch;
         readonly SettingsSearch<GameObject> index = new();
+        readonly List<Action> resetRows = new();
+        readonly SettingsReset reset = new(v => Preferences.Volume = v, v => Preferences.Fullscreen = v,
+            v => Preferences.FrameLimit = v, v => Preferences.ShowFps = v, PlayerPrefs.Save);
         GameObject noMatches;
 
         /// <summary>
@@ -68,6 +72,7 @@ namespace MTGFabric.UI
             col.childForceExpandHeight = false;
             search.onValueChanged.AddListener(_ =>
             {
+                if (reset.Pending.HasValue) { reset.Cancel(); RefreshResetRows(); }
                 ApplySearch();
                 scroll.StopMovement();
                 list.anchoredPosition = Vector2.zero;
@@ -90,13 +95,24 @@ namespace MTGFabric.UI
 
         public void Redraw()
         {
+            // Opening the page or changing another setting never carries an old confirmation forward.
+            reset.Cancel();
+            Draw();
+        }
+
+        void Draw()
+        {
             index.Clear();
+            resetRows.Clear();
             Ui.Clear(list);
             Section("UPDATES");
             UpdateRow();
 
             Section("SOUND");
             VolumeSlider("Sound effects");
+            ResetRow(SettingsReset.Section.Sound, "sound",
+                $"Sound effects volume: {Preferences.DefaultVolume:P0}. Your custom sounds are kept.",
+                () => Preferences.Volume != Preferences.DefaultVolume, "audio effects volume");
 
             Section("DISPLAY");
             Segments("Window", new[] { "Window", "Full screen" }, Preferences.Fullscreen ? 1 : 0,
@@ -107,6 +123,11 @@ namespace MTGFabric.UI
                 x => { Preferences.ReducedMotion = x; Redraw(); }, "accessibility animations screen shake");
             Switch("Show frames per second", Preferences.ShowFps,
                 x => { Preferences.ShowFps = x; Redraw(); }, "fps counter diagnostics performance");
+            ResetRow(SettingsReset.Section.Display, "display",
+                $"{(Preferences.DefaultFullscreen ? "Full screen" : "Windowed")}, {Preferences.FrameLimitNames[Preferences.DefaultFrameLimit]} limit, "
+                + $"FPS counter {(Preferences.DefaultShowFps ? "on" : "off")}. Keeps reduced motion.",
+                () => Preferences.Fullscreen != Preferences.DefaultFullscreen || Preferences.FrameLimit != Preferences.DefaultFrameLimit
+                    || Preferences.ShowFps != Preferences.DefaultShowFps, "window fullscreen frame rate fps counter");
 
             Section("ONLINE");
             FirewallRow();
@@ -146,7 +167,71 @@ namespace MTGFabric.UI
                 Theme.TextDim, TextAlignmentOptions.MidlineLeft, "No matching settings");
             Ui.Size(empty, -1, 64);
             noMatches = empty.gameObject;
+            RefreshResetRows();
             ApplySearch();
+        }
+
+        void RefreshResetRows()
+        {
+            foreach (var refresh in resetRows) refresh();
+        }
+
+        void ResetRow(SettingsReset.Section section, string name, string details, Func<bool> hasChanges, string aliases)
+        {
+            var row = Ui.Round(Ui.Panel(list, "Reset " + name + " settings", Theme.Panel));
+            Ui.Size(row, -1, 82);
+            // Only index the options this reset actually changes, not the protected settings in its description.
+            index.Add(row.gameObject, "reset " + name + " settings restore defaults " + aliases);
+            var text = Ui.Text(row.transform, "", 18, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            Ui.Stretch(text.rectTransform, 20, 4, 208, 4);
+
+            Button Place(string label, int left, int right, Action click)
+            {
+                var button = Ui.Button(row.transform, label, () =>
+                {
+                    if (row.isActiveAndEnabled) click();
+                }, 16, "Reset " + name + ": " + label);
+                var rect = Ui.Anchor((RectTransform)button.transform, 1, 0, 1, 1);
+                rect.offsetMin = new Vector2(left, 16);
+                rect.offsetMax = new Vector2(right, -16);
+                return button;
+            }
+
+            Button cancel = null;
+            var request = Place("Reset", -94, -12, () =>
+            {
+                if (!reset.Request(section, hasChanges())) return;
+                RefreshResetRows();
+                cancel.Select();
+            });
+            // Replace the original action with Cancel under the pointer, not Confirm: a double-click cannot reset.
+            var confirm = Place("Reset now", -198, -101, () =>
+            {
+                if (reset.Confirm(section, hasChanges())) Redraw();
+                else RefreshResetRows();
+            });
+            cancel = Place("Cancel", -94, -12, () =>
+            {
+                reset.Cancel();
+                RefreshResetRows();
+                if (request.interactable) request.Select();
+            });
+            Theme.Ghost(request);
+            Ui.Primary(confirm);
+            Theme.Ghost(cancel);
+
+            resetRows.Add(() =>
+            {
+                bool changed = hasChanges();
+                if (!changed && reset.Pending == section) reset.Cancel();
+                bool asking = reset.Pending == section;
+                text.text = (asking ? "Reset " + name + " settings?" : "Default " + name + " settings")
+                    + "\n<size=16>" + details + "</size>";
+                request.gameObject.SetActive(!asking);
+                request.interactable = changed;
+                confirm.gameObject.SetActive(asking);
+                cancel.gameObject.SetActive(asking);
+            });
         }
 
         bool listening;
@@ -245,7 +330,7 @@ namespace MTGFabric.UI
             // The updater works in the background; redraw when what it shows changed (progress in 5% steps).
             string u = Engine.Updater.Status + Engine.Updater.Busy + (int)(Engine.Updater.Progress * 20) + Engine.Updater.GameNew + Engine.Updater.EngineNew;
             if (u != shownUpdate) { shownUpdate = u; pendingRedraw = true; }
-            if (pendingRedraw && list.gameObject.activeInHierarchy) { pendingRedraw = false; Redraw(); }
+            if (pendingRedraw && list.gameObject.activeInHierarchy) { pendingRedraw = false; Draw(); }
         }
 
         void UpdateRow()
@@ -400,6 +485,7 @@ namespace MTGFabric.UI
             {
                 Preferences.Volume = v;
                 value.text = Mathf.RoundToInt(v * 100) + "%";
+                RefreshResetRows();
                 // Hear the new level as you drag (a click now and then, not one per pixel).
                 if (Anim.Now - lastClick > 0.15f) { lastClick = Anim.Now; Sfx.Play("click"); }
             });
