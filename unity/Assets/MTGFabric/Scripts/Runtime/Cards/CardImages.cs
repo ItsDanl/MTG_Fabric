@@ -28,6 +28,7 @@ namespace MTGFabric.Cards
         readonly HashSet<string> ahead = new HashSet<string>();
         readonly HashSet<string> failed = new HashSet<string>();
         string folder;
+        CardImagesFetchPolicy fetchPolicy = default;
 
         public static CardImages Instance
         {
@@ -45,6 +46,11 @@ namespace MTGFabric.Cards
 
         void Awake()
         {
+#if UNITY_EDITOR
+            // Read before the first menu/game request; builds always retain the default policy.
+            fetchPolicy = new CardImagesFetchPolicy(true,
+                Environment.GetEnvironmentVariable(CardImagesFetchPolicy.EditorCacheOnlyVariable));
+#endif
             folder = Path.Combine(Application.persistentDataPath, "CardImages");
             Directory.CreateDirectory(folder);
             for (int i = 0; i < Workers; i++) StartCoroutine(DownloadLoop());
@@ -66,13 +72,16 @@ namespace MTGFabric.Cards
 
             if (!waiting.TryGetValue(key, out var list))
             {
-                waiting[key] = list = new List<Action<Texture2D>>();
                 string path = FilePath(key);
+                var source = fetchPolicy.OnCacheLookup(File.Exists(path));
+                if (source == CardImagesFetchPolicy.Source.TextOnly) return;
+                waiting[key] = list = new List<Action<Texture2D>>();
                 string slot = art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
-                if (File.Exists(path)) StartCoroutine(LoadFromDisk(key, name, slot, path, face));
+                if (source == CardImagesFetchPolicy.Source.DiskCache)
+                    StartCoroutine(LoadFromDisk(key, name, slot, path, face));
                 else queue.Enqueue((key, name, slot, face));
             }
-            else if (ahead.Remove(key)) queue.Enqueue((key, name, art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode, face)); // fetched ahead, needed now: jump the line
+            else if (fetchPolicy.AllowsRemote && ahead.Remove(key)) queue.Enqueue((key, name, art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode, face)); // fetched ahead, needed now: jump the line
             list.Add(onReady);
         }
 
@@ -84,12 +93,19 @@ namespace MTGFabric.Cards
                 yield return req.SendWebRequest();
                 var tex = req.result == UnityWebRequest.Result.Success ? DownloadHandlerTexture.GetContent(req) : null;
                 if (tex != null) Ready(key, tex);
-                else queue.Enqueue((key, name, set, face)); // damaged cache file: download it again
+                else if (fetchPolicy.OnCacheDecodeFailure() == CardImagesFetchPolicy.Source.Remote)
+                    queue.Enqueue((key, name, set, face)); // damaged cache file: download it again
+                else
+                {
+                    failed.Add(key);
+                    waiting.Remove(key);
+                }
             }
         }
 
         IEnumerator DownloadLoop()
         {
+            if (!fetchPolicy.AllowsRemote) yield break;
             while (true)
             {
                 if (queue.Count == 0 && later.Count == 0) { yield return null; continue; }
@@ -197,6 +213,7 @@ namespace MTGFabric.Cards
         /// </summary>
         public void Prefetch(IEnumerable<(string name, string set)> cards)
         {
+            if (!fetchPolicy.AllowsRemote) return;
             foreach (var (name0, set0) in cards)
             {
                 if (string.IsNullOrEmpty(name0)) continue;
