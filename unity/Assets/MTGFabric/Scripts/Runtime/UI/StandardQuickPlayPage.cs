@@ -41,7 +41,9 @@ namespace MTGFabric.UI
             foreach (var entry in entries ?? Array.Empty<Deck>())
             {
                 string name = entry.Name?.Trim();
-                if (string.IsNullOrEmpty(name) || name.Any(char.IsControl) || !IsLocalTextPath(entry.Path))
+                // TextMesh Pro interprets backslash escapes even when rich text is disabled.
+                if (string.IsNullOrEmpty(name) || name.Any(c => char.IsControl(c) || c == '\\' || c == '\u2028' || c == '\u2029') ||
+                    !IsLocalTextPath(entry.Path))
                     continue;
                 if (!updated.ContainsKey(entry.Path)) updated.Add(entry.Path, new Deck(name, entry.Path));
             }
@@ -71,6 +73,7 @@ namespace MTGFabric.UI
             return path != null && byPath.TryGetValue(path, out var deck) ? deck.Name : null;
         }
 
+        /// <summary>The caller returns false for an expected rejection; both choices remain available to retry.</summary>
         public bool TryLaunch(Func<string, string, bool> launch)
         {
             if (!CanLaunch || launch == null) return false;
@@ -150,6 +153,7 @@ namespace MTGFabric.UI
             Root.gameObject.SetActive(false);
         }
 
+        /// <summary>Begin a new visit after the page was left; not an in-place redraw of an accepted launch.</summary>
         public void Show()
         {
             Root.gameObject.SetActive(true);
