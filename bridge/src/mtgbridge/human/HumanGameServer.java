@@ -260,37 +260,40 @@ public class HumanGameServer {
 
         // 3) Decks: from files, or from the remote player's join message. Forge reports unknown cards.
         List<Deck> decks = new ArrayList<>();
-        com.google.gson.JsonArray deckReports = new com.google.gson.JsonArray();
+        List<DeckDiagnostics<ClientConnection>> reports = new ArrayList<>();
         for (GameSetup.Seat seat : setup.seats) {
             JsonObject join = joins.get(seat);
+            // Only the connection that supplied the text can see its parser diagnostics. A file
+            // belongs to the server, not necessarily to the human or AI controlling that seat.
+            ClientConnection author = seat.human && seat.deck == null && join != null && join.has("deckText")
+                    ? bySeat.get(seat) : null;
+            int seatNumber = decks.size() + 1;
             List<String> problems = new ArrayList<>();
-            Deck d = seat.deck != null
-                    ? DeckText.read(new File(seat.deck), problems, !setup.isCampaign())
-                    : DeckText.read(join.has("name") ? join.get("name").getAsString() : "Remote deck",
-                                    List.of(join.get("deckText").getAsString().split("\\r?\\n")), problems);
-            for (String p : problems) System.out.println("Deck '" + (seat.deck != null ? seat.deck : "remote") + "': " + p);
+            Deck d;
+            try {
+                d = seat.deck != null
+                        ? DeckText.read(new File(seat.deck), problems, !setup.isCampaign())
+                        : DeckText.read(join.has("name") ? join.get("name").getAsString() : "Remote deck",
+                                        List.of(join.get("deckText").getAsString().split("\\r?\\n")), problems);
+            } catch (Exception e) {
+                // Parsing and file errors can quote a deck line or an absolute path.
+                problems.add("Could not read this deck. Check the deck list and try again.");
+                d = null;
+            }
+            if (d == null || !problems.isEmpty())
+                System.out.println("Seat " + seatNumber + (d == null ? ": deck rejected." : ": deck loaded with warnings."));
+            var diagnostics = new DeckDiagnostics<>(author, seatNumber, d == null ? null : d.getName(), problems);
             if (d == null) {
-                JsonObject err = new JsonObject();
-                err.addProperty("type", "error");
-                err.addProperty("title", "Deck problem");
-                err.addProperty("message", String.join(" ", problems));
-                for (ClientConnection c : clients) c.send(err);
+                for (ClientConnection c : clients) c.send(diagnostics.errorFor(c));
                 Thread.sleep(500);
                 System.exit(1);
+                return;
             }
             if (join != null && join.has("name") && seat.name == null) seat.name = join.get("name").getAsString();
             decks.add(d);
-            JsonObject r = new JsonObject();
-            r.addProperty("name", d.getName());
-            com.google.gson.JsonArray pr = new com.google.gson.JsonArray();
-            problems.forEach(pr::add);
-            r.add("problems", pr);
-            deckReports.add(r);
+            reports.add(diagnostics);
         }
-        JsonObject report = new JsonObject();
-        report.addProperty("type", "deckReport");
-        report.add("decks", deckReports);
-        for (ClientConnection c : clients) c.send(report);
+        for (ClientConnection c : clients) c.send(DeckDiagnostics.reportFor(c, reports));
 
         // 4) Seats in setup order; human seats get the screens in the order they connected
         List<RegisteredPlayer> players = new ArrayList<>();
