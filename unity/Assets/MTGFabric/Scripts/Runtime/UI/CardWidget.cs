@@ -748,14 +748,15 @@ namespace MTGFabric.UI
 
             if (combatNote != null)
             {
-                // A round medallion on the card's top edge: sword (attacking), shield (blocking), both (blocked).
+                // A round medallion standing on the card's top edge: sword (attacking), shield (blocking), both
+                // (blocked). Mostly above the card, so the name under the top edge stays readable.
                 bool attack = combatNote != "BLOCKING";
                 float d = Mathf.Max(22, 30 * scale);
                 var medal = Ui.Panel(motion, "Combat", Tokens.Main(attack ? UiState.Attacking : UiState.Blocking), false);
                 combatMedal = medal.rectTransform;
                 medal.sprite = Theme.Circle;
                 medal.rectTransform.sizeDelta = new Vector2(d, d);
-                medal.rectTransform.anchoredPosition = new Vector2(0, h / 2 - d * 0.15f);
+                medal.rectTransform.anchoredPosition = new Vector2(0, h / 2 + d * 0.4f);
                 var ring = medal.gameObject.AddComponent<Outline>();
                 ring.effectColor = new Color(0, 0, 0, 0.7f);
                 ring.effectDistance = new Vector2(1.5f, -1.5f);
@@ -1138,7 +1139,7 @@ namespace MTGFabric.UI
             badges.sizeDelta = Vector2.Lerp(cardSize, new Vector2(cardSize.y, cardSize.x), a);
             if (GetComponent<HandCard>() != null) return; // the hand moves its card's layers itself
             float shownHeight = Mathf.Lerp(cardSize.y, cardSize.x, a);
-            if (combatMedal != null) combatMedal.anchoredPosition = new Vector2(0, shownHeight / 2 - combatMedal.sizeDelta.y * 0.15f);
+            if (combatMedal != null) combatMedal.anchoredPosition = new Vector2(0, shownHeight / 2 + combatMedal.sizeDelta.y * 0.4f);
             if (pickMedal != null) pickMedal.anchoredPosition = new Vector2(0, -shownHeight / 2 + 2);
         }
     }
