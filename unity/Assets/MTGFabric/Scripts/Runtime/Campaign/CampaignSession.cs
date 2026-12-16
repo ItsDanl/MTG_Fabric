@@ -65,6 +65,8 @@ namespace MTGFabric.Campaign
 
         readonly string joinCode, savePath, contentRoot;
         readonly LobbyListener listener;
+        string catalogRoot;
+        bool disposed;
         readonly List<LineLink> pending = new List<LineLink>();        // connected, no hello yet
         readonly Dictionary<string, LineLink> links = new Dictionary<string, LineLink>(); // hero id → link
 
@@ -77,6 +79,80 @@ namespace MTGFabric.Campaign
             Run = resume ?? new RunState { seed = Environment.TickCount, difficulty = difficulty };
             MyHeroId = Run.heroes.FirstOrDefault(h => !h.ai)?.id ?? NewHero(hostName).id;
             listener = new LobbyListener(port);
+        }
+
+        /// <summary>
+        /// Creates a fresh named-by-id save slot, or resumes exactly the checkpoint selected in the local library.
+        /// A resumed lobby and all subsequent Publish calls use that same path, including the legacy path.
+        /// </summary>
+        public static CampaignHost OpenSlot(int port, string campaignDirectory, RunCheckpoint selected,
+            string newJoinCode, string hostName, string contentRoot, string difficulty = "Medium")
+        {
+            string root = Path.GetFullPath(campaignDirectory);
+            RunState saved = null;
+            string path;
+            if (selected == null)
+            {
+                EnsurePlainDirectory(root);
+                string folder = Path.Combine(root, RunCatalog.SlotsFolder);
+                EnsurePlainDirectory(folder);
+                path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".json");
+            }
+            else if (!RunCatalog.TryReadResumable(root, selected, out saved, out path))
+                throw new InvalidDataException("That adventure changed or can no longer be resumed. Refresh the library and choose a save.");
+
+            string code = string.IsNullOrEmpty(saved?.joinCode) ? newJoinCode : saved.joinCode;
+            var host = new CampaignHost(port, code, hostName, contentRoot, path, saved, difficulty) { catalogRoot = root };
+            host.Run.joinCode = code;
+            if (selected == null)
+            {
+                try { WriteFirstCheckpoint(host.Run, path); }
+                catch { host.Dispose(); throw; }
+            }
+            return host;
+        }
+
+        static void EnsurePlainDirectory(string path)
+        {
+            try { CheckPlainDirectory(path); return; }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            Directory.CreateDirectory(path);
+            CheckPlainDirectory(path);
+        }
+
+        static void CheckPlainDirectory(string path)
+        {
+            var attrs = File.GetAttributes(path);
+            if ((attrs & FileAttributes.Directory) == 0 || (attrs & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("The adventure save directory is unavailable.");
+        }
+
+        static void CheckExistingCheckpoint(string path)
+        {
+            CheckPlainDirectory(Path.GetDirectoryName(path));
+            var attrs = File.GetAttributes(path);
+            if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+                throw new IOException("The active adventure checkpoint is no longer a regular save file.");
+        }
+
+        static void WriteFirstCheckpoint(RunState run, string path)
+        {
+            string directory = Path.GetDirectoryName(path);
+            CheckPlainDirectory(directory);
+            // Use the existing durable writer, then publish with a non-overwriting move. Even simultaneous creations
+            // that chose the same id cannot replace one another. The staging name is not a catalogue entry.
+            string staging = Path.Combine(directory, Path.GetRandomFileName());
+            using (new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+            try
+            {
+                RunStore.Save(run, staging);
+                File.Move(staging, path);
+            }
+            finally
+            {
+                if (File.Exists(staging)) File.Delete(staging);
+            }
         }
 
         Hero NewHero(string name, bool ai = false)
@@ -314,8 +390,17 @@ namespace MTGFabric.Campaign
         /// <summary>Saves, sends the run to every friend, and tells this game's screens.</summary>
         void Publish()
         {
+            if (disposed) return; // a callback from a closed run cannot overwrite a newly resumed save
             EnsureHand();
-            if (savePath != null) RunStore.Save(Run, savePath);
+            if (savePath != null)
+            {
+                if (catalogRoot != null)
+                {
+                    CheckPlainDirectory(catalogRoot);
+                    CheckExistingCheckpoint(savePath);
+                }
+                RunStore.Save(Run, savePath);
+            }
             string msg = new JObject { ["type"] = "run", ["run"] = JObject.Parse(RunStore.ToJson(Run)) }.ToString(Newtonsoft.Json.Formatting.None);
             foreach (var link in links.Values) link.Send(msg);
             Changed?.Invoke();
@@ -544,6 +629,8 @@ namespace MTGFabric.Campaign
 
         public void Dispose()
         {
+            if (disposed) return;
+            disposed = true;
             listener.Dispose();
             foreach (var l in links.Values) l.Dispose();
             foreach (var l in pending) l.Dispose();
