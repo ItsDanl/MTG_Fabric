@@ -20,7 +20,10 @@ namespace MTGFabric.UI
     public sealed class LobbyScreen
     {
         readonly RectTransform root, seats, decks, inviteRow;
-        readonly TextMeshProUGUI title, sub, hint, inviteText;
+        readonly TextMeshProUGUI title, sub, hint, inviteText, inviteLabel;
+        readonly Image actionRail;
+        readonly Outline inviteEdge;
+        readonly ColorBlock legacyStartColors;
         readonly Button readyButton, copyButton, startButton;
         readonly string repoRoot;
         readonly Func<string> invite;   // the host's invite code ("" while it's being made); null for players who joined
@@ -28,7 +31,8 @@ namespace MTGFabric.UI
         GameSession session;
         LobbyMessage shown;
         string myDeck;
-        bool ready, sentFirst;
+        bool ready, sentFirst, commanderPaint;
+        CommanderLobbyStyle.PrimaryAction actionEmphasis;
 
         public bool Visible => root.gameObject.activeSelf;
 
@@ -50,11 +54,14 @@ namespace MTGFabric.UI
             sub = Ui.Text(root, "", 18, Theme.TextDim, TextAlignmentOptions.Center);
             Ui.Anchor(sub.rectTransform, 0, 0.84f, 1, 0.885f);
 
-            // Invite (host): the code, big, and a copy button.
+            // Start with the shared baseline; the authoritative Commander invite may opt into its own paint.
             inviteRow = Ui.Round(Ui.Panel(root, "Invite", new Color(0.03f, 0.04f, 0.06f, 0.9f))).rectTransform;
             Ui.Anchor(inviteRow, 0.3f, 0.75f, 0.7f, 0.83f);
-            var edge = inviteRow.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
+            inviteEdge = inviteRow.gameObject.AddComponent<Outline>();
+            inviteEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
+            inviteLabel = LiteralText(inviteRow, "Private invite", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Invite label");
+            TopSpan(inviteLabel.rectTransform, 22, 206, 9, 21);
+            inviteLabel.gameObject.SetActive(false);
             inviteText = Ui.Text(inviteRow, "", 26, Theme.Gold, TextAlignmentOptions.MidlineLeft);
             Ui.Stretch(inviteText.rectTransform, 24, 0, 220, 0);
             inviteText.textWrappingMode = TextWrappingModes.NoWrap;
@@ -97,7 +104,10 @@ namespace MTGFabric.UI
             decks.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             scroll.content = decks;
 
-            // Bottom: leave, the hint, READY.
+            // Bottom action rail: visual separation only; the existing controls keep their hit areas.
+            actionRail = Ui.Round(Ui.Panel(root, "Lobby action rail", Theme.Panel, false));
+            Ui.Anchor(actionRail.rectTransform, 0.012f, 0.015f, 0.988f, 0.113f);
+            actionRail.gameObject.SetActive(false);
             var back = Ui.Button(root, "Leave", () => leave?.Invoke(), 20, "Leave lobby");
             Theme.Ghost(back);
             var brt = (RectTransform)back.transform;
@@ -118,8 +128,10 @@ namespace MTGFabric.UI
                 if (session == null) return;
                 session.SendLobbyStart();
                 startButton.interactable = false;
+                UpdateActionEmphasis();
                 Sfx.Play("confirm");
             }, 30, "Start game");
+            legacyStartColors = startButton.colors;
             startButton.GetComponent<Image>().color = Theme.Hex("#4CC38A");
             var srt = (RectTransform)startButton.transform;
             srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(1, 0);
@@ -143,11 +155,15 @@ namespace MTGFabric.UI
                 return;
             }
             if (session != s) { session = s; ready = false; sentFirst = false; }
+            ApplyCommanderPaint(CommanderLobbyStyle.AppliesTo(s.Lobby.mode));
             if (!Visible) { root.gameObject.SetActive(true); root.SetAsLastSibling(); }
             // The invite code can arrive after the lobby (the router check): keep its row current.
             string code = invite?.Invoke(); // null: you joined (no invite to share); "": still being made
             inviteRow.gameObject.SetActive(code != null);
-            inviteText.text = string.IsNullOrEmpty(code) ? "<color=#8A93A6>Preparing the invite code...</color>" : code;
+            bool invitePending = string.IsNullOrEmpty(code);
+            inviteText.text = !invitePending ? code : commanderPaint ? "Preparing the invite code…" :
+                "<color=#8A93A6>Preparing the invite code...</color>";
+            if (commanderPaint) inviteText.color = invitePending ? Theme.TextDim : Theme.Text;
             copyButton.interactable = !string.IsNullOrEmpty(code);
             if (!ReferenceEquals(s.Lobby, shown)) { shown = s.Lobby; Redraw(); }
         }
@@ -204,7 +220,8 @@ namespace MTGFabric.UI
             startButton.interactable = true;
             Ui.SetLabel(readyButton, ready ? "NOT READY" : "READY");
             readyButton.interactable = myDeck != null;
-            readyButton.GetComponent<Image>().color = ready ? new Color(0.62f, 0.62f, 0.62f) : Color.white;
+            if (commanderPaint) UpdateActionEmphasis();
+            else readyButton.GetComponent<Image>().color = ready ? new Color(0.62f, 0.62f, 0.62f) : Color.white;
         }
 
         void SendDeck(string file)
@@ -224,10 +241,181 @@ namespace MTGFabric.UI
             session.SendReady(ready);
             Sfx.Play(ready ? "confirm" : "click");
             Ui.SetLabel(readyButton, ready ? "NOT READY" : "READY");
+            UpdateActionEmphasis();
         }
 
-        /// <summary>A seat: commander portrait in a ring (gold when ready), name, deck, and its state.</summary>
+        void UpdateActionEmphasis()
+        {
+            if (!commanderPaint) return;
+            var next = CommanderLobbyStyle.Primary(ready, readyButton.interactable,
+                startButton.gameObject.activeSelf, startButton.interactable);
+            if (next == actionEmphasis) return;
+            actionEmphasis = next;
+            PaintAction(readyButton, next == CommanderLobbyStyle.PrimaryAction.Ready);
+            PaintAction(startButton, next == CommanderLobbyStyle.PrimaryAction.Start);
+        }
+
+        void ApplyCommanderPaint(bool enabled)
+        {
+            if (commanderPaint == enabled) return;
+            commanderPaint = enabled;
+            actionEmphasis = CommanderLobbyStyle.PrimaryAction.None;
+            title.text = enabled ? "Lobby" : "LOBBY";
+            title.color = enabled ? Theme.Text : Theme.Gold;
+            title.fontSize = enabled ? 52 : 40;
+            title.characterSpacing = enabled ? 4 : 14;
+            Ui.Flourishes(title, enabled ? 152 : 220, enabled ? 18 : 22);
+
+            actionRail.gameObject.SetActive(enabled);
+            inviteLabel.gameObject.SetActive(enabled);
+            inviteRow.GetComponent<Image>().color = enabled ? Theme.Panel : new Color(0.03f, 0.04f, 0.06f, 0.9f);
+            inviteEdge.effectColor = enabled ? Theme.Steel : new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
+            inviteText.richText = inviteText.parseCtrlCharacters = !enabled;
+            inviteText.fontStyle = enabled ? FontStyles.Bold : FontStyles.Normal;
+            inviteText.fontSize = enabled ? 25 : 26;
+            inviteText.color = enabled ? Theme.Text : Theme.Gold;
+            var copy = (RectTransform)copyButton.transform;
+            copy.sizeDelta = enabled ? new Vector2(174, 50) : new Vector2(190, 52);
+            copy.anchoredPosition = new Vector2(enabled ? -16 : -12, 0);
+
+            hint.fontSize = enabled ? 21 : 17;
+            hint.alignment = enabled ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Center;
+            var readyLabel = readyButton.GetComponentInChildren<TextMeshProUGUI>();
+            var startLabel = startButton.GetComponentInChildren<TextMeshProUGUI>();
+            readyLabel.fontSize = startLabel.fontSize = enabled ? 26 : 30;
+            if (enabled)
+            {
+                TopSpan(inviteText.rectTransform, 22, 206, 32, 40);
+                Ui.Anchor(hint.rectTransform, 0, 0.03f, 1, 0.10f);
+                hint.rectTransform.offsetMin = new Vector2(236, 0);
+                hint.rectTransform.offsetMax = new Vector2(-680, 0);
+                PaintAction(copyButton, false);
+                PaintAction(readyButton, false);
+                PaintAction(startButton, false);
+            }
+            else
+            {
+                Ui.Stretch(inviteText.rectTransform, 24, 0, 220, 0);
+                Ui.Anchor(hint.rectTransform, 0.25f, 0.03f, 0.75f, 0.11f);
+                Ui.Primary(copyButton);
+                copyButton.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 0;
+                Ui.Primary(readyButton);
+                var startFace = startButton.GetComponent<Image>();
+                Ui.Round(startFace);
+                startFace.pixelsPerUnitMultiplier = 1;
+                startFace.color = Theme.Hex("#4CC38A");
+                startButton.colors = legacyStartColors;
+                startLabel.color = Theme.Text;
+                startLabel.fontStyle = FontStyles.Normal;
+                startLabel.characterSpacing = readyLabel.characterSpacing = 14;
+            }
+        }
+
+        static void PaintAction(Button button, bool primary)
+        {
+            Metalwork.Apply(button, primary ? Metalwork.Finish.Gold : Metalwork.Finish.Steel);
+            var text = button.GetComponentInChildren<TextMeshProUGUI>();
+            text.color = primary ? Theme.OnGold : Theme.Text;
+            text.fontStyle = primary ? FontStyles.Bold : FontStyles.Normal;
+            text.characterSpacing = primary ? 2 : 1;
+            // Retain a distinct selected/keyboard tint, independent of the progression role.
+            var colors = button.colors;
+            colors.selectedColor = primary ? new Color(1f, 0.98f, 0.91f) : new Color(0.90f, 0.97f, 1f);
+            button.colors = colors;
+        }
+
+        static TextMeshProUGUI LiteralText(Transform parent, string text, float size, Color color,
+            TextAlignmentOptions alignment, string name)
+        {
+            var label = Ui.Text(parent, text, size, color, alignment, name);
+            label.richText = false;
+            label.parseCtrlCharacters = false;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            return label;
+        }
+
+        static void TopSpan(RectTransform rt, float left, float right, float top, float height)
+        {
+            rt.anchorMin = new Vector2(0, 1);
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(left, -top - height);
+            rt.offsetMax = new Vector2(-right, -top);
+        }
+
+        /// <summary>A recessed nameplate: commander art first, then fixed rows for player, deck and state.</summary>
         void Seat(LobbySeat s, bool me)
+        {
+            if (!commanderPaint) { LegacySeat(s, me); return; }
+            const float width = 210, height = 312, portrait = 142;
+            var cell = Ui.Rect(seats, "Seat " + s.seat);
+            Ui.Size(cell, width, height);
+            bool empty = !s.ai && !s.connected && (s.name ?? "").StartsWith("Waiting");
+            var state = CommanderLobbyStyle.SeatStatus(s.ai, empty, s.ready, !string.IsNullOrEmpty(s.deckName));
+            bool seatReady = state == CommanderLobbyStyle.SeatState.Ready;
+            Color readyInk = Theme.Hex(CommanderLobbyStyle.ReadyInk);
+            Color edge = seatReady ? Theme.Hex("#436872") : me ? Theme.Hex("#6A5D46") : Theme.Steel;
+
+            var rim = Ui.Round(Ui.Panel(cell, "Seat rim", edge, false)).rectTransform;
+            rim.anchorMin = rim.anchorMax = rim.pivot = new Vector2(0.5f, 0.5f);
+            rim.sizeDelta = new Vector2(width, height);
+            var plate = Ui.Round(Ui.Panel(rim, "Recessed seat", empty ? Theme.Background : Theme.Panel, false)).rectTransform;
+            Ui.Stretch(plate, 1, 1, 1, 1);
+
+            var seatNumber = LiteralText(plate, "Seat " + s.seat, 17, Theme.TextDim, TextAlignmentOptions.Center, "Seat number");
+            TopSpan(seatNumber.rectTransform, 14, 14, 12, 20);
+            var ring = Ui.Panel(plate, "Ring", edge, false);
+            ring.sprite = Theme.Circle;
+            var rt = ring.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(portrait, portrait);
+            rt.anchoredPosition = new Vector2(0, -109);
+            var face = Ui.Panel(ring.transform, "Face", Theme.Background, false);
+            face.sprite = Theme.Circle;
+            face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            face.rectTransform.sizeDelta = new Vector2(portrait - 6, portrait - 6);
+            face.gameObject.AddComponent<Mask>();
+            var placeholder = Ui.Text(face.transform, empty ? "?" : s.ai ? "AI" : Icons.Game(Icons.Cards),
+                40, Theme.TextDim, TextAlignmentOptions.Center);
+            Ui.Stretch(placeholder.rectTransform);
+            var art = Ui.Rect(face.transform, "Art").gameObject.AddComponent<RawImage>();
+            Ui.Stretch(art.rectTransform);
+            art.raycastTarget = false;
+            art.enabled = false;
+            if (!string.IsNullOrEmpty(s.commander))
+                CardImages.Instance.Get(s.commander, null, tex =>
+                {
+                    if (art == null || tex == null) return;
+                    art.texture = tex;
+                    art.uvRect = new Rect(0.19f, 0.445f, 0.62f, 0.445f);
+                    art.enabled = true;
+                });
+
+            string player = me ? "You" : CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat);
+            var name = LiteralText(plate, player, 24, Theme.Text, TextAlignmentOptions.Center, "Player name");
+            name.fontStyle = FontStyles.Bold;
+            TopSpan(name.rectTransform, 13, 13, 191, 32);
+            var deck = LiteralText(plate, CommanderLobbyStyle.DisplayLabel(s.deckName), 18, Theme.TextDim, TextAlignmentOptions.Center, "Deck name");
+            TopSpan(deck.rectTransform, 13, 13, 224, 26);
+
+            var rule = Ui.Panel(plate, "Inlay seam", Theme.Steel, false);
+            TopSpan(rule.rectTransform, 20, 20, 257, 1);
+            var chip = Ui.Round(Ui.Panel(plate, "Readiness inlay",
+                Theme.Hex(seatReady ? CommanderLobbyStyle.ReadyInlay : CommanderLobbyStyle.QuietInlay), false));
+            TopSpan(chip.rectTransform, 13, s.bracket > 0 ? 72 : 13, 267, 30);
+            var status = LiteralText(chip.transform, CommanderLobbyStyle.StatusLabel(state), 18,
+                seatReady ? readyInk : Theme.Hex(CommanderLobbyStyle.QuietInk), TextAlignmentOptions.Center, "Readiness");
+            status.fontStyle = FontStyles.Bold;
+            Ui.Stretch(status.rectTransform, 4, 0, 4, 0);
+            if (s.bracket > 0)
+            {
+                var bracket = LiteralText(plate, $"Est. B{s.bracket}", 16, Theme.TextDim, TextAlignmentOptions.MidlineRight, "Bracket estimate");
+                TopSpan(bracket.rectTransform, 145, 13, 267, 30);
+            }
+        }
+
+        void LegacySeat(LobbySeat s, bool me)
         {
             float ring = 150;
             var cell = Ui.Rect(seats, "Seat " + s.seat);
@@ -276,7 +464,7 @@ namespace MTGFabric.UI
             label.raycastTarget = false;
         }
 
-        /// <summary>One of your decks: its commander's card and the deck's name; the chosen one glows gold.</summary>
+        /// <summary>One of your decks: commander card, literal deck name, and a distinct selected marker.</summary>
         void DeckTile(string file, bool selected, Action click)
         {
             DeckModel model;
@@ -290,9 +478,11 @@ namespace MTGFabric.UI
                 glow.anchorMin = glow.anchorMax = glow.pivot = new Vector2(0.5f, 1);
                 glow.sizeDelta = new Vector2(w, h);
                 glow.anchoredPosition = new Vector2(0, -4);
-                Ui.Glow(glow, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.8f), 18).sprite = Theme.Soft;
+                Color accent = commanderPaint ? Theme.Hex(CommanderLobbyStyle.ReadyInk) : Theme.Gold;
+                accent.a = commanderPaint ? 0.29f : 0.8f;
+                Ui.Glow(glow, accent, commanderPaint ? 9 : 18).sprite = Theme.Soft;
             }
-            var frame = Ui.Panel(cell, "Frame", new Color(0.1f, 0.12f, 0.16f));
+            var frame = Ui.Panel(cell, "Frame", commanderPaint ? Theme.Panel : new Color(0.1f, 0.12f, 0.16f));
             Ui.RoundCorners(frame, w);
             var fr = frame.rectTransform;
             fr.anchorMin = fr.anchorMax = fr.pivot = new Vector2(0.5f, 1);
@@ -318,7 +508,18 @@ namespace MTGFabric.UI
             chip.offsetMax = new Vector2(-4, 30);
             Ui.Stretch(Ui.Text(chip, CommanderBracket.Label(estimate.level), 15, Theme.Hex("#87F3DC"), TextAlignmentOptions.Center).rectTransform);
             Tooltip.Attach(chip.GetComponent<Image>(), estimate.reason);
-            var label = Ui.Text(cell, model.Name, 15, selected ? Theme.Gold : Theme.Text, TextAlignmentOptions.Bottom, "Name");
+            if (commanderPaint && selected)
+            {
+                var chosen = Ui.Round(Ui.Panel(frame.transform, "Selected deck inlay",
+                    Theme.Hex(CommanderLobbyStyle.ReadyInlay), false));
+                TopSpan(chosen.rectTransform, 49, 5, 6, 23);
+                var mark = LiteralText(chosen.transform, "Selected", 15,
+                    Theme.Hex(CommanderLobbyStyle.ReadyInk), TextAlignmentOptions.Center, "Selected deck");
+                Ui.Stretch(mark.rectTransform, 4, 0, 4, 0);
+            }
+            var label = commanderPaint
+                ? LiteralText(cell, CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck"), 18, Theme.Text, TextAlignmentOptions.Bottom, "Name")
+                : Ui.Text(cell, model.Name, 15, selected ? Theme.Gold : Theme.Text, TextAlignmentOptions.Bottom, "Name");
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Ellipsis;
             Ui.Anchor(label.rectTransform, 0, 0, 1, 0);

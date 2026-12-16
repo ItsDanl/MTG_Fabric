@@ -1,0 +1,74 @@
+using System;
+using MTGFabric.UI;
+using NUnit.Framework;
+using static MTGFabric.UI.CommanderLobbyStyle;
+
+namespace MTGFabric.Tests
+{
+    public sealed class CommanderLobbyStyleTests
+    {
+        [TestCase("Commander", true)]
+        [TestCase("Overlord", false)]
+        [TestCase("Standard", false)]
+        [TestCase("Campaign", false)]
+        [TestCase("commander", false)]
+        [TestCase(" Commander", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void PaintUsesOnlyTheExactAuthoritativeCommanderMode(string mode, bool expected) =>
+            Assert.AreEqual(expected, AppliesTo(mode));
+
+        [TestCase(false, false, false, false, SeatState.ChoosingDeck, "Choosing a deck")]
+        [TestCase(false, false, false, true, SeatState.NotReady, "Not ready")]
+        [TestCase(false, false, true, true, SeatState.Ready, "Ready")]
+        [TestCase(false, true, true, true, SeatState.Waiting, "Waiting to join")]
+        [TestCase(true, false, true, true, SeatState.Computer, "Computer")]
+        public void SeatStatusRemainsDistinctWithoutColour(bool ai, bool vacant, bool ready, bool deck, SeatState state, string label)
+        {
+            Assert.AreEqual(state, SeatStatus(ai, vacant, ready, deck));
+            Assert.AreEqual(label, StatusLabel(state));
+        }
+
+        [TestCase(false, true, false, false, PrimaryAction.Ready)]
+        [TestCase(false, true, true, true, PrimaryAction.Ready)]
+        [TestCase(true, true, true, true, PrimaryAction.Start)]
+        [TestCase(true, true, false, true, PrimaryAction.None)]
+        [TestCase(true, true, true, false, PrimaryAction.None)]
+        [TestCase(false, false, false, true, PrimaryAction.None)]
+        public void OnlyAnAlreadyAvailableProgressionActionGetsEmphasis(bool ready, bool readyEnabled, bool startVisible,
+            bool startEnabled, PrimaryAction expected) =>
+            Assert.AreEqual(expected, Primary(ready, readyEnabled, startVisible, startEnabled));
+
+        [Test]
+        public void DisplayLabelsStayOneLiteralLineAndEllipsizeWithoutSplittingUnicode()
+        {
+            Assert.AreEqual("<b>Ada</b> /u000A Blue", DisplayLabel("<b>Ada</b> \\u000A\u2028Blue"));
+            Assert.AreEqual("A B C D", DisplayLabel("A\nB\u202eC\tD"));
+            Assert.AreEqual("Player 1", DisplayLabel("\r\u2029\ufeff", "Player 1"));
+            Assert.AreEqual("Caf\u00e9 \U0001F31F", DisplayLabel("Caf\u00e9 \U0001F31F"));
+            Assert.AreEqual(new string('A', 95) + "…", DisplayLabel(new string('A', 95) + "\U0001F31F tail"));
+        }
+
+        [Test]
+        public void SeatStatusInksExceedTextContrastOnTheirRealFills()
+        {
+            Assert.GreaterOrEqual(Contrast(ReadyInk, ReadyInlay), 4.5);
+            Assert.GreaterOrEqual(Contrast(QuietInk, QuietInlay), 4.5);
+        }
+
+        static double Contrast(string a, string b)
+        {
+            double Luminance(string hex)
+            {
+                double Ch(int at)
+                {
+                    double n = Convert.ToInt32(hex.Substring(at, 2), 16) / 255.0;
+                    return n <= 0.04045 ? n / 12.92 : Math.Pow((n + 0.055) / 1.055, 2.4);
+                }
+                return 0.2126 * Ch(1) + 0.7152 * Ch(3) + 0.0722 * Ch(5);
+            }
+            double aa = Luminance(a), bb = Luminance(b);
+            return (Math.Max(aa, bb) + .05) / (Math.Min(aa, bb) + .05);
+        }
+    }
+}
