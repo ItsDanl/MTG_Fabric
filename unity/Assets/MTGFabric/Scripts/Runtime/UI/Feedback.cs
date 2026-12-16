@@ -298,6 +298,7 @@ namespace MTGFabric.UI
         TextMeshProUGUI text;
         Vector3 start;
         float risePixels = 46f;
+        bool stationary;
         System.Collections.Generic.List<TextMeshProUGUI> rims;
 
         public static FloatingNumber Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34, float risePixels = 46f) =>
@@ -373,7 +374,7 @@ namespace MTGFabric.UI
             if (this == null) return;
             text.text = label;
             if (rims != null) foreach (var rr in rims) if (rr != null) rr.text = label;
-            start = transform.position - Vector3.up * risePixels * 0.25f * transform.lossyScale.y;
+            if (!stationary) start = transform.position - Vector3.up * risePixels * 0.25f * transform.lossyScale.y;
             age = 0;
         }
 
@@ -395,15 +396,21 @@ namespace MTGFabric.UI
         void Update()
         {
             age += Anim.Dt;
-            // Punches in big (the hit), settles, rises gently and fades out: 1.1 s in all, readable but never lingering.
-            float pop = Anim.OutBack(Mathf.Clamp01(age / 0.16f), 2.2f);
-            transform.localScale = Vector3.one * Mathf.Lerp(1.8f, 1f, pop);
-            float rise = Anim.OutCubic(Mathf.Clamp01(age / Life));
-            transform.position = start + Vector3.up * risePixels * rise * transform.lossyScale.y;
+            // Keep the number at its current visible anchor. Toggling back cannot replay a partly shown rise.
+            stationary |= Anim.Reduced;
+            if (stationary) transform.localScale = Vector3.one;
+            else
+            {
+                // Punches in big (the hit), settles, rises gently and fades out: 1.1 s in all.
+                float pop = Anim.OutBack(Mathf.Clamp01(age / 0.16f), 2.2f);
+                transform.localScale = Vector3.one * Mathf.Lerp(1.8f, 1f, pop);
+                float rise = Anim.OutCubic(Mathf.Clamp01(age / Life));
+                transform.position = start + Vector3.up * risePixels * rise * transform.lossyScale.y;
+            }
             text.alpha = age < Life * 0.64f ? 1f : 1f - (age - Life * 0.64f) / (Life * 0.36f);
             if (leaveAge < 0 && age > 0.05f && (follow == null && followStart != Vector3.zero || follow != null && (follow.position - followStart).magnitude > 30f * Mathf.Max(0.01f, transform.lossyScale.x)))
                 leaveAge = 0;
-            if (follow != null && leaveAge >= 0)
+            if (!stationary && follow != null && leaveAge >= 0)
             {
                 // Goes along with its card for the moment it takes to fade (never left behind on the felt).
                 start += follow.position - lastFollow;
@@ -414,7 +421,7 @@ namespace MTGFabric.UI
             {
                 leaveAge += Anim.Dt;
                 text.alpha = Mathf.Min(text.alpha, 1f - leaveAge / 0.09f);
-                transform.localScale *= 1f - 0.3f * leaveAge / 0.09f;
+                if (!stationary) transform.localScale *= 1f - 0.3f * leaveAge / 0.09f;
                 if (leaveAge >= 0.09f) { Destroy(gameObject); return; }
             }
             if (rims != null) foreach (var rr in rims) if (rr != null) rr.alpha = text.alpha;
