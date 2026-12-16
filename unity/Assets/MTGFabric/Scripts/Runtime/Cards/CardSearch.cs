@@ -8,7 +8,8 @@ namespace MTGFabric.Cards
 {
     /// <summary>
     /// Card search with Scryfall's syntax (the common part), run on the local card index:
-    /// plain words / "quoted phrases" = name; <c>!"Exact Name"</c>; <c>t:</c> type; <c>o:</c> rules text;
+    /// plain words, "quoted phrases" and <c>n:</c> match either face; <c>!"Exact Name"</c> prefers a
+    /// canonical or front name over a reverse alias; <c>t:</c> type; <c>o:</c> rules text;
     /// <c>c:</c> colours (<c>c:gw</c> at least green and white, <c>c=gw</c> exactly, <c>c&lt;=gw</c> within; <c>c:c</c>
     /// colourless, <c>c:m</c> multicolour); <c>id:</c> colour identity within (fits a commander); <c>mv</c>/<c>cmc</c>,
     /// <c>pow</c>, <c>tou</c>, <c>loy</c> with <c>: = &lt; &lt;= &gt; &gt;=</c>; <c>r:</c> rarity; <c>s:</c> set;
@@ -73,8 +74,12 @@ namespace MTGFabric.Cards
             if (token.StartsWith("!"))
             {
                 string exact = Unquote(token.Substring(1));
-                return c => string.Equals(c.Name, exact, StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(CardData.Front(c.Name), exact, StringComparison.OrdinalIgnoreCase);
+                bool Primary(IndexCard c) => string.Equals(c.Name, exact, StringComparison.OrdinalIgnoreCase)
+                    || (c.Name != null && string.Equals(CardData.Front(c.Name), exact, StringComparison.OrdinalIgnoreCase));
+                // Some reverse faces reuse an existing card's name. Resolve precedence once per query,
+                // independent of index order, before applying format, colour or other per-card filters.
+                bool allowReverse = exact.Length > 0 && (index == null || !index.Cards.Any(Primary));
+                return c => Primary(c) || (allowReverse && string.Equals(c.BackName, exact, StringComparison.OrdinalIgnoreCase));
             }
             // key + operator + value, e.g. "mv<=3"; a token without a known key is a name search.
             foreach (string op in Ops)
@@ -87,7 +92,7 @@ namespace MTGFabric.Cards
                 return Keyed(key, op, value, index);
             }
             string word = Unquote(token);
-            return c => Contains(c.Name, word);
+            return c => NameContains(c, word);
         }
 
         static readonly HashSet<string> Keys = new HashSet<string>
@@ -101,7 +106,7 @@ namespace MTGFabric.Cards
         {
             switch (key)
             {
-                case "n": case "name": return c => Contains(c.Name, value);
+                case "n": case "name": return c => NameContains(c, value);
                 case "t": case "type": return c => Contains(c.TypeLine, value) || Contains(c.BackType, value);
                 case "o": case "oracle": return c => Contains(c.Text, value) || Contains(c.BackText, value);
                 case "c": case "color": case "colors": return Colours(value, op, c => c.Colors, false);
@@ -214,6 +219,9 @@ namespace MTGFabric.Cards
         }
 
         static string Unquote(string s) => s.Length >= 2 && s.StartsWith("\"") && s.EndsWith("\"") ? s.Substring(1, s.Length - 2) : s.Trim('"');
+
+        static bool NameContains(IndexCard card, string word) =>
+            Contains(card.Name, word) || Contains(card.BackName, word);
 
         static bool Contains(string text, string part) =>
             !string.IsNullOrEmpty(text) && text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;

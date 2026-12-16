@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using MTGFabric.Campaign;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+
+namespace MTGFabric.Tests
+{
+    /// <summary>The actual campaign host, with guests on loopback and a disposable checkpoint.</summary>
+    public class CampaignHostLifecycleTests
+    {
+        const string HostId = "ana", Ben = "ben", Cam = "cam";
+        string folder, path, code;
+
+        [SetUp]
+        public void SetUp()
+        {
+            string suffix = Guid.NewGuid().ToString("N");
+            folder = Path.Combine(Path.GetTempPath(), "MTGFabric-CampaignHost-" + suffix);
+            path = Path.Combine(folder, "run.json");
+            code = suffix.Substring(0, 8);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
+
+        static RunState Fixture(string status) => new RunState
+        {
+            status = status,
+            seed = 17,
+            heroes =
+            {
+                new Hero { id = HostId, name = "Ana", gold = 31 },
+                new Hero { id = Ben, name = "Ben", gold = 20 },
+                new Hero { id = Cam, name = "Cam", gold = 12 },
+            },
+            // Do not depend on disk content or external card searches to deal the next floor.
+            hand = { new Encounter { id = 1, kind = Encounter.Kinds.Campfire } },
+        };
+
+        CampaignHost Start(RunState resume, out int port)
+        {
+            // CampaignHost does not expose its bound port. Use an OS-assigned one and retry a bind race only.
+            Exception last = null;
+            for (int i = 0; i < 4; i++)
+            {
+                var probe = new TcpListener(IPAddress.Loopback, 0);
+                try
+                {
+                    probe.Start();
+                    port = ((IPEndPoint)probe.LocalEndpoint).Port;
+                }
+                finally { probe.Stop(); }
+                try { return new CampaignHost(port, code, "Ana", folder, path, resume); }
+                catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse) { last = e; }
+            }
+            throw new InvalidOperationException("Could not bind the test campaign host.", last);
+        }
+
+        Guest Join(int port, string heroId)
+        {
+            var tcp = new TcpClient();
+            try
+            {
+                tcp.Connect(IPAddress.Loopback, port);
+                var guest = new Guest(new LineLink(tcp));
+                guest.Send("hello", ("code", code), ("heroId", heroId));
+                return guest;
+            }
+            catch
+            {
+                tcp.Dispose();
+                throw;
+            }
+        }
+
+        sealed class Guest : IDisposable
+        {
+            readonly LineLink link;
+            public Guest(LineLink link) => this.link = link;
+            public string HeroId { get; private set; }
+            public RunState View { get; private set; }
+
+            public void Send(string type, params (string field, string value)[] args)
+            {
+                var message = new JObject { ["type"] = type };
+                foreach (var arg in args) message[arg.field] = arg.value;
+                link.Send(message.ToString(Formatting.None));
+            }
+
+            public void Pump()
+            {
+                while (link.Incoming.TryDequeue(out string line))
+                {
+                    var message = JObject.Parse(line);
+                    switch ((string)message["type"])
+                    {
+                        case "welcome": HeroId = (string)message["heroId"]; break;
+                        case "run": View = message["run"].ToObject<RunState>(); break;
+                        case "error": Assert.Fail((string)message["message"]); break;
+                    }
+                }
+            }
+
+            public void Dispose() => link.Dispose();
+        }
+
+        static void PumpUntil(CampaignHost host, string waitingFor, Func<bool> done, params Guest[] guests)
+        {
+            var timeout = Stopwatch.StartNew();
+            while (timeout.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                host.Pump();
+                foreach (var guest in guests) guest.Pump();
+                if (done()) return;
+                Thread.Sleep(5);
+            }
+            Assert.Fail("Timed out waiting for " + waitingFor);
+        }
+
+        static string OnlyOwner(RunState run, string card)
+        {
+            Assert.That(run.inventory, Does.Not.Contain(card), "The shared copy must be gone");
+            Assert.That(run.heroes.Sum(h => h.cards.Count(c => c == card)), Is.EqualTo(1),
+                "Exactly one hero should get the existing single copy");
+            return run.heroes.Single(h => h.cards.Contains(card)).id;
+        }
+
+        [Test]
+        public void TwoGuestsCannotBothGrabTheSameDepositedCopy()
+        {
+            const string card = "Opt";
+            var run = Fixture(RunState.Status.Map);
+            run.Hero(HostId).cards.Add(card);
+            using var host = Start(run, out int port);
+            using var ben = Join(port, Ben);
+            using var cam = Join(port, Cam);
+            PumpUntil(host, "both returned seats", () => ben.HeroId == Ben && cam.HeroId == Cam
+                && ben.View != null && cam.View != null, ben, cam);
+
+            host.Share(CampaignRules.Kinds.Card, card);
+            PumpUntil(host, "both guests to see the same shared copy", () =>
+                ben.View.inventory.Count(c => c == card) == 1 && cam.View.inventory.Count(c => c == card) == 1, ben, cam);
+
+            ben.Send("grab", ("kind", CampaignRules.Kinds.Card), ("what", card));
+            cam.Send("grab", ("kind", CampaignRules.Kinds.Card), ("what", card));
+            // A later accepted command on each TCP stream proves both preceding grabs were processed.
+            ben.Send("name", ("name", "Ben done"));
+            cam.Send("name", ("name", "Cam done"));
+            bool Processed(RunState state) =>
+                state.Hero(Ben).name == "Ben done" && state.Hero(Cam).name == "Cam done";
+            PumpUntil(host, "both processed attempts to be broadcast", () =>
+                Processed(host.Run) && Processed(ben.View) && Processed(cam.View), ben, cam);
+
+            string winner = OnlyOwner(host.Run, card);
+            Assert.That(winner, Is.EqualTo(Ben).Or.EqualTo(Cam));
+            Assert.That(OnlyOwner(ben.View, card), Is.EqualTo(winner));
+            Assert.That(OnlyOwner(cam.View, card), Is.EqualTo(winner));
+            Assert.That(OnlyOwner(RunStore.Load(path), card), Is.EqualTo(winner));
+        }
+
+        [Test]
+        public void RejoinedGuestCannotClaimTheSameRewardAfterHostReload()
+        {
+            const string reward = "Duress";
+            var run = Fixture(RunState.Status.Reward);
+            run.rewards.Add(Ben, new List<string> { reward, "Opt" });
+            run.rewards.Add(HostId, new List<string> { "Forest" });
+
+            using (var host = Start(run, out int port))
+            using (var ben = Join(port, Ben))
+            {
+                PumpUntil(host, "the guest's original offer", () => ben.HeroId == Ben
+                    && ben.View?.rewards.ContainsKey(Ben) == true, ben);
+                ben.Send("pick", ("card", reward));
+                PumpUntil(host, "the first claim to be broadcast", () =>
+                    !ben.View.rewards.ContainsKey(Ben) && ben.View.Hero(Ben).cards.Contains(reward), ben);
+            }
+
+            var saved = RunStore.Load(path);
+            Assert.That(saved.status, Is.EqualTo(RunState.Status.Reward), "The other hero still has a choice");
+            Assert.That(saved.rewards.Keys, Is.EquivalentTo(new[] { HostId }));
+            using var resumed = Start(saved, out int resumePort);
+            using var rejoined = Join(resumePort, Ben);
+            PumpUntil(resumed, "the guest to rejoin the same saved seat", () => rejoined.HeroId == Ben
+                && rejoined.View?.Hero(Ben)?.cards.Contains(reward) == true, rejoined);
+
+            rejoined.Send("pick", ("card", reward));
+            rejoined.Send("pick", ("card", "Opt"));
+            rejoined.Send("name", ("name", "Ben returned"));
+            PumpUntil(resumed, "both replays to be processed", () => rejoined.View.Hero(Ben).name == "Ben returned", rejoined);
+
+            Assert.That(rejoined.View.rewards.Keys, Is.EquivalentTo(new[] { HostId }));
+            Assert.That(rejoined.View.Hero(Ben).cards, Is.EqualTo(new[] { reward }));
+            Assert.That(rejoined.View.stats.Of(Ben).cardsPicked, Is.EqualTo(1));
+            resumed.PickReward(null);
+            PumpUntil(resumed, "the party to return to the map", () => rejoined.View.status == RunState.Status.Map, rejoined);
+
+            var completed = RunStore.Load(path);
+            Assert.That(completed.status, Is.EqualTo(RunState.Status.Map));
+            Assert.That(completed.rewards, Is.Empty);
+            Assert.That(completed.Hero(Ben).cards, Is.EqualTo(new[] { reward }));
+            Assert.That(completed.stats.Of(Ben).cardsPicked, Is.EqualTo(1));
+            Assert.That(completed.Hero(Ben).gold, Is.EqualTo(20));
+        }
+    }
+}
