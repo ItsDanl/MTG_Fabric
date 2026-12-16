@@ -172,10 +172,10 @@ namespace MTGFabric.Engine
                             if (parsed is StateMessage state) state.Line = line;
                             Incoming.Enqueue(parsed);
                         }
-                        catch (Exception e)
+                        catch (Exception)
                         {
-                            // One bad message must not kill the connection; report it and keep reading.
-                            Diagnostics.Enqueue("Ignored a message the client could not read: " + e.Message);
+                            // Parser errors can quote a bad packet. Keep reading without copying its contents to history.
+                            Diagnostics.Enqueue(ProtocolLogSummary.Unreadable(line.Length));
                         }
                     }
                 }

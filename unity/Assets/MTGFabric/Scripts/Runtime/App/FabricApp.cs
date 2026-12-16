@@ -822,7 +822,7 @@ namespace MTGFabric.App
             {
                 if (protocolLog == null) return;
                 protocolLog.Write(DateTime.Now.ToString("HH:mm:ss.fff "));
-                protocolLog.WriteLine(line);
+                protocolLog.WriteLine(Protocol.ProtocolLogSummary.Wire(line));
             }
         }
 
