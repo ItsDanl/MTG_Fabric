@@ -65,7 +65,16 @@ namespace MTGFabric.Campaign
 
         public void Send(string line)
         {
-            if (open) outgoing.Add(line);
+            if (!open) return;
+            try { outgoing.Add(line); }
+            catch (InvalidOperationException) { } // raced a completed writer or disconnected peer
+        }
+
+        /// <summary>Queue the final reply, then let the writer close the link after sending it.</summary>
+        public void CloseAfterSending(string line)
+        {
+            Send(line);
+            outgoing.CompleteAdding();
         }
 
         public void Dispose()
