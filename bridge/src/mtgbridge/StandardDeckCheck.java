@@ -6,7 +6,6 @@ import forge.deck.Deck;
 import forge.deck.DeckFormat;
 import forge.game.GameFormat;
 
-import java.io.File;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -20,7 +19,6 @@ import java.util.List;
 /** An explicit check against the installed, bundled Standard catalog, not live tournament data. */
 final class StandardDeckCheck {
     private static final String FORMAT = "Standard";
-    private static final String CATALOG = "formats/Sanctioned/Standard.txt";
 
     private StandardDeckCheck() { }
 
@@ -40,23 +38,11 @@ final class StandardDeckCheck {
         try (var quiet = new PrintStream(OutputStream.nullOutputStream())) {
             System.setOut(quiet);
             Path res = Path.of(args[2]).toAbsolutePath().normalize();
-            Path catalog = res.resolve(CATALOG);
-            byte[] catalogBytes = Files.readAllBytes(catalog);
-            HeadlessMatch.startEngine(res.toString().replace('\\', '/') + "/");
-            GameFormat standard = new BundledCatalog(res.resolve("formats").toFile()).readOne(catalog.toFile());
-            if (standard == null || !FORMAT.equals(standard.getName())
-                    || standard.getFormatType() != GameFormat.FormatType.SANCTIONED
-                    || standard.getFormatSubType() != GameFormat.FormatSubType.STANDARD
-                    || standard.getAllowedSetCodes().isEmpty()) {
-                throw new IllegalStateException("Bundled Standard catalog is incomplete or not sanctioned Standard.");
-            }
-            // The native reader opens the file itself. Do not return a verdict for a catalog changed during loading.
-            if (!MessageDigest.isEqual(catalogBytes, Files.readAllBytes(catalog)))
-                throw new IllegalStateException("Bundled Standard catalog changed during validation.");
-
+            var catalog = BundledStandardCatalog.read(res,
+                    () -> HeadlessMatch.startEngine(res.toString().replace('\\', '/') + "/"));
             JsonArray checked = new JsonArray();
-            for (int i = 3; i < args.length; i++) checked.add(check(args[i], standard));
-            result.addProperty("catalogSha256", sha256(catalogBytes));
+            for (int i = 3; i < args.length; i++) checked.add(check(args[i], catalog.format()));
+            result.addProperty("catalogSha256", catalog.catalogSha256());
             result.add("decks", checked);
         } catch (Exception e) {
             result.addProperty("error", "Could not check Standard against the bundled Forge catalog: " + e.getMessage());
@@ -65,12 +51,6 @@ final class StandardDeckCheck {
         }
         originalOut.println(result);
         return result.has("error") ? 1 : 0;
-    }
-
-    /** Use the native reader for exactly one shipped file. No user-format scan or custom card registration. */
-    private static final class BundledCatalog extends GameFormat.Reader {
-        BundledCatalog(File formats) { super(formats, null, false); }
-        GameFormat readOne(File catalog) { return super.read(catalog); }
     }
 
     private static JsonObject check(String file, GameFormat standard) throws Exception {
