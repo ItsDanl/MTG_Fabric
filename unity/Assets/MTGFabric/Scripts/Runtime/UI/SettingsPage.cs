@@ -8,9 +8,8 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// The menu's Settings page: sound, opponent speed, passing (auto-pass and Forge's yield interrupts) and the
-    /// window. Same pieces as the rest of the menu (segmented choices, switches); every change is saved at once
-    /// (<see cref="Preferences"/>) and used from the next game on (volume and window right away).
+    /// Shared menu and in-game settings. Changes are saved with <see cref="Preferences"/>.
+    /// The Commander tabletop, volume and display settings update immediately.
     /// </summary>
     public sealed class SettingsPage
     {
@@ -114,6 +113,13 @@ namespace MTGFabric.UI
             Ui.Clear(list);
             Section("UPDATES");
             UpdateRow();
+
+            Section("PERSONALIZATION");
+            var tabletop = Ui.Round(Ui.Panel(list, "Commander tabletop", Theme.Panel));
+            Ui.Size(tabletop, -1, 164);
+            index.Add(tabletop.gameObject, "commander tabletop playmat backdrop background surface stone astral preview reset default focus");
+            tabletop.gameObject.AddComponent<CommanderBackdropRow>().Bind(Preferences.BackdropProfile, scroll.viewport,
+                () => Live?.PendingRequest != null, () => { reset.Cancel(); RefreshResetRows(); });
 
             Section("SOUND");
             VolumeSlider("Sound effects");

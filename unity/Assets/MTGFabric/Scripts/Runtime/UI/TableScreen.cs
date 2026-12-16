@@ -1085,8 +1085,8 @@ namespace MTGFabric.UI
         {
             bool orreryStyle = UsesOrreryStyle(view, session.Hello?.gameType, session.State?.players?.Count ?? 0);
             if (arrows.UseOrreryTracers != orreryStyle) arrows.UseOrreryTracers = orreryStyle;
-            var stone = orreryStyle ? CommanderTableSurface.Stone : null;
-            bool showSharedStone = stone != null;
+            var backdrop = orreryStyle ? CommanderTableSurface.Backdrop(Preferences.CommanderBackdrop) : null;
+            bool showSharedStone = backdrop != null;
             if (sharedStone != showSharedStone)
             {
                 sharedStone = showSharedStone;
@@ -1097,11 +1097,12 @@ namespace MTGFabric.UI
             if (playmat.gameObject.activeSelf != on) playmat.gameObject.SetActive(on);
             var size = root.rect.size;
             if (!on || size.x < 10 || size.y < 10) return;
-            if (playmat.enabled && playmatWasShared == sharedStone &&
+            // A new local surface invalidates only the paint, even at an unchanged viewport size.
+            if (playmat.enabled && playmatWasShared == sharedStone && (!sharedStone || playmat.sprite == backdrop) &&
                 Mathf.Abs(size.x - playmatFor.x) < 4 && Mathf.Abs(size.y - playmatFor.y) < 4) return;
             playmatFor = size;
             playmatWasShared = sharedStone;
-            playmat.sprite = stone ?? Theme.Playmat(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y), SeamY, HandTop, zones: false);
+            playmat.sprite = backdrop ?? Theme.Playmat(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y), SeamY, HandTop, zones: false);
             playmat.enabled = true;
         }
 

@@ -1,4 +1,5 @@
 using System;
+using MTGFabric.Game;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,7 +11,7 @@ namespace MTGFabric.UI
         public const int FrameSize = 96;
         const int Border = 29;
         static bool lookedUpStone;
-        static Sprite stone;
+        static Sprite stone, astral;
         static readonly Sprite[,] frames = new Sprite[6, 2];
 
         /// <summary>A missing bundled texture leaves the entire existing playmat path in place.</summary>
@@ -25,9 +26,24 @@ namespace MTGFabric.UI
                     backdrop.name, backdrop.width, backdrop.height, backdrop.isReadable)) return null;
                 var texture = Resources.Load<Texture2D>("Mats/CommanderStone");
                 if (texture != null)
+                {
                     stone = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.one * .5f);
+                    if (backdrop != null)
+                        astral = Sprite.Create(backdrop, new Rect(0, 0, backdrop.width, backdrop.height), Vector2.one * .5f);
+                }
                 return stone;
             }
+        }
+
+        // Both settings thumbnails and the table reuse these sprites. Astral cannot bypass
+        // the stock-art guard, nor turn on shared seat geometry when Stone is unavailable.
+        internal static Sprite Astral => Stone != null ? astral : null;
+
+        internal static Sprite Backdrop(string id)
+        {
+            var stock = Stone;
+            return CommanderBackdropChoice.Effective(id, stock != null, astral != null) == CommanderBackdropChoice.Astral
+                ? astral : stock;
         }
 
         // Nine interior samples of our shipped Seat0-Seat4 textures. Let desktop compression and
@@ -42,7 +58,7 @@ namespace MTGFabric.UI
         };
 
         // Stock shared art has this fixed Resources key/name and non-readable import. There is no
-        // shared custom selector today; manually substituting the packaged file under the same
+        // custom import here; manually substituting the packaged file under the same
         // identity is unsupported. Distinct/unrecognized resources keep the original background.
         public static bool HasBuiltInBackdropIdentity(string name, int width, int height, bool readable) =>
             name == "Default" && !readable &&
