@@ -9,7 +9,9 @@ using MTGFabric.Protocol;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using DeckMat = MTGFabric.Game.CommanderDeckBackdrop.Mat;
 
 namespace MTGFabric.UI
 {
@@ -37,6 +39,9 @@ namespace MTGFabric.UI
         TextMeshProUGUI countText, statusText, busyText;
         RectTransform busy, checkSpinner;
         Button validate;
+        readonly CommanderDeckBackdrop.EditChoice playmatEdit = new CommanderDeckBackdrop.EditChoice();
+        readonly Button[] playmatButtons = new Button[3];
+        TextMeshProUGUI playmatHint;
         RawImage preview;
         string note; // kept in front of the status (e.g. which card became the commander)
         Image problemChip;
@@ -64,7 +69,9 @@ namespace MTGFabric.UI
         /// <summary>Each frame while the editor is open: P over a card opens its art (as in games).</summary>
         public void Tick()
         {
-            if (root == null || !root.gameObject.activeSelf || !Input.GetKeyDown(KeyCode.P)) return;
+            if (root == null || !root.gameObject.activeInHierarchy) return;
+            TickDeckPlaymat();
+            if (!Input.GetKeyDown(KeyCode.P)) return;
             if (artPopup != null || PrintingPicker.IsOpen) return;
             // Only while actually typing in a box: after a search the box stays "selected" (clicking a card doesn't
             // take that away), which used to turn P off for good.
@@ -90,6 +97,7 @@ namespace MTGFabric.UI
             // The same deck, unchanged since it was shown: everything on screen is still right.
             if (file != null && file == path && text == savedText && deck != null && deck.ToText() == baseline)
             {
+                LoadDeckPlaymat(file, text != null);
                 Status("");
                 UpdateValidate();
                 if (check) Validate();
@@ -100,6 +108,7 @@ namespace MTGFabric.UI
             savedText = text;
             baseline = deck.ToText();
             nameInput.text = deck.Name;
+            LoadDeckPlaymat(file, text != null);
             Status("");
             ParkToolbar();
             Ui.Clear(list);
@@ -181,11 +190,13 @@ namespace MTGFabric.UI
             Ui.Anchor(mid, 0.36f, 0, 0.56f, 1, 10);
             mid.offsetMax = new Vector2(-10, -78);
             // The middle shows the deck's stats; pointing at a card shows that card here instead.
-            statsContent = Ui.ScrollList(mid, "Stats", out var statsScroll);
+            stats = Ui.Stretch(Ui.Rect(mid, "Stats and personal playmat"));
+            BuildDeckPlaymat(stats);
+            statsContent = Ui.ScrollList(stats, "Stats", out var statsScroll);
             statsScroll.scrollSensitivity = Ui.ScrollSpeed;
-            stats = (RectTransform)statsContent.parent;
-            Ui.Stretch(stats);
-            stats.GetComponent<Image>().color = Color.clear;
+            var statsViewport = (RectTransform)statsContent.parent;
+            Ui.Stretch(statsViewport, 0, 0, 0, 132);
+            statsViewport.GetComponent<Image>().color = Color.clear;
             statsContent.GetComponent<VerticalLayoutGroup>().spacing = 4;
             statsContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(8, 8, 4, 12);
             // The big preview: card-shaped, with a printed card's rounded corners (a mask around the picture).
@@ -234,6 +245,107 @@ namespace MTGFabric.UI
             Ui.Anchor(busyText.rectTransform, 0.2f, 0.25f, 0.8f, 0.5f);
             busy.gameObject.SetActive(false);
             BuildToolbar();
+        }
+
+        void BuildDeckPlaymat(RectTransform parent)
+        {
+            var card = Ui.Round(Ui.Panel(parent, "Local Commander playmat", Theme.Panel, false)).rectTransform;
+            Ui.Anchor(card, 0, 1, 1, 1);
+            card.offsetMin = new Vector2(0, -125);
+            card.offsetMax = Vector2.zero;
+            var body = Ui.Stretch(Ui.Rect(card, "Playmat choices"));
+            Ui.VCol(body, 2, 7);
+            var title = Ui.Text(body, "LOCAL PLAYMAT", 18, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
+            title.characterSpacing = 2;
+            Ui.Size(title, -1, 23);
+            playmatHint = Ui.Text(body, "", 17, Theme.Text, TextAlignmentOptions.MidlineLeft, "Playmat status");
+            Ui.Size(playmatHint, -1, 43);
+            var choices = Ui.Rect(body, "Equip playmat");
+            Ui.Size(choices, -1, 39);
+            Ui.HRow(choices, 6, 0, expandWidth: true);
+            for (int i = 0; i < playmatButtons.Length; i++)
+            {
+                int option = i;
+                var button = Ui.Button(choices, "", () => ChooseDeckPlaymat(option), 18,
+                    "Playmat " + MatName(MatFor(option)));
+                Ui.Size(button, 0, 39, 1);
+                playmatButtons[i] = button;
+            }
+        }
+
+        void LoadDeckPlaymat(string file, bool saved)
+        {
+            var slots = CommanderDeckBackdrop.Local;
+            bool local = saved && slots.IsLocalSlot(file);
+            playmatEdit.Open(local, local ? slots.Read(file) : null);
+            RefreshDeckPlaymat();
+        }
+
+        static DeckMat? MatFor(int option) => option == 0 ? null : option == 1 ? DeckMat.Stone : DeckMat.Astral;
+        static string MatName(DeckMat? mat) => mat == DeckMat.Astral ? "Astral" : mat == DeckMat.Stone ? "Stone" : "Inherit";
+
+        void RefreshDeckPlaymat()
+        {
+            if (playmatHint == null) return;
+            bool stone = CommanderTableSurface.Stone != null;
+            bool astral = stone && CommanderTableSurface.Astral != null;
+            DeckMat? profile = CommanderDeckBackdrop.Parse(Preferences.CommanderBackdrop);
+            var picked = playmatEdit.Selected;
+            string selected = picked.HasValue ? MatName(picked) : "Inherit (" + MatName(profile) + ")";
+            string detail = !stone ? "Built-in playmats unavailable."
+                : !astral && (picked ?? profile) == DeckMat.Astral ? "Astral unavailable; using Stone."
+                : "Local only · Commander Focus (3+).";
+            string status = playmatEdit.Failed ? "Not saved. Press Save to retry."
+                : playmatEdit.Dirty ? selected + " · Save to equip."
+                : picked.HasValue ? selected + " equipped." : "Profile default: " + MatName(profile) + ".";
+            playmatHint.text = !playmatEdit.Editable ? "Save locally to choose a playmat.\nUsing your profile default."
+                : status + "\n" + detail;
+            for (int i = 0; i < playmatButtons.Length; i++)
+            {
+                var button = playmatButtons[i];
+                var label = button.GetComponentInChildren<TextMeshProUGUI>();
+                DeckMat? mat = MatFor(i);
+                bool active = playmatEdit.Editable && picked == mat;
+                button.interactable = playmatEdit.Editable && (i == 0 || (i == 1 ? stone : astral));
+                label.text = (i + 1) + "  " + MatName(mat);
+                label.color = active ? Theme.Gold : Theme.Text;
+                label.fontStyle = active ? FontStyles.Bold : FontStyles.Normal;
+                button.GetComponent<Image>().color = active ? Theme.PanelActive : Theme.Background;
+            }
+        }
+
+        void ChooseDeckPlaymat(int option)
+        {
+            if (!root.gameObject.activeInHierarchy || !playmatButtons[option].IsInteractable()) return;
+            if (!File.Exists(path)) { LoadDeckPlaymat(path, false); return; }
+            if (playmatEdit.Select(MatFor(option))) RefreshDeckPlaymat();
+        }
+
+        void TickDeckPlaymat()
+        {
+            bool Number(KeyCode top, KeyCode keypad) => Input.GetKeyDown(top) || Input.GetKeyDown(keypad);
+            bool one = Number(KeyCode.Alpha1, KeyCode.Keypad1);
+            bool two = Number(KeyCode.Alpha2, KeyCode.Keypad2);
+            bool three = Number(KeyCode.Alpha3, KeyCode.Keypad3);
+            if ((one ? 1 : 0) + (two ? 1 : 0) + (three ? 1 : 0) != 1) return;
+            if (leavePopup != null || transferPopup != null || artPopup != null || EscapeMenu.HasKeyboard ||
+                CardDetails.IsOpen || PrintingPicker.IsOpen || Ui.Typing() || Input.GetKeyDown(KeyCode.Escape) ||
+                Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) ||
+                Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) ||
+                Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) return;
+            var events = EventSystem.current;
+            int option = one ? 0 : two ? 1 : 2;
+            var button = playmatButtons[option];
+            if (events == null || !button.isActiveAndEnabled || !button.IsInteractable()) return;
+            var focus = events.currentSelectedGameObject;
+            if (focus != null && focus.GetComponentInParent<TMP_InputField>() != null) return;
+            // Global EventSystem keyboard navigation is disabled. Only use numbered shortcuts when
+            // the corresponding tile is actually visible and not behind another window.
+            var rect = (RectTransform)button.transform;
+            var point = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+            var hits = new List<RaycastResult>();
+            events.RaycastAll(new PointerEventData(events) { position = point }, hits);
+            if (hits.Count > 0 && hits[0].gameObject == button.gameObject) ChooseDeckPlaymat(option);
         }
 
         static RectTransform Glass(RectTransform parent, string name, float x0, float x1)
@@ -1322,17 +1434,31 @@ namespace MTGFabric.UI
             bool renamed = path != null && !string.Equals(path, target, comparison) &&
                 Path.GetDirectoryName(path) == Path.GetDirectoryName(target) && File.Exists(path);
             if (renamed) File.Delete(path); // never delete a case-only alias of the file we just saved
-            CommanderDeckBackdrop.Local.Saved(path, target, existed, renamed);
+            bool hasPlaymatEdit = playmatEdit.Dirty;
+            DeckMat? intended = hasPlaymatEdit ? playmatEdit.Selected
+                : renamed && !existed ? playmatEdit.Saved : null;
+            bool savedPlaymat = CommanderDeckBackdrop.Local.Saved(path, target, existed, renamed,
+                hasPlaymatEdit, playmatEdit.Selected);
             path = target;
             savedText = Normalize(File.ReadAllText(target));
             baseline = deck.ToText();
+            if (!savedPlaymat)
+            {
+                playmatEdit.RetainAfterFailure(intended);
+                RefreshDeckPlaymat();
+                Status("Deck saved. Playmat was not saved; try Save again.");
+                UpdateValidate();
+                return null; // keep the editor open rather than silently discarding a failed preference write
+            }
+            LoadDeckPlaymat(target, true);
             Status("Saved.");
             UpdateValidate();
             return target;
         }
 
         /// <summary>Cards or name changed since the deck was opened or last saved.</summary>
-        bool Unsaved => deck != null && (deck.ToText() != baseline || nameInput.text.Trim() != (deck.Name ?? "").Trim());
+        bool Unsaved => deck != null && (playmatEdit.Dirty || deck.ToText() != baseline ||
+            nameInput.text.Trim() != (deck.Name ?? "").Trim());
 
         RectTransform leavePopup;
 
