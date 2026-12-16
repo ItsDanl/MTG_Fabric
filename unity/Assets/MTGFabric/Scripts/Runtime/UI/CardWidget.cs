@@ -629,7 +629,7 @@ namespace MTGFabric.UI
                 // A round medallion on the card's top edge: sword (attacking), shield (blocking), both (blocked).
                 bool attack = combatNote != "BLOCKING";
                 float d = Mathf.Max(22, 30 * scale);
-                var medal = Ui.Panel(motion, "Combat", attack ? Theme.Hex("#B83A2E") : Theme.Hex("#2F6FB8"), false);
+                var medal = Ui.Panel(motion, "Combat", Tokens.Of(attack ? UiState.Attacking : UiState.Blocking).Fill, false);
                 combatMedal = medal.rectTransform;
                 medal.sprite = Theme.Circle;
                 medal.rectTransform.sizeDelta = new Vector2(d, d);
@@ -759,7 +759,7 @@ namespace MTGFabric.UI
         static void CombatGlow(Transform cell, string note, float w, float h)
         {
             if (note == null) return;
-            var color = note == "BLOCKING" ? new Color(0.3f, 0.6f, 1f, 0.75f) : new Color(1f, 0.38f, 0.18f, 0.8f);
+            var color = Tokens.Of(note == "BLOCKING" ? UiState.Blocking : UiState.Attacking).Glow;
             var g = Ui.Panel(cell, "Combat Glow", color, false);
             g.sprite = Theme.Soft;
             g.type = Image.Type.Sliced;
@@ -782,10 +782,10 @@ namespace MTGFabric.UI
         {
             switch (h)
             {
-                case CardHighlight.Playable: return Theme.Hex("#7FD8FF");
-                case CardHighlight.AutoTap: return Theme.AutoTap;
-                case CardHighlight.Selectable: return Theme.Selectable;
-                case CardHighlight.Chosen: return Theme.Gold;
+                case CardHighlight.Playable: return Tokens.Main(UiState.Playable);
+                case CardHighlight.AutoTap: return Tokens.Main(UiState.AutoTap);
+                case CardHighlight.Selectable: return Tokens.Main(UiState.LegalTarget);
+                case CardHighlight.Chosen: return Tokens.Main(UiState.Selected);
                 default: return Color.clear;
             }
         }

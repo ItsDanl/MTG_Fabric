@@ -714,7 +714,7 @@ namespace MTGFabric.UI
 
         Image priorityGlow;
         RectTransform priorityBadge;
-        static readonly Color PriorityColor = new Color(0.49f, 0.83f, 0.99f); // sky blue: not gold (whose turn) nor green (targets)
+        static Color PriorityColor => Tokens.Main(UiState.Priority);
 
         /// <summary>
         /// Who Forge is waiting on right now (state.priorityPlayerId): a pulsing blue halo around that player's
@@ -917,7 +917,7 @@ namespace MTGFabric.UI
             bool mine = active != null && session.MyPlayerIds.Contains(active.id);
             turnText.text = (s.dayTime == "day" ? "<color=#FCD34D>DAY</color>  ·  " : s.dayTime == "night" ? "<color=#93C5FD>NIGHT</color>  ·  " : "")
                 + (mine ? "<b>YOUR TURN</b>  " : "") + (s.round > 0 ? "ROUND " + s.round : "TURN " + s.turn);
-            turnBadge.color = mine ? Theme.Accent : Theme.Panel;
+            turnBadge.color = mine ? Tokens.Main(UiState.ActiveTurn) : Theme.Panel;
             turnText.color = mine ? Theme.Background : Theme.TextDim;
             // "YOUR TURN" arrives with a small punch, once per turn, so the start of your turn is noticed.
             if (mine && lastTurnCue != s.turn && turnText.gameObject.activeInHierarchy) Juice.Punch(turnBadge.rectTransform, 0.2f);
@@ -932,9 +932,9 @@ namespace MTGFabric.UI
                 int step = System.Array.IndexOf(g.steps, phase);
                 bool current = step >= 0;
                 var (pip, icon, label) = pips[i];
-                pip.color = current ? (mine ? Theme.Accent : Color.white) : Theme.Steel;
+                pip.color = current ? (mine ? Tokens.Main(UiState.ActiveTurn) : Color.white) : Tokens.Main(UiState.Unavailable);
                 icon.color = current ? Theme.Hex("#2A1606") : Theme.TextDim;
-                label.color = current ? (mine ? Theme.Accent : Color.white) : new Color(0.6f, 0.65f, 0.72f, 0.75f);
+                label.color = current ? (mine ? Tokens.Main(UiState.ActiveTurn) : Color.white) : new Color(0.6f, 0.65f, 0.72f, 0.75f);
                 label.fontStyle = current ? FontStyles.Bold : FontStyles.Normal;
                 label.text = g.label.ToUpperInvariant();
             }
@@ -3532,9 +3532,9 @@ namespace MTGFabric.UI
             widget.PileIds = pile.Select(c => c.id).ToList();
         }
 
-        static readonly Color TargetArrow = new Color(0.96f, 0.62f, 0.04f, 0.9f);
-        static readonly Color AttackArrow = new Color(1f, 0.42f, 0.24f, 0.95f);  // red-orange
-        static readonly Color BlockArrow = new Color(0.45f, 0.68f, 1f, 0.95f);   // steel blue
+        static Color TargetArrow => Tokens.Main(UiState.Targeted);
+        static Color AttackArrow => Tokens.Main(UiState.Attacking);
+        static Color BlockArrow => Tokens.Main(UiState.Blocking);
 
         /// <summary>How long until the card at this anchor stops moving (arrows wait for it, so they never point at
         /// where a card is going to be).</summary>

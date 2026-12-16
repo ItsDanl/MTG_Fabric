@@ -2,6 +2,17 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-15 — M0.2 accepted by ChatGPT; M1.1 semantic tokens; M1.2 concepts
+
+- ChatGPT accepted M0.1 and M0.2 with the limitations above recorded as **deferred, not passed**: overlapping arrows (M4),
+  four-human-client validation (before multiplayer release), Forge log visibility audit (log work), two intermittent
+  PlayMode failures (track, do not hide), byte-for-byte Forge provenance (documented), lost prompt hover details (M3).
+- Design invariant added to `docs/design/DESIGN_SYSTEM.md` (never drop what tells mechanically different choices apart).
+- M1.1: `UI/Tokens.cs` + `TokensTests` (see DESIGN_SYSTEM). No colour, layout or animation changed.
+- M1.2: ChatGPT generated three concept images (A Arcane Table, B Astral Table, C Collector's Table) in the ChatGPT
+  project chat "Review M0 Scope". They are art direction, not specs. **Dan picks the direction**; ChatGPT's own preference
+  is a mix (right-side Living Stack from A, player identity panels from B, blue-black playmat from C).
+
 ## 2026-12-15 — M0.2 stabilization done (Claude); Dracogenesis fixed; M1 next
 
 Branch `claude/integration-m0-1` (worktree `.worktrees/m0-1`, local only; pushing it waits for Dan's explicit OK).

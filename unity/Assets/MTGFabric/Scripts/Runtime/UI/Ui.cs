@@ -18,11 +18,9 @@ namespace MTGFabric.UI
         public static readonly Color TextDim = Hex("#B0C1CF");
         public static readonly Color Accent = Hex("#6DD9CB");
 
-        // Highlight language (never colour alone: each also has a text badge on the card).
-        public static readonly Color Playable = Hex("#3B82F6");   // blue: you can play/use it
-        public static readonly Color AutoTap = Hex("#F59E0B");    // amber: Auto would tap it
-        public static readonly Color Selectable = Hex("#F43F5E"); // rose: valid target / pick
-        public static readonly Color Chosen = Hex("#FFFFFF");     // white: already chosen
+        // Gameplay state colours live in Tokens (one meaning, one place); these two names stay for existing callers.
+        public static Color AutoTap => Tokens.Main(UiState.AutoTap);
+        public static Color Selectable => Tokens.Main(UiState.LegalTarget);
         public static readonly Color Danger = Hex("#E5484D");
 
         // Card frame colours by colour identity of the mana cost.
