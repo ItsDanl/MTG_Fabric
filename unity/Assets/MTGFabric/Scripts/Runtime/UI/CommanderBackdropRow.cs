@@ -26,7 +26,7 @@ namespace MTGFabric.UI
             requestOpen = blocked;
             changed = onChanged;
 
-            var title = Ui.Text(transform, "Commander tabletop", 22, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            var title = Ui.Text(transform, "Profile tabletop default", 22, Theme.Text, TextAlignmentOptions.MidlineLeft);
             title.fontStyle = FontStyles.Bold;
             var head = Ui.Anchor(title.rectTransform, 0, .62f, .4f, 1);
             head.offsetMin = new Vector2(20, 0);
@@ -68,7 +68,7 @@ namespace MTGFabric.UI
             bool showAstral = hasAstral && pickedAstral;
             hint.text = !hasStone ? "Built-in surfaces unavailable.\nYour table is unchanged."
                 : !hasAstral ? "Astral unavailable.\nUsing Stone in Focus view."
-                : "Focus view, 3+ players.\nOnly you see this surface.\nPress 1 or 2 to equip.";
+                : "For decks that inherit.\nLocal Commander Focus, 3+.\nPress 1 or 2 to equip.";
             stone.interactable = hasStone || pickedAstral; // reset a saved Astral even without the assets
             astral.interactable = hasAstral;
             Style(stone, pickedAstral ? "1   Reset to Stone" : hasStone ? "1   Stone equipped" : "Stone unavailable",
