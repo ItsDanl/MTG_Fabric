@@ -125,6 +125,12 @@ namespace MTGFabric.UI
                 shownNetBar = NetLine();
                 DrawNetBar();
             }
+            if (shopSearchAt >= 0 && Anim.Now >= shopSearchAt && shopShelf != null && root.gameObject.activeInHierarchy)
+            {
+                shopSearchAt = -1;
+                RefreshShopShelf(session.Run);
+                FillTextFaces();
+            }
             if (deckOpen && root.gameObject.activeInHierarchy && !EscapeMenu.HasKeyboard) DeckKeys();
             else if (hoveredShopCard != null && Input.GetKeyDown(KeyCode.P) && !PrintingPicker.IsOpen && !Ui.Typing()) PrintingPicker.Show(root.parent, hoveredShopCard);
             // Only the lobby shows the invite: elsewhere this would rebuild the screen every frame
@@ -139,6 +145,12 @@ namespace MTGFabric.UI
         void Redraw()
         {
             var run = session.Run;
+            bool restoreShopFocus = shopSearchInput != null && shopSearchInput.isFocused;
+            int shopCaret = restoreShopFocus ? shopSearchInput.caretPosition : 0;
+            shopSearchInput = null;
+            shopShelf = gearDetails = null;
+            shopSearchAt = -1;
+            TrackShop(run);
             Tooltip.HideAll(); // the element under it may be gone
             // The vote just ended: show the chosen card for a moment.
             if (run.status != RunState.Status.Map && shownHand != null && run.Current != null && shownHand.Contains(run.Current.id)
@@ -151,7 +163,7 @@ namespace MTGFabric.UI
             preview?.Hide();
             bool canBuild = CampaignRules.CanBuildDecks(run) && run.Hero(session.MyHeroId) != null;
             if (!canBuild) deckOpen = false;
-            if (!Rooms.IsShop(run)) peekAhead = false; // looking ahead only lasts while the shop is open
+
             deckButton.gameObject.SetActive(canBuild && !deckOpen);
             RedrawDeckBadge(run);
             if (deckOpen) { DrawDeck(run); return; }
@@ -167,6 +179,11 @@ namespace MTGFabric.UI
                 default: DrawCrossroads(run); break;
             }
             FillTextFaces();
+            if (restoreShopFocus && shopSearchInput != null && !PackOpening.IsOpen && !PrintingPicker.IsOpen && !EscapeMenu.HasKeyboard)
+            {
+                shopSearchInput.ActivateInputField();
+                shopSearchInput.caretPosition = Mathf.Min(shopCaret, shopSearchInput.text.Length);
+            }
         }
 
         /// <summary>The EDIT DECK badge: how many unopened packs I have and any still being prepared.</summary>
@@ -606,8 +623,8 @@ namespace MTGFabric.UI
         HoverPreview preview;
 
         /// <summary>
-        /// The shop after a fight: a stall per card type (about 30 cards each; hover to read one, click to buy) and an
-        /// equipment stall (bought gear goes to my gear), then Reroll / Healer / Leave. I pay with my own gold.
+        /// The shop after a fight: a searchable stall per card type and an equipment stall with a separate inspection
+        /// and purchase step, then Reroll / Healer / Leave. I pay with my own gold.
         /// </summary>
         void DrawShop(RunState run)
         {
@@ -642,7 +659,7 @@ namespace MTGFabric.UI
                 return;
             }
 
-            // Stalls: a tab per card type and one for equipment (campaign gear); each holds about 30.
+            // Stalls: a tab per card type and one for campaign equipment.
             var tabs = Ui.Rect(body, "Stalls");
             Ui.Anchor(tabs, 0, 0.79f, 1, 0.85f);
             Ui.HRow(tabs, 6, 0, TextAnchor.MiddleLeft, true);
@@ -650,15 +667,15 @@ namespace MTGFabric.UI
             {
                 string k = key;
                 string count = run.shelves.TryGetValue(k, out var stall) ? "  " + stall.Count(c => !c.StartsWith(Rooms.SoldPrefix)) : "";
-                MenuScreen.Choice(tabs, k + "<color=#8A93A6>" + count + "</color>", shopTab == k, () => { shopTab = k; Redraw(); });
+                MenuScreen.Choice(tabs, k + "<color=#8A93A6>" + count + "</color>", shopTab == k, () => SwitchShopTab(k));
             }
             MenuScreen.Choice(tabs, GearStall + "<color=#8A93A6>  " + run.shopItems.Count(i => !i.StartsWith(Rooms.SoldPrefix)) + "</color>",
-                shopTab == GearStall, () => { shopTab = GearStall; Redraw(); });
+                shopTab == GearStall, () => SwitchShopTab(GearStall));
 
-            var shelf = Ui.Rect(body, "Shelf");
-            Ui.Anchor(shelf, 0, 0.14f, 1, 0.78f);
-            if (shopTab == GearStall) GearStallView(shelf, run);
-            else CardStallView(shelf, run, shopTab);
+            DrawShopSearch(run);
+            shopShelf = Ui.Rect(body, "Shelf");
+            Ui.Anchor(shopShelf, 0, 0.14f, 1, 0.711f);
+            RefreshShopShelf(run);
 
             // Bottom: reroll, healer, leave.
             var bar = Ui.Rect(body, "Choices");
@@ -721,37 +738,133 @@ namespace MTGFabric.UI
         const string GearStall = "Equipment";
         /// <summary>The shop tab being looked at (a card type from <see cref="Rooms.Stalls"/>, or Equipment).</summary>
         string shopTab = "Creatures";
+        string shopFilter = "", inspectedGear;
+        int shopRoom = int.MinValue, shopRerolls = -1;
+        float shopSearchAt = -1;
+        TMP_InputField shopSearchInput;
+        TextMeshProUGUI shopResult;
+        RectTransform shopShelf, gearDetails;
 
-        /// <summary>
-        /// One card stall: its cards in a grid of two rows (or more past 20 cards), each with its price under it (hover
-        /// to read, click to buy); a spinner while stocking.
-        /// </summary>
-        void CardStallView(RectTransform shelf, RunState run, string key)
+        void TrackShop(RunState run)
+        {
+            if (!Rooms.IsShop(run))
+            {
+                peekAhead = false;
+                shopRoom = int.MinValue;
+                shopRerolls = -1;
+                shopFilter = "";
+                inspectedGear = null;
+                return;
+            }
+            if (shopRoom != run.position)
+            {
+                shopRoom = run.position;
+                shopTab = "Creatures";
+                peekAhead = false;
+                shopFilter = "";
+                inspectedGear = null;
+            }
+            if (shopRerolls != run.rerolls || !run.choices.ContainsKey(session.MyHeroId)) inspectedGear = null;
+            shopRerolls = run.rerolls;
+        }
+
+        void SwitchShopTab(string tab)
+        {
+            if (shopTab == tab) return;
+            shopTab = tab;
+            inspectedGear = null;
+            Redraw();
+        }
+
+        void DrawShopSearch(RunState run)
+        {
+            var row = Ui.Rect(body, "Stall search");
+            Ui.Anchor(row, 0, 0.724f, 1, 0.774f);
+            var input = MenuScreen.Input(row, "Search this stall", false);
+            input.gameObject.name = "Search this stall";
+            input.characterLimit = 120;
+            input.textComponent.fontSize = ((TextMeshProUGUI)input.placeholder).fontSize = 17;
+            input.SetTextWithoutNotify(shopFilter);
+            Ui.Anchor((RectTransform)input.transform, 0, 0, 0.41f, 1);
+            shopSearchInput = input;
+            input.onValueChanged.AddListener(value =>
+            {
+                if (shopSearchInput != input) return;
+                shopFilter = value;
+                shopSearchAt = Anim.Now + 0.12f;
+            });
+            var clear = Ui.Button(row, "Clear", () => { input.text = ""; input.ActivateInputField(); }, 16, "Clear stall search");
+            Theme.Ghost(clear);
+            Ui.Anchor((RectTransform)clear.transform, 0.42f, 0, 0.49f, 1);
+            shopResult = Ui.Text(row, "", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Stall results");
+            Ui.Anchor(shopResult.rectTransform, 0.50f, 0, 0.78f, 1);
+            var gold = Ui.Text(row, Rooms.Gold(run.Hero(session.MyHeroId)) + " gold", 20, Theme.Gold,
+                TextAlignmentOptions.MidlineRight, "Your gold");
+            Ui.Anchor(gold.rectTransform, 0.78f, 0, 1, 1);
+        }
+
+        void RefreshShopShelf(RunState run)
+        {
+            if (shopShelf == null || !Rooms.IsShop(run)) return;
+            hoveredShopCard = null;
+            preview.Hide();
+            Tooltip.HideAll();
+            Ui.Clear(shopShelf);
+            gearDetails = null;
+            var shelf = Ui.Stretch(Ui.Rect(shopShelf, "Stock"));
+            var query = new ShopSearch(shopFilter);
+            if (shopTab == GearStall) GearStallView(shelf, run, query);
+            else CardStallView(shelf, run, shopTab, query);
+        }
+
+        void CountShopResults(int shown, int total, string label)
+        {
+            shopResult.text = shown == total ? $"{total} {label}" : $"{shown} of {total} {label}";
+        }
+
+        static bool MatchesShopCard(ShopSearch query, string name)
+        {
+            if (query.Matches(name)) return true;
+            // Existing Forge index and card cache only: do not make search a new network request.
+            var card = Cards.CardData.Instance.Cached(name);
+            return query.Matches(name, card?.type_line, card?.oracle_text);
+        }
+
+        /// <summary>Display the matching cards in source order; hover and purchase are unchanged.</summary>
+        void CardStallView(RectTransform shelf, RunState run, string key, ShopSearch query)
         {
             if (!run.shelves.TryGetValue(key, out var cards))
             {
+                shopResult.text = "Stocking...";
                 var spin = Ui.Spinner(shelf, 40); // being stocked
                 Ui.Anchor(spin, 0.5f, 0.5f, 0.5f, 0.5f);
                 spin.sizeDelta = new Vector2(40, 40);
                 return;
             }
-            if (cards.Count == 0) { Empty(shelf); return; }
+            var stock = new List<(string name, bool sold)>();
+            int total = 0;
+            foreach (string entry in cards)
+                if (ShopSearch.TryReadEntry(entry, out string name, out bool sold))
+                {
+                    total++;
+                    if (MatchesShopCard(query, name)) stock.Add((name, sold));
+                }
+            CountShopResults(stock.Count, total, "cards");
+            if (stock.Count == 0) { EmptyShop(shelf, total == 0); return; }
             Canvas.ForceUpdateCanvases();
             var size = shelf.rect.size;
-            int columns = Mathf.Clamp(Mathf.CeilToInt(cards.Count / 2f), 1, 10);
-            int rows = Mathf.CeilToInt(cards.Count / (float)columns);
+            int columns = Mathf.Clamp(Mathf.CeilToInt(stock.Count / 2f), 1, 10);
+            int rows = Mathf.CeilToInt(stock.Count / (float)columns);
             const float gap = 10, tagRoom = 18; // each row leaves room for the price tags hanging under its cards
-            float cardH = Mathf.Min((size.y - (rows - 1) * gap) / rows - tagRoom, (size.x - (columns - 1) * gap) / columns * 349f / 250f);
+            float cardH = Mathf.Max(1, Mathf.Min((size.y - (rows - 1) * gap) / rows - tagRoom, (size.x - (columns - 1) * gap) / columns * 349f / 250f));
             var grid = shelf.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(cardH * 250f / 349f, cardH);
             grid.spacing = new Vector2(gap, gap + tagRoom);
             grid.childAlignment = TextAnchor.MiddleCenter;
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = columns;
-            foreach (string entry in cards)
+            foreach (var (name, sold) in stock)
             {
-                bool sold = entry.StartsWith(Rooms.SoldPrefix);
-                string name = sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry;
                 int price = Rooms.CardPrice(run, name);
                 bool afford = Rooms.Gold(run.Hero(session.MyHeroId)) >= price;
                 var frame = CardFrame(shelf, name, grid.cellSize.x);
@@ -794,41 +907,110 @@ namespace MTGFabric.UI
             t.raycastTarget = false;
         }
 
-        /// <summary>The equipment stall: campaign gear in a grid. Bought gear goes to my gear (equip it in the deck builder).</summary>
-        void GearStallView(RectTransform shelf, RunState run)
+        /// <summary>Every equipment tile inspects, including sold and unaffordable stock. Only the detail button buys.</summary>
+        void GearStallView(RectTransform shelf, RunState run, ShopSearch query)
         {
-            if (run.shopItems.Count == 0) { Empty(shelf); return; }
-            Canvas.ForceUpdateCanvases();
-            var size = shelf.rect.size;
-            const int columns = 6;
-            int rows = Mathf.CeilToInt(run.shopItems.Count / (float)columns);
-            var grid = shelf.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2((size.x - (columns - 1) * 10) / columns, Mathf.Min(120, (size.y - (rows - 1) * 8) / Mathf.Max(1, rows)));
-            grid.spacing = new Vector2(10, 8);
-            grid.childAlignment = TextAnchor.UpperCenter;
-            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = columns;
+            var stock = new List<(Item item, ShopSearch.EquipmentOffer offer)>();
+            int total = 0;
             foreach (string entry in run.shopItems)
             {
-                bool sold = entry.StartsWith(Rooms.SoldPrefix);
-                var item = Items.Find(contentRoot, sold ? entry.Substring(Rooms.SoldPrefix.Length) : entry);
-                if (item == null) continue;
-                string hp = item.maxHp != 0 ? "  " + Icons.Game(Icons.Heart, "#F87171") + (item.maxHp > 0 ? "+" : "") + item.maxHp : "";
-                string text = $"<b>{item.name}</b>  <size=80%><color=#8A93A6>{item.slot}</color>{hp}</size>\n" +
-                              $"<size=80%><color=#C9CED8>{item.about}</color></size>\n" +
-                              (sold ? "<color=#8A93A6>Sold</color>" : $"<color=#E8B85A>{Rooms.ItemPrice(run, item)} gold</color>");
-                string itemName = item.name;
-                var b = Ui.Button(shelf, text, () => { Sfx.Play("confirm"); session.BuyItem(itemName); }, 15, "Item " + item.name);
-                var label = b.GetComponentInChildren<TextMeshProUGUI>();
-                label.alignment = TextAlignmentOptions.TopLeft;
-                label.margin = new Vector4(10, 6, 10, 6);
-                label.enableAutoSizing = true;
-                label.fontSizeMin = 10;
-                label.fontSizeMax = 15;
-                b.GetComponent<Image>().color = new Color(0.05f, 0.07f, 0.1f, 0.9f);
-                b.interactable = !sold && Rooms.Gold(run.Hero(session.MyHeroId)) >= Rooms.ItemPrice(run, item);
+                if (!ShopSearch.TryReadEntry(entry, out string name, out _)) continue;
+                var item = Items.Find(contentRoot, name);
+                if (!ShopSearch.TryEquipmentOffer(run, session.MyHeroId, item, out var offer)) continue;
+                total++;
+                if (query.MatchesItem(item)) stock.Add((item, offer));
             }
+            CountShopResults(stock.Count, total, "items");
+            if (stock.Count == 0) { inspectedGear = null; EmptyShop(shelf, total == 0); return; }
+
+            gearDetails = Ui.Round(Ui.Panel(shelf, "Equipment details", Theme.Panel)).rectTransform;
+            Ui.Anchor(gearDetails, 0.59f, 0, 1, 1);
+            var list = Ui.ScrollList(shelf, "Equipment stock", out var scroll);
+            Ui.Anchor(scroll.viewport, 0, 0, 0.575f, 1);
+            list.GetComponent<VerticalLayoutGroup>().spacing = 8;
+            list.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 8, 2, 8);
+            foreach (var (item, offer) in stock)
+            {
+                string price = offer.Sold ? "Sold" : offer.Price + " gold";
+                var tile = Ui.Button(list, "<b>" + item.name + "</b>\n<size=85%>" + item.slot + "   •   " + price + "</size>",
+                    () =>
+                    {
+                        Sfx.Play("select");
+                        inspectedGear = item.name;
+                        DrawGearDetails(session.Run);
+                    }, 19, "Inspect " + item.name);
+                Ui.Size(tile, -1, 72);
+                Theme.Ghost(tile);
+                var label = tile.GetComponentInChildren<TextMeshProUGUI>();
+                label.alignment = TextAlignmentOptions.MidlineLeft;
+                label.margin = new Vector4(18, 5, 18, 5);
+                Tooltip.Attach(tile.GetComponent<Image>(), "Inspect equipment. Does not buy.");
+            }
+            if (!stock.Any(entry => entry.item.name == inspectedGear)) inspectedGear = null;
+            DrawGearDetails(run);
         }
+
+        static void EmptyShop(RectTransform shelf, bool empty)
+        {
+            var label = Ui.Text(shelf, empty ? "This stall is empty." : "No stock matches your search.", 20, Theme.TextDim, TextAlignmentOptions.Center);
+            Ui.Stretch(label.rectTransform);
+        }
+
+        void DrawGearDetails(RunState run)
+        {
+            if (gearDetails == null) return;
+            Ui.Clear(gearDetails);
+            var item = Items.Find(contentRoot, inspectedGear);
+            if (!ShopSearch.TryEquipmentOffer(run, session.MyHeroId, item, out var offer))
+            {
+                var hint = Ui.Text(gearDetails, "Select a piece of equipment to inspect it.", 18, Theme.TextDim, TextAlignmentOptions.Center);
+                Ui.Stretch(hint.rectTransform, 16, 16, 16, 16);
+                return;
+            }
+
+            var words = Ui.ScrollList(gearDetails, "Equipment effects", out var scroll);
+            Ui.Stretch(scroll.viewport, 14, 75, 14, 14);
+            words.GetComponent<VerticalLayoutGroup>().spacing = 9;
+            var heading = GearLine(words, item.name, 26, Theme.Gold);
+            if (Theme.Display != null) heading.font = Theme.Display;
+            string hp = item.maxHp == 0 ? "" : $"  •  {item.maxHp:+#;-#} max HP";
+            GearLine(words, item.slot + (item.Stacks ? " (stacks)" : " slot") + hp, 16, Theme.TextDim);
+            if (!string.IsNullOrWhiteSpace(item.about)) GearLine(words, item.about, 18, Theme.Text);
+            if (item.battlefield?.Count > 0) GearLine(words, StartsWith(item.battlefield.Count, "on the battlefield"), 15, Theme.TextDim);
+            if (item.command?.Count > 0) GearLine(words, StartsWith(item.command.Count, "in the command zone"), 15, Theme.TextDim);
+            GearLine(words, "Purchased equipment goes to your gear. Equip it from Edit Deck.", 15, Theme.TextDim);
+            if (!offer.Sold && !offer.CanBuy) GearLine(words, $"You have {offer.Gold} gold; need {offer.Price - offer.Gold} more.", 16, Theme.Gold);
+
+            string action = offer.Sold ? "Sold" : !offer.CanBuy ? $"Need {offer.Price} gold" : $"Buy for {offer.Price} gold";
+            var buy = Ui.Button(gearDetails, action, () =>
+            {
+                if (session.Problem != null || inspectedGear != offer.Name) return;
+                if (!offer.IsStillBuyable(session.Run, session.MyHeroId, item)) { DrawGearDetails(session.Run); return; }
+                // Clear the confirmation before sending, so a fast second click cannot send another order.
+                inspectedGear = null;
+                DrawGearDetails(session.Run);
+                Sfx.Play("confirm");
+                session.BuyItem(offer.Name); // the host rechecks stock and gold in Rooms.BuyItem
+            }, 19, "Buy inspected equipment");
+            if (offer.CanBuy) Ui.Primary(buy);
+            else Theme.Ghost(buy);
+            buy.interactable = offer.CanBuy;
+            Ui.Anchor((RectTransform)buy.transform, 0.06f, 0, 0.94f, 0);
+            ((RectTransform)buy.transform).offsetMin = new Vector2(0, 12);
+            ((RectTransform)buy.transform).offsetMax = new Vector2(0, 62);
+        }
+
+        static TextMeshProUGUI GearLine(RectTransform parent, string line, float size, Color color)
+        {
+            var label = Ui.Text(parent, line, size, color);
+            label.richText = false;
+            label.overflowMode = TextOverflowModes.Overflow;
+            label.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            return label;
+        }
+
+        static string StartsWith(int count, string location) =>
+            $"Starts each fight with {count} {(count == 1 ? "object" : "objects")} {location}.";
 
         /// <summary>
         /// A card picture in a dark frame. Until the picture arrives the frame shows the card as text (name, cost,
