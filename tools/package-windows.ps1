@@ -35,7 +35,11 @@ if (-not $Jdk -or -not (Test-Path "$Jdk\bin\jlink.exe")) { throw "jlink not foun
 
 # Warn when the Unity build is older than the newest C# file (you probably forgot to rebuild it).
 $newestCs = Get-ChildItem unity\Assets\MTGFabric -Recurse -Filter *.cs | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($newestCs.LastWriteTime -gt (Get-Item "$game\MTG Fabric.exe").LastWriteTime) {
+# Compare with our compiled code, not "MTG Fabric.exe": Unity copies the .exe from its player template, so its date
+# stays old on every build and the warning fired even right after a fresh build.
+$builtDll = "$game\MTG Fabric_Data\Managed\MTGFabric.Runtime.dll"
+if (-not (Test-Path $builtDll)) { $builtDll = "$game\MTG Fabric.exe" }
+if ($newestCs.LastWriteTime -gt (Get-Item $builtDll).LastWriteTime) {
     Write-Warning "The Unity build is older than $($newestCs.Name). Rebuild it (MTG Fabric > Build Windows) unless you know it's fine."
 }
 
