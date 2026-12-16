@@ -222,6 +222,10 @@ namespace MTGFabric.UI
                 this.number = number;
             }
 
+            // Only a local seat actually displaying our shared stock frame may take a sky mark.
+            internal Image LocalFrame =>
+                number == 0 && applied != null && paint != null && paint.sprite == applied ? paint : null;
+
             internal void ShowCuePerimeter(bool show)
             {
                 if (cue == show) return;

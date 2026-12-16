@@ -1011,6 +1011,7 @@ namespace MTGFabric.UI
             if (lastTopView != null && view == null) clicksBlockedUntil = Anim.Now + 0.45f;
             lastTopView = view;
             RefreshRailInlay(view != null || anchor != null);
+            RefreshSkyInlay(view != null);
             if (responseHandCard != null)
             {
                 var card = responseHandCard;
@@ -1022,6 +1023,26 @@ namespace MTGFabric.UI
                 card.SetResponseEdge(CommanderHandResponse.CanShowEdge(available, PrintingPicker.IsOpen, HandCard.Held,
                     playHeld, Anim.Now, clicksBlockedUntil));
             }
+        }
+
+        Image skyInlay;
+        StateMessage staleSky;
+
+        void RefreshSkyInlay(bool covered)
+        {
+            var s = session.State;
+            if (s?.dayTime == null && skyInlay == null) return;
+            // Reconnect keeps the old board until Forge supplies a fresh one. Do not replay a stale sky.
+            if (!session.IsConnected) staleSky = s;
+            else if (!ReferenceEquals(s, staleSky)) staleSky = null;
+            var mat = mySeatSurface?.LocalFrame;
+            bool visible = mat != null && staleSky == null && sharedStone && view == BoardView.Focus &&
+                playmat != null && playmat.isActiveAndEnabled && playmat.sprite != null &&
+                (playmat.sprite == CommanderTableSurface.Stone || playmat.sprite == CommanderTableSurface.Astral) &&
+                session.GameOver == null &&
+                !covered && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard && !PrintingPicker.IsOpen;
+            var mark = CommanderSkyInlay.Select(session.Hello, s, session.MyPlayerIds, visible);
+            skyInlay = CommanderSkyInlay.Place(skyInlay, mat, mark);
         }
 
         Image railInlay;
