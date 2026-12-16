@@ -275,7 +275,10 @@ namespace MTGFabric.UI
 
             actionRail.gameObject.SetActive(enabled);
             inviteLabel.gameObject.SetActive(enabled);
-            inviteRow.GetComponent<Image>().color = enabled ? Theme.Panel : new Color(0.03f, 0.04f, 0.06f, 0.9f);
+            var inviteFace = inviteRow.GetComponent<Image>();
+            inviteFace.color = enabled ? Theme.Panel : new Color(0.03f, 0.04f, 0.06f, 0.9f);
+            if (enabled) CommanderUiMaterial.Apply(inviteFace, inset: 8f);
+            else CommanderUiMaterial.Clear(inviteFace);
             inviteEdge.effectColor = enabled ? Theme.Steel : new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
             inviteText.richText = inviteText.parseCtrlCharacters = !enabled;
             inviteText.fontStyle = enabled ? FontStyles.Bold : FontStyles.Normal;
@@ -385,8 +388,10 @@ namespace MTGFabric.UI
             var rim = Ui.Round(Ui.Panel(cell, "Seat rim", edge, false)).rectTransform;
             rim.anchorMin = rim.anchorMax = rim.pivot = new Vector2(0.5f, 0.5f);
             rim.sizeDelta = new Vector2(width, height);
-            var plate = Ui.Round(Ui.Panel(rim, "Recessed seat", empty ? Theme.Background : Theme.Panel, false)).rectTransform;
+            var seatFace = Ui.Round(Ui.Panel(rim, "Recessed seat", empty ? Theme.Background : Theme.Panel, false));
+            var plate = seatFace.rectTransform;
             Ui.Stretch(plate, 1, 1, 1, 1);
+            CommanderUiMaterial.Apply(seatFace, inset: 8f);
 
             var seatNumber = LiteralText(plate, "Seat " + s.seat, 17, Theme.TextDim, TextAlignmentOptions.Center, "Seat number");
             TopSpan(seatNumber.rectTransform, 14, 14, 12, 20);
