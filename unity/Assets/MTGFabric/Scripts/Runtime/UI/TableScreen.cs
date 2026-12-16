@@ -149,6 +149,7 @@ namespace MTGFabric.UI
             session.Changed += Refresh;
             session.Changed += () => // Forge answered: the main buttons come back up (see ButtonJuice.Sent)
             {
+                HandCard.Answered(); // a card played from the hand stops waiting where it was dropped
                 if (okButton != null) okButton.GetComponent<ButtonJuice>()?.Answered();
                 if (cancelButton != null) cancelButton.GetComponent<ButtonJuice>()?.Answered();
             };
@@ -5202,17 +5203,23 @@ namespace MTGFabric.UI
 
         void ClickCard(CardState c)
         {
-            if (Anim.Now < clicksBlockedUntil) return; // a view just closed under the pointer (see Tick)
-            lastClickedId = c.id;
-            if (requestDialog.IsOpen) return;
+            bool blocked = Anim.Now < clicksBlockedUntil; // a view just closed under the pointer (see Tick)
+            if (!blocked) lastClickedId = c.id;
+            if (blocked || requestDialog.IsOpen) { pool.Find(c.id)?.GetComponent<HandCard>()?.ReleasePlay(); return; } // (a dropped card goes back)
             string zone = MyZoneOf(c.id);
+            // A hand card stays where you saw it (lifted, or where it was dropped) until Forge answers, so whatever
+            // Forge does next starts from there (see HandCard.PlayHeld).
+            var held = zone == "hand" ? pool.Find(c.id)?.GetComponent<HandCard>() : null;
+            if (held != null) held.HoldForPlay();
             if (zone == "hand" || zone == "command")
             {
                 casting = c;
                 castingZone = zone;
-                castingFrom = cardAnchors.TryGetValue(c.id, out var at) && at != null ? at.position : (Vector3?)null;
+                var shown = pool.Find(c.id);
+                castingFrom = shown != null ? shown.FlightPosition
+                    : cardAnchors.TryGetValue(c.id, out var at) && at != null ? at.position : (Vector3?)null;
             }
-            if (BlockClick(c)) return;
+            if (BlockClick(c)) { held?.ReleasePlay(); return; }
             // A card in hand you can't play right now: Forge would start a payment you can't finish. As in Arena,
             // nothing happens but a "no" (playable cards glow).
             if ((zone == "hand" || zone == "command") && (session.Prompt?.message ?? "").StartsWith("Priority:")
@@ -5220,6 +5227,7 @@ namespace MTGFabric.UI
                 && !session.Selection.actionableCardIds.Contains(c.id))
             {
                 casting = null;
+                held?.ReleasePlay();
                 Sfx.Play("error");
                 pool.Find(c.id)?.Shake();
                 return;
@@ -5227,7 +5235,8 @@ namespace MTGFabric.UI
             if (zone != "hand" && zone != "command") Sfx.Play("select"); // a target, attacker, blocker, ability...
             // Instant feedback: the card answers the click this very frame (a gold flash and a small kick), before
             // Forge's reply moves it. It only says the click was taken; Forge's state decides what happens.
-            if (session.ClickCard(c.id) && pool.Find(c.id) is CardWidget clicked && clicked != null)
+            if (!session.ClickCard(c.id)) { held?.ReleasePlay(); return; }
+            if (pool.Find(c.id) is CardWidget clicked && clicked != null)
             {
                 clicked.HitFlash(new Color(1f, 0.86f, 0.5f));
                 Juice.Punch(clicked.transform, zone == "hand" || zone == "command" ? 0.1f : 0.06f);

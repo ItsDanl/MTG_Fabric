@@ -57,9 +57,9 @@ namespace MTGFabric.UI
                     var anchor = visibleAnchor?.Invoke(slot);
                     bool paged = anchor != null && anchor != slot;
                     before[kv.Key] = paged ? anchor.position : kv.Value.FlightPosition;
-                    seenAt[kv.Key] = paged ? anchor.position : kv.Value.Motion.position;
+                    seenAt[kv.Key] = paged ? anchor.position : kv.Value.Motion.position + kv.Value.HeldOffset;
                     beforeSlot[kv.Key] = kv.Value.transform.position; // where its slot is (a flying card is elsewhere)
-                    beforeHeight[kv.Key] = kv.Value.CardHeight * kv.Value.Motion.lossyScale.y;
+                    beforeHeight[kv.Key] = kv.Value.CardHeight * kv.Value.Motion.lossyScale.y * kv.Value.HeldScale;
                 }
         }
 

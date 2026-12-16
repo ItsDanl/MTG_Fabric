@@ -2,6 +2,19 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 ~08:30 UTC — Cloud session round 2: stack spotlight finished, hand play feel
+
+Same branch and verification limits as below (Unity C# compiler + cloud rig; **not yet compiled/tested in the Unity editor**).
+- Stack pile: hover lift; consecutive equivalent objects share one pile card "×N" (GDD D86), each still listed in
+  Details; "+N deeper" counts what the pile doesn't show (18db3d1).
+- Reduced Motion: card flights don't travel (shown at the destination for the same time, arrival timing kept;
+  a drawn card holds at its reading spot then snaps in), plain leaving cards fade in place, no death jitter, panels
+  fade without growing. Reduced Motion itself not exercised in the rig (needs the setting on).
+- Hand play: a card dropped on the table (or clicked) stays where you saw it until Forge answers, then leaves from
+  there (`HandCard.PlayHeld`, `CardWidget.HeldOffset`); it used to slide back into the hand and fly out again.
+  Refused plays (not playable, view just closed, dialog open) go straight back. The drag path is not exercised by the
+  rig autopilot (it clicks): check by hand on the PC.
+
 ## 2026-12-16 ~08:00 UTC — Cloud session (Dan's PC off): feel fixes and the living stack
 
 Branch `claude/integration-m0-1`, pushed after each step. No release, nothing on main. **Not yet compiled/tested in the

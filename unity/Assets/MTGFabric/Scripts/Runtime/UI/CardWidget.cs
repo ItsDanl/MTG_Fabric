@@ -115,7 +115,37 @@ namespace MTGFabric.UI
         /// shake). A move between two states starts from here: starting from the drawn position baked the lean into
         /// the flight, and every state added it again (an attacker crept a card height forward over a few states).
         /// </summary>
-        public Vector3 FlightPosition => motion.position - (motion.parent != null ? motion.parent.TransformVector(poseOffset) : (Vector3)poseOffset);
+        public Vector3 FlightPosition => motion.position - (motion.parent != null ? motion.parent.TransformVector(poseOffset) : (Vector3)poseOffset)
+            + HeldOffset;
+
+        /// <summary>
+        /// How far a hand card being played stands from its slot (held where it was dropped or lifted when clicked:
+        /// HandCard moves the visuals inside Motion). It leaves the hand from there, not from its slot.
+        /// </summary>
+        public Vector3 HeldOffset
+        {
+            get
+            {
+                var h = GetComponent<HandCard>();
+                if (h == null || !h.PlayHeld) return Vector3.zero;
+                foreach (RectTransform v in motion)
+                    if (v.gameObject.activeSelf) return v.position - motion.position;
+                return Vector3.zero;
+            }
+        }
+
+        /// <summary>The scale of a hand card's visuals (a hovered card is shown bigger), else 1.</summary>
+        public float HeldScale
+        {
+            get
+            {
+                var h = GetComponent<HandCard>();
+                if (h == null || !h.PlayHeld) return 1f;
+                foreach (RectTransform v in motion)
+                    if (v.gameObject.activeSelf) return v.localScale.y;
+                return 1f;
+            }
+        }
         RectTransform ptPlate;
         /// <summary>The power/toughness box pops (damage just changed it: the new toughness is already in red).</summary>
         public void PopPowerToughness()
