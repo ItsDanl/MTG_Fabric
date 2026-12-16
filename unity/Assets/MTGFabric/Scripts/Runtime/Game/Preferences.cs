@@ -22,6 +22,15 @@ namespace MTGFabric.Game
         /// <summary>The local profile's default Commander Focus surface. Never sent to Forge.</summary>
         public static string CommanderBackdrop => BackdropProfile.Selected;
 
+        const string SleeveKey = "commanderLocalLibrarySleeve";
+        static CommanderSleeveChoice sleeves;
+        internal static CommanderSleeveChoice SleeveProfile => sleeves ??= new CommanderSleeveChoice(
+            PlayerPrefs.GetString(SleeveKey, CommanderSleeveChoice.Compass), id =>
+            {
+                try { PlayerPrefs.SetString(SleeveKey, id); PlayerPrefs.Save(); return true; }
+                catch (PlayerPrefsException) { return false; }
+            });
+
         /// <summary>Sound effects volume, 0..1.</summary>
         public static float Volume
         {
