@@ -104,7 +104,7 @@ namespace MTGFabric.UI
         {
             if (string.IsNullOrEmpty(cost) || cost == "no cost") return "";
             var sb = new StringBuilder();
-            foreach (Match m in Symbol.Matches(cost)) sb.Append(Render(m.Groups[1].Value) ?? m.Value);
+            foreach (Match m in Symbol.Matches(JoinDigits(cost))) sb.Append(Render(m.Groups[1].Value) ?? m.Value);
             return sb.Length > 0 ? sb.ToString() : cost;
         }
 
@@ -119,6 +119,7 @@ namespace MTGFabric.UI
             string s = symbol.ToUpperInvariant();
             string glyph = ManaGlyph(s);
             if (glyph != null) return Mana(glyph, ManaColor(s));
+            if (int.TryParse(s, out int big) && big > 20) return "<b>" + big + "</b>"; // no glyph that large
             var parts = s.Split('/');
             if (parts.Length < 2) return null;
             bool phyrexian = parts[parts.Length - 1] == "P";
@@ -179,8 +180,16 @@ namespace MTGFabric.UI
         public static string Symbols(string text)
         {
             if (string.IsNullOrEmpty(text)) return text ?? "";
-            return Symbol.Replace(text, m => Render(m.Groups[1].Value) ?? m.Value);
+            return Symbol.Replace(JoinDigits(text), m => Render(m.Groups[1].Value) ?? m.Value);
         }
+
+        /// <summary>
+        /// Forge writes generic costs above 20 one digit per symbol ("{3}{0}{0}" for 300: the Mana font stops at 20),
+        /// which read as three mana circles. Real costs never hold two generic symbols in a row, so a run of digit
+        /// symbols is one number again: "{300}", drawn as a plain bold number (see <see cref="Render"/>).
+        /// </summary>
+        public static string JoinDigits(string text) =>
+            string.IsNullOrEmpty(text) ? text : Regex.Replace(text, @"(?:\{\d\}){2,}", m => "{" + m.Value.Replace("{", "").Replace("}", "") + "}");
 
         public static string ManaGlyph(string symbol)
         {
