@@ -133,4 +133,77 @@ namespace MTGFabric.Cards
             return s;
         }
     }
+
+    /// <summary>Local estimate only. Intent (Exhibition/cEDH) needs the pilot's input.</summary>
+    public static class CommanderBracket
+    {
+        // Use the same data files as Forge's CommanderBracketCalculator. Read once
+        // per process so opening the library never launches a JVM per deck.
+        static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+        static string Front(string name) => name.Split('/')[0].Trim().Replace('\u2019', '\'');
+        static readonly Dictionary<string, List<(string other, bool early)>> Combos =
+            new Dictionary<string, List<(string, bool)>>(Names);
+        static readonly HashSet<string> Changers = new HashSet<string>(Names);
+        static readonly HashSet<string> Denial = new HashSet<string>(Names);
+        static readonly HashSet<string> Turns = new HashSet<string>(Names);
+        static readonly HashSet<string> Chained = new HashSet<string>(Names);
+        static readonly bool Available;
+
+        static CommanderBracket()
+        {
+            string root = Engine.ForgeServerSettings.FindRoot(UnityEngine.Application.dataPath);
+            if (root == null) return;
+            string folder = System.IO.Path.Combine(Engine.ForgeServerSettings.FindForgeGui(root), "res", "lists");
+            IEnumerable<string> Read(string file) => System.IO.File.ReadLines(System.IO.Path.Combine(folder, file + ".txt"))
+                .Where(line => !string.IsNullOrWhiteSpace(line) && !line.StartsWith("#"));
+            try
+            {
+                Changers.UnionWith(Read("gamechangers").Select(Front));
+                Denial.UnionWith(Read("mass-land-denial").Select(Front));
+                Turns.UnionWith(Read("extra-turns").Select(Front));
+                Chained.UnionWith(Read("chained-extra-turns").Select(Front));
+                foreach (var line in Read("commander-bracket-combos"))
+                {
+                    var fields = line.Split('|');
+                    if (fields.Length != 3) continue;
+                    var first = Front(fields[1]);
+                    if (!Combos.TryGetValue(first, out var pairs))
+                        Combos[first] = pairs = new List<(string, bool)>();
+                    pairs.Add((Front(fields[2]), fields[0].Trim() == "early_game"));
+                }
+                Available = Changers.Count > 0;
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
+            {
+                UnityEngine.Debug.LogWarning("Commander estimates unavailable. " + e.Message);
+            }
+        }
+
+        public static string Label(int level) => level > 0 ? $"Est. bracket {level}" : "Unrated";
+
+        public static (int level, string reason) Estimate(DeckModel deck)
+        {
+            if (!Available) return (0, "Forge bracket data unavailable");
+            var cards = new HashSet<string>(deck.Main.Concat(deck.Commanders).Where(e => e.Count > 0)
+                .Select(e => Front(e.Name)), Names);
+            int count = cards.Count(Changers.Contains);
+            int turns = cards.Count(Turns.Contains);
+            bool denial = cards.Overlaps(Denial), chain = cards.Overlaps(Chained);
+            bool early = false, late = false;
+            foreach (string name in cards)
+                if (Combos.TryGetValue(name, out var pairs))
+                    foreach (var pair in pairs)
+                        if (cards.Contains(pair.other))
+                        {
+                            if (pair.early) early = true;
+                            else late = true;
+                        }
+            int level = count > 3 || denial || early || chain || turns >= 4 ? 4
+                : count > 0 || late || turns >= 3 ? 3 : 2;
+            string reason = count + (count == 1 ? " Game Changer" : " Game Changers")
+                + (denial ? " / land denial" : "") + (chain ? " / repeatable turns" : turns > 0 ? $" / {turns} extra turn cards" : "")
+                + (early ? " / early combo" : late ? " / late combo" : "");
+            return (level, reason);
+        }
+    }
 }

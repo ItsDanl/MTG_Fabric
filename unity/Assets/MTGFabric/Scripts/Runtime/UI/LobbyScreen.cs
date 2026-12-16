@@ -212,7 +212,7 @@ namespace MTGFabric.UI
             try
             {
                 var model = DeckModel.Load(file);
-                session?.SendLobbyDeck(File.ReadAllText(file), model.Name, model.Commanders.FirstOrDefault()?.Name);
+                session?.SendLobbyDeck(File.ReadAllText(file), model.Name, model.Commanders.FirstOrDefault()?.Name, CommanderBracket.Estimate(model).level);
             }
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
         }
@@ -266,7 +266,7 @@ namespace MTGFabric.UI
                 : empty ? "<color=#8A93A6>Waiting to join</color>"
                 : s.ready ? "<color=#4CC38A>Ready</color>"
                 : string.IsNullOrEmpty(s.deckName) ? "<color=#E5A04D>Choosing a deck</color>" : "<color=#E5A04D>Not ready</color>";
-            var label = Ui.Text(cell, "<b>" + (me ? "You" : s.name) + "</b>\n<size=15><color=#C9CED8>" + (s.deckName ?? "") + "</color></size>\n<size=15>" + state + "</size>",
+            var label = Ui.Text(cell, "<b>" + (me ? "You" : s.name) + "</b>\n<size=15><color=#C9CED8>" + (s.deckName ?? "") + "</color></size>\n<size=15>" + state + (s.bracket > 0 ? $"  /  Est. B{s.bracket}" : "") + "</size>",
                 18, me ? Theme.Gold : Theme.Text, TextAlignmentOptions.Top, "Label");
             label.rectTransform.anchorMin = new Vector2(0, 0.5f);
             label.rectTransform.anchorMax = new Vector2(1, 0.5f);
@@ -311,6 +311,13 @@ namespace MTGFabric.UI
                     art.enabled = true;
                     if (!selected) art.color = new Color(0.72f, 0.72f, 0.75f);
                 });
+            var estimate = CommanderBracket.Estimate(model);
+            var chip = Ui.Round(Ui.Panel(frame.transform, "Bracket", Theme.Hex("#112635"))).rectTransform;
+            Ui.Anchor(chip, 0, 0, 1, 0);
+            chip.offsetMin = new Vector2(4, 4);
+            chip.offsetMax = new Vector2(-4, 30);
+            Ui.Stretch(Ui.Text(chip, CommanderBracket.Label(estimate.level), 15, Theme.Hex("#87F3DC"), TextAlignmentOptions.Center).rectTransform);
+            Tooltip.Attach(chip.GetComponent<Image>(), estimate.reason);
             var label = Ui.Text(cell, model.Name, 15, selected ? Theme.Gold : Theme.Text, TextAlignmentOptions.Bottom, "Name");
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Ellipsis;

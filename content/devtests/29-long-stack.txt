@@ -1,0 +1,12 @@
+[metadata]
+Name:Long stack and a counterspell
+Description:Cast Raise the Alarm: six Wardens trigger twice each (12 triggers, the pile shows "+N deeper" and x N). Then cast Lightning Bolt and counter it with your own Counterspell: the bolt shows COUNTERED.
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0hand=Raise the Alarm;Lightning Bolt;Counterspell
+p0battlefield=Plains;Plains;Mountain;Island;Island;Soul Warden;Soul Warden;Soul Warden;Essence Warden;Essence Warden;Essence Warden
+p1battlefield=Swamp

@@ -18,6 +18,19 @@ namespace MTGFabric.Tests
         };
 
         [Test]
+        public void BracketsCountFrontFacesAndCommanderButIgnoreSideboard()
+        {
+            var deck = DeckModel.Parse("test", "Deck\n1 Forest\nSideboard\n1 Ancient Tomb");
+            Assert.AreEqual(2, CommanderBracket.Estimate(deck).level);
+            deck = DeckModel.Parse("test", "Commander\n1 Tergrid, God of Fright // Tergrid's Lantern\nDeck\n1 Gamble\n1 Force of Will");
+            Assert.AreEqual(3, CommanderBracket.Estimate(deck).level);
+            deck.Add("Ancient Tomb");
+            Assert.AreEqual(4, CommanderBracket.Estimate(deck).level);
+            var combo = DeckModel.Parse("combo", "Deck\n1 Intruder Alarm\n1 Jund Battlemage");
+            Assert.AreEqual(4, CommanderBracket.Estimate(combo).level);
+        }
+
+        [Test]
         public void CountsCurveTypesAndPips()
         {
             var deck = new List<string> { "Forest", "Forest", "Llanowar Elves", "Divination", "Murder", "Serra Angel", "Mystery Card" };

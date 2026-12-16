@@ -80,6 +80,7 @@ namespace MTGFabric.App
             menu = new MenuScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath), StartGame, JoinGame)
             {
                 CampaignHost = HostCampaign,
+                PrepareBoosters = () => SupplyBoosters(0, null),
                 CampaignJoin = JoinCampaign,
                 SavedGame = LoadSavedGame,
                 Rejoin = RejoinSavedGame,
@@ -279,8 +280,8 @@ namespace MTGFabric.App
                     case ServerStatus.Ready when !connectStarted:
                         Connect("127.0.0.1", server.Port);
                         break;
-                    // (Not while its last messages, "gameOver" among them, are still being played out on the table.)
-                    case ServerStatus.Exited when session == null || (session.GameOver == null && session.FatalError == null && !session.HasUnread):
+                    // A started session drains its paced queue (including gameOver) before handling EOF.
+                    case ServerStatus.Exited when session == null:
                         ShowError("The Forge rules engine stopped", "Exit code " + server.ExitCode + ".\n\n" + server.Tail);
                         server = null;
                         return;
@@ -473,11 +474,20 @@ namespace MTGFabric.App
         void HandleKeyboard()
         {
             if (table == null) return;
+            // Hold Alt: show every stack object's target arrows (normally only the next to resolve, or the hovered one).
+            table.RevealArrows(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt));
             if (EscapeMenu.HasKeyboard) return; // the Esc menu / online help is open (or closed by this frame's Esc)
             if (Input.GetKeyDown(KeyCode.F2)) table.ToggleDevTools(); // works while typing in its search box too
-            if (PrintingPicker.IsOpen) return; // it handles Esc itself
+            if (PrintingPicker.IsOpen || CardDetails.IsOpen) return; // they handle Esc themselves
             if (table.RequestOpen) return;
             if (Ui.Typing()) return;
+            // Settings or the auto-pass page is open: Enter or Space there (say, just after Enter left its search box,
+            // when no field has focus any more) must not pass priority or press OK behind it. Esc closes the page.
+            if (table.PageOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) table.Cancel();
+                return;
+            }
             // P over a card: choose the art you want to see for it (saved, used everywhere).
             if (Input.GetKeyDown(KeyCode.P) && table.HoveredCardName != null) { PrintingPicker.Show(canvas.transform, table.HoveredCardName); return; }
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
@@ -734,6 +744,58 @@ namespace MTGFabric.App
 
         static string ContentRoot => Path.Combine(ForgeServerSettings.FindRoot(Application.dataPath), "content");
 
+        // Start on the Campaign page. Host creation joins that in-flight batch.
+        // Only unassigned packs are shared across runs, always on the Unity thread.
+        readonly List<Campaign.Pack> boosterReserve = new List<Campaign.Pack>();
+        bool generatingBoosters;
+        Action waitingForBoosters;
+
+        void SupplyBoosters(int count, Action<List<Campaign.Pack>> done)
+        {
+            void Deliver()
+            {
+                var batch = boosterReserve.Take(count).ToList();
+                boosterReserve.RemoveRange(0, batch.Count);
+                done(batch);
+            }
+            if (boosterReserve.Count > 0)
+            {
+                if (done != null) Deliver();
+                return;
+            }
+            if (generatingBoosters)
+            {
+                if (done != null) waitingForBoosters = Deliver;
+                return;
+            }
+            ForgeServerSettings forge;
+            try { forge = ForgeServerSettings.CreateDefault(Application.dataPath); }
+            catch (InvalidOperationException) { done?.Invoke(null); return; }
+            string res = Path.Combine(forge.ForgeGuiDirectory, "res");
+            if (done != null) waitingForBoosters = Deliver;
+            generatingBoosters = true;
+            ForgeTool.Run(forge, "mtgbridge.BoosterPacks", new[] { res, Math.Max(20, count).ToString() }, line => MainThread.Post(() =>
+            {
+                List<Campaign.Pack> packs = null;
+                try
+                {
+                    var result = Newtonsoft.Json.Linq.JObject.Parse(line ?? "{}");
+                    packs = result["packs"]?.Select(p => new Campaign.Pack
+                    {
+                        set = (string)p["set"], setName = (string)p["name"],
+                        cards = p["cards"].ToObject<List<Campaign.PackCard>>(),
+                    }).ToList();
+                    if (packs == null || packs.Count == 0) Debug.LogWarning("[MTG Fabric] No booster packs: " + line);
+                }
+                catch (Exception e) { Debug.LogWarning("[MTG Fabric] Booster packs failed: " + e.Message + " " + line); }
+                generatingBoosters = false;
+                if (packs != null) boosterReserve.AddRange(packs);
+                var requested = waitingForBoosters;
+                waitingForBoosters = null;
+                requested?.Invoke();
+            }));
+        }
+
         void HostCampaign(bool resume)
         {
             CloseCampaign();
@@ -754,30 +816,10 @@ namespace MTGFabric.App
             host.Run.joinCode = campaignCode;
             // Reward choices come from Scryfall (Standard cards); names only, the run stores names.
             host.FindCards = (query, done) => Cards.CardData.Instance.Search(query, found => done(found.Select(c => (Cards.CardData.Front(c.name), c.rarity)).ToList()));
-            // A won fight's booster packs come from Forge's own generator (any set, real rarities), a few seconds each time.
-            host.MakePacks = (count, done) =>
+            host.MakePacks = (count, done) => SupplyBoosters(count, packs =>
             {
-                ForgeServerSettings forge;
-                try { forge = ForgeServerSettings.CreateDefault(Application.dataPath); }
-                catch (InvalidOperationException) { done(null); return; }
-                string res = Path.Combine(forge.ForgeGuiDirectory, "res");
-                ForgeTool.Run(forge, "mtgbridge.BoosterPacks", new[] { res, count.ToString() }, line => MainThread.Post(() =>
-                {
-                    List<Campaign.Pack> packs = null;
-                    try
-                    {
-                        var result = Newtonsoft.Json.Linq.JObject.Parse(line ?? "{}");
-                        packs = result["packs"]?.Select(p => new Campaign.Pack
-                        {
-                            set = (string)p["set"], setName = (string)p["name"],
-                            cards = p["cards"].ToObject<List<Campaign.PackCard>>(),
-                        }).ToList();
-                        if (packs == null || packs.Count == 0) Debug.LogWarning("[MTG Fabric] No booster packs: " + line);
-                    }
-                    catch (Exception e) { Debug.LogWarning("[MTG Fabric] Booster packs failed: " + e.Message + " " + line); }
-                    done(packs);
-                }));
-            };
+                if (campaign == host) done(packs);
+            });
             // AI allies: Forge rates their cards and picks deck swaps (mtgbridge.AllyUpgrade), a few seconds in the background.
             host.UpgradeAlly = (request, done) =>
             {

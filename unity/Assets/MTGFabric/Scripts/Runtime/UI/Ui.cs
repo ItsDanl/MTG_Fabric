@@ -9,20 +9,21 @@ namespace MTGFabric.UI
     /// <summary>Colours and sizes shared by every screen (one visual language, see docs/design/ui-ux-decisions.md).</summary>
     public static class Theme
     {
-        public static readonly Color Background = Hex("#0F1218");
-        public static readonly Color Panel = Hex("#181D27");
-        public static readonly Color PanelLight = Hex("#222938");
-        public static readonly Color PanelActive = Hex("#24324A");
-        public static readonly Color AllyPanel = Hex("#16292A");
-        public static readonly Color Text = Hex("#E6E9EF");
-        public static readonly Color TextDim = Hex("#8A93A6");
-        public static readonly Color Accent = Hex("#5B8DEF");
+        // Astral Table (M1.2, docs/design/DESIGN_SYSTEM.md): obsidian and blue-black surfaces, so card art carries the colour.
+        public static readonly Color Background = Hex("#0B111B");
+        public static readonly Color Panel = Hex("#141E2B");
+        public static readonly Color PanelLight = Hex("#202D40");   // raised: dialogs, inspectors
+        public static readonly Color PanelActive = Hex("#29384A");
+        public static readonly Color AllyPanel = Hex("#172633");
+        public static readonly Color Text = Hex("#F0F3F8");
+        public static readonly Color TextDim = Hex("#B0BDCE");
+        /// <summary>Antique gold: the one accent, for the active player and the main action. Dark text on it (<see cref="OnGold"/>).</summary>
+        public static readonly Color Accent = Hex("#EAC46E");
+        public static readonly Color OnGold = Hex("#0B111B");
 
-        // Highlight language (never colour alone: each also has a text badge on the card).
-        public static readonly Color Playable = Hex("#3B82F6");   // blue: you can play/use it
-        public static readonly Color AutoTap = Hex("#F59E0B");    // amber: Auto would tap it
-        public static readonly Color Selectable = Hex("#F43F5E"); // rose: valid target / pick
-        public static readonly Color Chosen = Hex("#FFFFFF");     // white: already chosen
+        // Gameplay state colours live in Tokens (one meaning, one place); these two names stay for existing callers.
+        public static Color AutoTap => Tokens.Main(UiState.AutoTap);
+        public static Color Selectable => Tokens.Main(UiState.LegalTarget);
         public static readonly Color Danger = Hex("#E5484D");
 
         // Card frame colours by colour identity of the mana cost.
@@ -66,32 +67,28 @@ namespace MTGFabric.UI
         }
 
         // Warm metal for the main action and the active player (the one accent colour of the table).
-        public static readonly Color Gold = Hex("#E8B85A");
+        public static readonly Color Gold = Hex("#EAC46E");
         public static readonly Color GoldDeep = Hex("#8A5420");
         public static readonly Color Steel = Hex("#3A4452");
-        public static readonly Color Glass = new Color(0.05f, 0.07f, 0.1f, 0.78f);
+        public static readonly Color Glass = new Color(0.04f, 0.09f, 0.14f, 0.94f);
 
         /// <summary>A quiet secondary button: dark glass with a hairline edge.</summary>
         public static void Ghost(Button b)
         {
-            var img = b.GetComponent<Image>();
-            img.color = new Color(0.06f, 0.08f, 0.11f, 0.85f);
-            var o = Ui.GetOrAdd<Outline>(b.gameObject);
-            o.effectColor = new Color(1, 1, 1, 0.16f);
-            o.effectDistance = new Vector2(1, -1);
+            Metalwork.Apply(b, Metalwork.Finish.Iron);
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null) { t.color = Theme.Text; t.characterSpacing = 2; }
         }
 
-        static Sprite tableSurface, rounded, soft, circle, goldButton, seam;
+        static Sprite tableSurface, rounded, soft, circle, seam;
 
-        /// <summary>The table: slate-teal centre falling off to near black, fine grain, generated once (no image files).</summary>
+        /// <summary>The table: blue-black centre falling off to near black, fine grain, generated once (no image files).</summary>
         public static Sprite TableSurface()
         {
             if (tableSurface != null) return tableSurface;
             const int w = 512, h = 288;
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false) { wrapMode = TextureWrapMode.Clamp };
-            Color centre = Hex("#253535"), mid = Hex("#16202A"), edge = Hex("#080A0E");
+            Color centre = Hex("#1D2A3C"), mid = Hex("#121B27"), edge = Hex("#06080D");
             var rng = new System.Random(7);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -127,7 +124,8 @@ namespace MTGFabric.UI
             if (playmat != null && playmatSize == new Vector2Int(w, h) && playmatZones == zones) return playmat;
             playmatZones = zones;
 
-            Color bgCentre = Hex("#12202A"), bgEdge = Hex("#04070A"), zoneEdge = Hex("#173036"), zoneCentre = Hex("#26474D");
+            // Astral Table: blue-black mat, zones a touch lighter toward their centre (was slate teal).
+            Color bgCentre = Hex("#111A27"), bgEdge = Hex("#05070B"), zoneEdge = Hex("#152133"), zoneCentre = Hex("#22324A");
             Color gold = Gold;
             float margin = w * 0.012f, radius = h * 0.045f;
             // Play areas in pixels (y up): x0, y0, x1, y1.
@@ -178,10 +176,10 @@ namespace MTGFabric.UI
                         if (ring2 > 0) c = Color.Lerp(c, gold, ring2 * 0.045f);
                     }
 
-                    // The seam: a soft teal glow and a thin gold line fading toward the sides.
+                    // The seam: a soft astral-blue glow and a thin gold line fading toward the sides.
                     float sd = Mathf.Abs(y - seamPx);
                     float glow = Mathf.Exp(-(sd / (h * 0.03f)) * (sd / (h * 0.03f)));
-                    c = Color.Lerp(c, Hex("#2E6A6A"), glow * 0.22f);
+                    c = Color.Lerp(c, Hex("#2E4A73"), glow * 0.22f);
                     float fade = Mathf.Pow(Mathf.Clamp01(1 - Mathf.Abs(dx)), 0.6f);
                     if (sd < 1.4f) c = Color.Lerp(c, gold, (1 - sd / 1.4f) * 0.5f * fade);
 
@@ -270,6 +268,25 @@ namespace MTGFabric.UI
                 SpriteMeshType.FullRect, new Vector4(border, border, border, border));
         }
 
+        static Sprite fadeRight;
+        /// <summary>White, opaque at the left fading out to the right: shade under text laid over art.</summary>
+        public static Sprite FadeRight
+        {
+            get
+            {
+                if (fadeRight != null) return fadeRight;
+                const int w = 128;
+                var tex = new Texture2D(w, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int x = 0; x < w; x++)
+                {
+                    float t = Mathf.Clamp01((x / (float)(w - 1) - 0.35f) / 0.65f);
+                    tex.SetPixel(x, 0, new Color(1, 1, 1, 1 - t * t * (3 - 2 * t)));
+                }
+                tex.Apply();
+                return fadeRight = Sprite.Create(tex, new Rect(0, 0, w, 1), new Vector2(0.5f, 0.5f));
+            }
+        }
+
         /// <summary>Clear in the middle, rising to full at the screen's edges and corners (stretched over the screen).</summary>
         public static Sprite Vignette => vignette != null ? vignette : vignette = Radial(256, d =>
         {
@@ -290,16 +307,6 @@ namespace MTGFabric.UI
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         }
-
-        /// <summary>The main action button: warm gold gradient, light bevel on top, dark rim.</summary>
-        public static Sprite GoldButton => goldButton != null ? goldButton : goldButton = Shape(64, 14, 1.2f, (x, y) =>
-        {
-            var c = Color.Lerp(GoldDeep, Hex("#D08F38"), y);
-            if (y > 0.9f) c = Color.Lerp(c, Hex("#FFE2A0"), 0.6f);       // top bevel
-            if (y < 0.06f || x < 0.04f || x > 0.96f) c *= 0.6f;           // dark rim
-            c.a = 1;
-            return c;
-        });
 
         /// <summary>Horizontal light line, brightest in the middle: the seam between the two sides of the table.</summary>
         public static Sprite Seam
@@ -393,11 +400,12 @@ namespace MTGFabric.UI
 
         public static Button Button(Transform parent, string label, UnityAction onClick, float fontSize = 18, string name = null)
         {
-            var img = Panel(parent, name ?? ("Button " + label), new Color(0.16f, 0.19f, 0.25f, 0.92f));
+            var img = Panel(parent, name ?? ("Button " + label), new Color(0.12f, 0.22f, 0.30f, 0.97f));
             Round(img);
             var b = img.gameObject.AddComponent<Button>();
             var colors = b.colors;
-            colors.highlightedColor = new Color(1.25f, 1.25f, 1.25f);
+            colors.highlightedColor = new Color(1.15f, 1.4f, 1.4f);
+            colors.fadeDuration = 0.09f;
             colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
             colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.5f);
             b.colors = colors;
@@ -433,21 +441,14 @@ namespace MTGFabric.UI
             return img;
         }
 
-        /// <summary>The one warm, prominent button style (main action, primary choice in a popup).</summary>
+        /// <summary>The prominent enamel button style (main action, primary choice in a popup).</summary>
         public static Button Primary(Button b)
         {
-            var img = b.GetComponent<Image>();
-            img.sprite = Theme.GoldButton;
-            img.type = Image.Type.Sliced;
-            img.color = Color.white;
-            var colors = b.colors;
-            colors.disabledColor = new Color(0.62f, 0.6f, 0.58f, 0.8f); // still gold, just quieter
-            b.colors = colors;
-            if (b.GetComponent<Shine>() == null) b.gameObject.AddComponent<Shine>();
+            Metalwork.Apply(b, Metalwork.Finish.Ember);
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null)
             {
-                // Warm white on gold, lifted by a soft dark underlay.
+                // Warm white on enamel, lifted by a soft dark underlay.
                 t.color = Theme.Hex("#FFF4E0");
                 t.fontStyle = FontStyles.Bold;
                 if (Theme.Display != null) t.font = Theme.Display;
@@ -456,6 +457,31 @@ namespace MTGFabric.UI
                 m.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.2f, 0.08f, 0, 0.85f));
                 m.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.6f);
                 m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.4f);
+            }
+            return b;
+        }
+
+        /// <summary>
+        /// The table's action buttons (Astral Table): <paramref name="primary"/> = the main action, brushed antique gold
+        /// with dark type (<see cref="Theme.OnGold"/>); otherwise blue-black steel with light type. Only the look
+        /// changes: the label's text (rich text included), its size and the button's callbacks stay as they are.
+        /// </summary>
+        public static Button TableAction(Button b, bool primary)
+        {
+            Metalwork.Apply(b, primary ? Metalwork.Finish.Gold : Metalwork.Finish.Steel);
+            var t = b.GetComponentInChildren<TextMeshProUGUI>();
+            if (t != null)
+            {
+                t.color = primary ? Theme.OnGold : Theme.Text;
+                t.fontStyle = primary ? FontStyles.Bold : FontStyles.Normal;
+                if (primary && Theme.Display != null) t.font = Theme.Display;
+                t.characterSpacing = primary ? 3 : 1;
+                // Engraved: dark type gets a faint light edge below it; light type a soft dark one.
+                var m = t.fontMaterial;
+                m.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+                m.SetColor(ShaderUtilities.ID_UnderlayColor, primary ? new Color(1f, 0.95f, 0.8f, 0.45f) : new Color(0, 0, 0, 0.7f));
+                m.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.5f);
+                m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, primary ? 0.15f : 0.35f);
             }
             return b;
         }

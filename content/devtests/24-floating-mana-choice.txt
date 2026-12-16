@@ -1,0 +1,13 @@
+[metadata]
+Name:Floating mana choice
+Description:Red and green float; Myr Servitor costs {1}. The table must not pick for you: spend green, keep red.
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0hand=Myr Servitor
+p0manapool=R G
+p0battlefield=Llanowar Elves
+p1battlefield=Savannah Lions|Tapped

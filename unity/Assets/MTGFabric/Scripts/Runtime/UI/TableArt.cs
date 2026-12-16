@@ -12,18 +12,18 @@ namespace MTGFabric.UI
         // One colour pair per seat (lit centre, edge). Seat 0 is you.
         static readonly (string centre, string edge)[] MatColours =
         {
-            ("#26474D", "#132A30"), // teal
-            ("#40304F", "#21172C"), // plum
-            ("#4C2C30", "#2A1619"), // crimson
-            ("#2C3D5C", "#161F33"), // navy
-            ("#3F4A2C", "#222914"), // olive
-            ("#3B4048", "#1F2329"), // slate
+            ("#1B3B49", "#0C1C2D"), // local, deep teal
+            ("#322D4A", "#17162A"), // violet
+            ("#412D40", "#221626"), // garnet
+            ("#223956", "#101C31"), // cobalt
+            ("#233E3D", "#102426"), // jade
+            ("#2E384A", "#141E2B"), // slate
         };
 
         static readonly Dictionary<int, Sprite> mats = new Dictionary<int, Sprite>();
 
         /// <summary>
-        /// A player's playmat: a softly lit rounded area with a dark bevel and a gold hairline, coloured by seat.
+        /// A player's playmat: a softly lit rounded area with a dark bevel and a cool double hairline, coloured by seat.
         /// 9-sliced, so it fits any board shape without stretching its corners. A picture in
         /// <c>Resources/Mats/Seat&lt;n&gt;</c> replaces it (custom mats later).
         /// </summary>
@@ -33,10 +33,17 @@ namespace MTGFabric.UI
             if (mats.TryGetValue(seat, out var cached) && cached != null) return cached;
             var custom = Resources.Load<Texture2D>("Mats/Seat" + seat);
             if (custom != null)
-                return mats[seat] = Sprite.Create(custom, new Rect(0, 0, custom.width, custom.height), new Vector2(0.5f, 0.5f));
+            {
+                // Painted mats (original art, Resources/Mats): the ornate corners stay whole and the calm middle
+                // stretches to the board's shape. Corners about 120 px wide on screen, whatever the picture's size.
+                var cut = new Vector4(custom.width * 0.215f, custom.height * 0.28f, custom.width * 0.215f, custom.height * 0.28f);
+                custom = Rounded(custom, custom.width * 0.215f / 120f * 32f);
+                return mats[seat] = Sprite.Create(custom, new Rect(0, 0, custom.width, custom.height), new Vector2(0.5f, 0.5f),
+                    custom.width * 0.215f / 120f * 100f, 0, SpriteMeshType.FullRect, cut);
+            }
 
-            const int size = 256, radius = 44;
-            Color centre = Theme.Hex(MatColours[seat].centre), edge = Theme.Hex(MatColours[seat].edge), gold = Theme.Gold;
+            const int size = 256, radius = 32;
+            Color centre = Theme.Hex(MatColours[seat].centre), edge = Theme.Hex(MatColours[seat].edge), rim = Color.Lerp(centre, Theme.TextDim, .6f);
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[size * size];
             var rng = new System.Random(17 + seat);
@@ -51,16 +58,86 @@ namespace MTGFabric.UI
                     var c = Color.Lerp(centre, edge, Mathf.Clamp01(Mathf.Sqrt(u * u * 0.7f + v * v * 0.7f)));
                     // A thin darker bevel at the very edge: the mat has some thickness.
                     if (d > -5) c *= Mathf.Lerp(0.6f, 1f, Mathf.Clamp01(-d / 5f));
-                    // Gold hairline just inside the edge.
-                    float line = 1 - Mathf.Abs(d + 10f) / 1.3f;
-                    if (line > 0) c = Color.Lerp(c, gold, line * 0.38f);
-                    float grain = ((float)rng.NextDouble() - 0.5f) * 0.03f;
+                    // Keep the engraved stars inside the fixed corners of the sliced sprite.
+                    float outer = Mathf.Clamp01(1 - Mathf.Abs(d + 4) / 1.2f);
+                    float inner = Mathf.Clamp01(1 - Mathf.Abs(d + 9) / 1.1f);
+                    c = Color.Lerp(c, rim, outer * .48f + inner * .2f);
+                    float dx = Mathf.Abs(Mathf.Min(x, size - 1 - x) - 24);
+                    float dy = Mathf.Abs(Mathf.Min(y, size - 1 - y) - 24);
+                    float star = Mathf.Max(dx, dy) + 3 * Mathf.Min(dx, dy);
+                    if (star < 9) c = Color.Lerp(c, rim, .75f * Mathf.Clamp01((9 - star) / 3));
+                    float grain = ((float)rng.NextDouble() - 0.5f) * 0.018f;
                     px[y * size + x] = new Color(c.r + grain, c.g + grain, c.b + grain, inside * 0.97f);
                 }
             tex.SetPixels32(px);
             tex.Apply(false, true);
             var border = new Vector4(radius + 14, radius + 14, radius + 14, radius + 14);
             return mats[seat] = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, border);
+        }
+
+        /// <summary>
+        /// A copy of a painted mat with rounded corners and a dark bevel at its edge, so neighbouring mats read as
+        /// separate pieces on the table. <paramref name="radius"/> is in the picture's pixels.
+        /// </summary>
+        static Texture2D Rounded(Texture2D source, float radius)
+        {
+            if (!source.isReadable) return source; // import setting lost: the square picture still works
+            int w = source.width, h = source.height;
+            var px = source.GetPixels32();
+            var box = new Vector4(1, 1, w - 1, h - 1);
+            float bevel = radius * 0.22f;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float d = RoundedBox(x + 0.5f, y + 0.5f, box, radius); // < 0 inside
+                    var c = px[y * w + x];
+                    float shade = d > -bevel ? Mathf.Lerp(0.45f, 1f, Mathf.Clamp01(-d / bevel)) : 1f;
+                    // A faint light hairline just inside the bevel: the mat's edge catches the light.
+                    float line = Mathf.Clamp01(1 - Mathf.Abs(d + bevel * 1.4f) / 1.5f) * 0.35f;
+                    c.r = (byte)Mathf.Clamp(c.r * shade + 160 * line, 0, 255);
+                    c.g = (byte)Mathf.Clamp(c.g * shade + 170 * line, 0, 255);
+                    c.b = (byte)Mathf.Clamp(c.b * shade + 190 * line, 0, 255);
+                    c.a = (byte)(255 * Mathf.Clamp01(-d / 1.5f));
+                    px[y * w + x] = c;
+                }
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            return tex;
+        }
+
+        static Sprite matLight;
+
+        /// <summary>
+        /// Laid over a playmat and stretched to its shape: a soft pool of light in the middle, a faint fabric weave,
+        /// and darkness gathering toward the rim. Not sliced, so the light follows the mat's full size.
+        /// </summary>
+        public static Sprite MatLight
+        {
+            get
+            {
+                if (matLight != null) return matLight;
+                const int w = 384, h = 216;
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        float u = (x + 0.5f) / w * 2 - 1, v = (y + 0.5f) / h * 2 - 1;
+                        float r = Mathf.Sqrt(u * u + v * v * 1.15f);
+                        // Light: a soft warm pool, strongest a little above the middle.
+                        float lit = Mathf.Exp(-Mathf.Pow(Mathf.Sqrt(u * u * 0.7f + (v - 0.1f) * (v - 0.1f) * 1.3f) / 0.75f, 2)) * 0.075f;
+                        // Rim: shade gathering toward the edges.
+                        float dark = Mathf.SmoothStep(0, 1, Mathf.Clamp01((r - 0.45f) / 0.85f)) * 0.38f;
+                        float a = lit + dark;
+                        // Colour blends smoothly from white (lit) to black (shade): no hard edge between them.
+                        float tone = a <= 0 ? 0 : lit / a;
+                        px[y * w + x] = new Color(tone, tone, tone * 0.95f, a);
+                    }
+                tex.SetPixels32(px);
+                tex.Apply(false, true);
+                return matLight = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+            }
         }
 
         static Sprite cardBack;

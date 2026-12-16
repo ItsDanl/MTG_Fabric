@@ -1,0 +1,12 @@
+[metadata]
+Name:Prevented creature activations
+Description:Linvala prevents Walking Atlas from activating. An ordinary land play and the noncreature artifact remain available.
+[state]
+turn=6
+activeplayer=p0
+activephase=MAIN2
+p0life=40
+p1life=40
+p0hand=Plains;Forest
+p0battlefield=Walking Atlas;Sol Ring
+p1battlefield=Linvala, Keeper of Silence

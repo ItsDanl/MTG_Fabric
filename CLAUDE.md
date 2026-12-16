@@ -21,8 +21,8 @@ handoff. Keep `DEVELOPMENT_STATUS.md` updated.
   Do not rebuild Forge's decision system in C#.
 - **Protocol:** JSON Lines over TCP on localhost (default port 7777). v1 = AI-only stream (`GameServer`),
   v2 = humans (`human/HumanGameServer`). Spec: `docs/PROTOCOL.md`. Extend it, don't replace it.
-- **Forge is vendored unchanged** in `vendor/forge/` (git-ignored, downloaded separately) **except our two
-  patches** in `patches/` (shared turns with individual life; per-turn life-loss cap). Apply with
+- **Forge is vendored unchanged** in `vendor/forge/` (git-ignored, downloaded separately) **except our three
+  patches** in `patches/` (shared turns with individual life; per-turn life-loss cap; free Commander mulligan). Apply with
   `bash tools/apply-forge-patches.sh` (Git Bash). Never edit Forge files directly — add a new numbered patch.
 - **Our content** (custom cards, boss emblems) lives in `content/custom_cards/` in Forge script format,
   loaded by `CustomContent.java`. Never mixed into Forge's folders.
@@ -54,11 +54,16 @@ handoff. Keep `DEVELOPMENT_STATUS.md` updated.
   `UI_SHOW_AUTOTAP_PREVIEW` (without them the `selection` message has no playable/auto-tap info).
 
 ## Updates (friends' copies)
+- Preferred with Unity closed: double-click `Update friends.cmd`, or run `.\tools\release.ps1`
+  for a local tested package. For a requested public update use `.\tools\release.ps1 -Publish`.
+  To reuse that exact package, run `.\tools\release.ps1 -Resume <run-id> -Publish`.
+  This verifies package hashes, checks uploaded sizes before changing latest.json, then reads it back.
+  See README.md for paths. GitHub Releases and source pushes are separate.
 - Unity menu **MTG Fabric › Publish update**: build → `tools/package-windows.ps1` (full zip + `game`/`engine` update zips +
   `version.json`) → `tools/publish-update.ps1` (GitHub releases `game-<ver>`, `engine-<ver>`, and `updates/latest.json`).
   Needs the GitHub CLI (`gh auth login`).
 - In the game: Settings › Updates (`Engine/Updater.cs`): checks `latest.json`, downloads, a PowerShell script swaps the
-  files after the game closes and restarts it. Game version = package time (UTC, `yyyy.MM.dd.HHmm`); engine version =
+  files after the game closes and restarts it. Game version = package time (UTC, `yyyy.MM.dd.HHmmss`); engine version =
   Forge commit + Java version. Updating Forge itself happens on the dev PC, never on friends' PCs.
 
 ## Git rules

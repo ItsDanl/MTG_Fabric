@@ -16,7 +16,7 @@ namespace MTGFabric.UI
     /// </summary>
     public static class Stage
     {
-        public const float DimAlpha = 0.78f;
+        public const float DimAlpha = 0.64f;
 
         /// <summary>Drawing layers: table cards lifted in the hand 30, views 50, cards lifted inside a view 60, toasts 70,
         /// the hover preview 100, tooltips 200.</summary>
@@ -33,6 +33,58 @@ namespace MTGFabric.UI
             canvas.sortingOrder = order;
             Ui.GetOrAdd<GraphicRaycaster>(view.gameObject);
             return view;
+        }
+
+        // A transparent input shield prevents accidental game actions. The log has its own layer.
+        // Keep the footer outside the scroll view so even long rules never push the choices away.
+        public static RectTransform Question(RectTransform root, string title, string detail)
+        {
+            root.GetComponent<Image>().color = Color.clear;
+            var panel = Ui.Round(Ui.Panel(root, "Question", Theme.Panel)).rectTransform;
+            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
+            float width = Mathf.Min(690, root.rect.width * 0.60f);
+            var body = Ui.ScrollList(panel, "Question text", out var scroll);
+            Ui.Stretch(scroll.viewport, 18, 76, 18, 14);
+            var heading = Ui.Text(body, Icons.Symbols(Clean(title)), 25, Color.white, TextAlignmentOptions.Center);
+            heading.fontStyle = FontStyles.Bold;
+            float height = heading.GetPreferredValues(heading.text, width - 48, 0).y;
+            if (!string.IsNullOrWhiteSpace(detail))
+            {
+                var rules = Ui.Text(body, Icons.Symbols(Clean(detail)), 18, Theme.TextDim, TextAlignmentOptions.Center);
+                height += rules.GetPreferredValues(rules.text, width - 48, 0).y + 8;
+            }
+            float limit = root.rect.height * 0.42f;
+            panel.sizeDelta = new Vector2(width, Mathf.Min(height + 110, limit));
+            if (height + 110 > limit)
+            {
+                var marker = Ui.Panel(panel, "Scroll position", Theme.Accent, false).rectTransform;
+                marker.anchorMin = marker.anchorMax = new Vector2(1, 1);
+                marker.pivot = new Vector2(1, 1);
+                marker.sizeDelta = new Vector2(3, Mathf.Max(18, (limit - 90) * (limit - 90) / height));
+                void Track(float position) => marker.anchoredPosition = new Vector2(-8, -14 - (1 - Mathf.Clamp01(position)) * (limit - 90 - marker.sizeDelta.y));
+                Track(1);
+                scroll.onValueChanged.AddListener(v => Track(v.y));
+            }
+            var line = Ui.Panel(panel, "Accent", Tokens.Main(UiState.Priority), false).rectTransform;
+            Ui.Anchor(line, 0.34f, 1, 0.66f, 1);
+            line.sizeDelta = new Vector2(0, 3);
+            var row = Ui.Rect(panel, "Choices");
+            Ui.Anchor(row, 0, 0, 1, 0);
+            row.offsetMin = new Vector2(18, 14);
+            row.offsetMax = new Vector2(-18, 66);
+            Ui.HRow(row, 12, 0, TextAnchor.MiddleCenter, true);
+            return row;
+        }
+
+        public static void Answer(Button button, bool primary)
+        {
+            Ui.TableAction(button, primary);
+            Ui.Size(button, 0, 52, 1, 0);
+            var label = button.GetComponentInChildren<TextMeshProUGUI>();
+            label.enableAutoSizing = true;
+            label.fontSizeMax = 20;
+            label.fontSizeMin = 13;
+            if (label.text.Length > 24) Tooltip.Attach(button.GetComponent<Image>(), label.text);
         }
 
         /// <summary>The middle column (and the "about" card on the left when there is one).</summary>
@@ -184,12 +236,12 @@ namespace MTGFabric.UI
         /// </summary>
         public static void Switch(RectTransform list, string label, bool on, Action<bool> set)
         {
-            var row = Ui.Round(Ui.Panel(list, "Option " + label, on ? new Color(0.36f, 0.27f, 0.1f, 0.95f) : new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Option " + label, on ? Theme.PanelActive : Theme.Panel));
             Ui.Size(row, -1, 52);
             var t = Ui.Text(row.transform, label, 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
             Ui.Stretch(t.rectTransform, 20, 0, 70, 0);
-            var track = Ui.Round(Ui.Panel(row.transform, "Switch", on ? Theme.Gold : new Color(0.2f, 0.23f, 0.29f, 1f), false));
+            var track = Ui.Round(Ui.Panel(row.transform, "Switch", on ? Theme.Accent : Theme.Steel, false));
             track.rectTransform.anchorMin = track.rectTransform.anchorMax = track.rectTransform.pivot = new Vector2(1, 0.5f);
             track.rectTransform.sizeDelta = new Vector2(46, 24);
             track.rectTransform.anchoredPosition = new Vector2(-18, 0);
@@ -213,7 +265,7 @@ namespace MTGFabric.UI
         /// <summary>The gold answer (one per view).</summary>
         public static Button Primary(Transform row, string label, Action onClick)
         {
-            var b = Ui.Primary(Ui.Button(row, label, () => onClick(), 24));
+            var b = Ui.TableAction(Ui.Button(row, label, () => onClick(), 24), true);
             Ui.Size(b, 280);
             return b;
         }
@@ -223,7 +275,7 @@ namespace MTGFabric.UI
         {
             var b = Ui.Button(row, label, () => onClick(), 20);
             Ui.Size(b, 240);
-            Theme.Ghost(b);
+            Ui.TableAction(b, false);
             b.transform.SetAsFirstSibling();
             return b;
         }

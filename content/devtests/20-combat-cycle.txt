@@ -1,0 +1,11 @@
+[metadata]
+Name:Attack and defend
+Description:Attack with one Bear, then block the opponent's Juggernaut with the other.
+[state]
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0battlefield=Grizzly Bears;Runeclaw Bear
+p1battlefield=Juggernaut

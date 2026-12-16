@@ -89,11 +89,20 @@ namespace MTGFabric.UI
 
         /// <summary>
         /// With a saved board, the coin toss and the opening hand don't matter (the board replaces them at the start of
-        /// the first turn), so the test table answers them: Play, Keep.
+        /// the first turn), so the test table answers them: Play (or, with more seats, you start), Keep.
         /// </summary>
         void SkipOpening()
         {
-            if (boardFile == null || !session.Buttons.ok.enabled || session.PendingRequest != null) return;
+            if (boardFile == null || session.PendingRequest != null) return;
+            // With more than two seats, the toss winner picks who starts (a portrait, no OK): you start.
+            var me = session.Me;
+            if (me != null && (session.Prompt?.message ?? "").Contains("start this game")
+                && session.Selection.selectablePlayerIds.Contains(me.id) && answered.Add("starter"))
+            {
+                session.ClickPlayer(me.id);
+                return;
+            }
+            if (!session.Buttons.ok.enabled) return;
             string label = session.Buttons.ok.label;
             // Once each: the buttons stay until Forge's answer arrives, and a second OK would land on the next question.
             if ((label == "Play" || label == "Keep") && answered.Add(label)) session.PressOk();

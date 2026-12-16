@@ -17,7 +17,7 @@
 #   MTG Fabric\engine\content\               our custom cards and boss emblems
 #   MTG Fabric\engine\package.txt            marker: "this is a packaged game"
 #   MTG Fabric\source\ and LICENSES\         GPL: Forge's licence, our Forge patches and bridge source
-param([string]$Jdk = $env:JAVA_HOME)
+param([string]$Jdk = $env:JAVA_HOME, [ValidatePattern('^[0-9]{8}-[0-9]{6}-[0-9]+$')][string]$RunId)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -33,13 +33,9 @@ if (-not $Jdk -or -not (Test-Path "$Jdk\bin\jlink.exe")) {
 }
 if (-not $Jdk -or -not (Test-Path "$Jdk\bin\jlink.exe")) { throw "jlink not found. Set JAVA_HOME to a JDK (17 or newer), or pass -Jdk <folder>." }
 
-# Warn when the Unity build is older than the newest C# file (you probably forgot to rebuild it).
-$newestCs = Get-ChildItem unity\Assets\MTGFabric -Recurse -Filter *.cs | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-# Compare with our compiled code, not "MTG Fabric.exe": Unity copies the .exe from its player template, so its date
-# stays old on every build and the warning fired even right after a fresh build.
-$builtDll = "$game\MTG Fabric_Data\Managed\MTGFabric.Runtime.dll"
-if (-not (Test-Path $builtDll)) { $builtDll = "$game\MTG Fabric.exe" }
-if ($newestCs.LastWriteTime -gt (Get-Item $builtDll).LastWriteTime) {
+# Unity copies a stock launcher. Only the game assembly reflects changes to runtime code.
+$newestCs = Get-ChildItem unity\Assets\MTGFabric\Scripts\Runtime -Recurse -Filter *.cs | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($newestCs.LastWriteTime -gt (Get-Item "$game\MTG Fabric_Data\Managed\MTGFabric.Runtime.dll").LastWriteTime) {
     Write-Warning "The Unity build is older than $($newestCs.Name). Rebuild it (MTG Fabric > Build Windows) unless you know it's fine."
 }
 
@@ -48,10 +44,15 @@ if ($newestCs.LastWriteTime -gt (Get-Item $builtDll).LastWriteTime) {
 
 $date = Get-Date -Format 'yyyy-MM-dd'
 $dist = Join-Path $root 'dist'
+if ($RunId) { $dist = Join-Path $dist "releases\$RunId" }
 $out = Join-Path $dist 'MTG Fabric'
 $engine = Join-Path $out 'engine'
 # Only ever deletes inside dist\ (a fresh package every time).
-if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+if (Test-Path $out) {
+    if ($RunId -or (Resolve-Path -LiteralPath $out).Path -ne (Join-Path $root 'dist\MTG Fabric') -or
+        ((Get-Item -LiteralPath $out).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Unexpected staging folder: $out" }
+    Remove-Item -Recurse -Force -LiteralPath $out
+}
 New-Item -ItemType Directory -Force $engine | Out-Null
 
 function Mirror($from, $to, [string[]]$extra = @()) {
@@ -108,9 +109,9 @@ Copy-Item (Join-Path $PSScriptRoot 'collect-logs.ps1') (Join-Path $engine 'colle
 Copy-Item (Join-Path $PSScriptRoot 'Collect logs.cmd') (Join-Path $out 'Collect logs.cmd')
 
 # Versions (Settings > Updates compares them with the newest release; see Updater.cs and publish-update.ps1):
-#   game   = when this package was made (UTC), sortable: 2026.12.08.0930
+#   game   = when this package was made (UTC), sortable: 2026.12.08.093000
 #   engine = what the engine zip holds: Forge's commit + the Java runtime's version
-$gameVersion = (Get-Date).ToUniversalTime().ToString('yyyy.MM.dd.HHmm')
+$gameVersion = [DateTime]::UtcNow.ToString('yyyy.MM.dd.HHmmss')
 $javaVersion = ((Get-Content (Join-Path $engine 'runtime\release') | Where-Object { $_ -like 'JAVA_VERSION=*' }) -replace 'JAVA_VERSION=|"', '')
 $engineVersion = "forge-$($forgeCommit.Substring(0, 7))-java$javaVersion"
 @{ game = $gameVersion; engine = $engineVersion } | ConvertTo-Json | Set-Content (Join-Path $out 'version.json')
@@ -122,7 +123,6 @@ Write-Host "5/5 Zipping ..."
 $zip = Join-Path $dist "MTG-Fabric-$date.zip"
 $gameZip = Join-Path $dist "MTG-Fabric-game-$gameVersion.zip"
 $engineZip = Join-Path $dist "MTG-Fabric-engine-$engineVersion.zip"
-Get-ChildItem $dist -Filter 'MTG-Fabric-*.zip' | Remove-Item
 # Windows' built-in tar writes standard zip files (-a picks the format from the .zip name) and is much faster than Compress-Archive.
 Push-Location $dist
 tar.exe -a -c -f $zip 'MTG Fabric'

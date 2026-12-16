@@ -26,6 +26,9 @@ namespace MTGFabric.Tests
             var q = QuestionText.Describe("Apply replacement effect of Atraxa (12) to Atraxa (12)?\r\nIf a commander would be put into its owner's graveyard or exile from anywhere, that player may put it into the command zone instead.");
             Assert.AreEqual("Send Atraxa to the command zone?", q.Title);
             Assert.AreEqual("Command zone", q.Yes);
+            Assert.IsEmpty(q.Detail);
+            Assert.AreEqual("Send Helga, Skittish Seer to the command zone?",
+                QuestionText.Describe("Helga, Skittish Seer: If a commander is in a graveyard or in exile ...").Title);
         }
 
         [Test]

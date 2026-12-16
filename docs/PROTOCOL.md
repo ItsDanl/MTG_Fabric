@@ -92,6 +92,7 @@ Check `protocolVersion` and refuse to continue if it's not one you understand.
   "text": "When you cast this spell, ...",   // rules text; may contain \r\n
   "power": 5, "toughness": 5,                // only for creatures
   "tapped": false,
+  "blockCapacity": 2,      // visible creatures only, defaults to 1. 2147483647 means any number.
   "summoningSick": false,
   "token": false,
   "commander": false,       // see "Known quirks"
@@ -216,9 +217,12 @@ A snapshot is sent before every prompt/request and after board changes (at most 
 
 ### `prompt`: what Forge is asking you right now
 `{"type":"prompt","playerId":0,"message":"Priority: Player 1 ...\nPhase: Main phase, precombat\nStack: Empty","cardId":57}`
+The optional flag `"payingMana":true` enables pool spending during Forge's mana input.
+Use the same W/U/B/R/G/C keys as `manaPool`. Forge validates spending restrictions.
+
 `cardId` is present when the prompt is about a specific card. `"question":true` marks Forge's yes/no questions
 (InputConfirm: optional replacement effects like dredge, "may" triggers, free casts, optional payments, top or bottom):
-OK = yes / the first answer, Cancel = no / the second, with the labels in `buttons`. The client asks these centre-stage
+OK = yes / the first answer, Cancel = no / the second, with the labels in `buttons`. The client shows these in a compact panel with access to the match log
 (`QuestionText` words them). The message is human-readable English text: show it, don't parse it
 (the scripted test client does some text matching, but Unity should drive its UI from `buttons`, `selection` and `state`).
 
@@ -264,7 +268,7 @@ The game waits until you answer.
 | `chooseEntity` | same as `choose` (cards/players for an effect) | `{"indices":[1]}` |
 | `chooseAbility` | same; only sent when a card has 2+ abilities | `{"indices":[0]}` or `[]` to cancel |
 | `reveal` | `title` (the resolving card's name, else Forge's text), `message` (Forge's text), `cardId?` (the resolving card), `options` (the revealed / looked-at cards, in order) | anything, e.g. `{"indices":[]}`: Forge waits until the player has seen them |
-| `order` | `title`, `options` (current order) | `{"indices":[2,0,1]}` (new order, all indices) |
+| `order` | `title`, `options` (current order), `canRemember?` | `{"indices":[2,0,1]}` (all indices). When offered, add `"remember":true` to let Forge reuse this order for matching decisions. Defaults to false. |
 | `number` / `text` | `title`, `message`, `initial`; Forge's number questions (X costs) add `stepper:true`, `min`, `max` (-1 = no limit), `affordable?` (largest X you can pay now, from Forge's mana estimate) | `{"value":"3"}`, `{"value":null}` = cancel |
 | `assignCombatDamage` | `attackerId`, `damage`, `targets:[{cardId,lethal}]` (blockers in order), `ordered`, `defenderId` (-1 = no trample: can't assign to the defender), `defenderIsPlayer` | `{"assignments":{"40":3,"-1":2}}` (-1 = defender). Total must equal `damage`; if `ordered`, a blocker gets damage only after earlier ones have `lethal`; the defender only after all blockers have lethal. Invalid or `{}` = Forge's default. |
 | `arrange` | `title`, `options` (the movable cards only, e.g. the scried cards), `topOK`, `bottomOK` | `{"top":[i,...],"bottom":[i,...]}` every option exactly once; first in `top` = top card. Invalid = no change. |
@@ -331,10 +335,12 @@ must stay free to receive the reply. (Running actions on the reader thread cause
 An online game (one with a join code, not a Campaign fight) waits in a lobby once screens connect.
 `join` may come without `deckText`.
 
-- Server → client `{"type":"lobby","mode":"Commander","you":2,"seats":[{"seat":1,"name":"Host","deckName":"..","commander":"..","ready":true,"connected":true,"ai":false}, ...]}`,
+- Server → client `{"type":"lobby","mode":"Commander","you":2,"seats":[{"seat":1,"name":"Host","deckName":"..","commander":"..","bracket":3,"ready":true,"connected":true,"ai":false}, ...]}`,
   sent to every screen whenever someone joins, picks a deck or changes ready. Empty seats have `"name":"Waiting for a player"`.
-- Client → server `{"type":"lobbyDeck","deckText":"..","deckName":"..","commander":".."}`: the deck to play (clears ready).
+- Client → server `{"type":"lobbyDeck","deckText":"..","deckName":"..","commander":"..","bracket":3}`: the deck to play (clears ready).
 - Client → server `{"type":"ready","ready":true}`.
+- A seat's optional bracket is a client estimate relayed by the host. Missing or zero means unrated.
+  The current estimator checks Forge's card and combo lists for brackets 2 through 4. It does not decide intent or deck legality.
 - `lobby` also carries `"canStart":true` once everyone present has a deck and is ready, the host is there and there
   are at least two players (people or AI).
 - Client → server `{"type":"lobbyStart"}` (host only, i.e. the screen on the host's PC): start now with the players here.

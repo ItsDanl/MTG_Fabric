@@ -3,43 +3,60 @@ using NUnit.Framework;
 
 namespace MTGFabric.Tests
 {
-    /// <summary>The prompt banner: a short context over one instruction; the full text only in the tooltip.</summary>
+    /// <summary>The prompt banner: the instruction is the prompt; the card's name is its source, shown above it.</summary>
     public class PromptTextTests
     {
         [Test]
-        public void Sakashima_ContextAndInstruction()
+        public void Sakashima_SplitSourceLine_BecomesChooseACardToCopy()
         {
-            var p = PromptText.Split("Sakashima the Impostor\n- You may have Sakashima the Impostor enter as a copy of a creature you control, except its name is Sakashima the Impostor.\nChoose a card");
-            Assert.AreEqual("Sakashima the Impostor", p.Context);
-            Assert.AreEqual("Choose a card", p.Instruction);
-            StringAssert.Contains("enter as a copy", p.Details);
+            var b = PromptText.Banner("Sakashima the Impostor\n- You may have Sakashima the Impostor enter as a copy of a creature you control, except its name is Sakashima the Impostor.\nChoose a card", null);
+            Assert.AreEqual("<b>Choose a card to copy</b>  ·  Sakashima the Impostor", b.Text);
         }
 
         [Test]
-        public void CardDashRules_ThenInstruction()
+        public void CardDashRules_ThenInstruction_KeepsTheInstructionAndNamesTheSource()
         {
-            var p = PromptText.Split("Lightning Bolt - Lightning Bolt deals 3 damage to any target.\r\n\r\nSelect targets for Lightning Bolt");
-            Assert.AreEqual("Lightning Bolt", p.Context);
-            Assert.AreEqual("Select targets for Lightning Bolt", p.Instruction);
+            var b = PromptText.Banner("Lightning Bolt - Lightning Bolt deals 3 damage to any target.\r\n\r\nSelect targets for Lightning Bolt", null);
+            Assert.AreEqual("Select targets for Lightning Bolt", b.Text);
+            Assert.AreEqual("Lightning Bolt", b.Source);
+        }
+
+        [Test]
+        public void CardIdInPrefix_IsDroppedFromTheSourceAndText()
+        {
+            var b = PromptText.Banner("Llanowar Elves (12) - Add {G}.\n\nChoose a mana ability (12)", null);
+            Assert.AreEqual("Choose a mana ability", b.Text);
+            Assert.AreEqual("Llanowar Elves", b.Source);
+        }
+
+        [Test]
+        public void KnownSource_WinsOverThePrefix()
+        {
+            var b = PromptText.Banner("Lightning Bolt - deals 3 damage.\n\nSelect targets", "Fork");
+            Assert.AreEqual("Fork", b.Source);
+        }
+
+        [Test]
+        public void PayingWithChosenTargets_NamesWhatYouPayFor()
+        {
+            var b = PromptText.Banner("Swords to Plowshares (305) - Exile Serra Angel (338). Test opponent gains life equal to its power.\n\nPay Mana Cost: {W}", null);
+            Assert.AreEqual("<b>Pay {W}</b>  ·  Exile Serra Angel", b.Text);
+            Assert.AreEqual("Swords to Plowshares", b.Source);
+        }
+
+        [Test]
+        public void PayingWithoutTargets_IsJustTheCost()
+        {
+            var b = PromptText.Banner("Mightform Harmonizer - Creature 4 / 4 (Warped)\n\nPay Mana Cost: {2}{G}", null);
+            Assert.AreEqual("<b>Pay {2}{G}</b>", b.Text);
         }
 
         [Test]
         public void ShortSingleLine_Unchanged()
         {
-            var p = PromptText.Split("Pay {2}{G}");
-            Assert.AreEqual("", p.Context);
-            Assert.AreEqual("Pay {2}{G}", p.Instruction);
-            Assert.AreEqual("", p.Details);
-        }
-
-        [Test]
-        public void LongInstruction_IsShortenedWithDetails()
-        {
-            string longText = "Choose " + new string('x', 20) + " " + string.Join(" ", System.Linq.Enumerable.Repeat("word", 30));
-            var p = PromptText.Split(longText);
-            Assert.LessOrEqual(p.Instruction.Length, PromptText.MaxInstruction);
-            StringAssert.EndsWith("…", p.Instruction);
-            Assert.AreEqual(longText, p.Details);
+            var b = PromptText.Banner("Pay {2}{G}", null);
+            Assert.AreEqual("Pay {2}{G}", b.Text);
+            Assert.IsNull(b.Source);
         }
     }
 }

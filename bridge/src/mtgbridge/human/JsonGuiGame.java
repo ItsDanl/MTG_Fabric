@@ -14,6 +14,12 @@ import forge.game.player.IHasIcon;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbilityView;
 import forge.game.spellability.StackItemView;
+import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityCantBeCast;
+import forge.game.staticability.StaticAbilityMode;
+import forge.game.zone.ZoneType;
+import forge.gamemodes.match.input.InputLondonMulligan;
+import forge.gamemodes.match.input.InputPassPriority;
 import forge.gamemodes.match.AbstractGuiGame;
 import forge.gamemodes.match.Selection;
 import forge.gamemodes.match.YieldController;
@@ -85,7 +91,7 @@ public class JsonGuiGame extends AbstractGuiGame {
     public JsonGuiGame(ClientConnection client) {
         this.client = client;
         client.setActionHandler(this::onAction);
-        client.setOnReattach(this::sendStateNow); // a rejoining screen first needs the board
+        client.setOnReattach(() -> sendState(true)); // a rejoining screen first needs the board, even if unchanged
         SCREENS.add(this);
     }
 
@@ -94,7 +100,19 @@ public class JsonGuiGame extends AbstractGuiGame {
     // =====================================================================
 
     /** Sends a snapshot right now. Called before every prompt/request so the screen is up to date. */
-    private void sendStateNow() {
+    private void sendStateNow() { sendState(false); }
+
+    /** The last snapshot this screen was sent (its JSON text), to skip sending the same board twice. */
+    private String lastStateSent;
+    private final Object stateLock = new Object();
+
+    /**
+     * Sends a snapshot unless the screen already has exactly this one. Every prompt, selection and request sends
+     * the state first, and Forge's update events queue another 40 ms later, so about half the snapshots used to be
+     * identical to the previous one; each still cost the screen a frame and a full redraw before the question
+     * behind it could be shown. {@code force}: a rejoining screen starts empty and needs it anyway.
+     */
+    private void sendState(boolean force) {
         GameView gv = getGameView();
         if (gv == null) return;
         JsonObject state = StateJson.snapshot(gv, myPlayerIds);
@@ -112,7 +130,13 @@ public class JsonGuiGame extends AbstractGuiGame {
         // Only before the first turn: the opening-hand decisions.
         int decider = mulliganDeciderId;
         if (decider >= 0 && gv.getTurn() == 0) state.addProperty("mulliganDeciderId", decider);
-        client.send(state);
+        String text = state.toString();
+        synchronized (stateLock) { // the game thread and the 40 ms coalescer both send
+            if (force || !text.equals(lastStateSent)) {
+                lastStateSent = text;
+                client.send(state);
+            }
+        }
         sendNewLogEntries(gv);
     }
 
@@ -202,14 +226,28 @@ public class JsonGuiGame extends AbstractGuiGame {
     //  Prompts, buttons, selection highlights
     // =====================================================================
 
+    private InputLondonMulligan freeMulligan;
+
     @Override
     public void showPromptMessage(PlayerView playerView, String message, CardView card) {
+        // London sets its buttons, then calls showPromptMessage on this same input.
+        // Finish only that input, never a delayed OK that could confirm a later decision.
+        if (freeMulligan != null && getGameController() instanceof forge.player.PlayerControllerHuman h
+                && h.getInputQueue().getInput() == freeMulligan) {
+            var input = freeMulligan;
+            freeMulligan = null;
+            input.selectButtonOK();
+            return;
+        }
         sendStateNow();
         JsonObject m = new JsonObject();
         m.addProperty("type", "prompt");
         m.addProperty("playerId", playerView == null ? -1 : playerView.getId());
         m.addProperty("message", message == null ? "" : message);
-        if (card != null) m.addProperty("cardId", card.getId());
+        if (card != null) {
+            m.addProperty("cardId", card.getId());
+            if (!card.isFaceDown() && canSee(card)) m.addProperty("sourceName", card.getCurrentState().getName());
+        }
         // Forge's yes/no questions (InputConfirm: optional replacement effects such as dredge, "may" triggers, free
         // casts, optional payments, top-or-bottom...) look like any prompt with two buttons. Marking them lets the
         // client ask them centre-stage with plain wording. InputConfirm is already on the input stack when it
@@ -217,8 +255,42 @@ public class JsonGuiGame extends AbstractGuiGame {
         if (getGameController() instanceof forge.player.PlayerControllerHuman h
                 && h.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputConfirm)
             m.addProperty("question", true);
+        if (getGameController() instanceof forge.player.PlayerControllerHuman h
+                && h.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputPayMana)
+            m.addProperty("payingMana", true);
         client.send(m);
         passAfterOwnPlay();
+    }
+
+    private static boolean untapsCreatures(StackItemView top) {
+        return top != null && top.isTrigger() && top.getText() != null
+                && top.getText().toLowerCase(java.util.Locale.ROOT).contains("untap all creatures");
+    }
+
+    // Forge's AvailableActions deliberately omits mana abilities. Right before its
+    // priority scan, interrupt the "no actions" shortcut for this window only.
+    // Explicit player yields and normal phase preferences still take precedence.
+    @com.google.common.eventbus.Subscribe
+    public void beforePriority(forge.game.event.GameEventPlayerPriority event) {
+        if (event.priority() == null || !myPlayerIds.contains(event.priority().getId())
+                || !(getGameController() instanceof forge.player.PlayerControllerHuman h)
+                || !untapsCreatures(h.getGame().getView().peekStack())) return;
+        YieldController yields = h.getYieldController();
+        if (yields.isYieldActive() || !yields.getBoolPref(ForgePreferences.FPref.YIELD_AUTO_PASS_NO_ACTIONS)) return;
+        for (var creature : h.getPlayer().getCreaturesInPlay()) {
+            if (creature.isTapped() || creature.isSick() || creature.getManaAbilities().isEmpty()) continue;
+            var pref = ForgePreferences.FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS;
+            synchronized (yields) {
+                String prior = yields.getStringPref(pref);
+                try {
+                    yields.setPref(pref, "true");
+                    yields.applyInterrupt();
+                } finally {
+                    yields.setPref(pref, prior);
+                }
+            }
+            return;
+        }
     }
 
     /** Arena-style: after you cast a spell or your ability goes on the stack, you pass priority (setPassAfterCast). */
@@ -241,18 +313,29 @@ public class JsonGuiGame extends AbstractGuiGame {
         StackItemView top = null;
         for (StackItemView item : gv.getStack()) { top = item; break; } // top of the stack first
         if (top == null) return;
+        // Do not skip the window to tap mana creatures before an untap trigger resolves.
+        if (untapsCreatures(top)) return;
         PlayerView by = top.getActivatingPlayer();
         if (by == null || !myPlayerIds.contains(by.getId()) || !passedOwnStackIds.add(top.getId())) return;
         // The screen gets a state with the spell on the stack before we pass: otherwise the batched updates could
         // skip it, and the card would go straight from the hand to the graveyard without being shown.
         sendStateNow();
         IDLE_CHECK.schedule(() -> {
-            if (h.getInputQueue().getInput() == input) h.selectButtonOk();
+            if (passAfterCast && h.getInputQueue().getInput() == input) h.selectButtonOk();
         }, 60, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
     @Override
     public void updateButtons(PlayerView owner, String label1, String label2, boolean enable1, boolean enable2, boolean focus1) {
+        // An enabled OK with no cards selected means the initial tuck count was zero.
+        // After a paid mulligan OK becomes enabled only when the player has picked cards.
+        freeMulligan = null;
+        if (enable1 && !enable2 && getGameController() instanceof forge.player.PlayerControllerHuman h
+                && h.getInputQueue().getInput() instanceof InputLondonMulligan input
+                && input.getSelectedCards().isEmpty()) {
+            freeMulligan = input;
+            return;
+        }
         // A player who is out (conceded or died) in a team game that goes on can still be handed priority on their
         // team's shared turn; nobody would answer, so the game would wait. Pass for them.
         if (owner != null && owner.getHasLost() && enable1) {
@@ -301,12 +384,56 @@ public class JsonGuiGame extends AbstractGuiGame {
         JsonObject m = new JsonObject();
         m.addProperty("type", "selection");
         m.add("selectableCardIds", ids(next.cards()));
-        m.add("actionableCardIds", ids(next.actionable()));
+        activationBlocks = activationBlocks();
+        JsonArray actionable = new JsonArray();
+        for (var c : next.actionable())
+            if (!activationBlocks.containsKey(c.getId())) actionable.add(c.getId());
+        m.add("actionableCardIds", actionable);
         addByKind(m, next.chosen(), "chosenIds", "chosenPlayerIds", "chosenStackIds");
         addByKind(m, next.targets(), null, "selectablePlayerIds", "selectableStackIds");
         m.addProperty("min", next.min());
         m.addProperty("max", next.max());
         client.send(m);
+    }
+
+    private volatile Map<Integer, String> activationBlocks = Map.of();
+
+    // Forge's time-budgeted action hints can include prohibited activations. Reuse
+    // Forge's live static-effect predicate, only for our own face-up permanents in
+    // priority. Never restrict payment, targeting, or the action sent to Forge.
+    private Map<Integer, String> activationBlocks() {
+        if (!(getGameController() instanceof forge.player.PlayerControllerHuman h)
+                || !(h.getInputQueue().getInput() instanceof InputPassPriority)) return Map.of();
+        List<StaticAbility> prohibitions = new ArrayList<>();
+        for (var source : h.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+            for (var rule : source.getStaticAbilities()) {
+                if (rule.checkConditions(StaticAbilityMode.CantBeActivated)) prohibitions.add(rule);
+            }
+        }
+        if (prohibitions.isEmpty()) return Map.of();
+        Map<Integer, String> result = new LinkedHashMap<>();
+        for (var c : h.getPlayer().getCardsIn(ZoneType.Battlefield)) {
+            if (c.isFaceDown()) continue;
+            for (var rule : prohibitions) {
+                boolean found = false, blocked = true;
+                for (var ability : c.getSpellAbilities()) {
+                    if (!ability.isActivatedAbility()) continue;
+                    found = true;
+                    if (!StaticAbilityCantBeCast.applyCantBeActivatedAbility(rule, ability, c, h.getPlayer())) {
+                        blocked = false;
+                        break;
+                    }
+                }
+                if (found && blocked) {
+                    var source = rule.getHostCard();
+                    String label = source != null && source.isInPlay() && !source.isFaceDown()
+                            ? source.getName() : "A continuous effect";
+                    result.put(c.getId(), label + " prevents you from activating " + c.getName() + ".");
+                    break;
+                }
+            }
+        }
+        return result;
     }
 
     /** Forge mixes cards, players and stack items in one list; the protocol keeps them apart (ids can collide). */
@@ -463,32 +590,32 @@ public class JsonGuiGame extends AbstractGuiGame {
     @Override
     public <T> OrderResult<T> order(String title, String top, int remainingObjectsMin, int remainingObjectsMax, List<T> sourceChoices,
                                     List<T> destChoices, CardView referenceCard, boolean sideboardingMode, boolean showRememberCheckbox) {
-        // Forge's dual list: "source" = not placed yet, "dest" = already in order. Both count. When the same group of
-        // simultaneous triggers comes again, Forge passes them ALL in dest (its remembered order) and an empty source:
-        // reading source alone returned an empty order, and Forge then put none of the triggers on the stack
-        // (Intruder Alarm "sometimes" not untapping, cast/ETB triggers silently lost).
-        List<T> all = new ArrayList<>();
-        if (destChoices != null) all.addAll(destChoices);
-        if (sourceChoices != null) all.addAll(sourceChoices);
+        // Forge pre-populates the destination (and empties the source) when
+        // revisiting a saved trigger/replacement order. Preserve duplicate views.
+        List<T> choices = new ArrayList<>();
+        if (destChoices != null) choices.addAll(destChoices);
+        if (sourceChoices != null) choices.addAll(sourceChoices);
+        int count = choices.size();
+        if (count < 2 && remainingObjectsMin == 0 && remainingObjectsMax == 0)
+            return new OrderResult<>(choices, false);
+        // Forge uses order for exert/enlist, allowing any number of cards to
+        // remain in the source. The order dialog would append every unpicked card.
+        boolean optional = !sideboardingMode && !showRememberCheckbox
+                && (destChoices == null || destChoices.isEmpty())
+                && remainingObjectsMin == 0 && remainingObjectsMax == count;
+        JsonObject request = choiceRequest(optional ? "choose" : "order", title, optional ? 0 : count, count, choices, null);
+        if (showRememberCheckbox) request.addProperty("canRemember", true);
+        JsonObject reply = ask(request);
+        List<Integer> order = indices(reply, "indices");
+        if ((!optional && order.size() != count) || new HashSet<>(order).size() != order.size()
+                || order.stream().anyMatch(i -> i < 0 || i >= count))
+            return new OrderResult<>(optional ? new ArrayList<>() : choices, false);
         List<T> result = new ArrayList<>();
-        if (all.isEmpty()) return new OrderResult<>(result, false);
-        if (remainingObjectsMax > 0) {
-            // Some may stay behind (exert, enlist: "which attackers?"): a pick, not an order. Before, every one was
-            // always taken (all attackers exerted).
-            int min = Math.max(0, all.size() - remainingObjectsMax), max = all.size() - Math.max(0, remainingObjectsMin);
-            List<Integer> picked = askChoose("choose", title, min, max, all, null);
-            if (picked == null) { for (int i = 0; i < min; i++) result.add(all.get(i)); return new OrderResult<>(result, false); }
-            for (int i : picked) if (i >= 0 && i < all.size() && !result.contains(all.get(i))) result.add(all.get(i));
-            return new OrderResult<>(result, false);
-        }
-        if (all.size() == 1) return new OrderResult<>(all, false); // nothing to put in order
-        List<Integer> order = askChoose("order", title, all.size(), all.size(), all, null);
-        java.util.Set<Integer> seen = new java.util.HashSet<>();
-        boolean valid = order != null && order.size() == all.size();
-        if (valid) for (int i : order) if (i < 0 || i >= all.size() || !seen.add(i)) { valid = false; break; }
-        if (valid) for (int i : order) result.add(all.get(i));
-        else result.addAll(all); // keep the current order: never fewer than Forge gave
-        return new OrderResult<>(result, false);
+        for (int i : order) result.add(choices.get(i));
+        boolean remember = showRememberCheckbox && reply != null && reply.has("remember")
+                && reply.get("remember").isJsonPrimitive() && reply.getAsJsonPrimitive("remember").isBoolean()
+                && reply.get("remember").getAsBoolean();
+        return new OrderResult<>(result, remember);
     }
 
     @Override
@@ -820,6 +947,10 @@ public class JsonGuiGame extends AbstractGuiGame {
             case "selectCard" -> {
                 CardView card = findCard(a.get("cardId").getAsInt());
                 if (card == null) { simple("error", "No card with id " + a.get("cardId"), "Bad action"); return; }
+                String reason = activationBlocks.get(card.getId());
+                if (reason != null && controller instanceof forge.player.PlayerControllerHuman h
+                        && h.getInputQueue().getInput() instanceof InputPassPriority)
+                    message(reason, "Activation prevented");
                 controller.selectCard(card, null, null);
             }
             case "selectPlayer" -> {
@@ -830,8 +961,19 @@ public class JsonGuiGame extends AbstractGuiGame {
                 GameView gv = getGameView();
                 for (StackItemView s : gv.getStack()) if (s.getId() == a.get("stackId").getAsInt()) controller.selectStackItem(s);
             }
-            // ManaAtom codes, as Forge's own mana pool buttons send (MagicColor's colorless is 0, which matches nothing).
-            case "useMana" -> controller.useMana(forge.card.mana.ManaAtom.fromName(a.get("color").getAsString()));
+            case "useMana" -> {
+                String symbol = a.get("color").getAsString();
+                if (!symbol.matches("[WUBRGC]")) return;
+                // Colorless is 0 for a card's color, but bit 5 in the mana pool.
+                byte mana = forge.card.mana.ManaAtom.fromName(symbol);
+                if (controller instanceof forge.player.PlayerControllerHuman h
+                        && h.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputPayMana input) {
+                    int before = h.getPlayer().getManaPool().getAmountOfColor(mana);
+                    controller.useMana(mana);
+                    if (h.getInputQueue().getInput() == input && h.getPlayer().getManaPool().getAmountOfColor(mana) == before)
+                        simple("message", "Check the remaining symbols and the source's spending restrictions.", "Cannot spend {" + symbol + "} here");
+                } else simple("message", "Choose a spell or ability first.", "No mana payment pending");
+            }
             case "undo" -> controller.undoLastAction();
             case "alphaStrike" -> controller.alphaStrike();
             case "concede" -> controller.concede();
@@ -1006,6 +1148,14 @@ public class JsonGuiGame extends AbstractGuiGame {
 
     /** Asks the player to pick between min and max items (or to order them). Returns chosen indices, or null. */
     private <T> List<Integer> askChoose(String kind, String title, int min, int max, List<T> choices, FSerializableFunction<T, String> display) {
+        JsonObject reply = ask(choiceRequest(kind, title, min, max, choices, display));
+        if (reply == null || !reply.has("indices")) return null;
+        List<Integer> result = indices(reply, "indices");
+        if (result.size() < Math.max(min, 0) || (max >= 0 && result.size() > max)) return null;
+        return result;
+    }
+
+    private <T> JsonObject choiceRequest(String kind, String title, int min, int max, List<T> choices, FSerializableFunction<T, String> display) {
         JsonObject r = new JsonObject();
         r.addProperty("kind", kind);
         r.addProperty("title", title);
@@ -1018,12 +1168,7 @@ public class JsonGuiGame extends AbstractGuiGame {
             opts.add(o);
         }
         r.add("options", opts);
-        JsonObject reply = ask(r);
-        if (reply == null || !reply.has("indices")) return null;
-        List<Integer> result = new ArrayList<>();
-        for (JsonElement e : reply.getAsJsonArray("indices")) result.add(e.getAsInt());
-        if (!kind.equals("order") && (result.size() < Math.max(min, 0) || (max >= 0 && result.size() > max))) return null;
-        return result;
+        return r;
     }
 
     /** Turns any choice Forge offers (a card, a player, an ability, plain text...) into JSON. */

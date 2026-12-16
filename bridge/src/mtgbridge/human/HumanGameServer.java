@@ -337,7 +337,10 @@ public class HumanGameServer {
         // Coin flips and dice rolls go to every screen (animated, with sound); see FxEvents.
         Game started = null;
         for (int w = 0; w < 600 && (started = match.getGame()) == null; w++) Thread.sleep(50);
-        if (started != null) started.subscribeToEvents(new FxEvents(clients));
+        if (started != null) {
+            started.subscribeToEvents(new FxEvents(clients, started));
+            for (IGuiGame gui : guis.values()) started.subscribeToEvents(gui);
+        }
         acceptRejoins(server, clients, hellos);
 
         // 5) Wait for the game to end. Players who leave can rejoin any time until then; the server only stops early
@@ -588,6 +591,9 @@ public class HumanGameServer {
                 JsonObject picked = c == null ? null : c.lobbyDeck;
                 if (picked != null) {
                     if (picked.has("deckName")) o.add("deckName", picked.get("deckName"));
+                    if (picked.has("bracket") && picked.get("bracket").isJsonPrimitive()
+                            && picked.get("bracket").getAsString().matches("[1-5]"))
+                        o.addProperty("bracket", picked.get("bracket").getAsInt());
                     if (picked.has("commander")) o.add("commander", picked.get("commander"));
                 } else if (join != null && join.has("deckText")) o.addProperty("deckName", "Their deck");
                 else if (seat.deck != null && c != null) o.addProperty("deckName", new File(seat.deck).getName().replaceFirst("\\.[^.]+$", ""));

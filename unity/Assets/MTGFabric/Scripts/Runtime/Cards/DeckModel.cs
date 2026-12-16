@@ -37,6 +37,39 @@ namespace MTGFabric.Cards
         public int MainCount => Main.Sum(e => e.Count);
         public int Total => MainCount + Commanders.Sum(e => e.Count);
 
+        // Available during cold start, before the full card index has finished building.
+        static readonly Lazy<Dictionary<string, List<Entry>>> Aliases = new Lazy<Dictionary<string, List<Entry>>>(() =>
+        {
+            var result = new Dictionary<string, List<Entry>>(StringComparer.OrdinalIgnoreCase);
+            var root = Engine.ForgeServerSettings.FindRoot(UnityEngine.Application.dataPath);
+            if (root == null) return result;
+            var path = Path.Combine(root, "content", "card-aliases.tsv");
+            if (!File.Exists(path)) return result;
+            foreach (var line in File.ReadLines(path))
+            {
+                var f = line.Split('\t');
+                if (f.Length != 4) continue;
+                foreach (string key in new[] { f[0], CardData.Front(f[0]) }.Distinct())
+                {
+                    if (!result.TryGetValue(key, out var variants)) result[key] = variants = new List<Entry>();
+                    variants.Add(new Entry { Name = f[1], Set = f[2], Number = f[3] });
+                }
+            }
+            return result;
+        });
+
+        static void ResolveTitle(Entry e)
+        {
+            if (!Aliases.Value.TryGetValue(e.Name, out var variants)) return;
+            var match = variants.FirstOrDefault(v => (e.Set == null || e.Set.Equals(v.Set, StringComparison.OrdinalIgnoreCase))
+                && (e.Number == null || e.Number.Equals(v.Number, StringComparison.OrdinalIgnoreCase)));
+            if (match == null && variants.All(v => v.Name == variants[0].Name)) match = variants[0];
+            if (match == null) return;
+            e.Name = match.Name;
+            if (e.Set == null) e.Set = match.Set;
+            if (e.Number == null && e.Set.Equals(match.Set, StringComparison.OrdinalIgnoreCase)) e.Number = match.Number;
+        }
+
         public static DeckModel Parse(string name, string text)
         {
             var deck = new DeckModel { Name = name };
@@ -51,11 +84,13 @@ namespace MTGFabric.Cards
                 if (header.Equals("Sideboard", StringComparison.OrdinalIgnoreCase)) { section = deck.Sideboard; continue; }
                 var m = Line.Match(line);
                 if (!m.Success) continue;
-                section.Add(new Entry
+                var entry = new Entry
                 {
                     Count = int.Parse(m.Groups[1].Value), Name = Slash.Replace(m.Groups[2].Value.Trim(), " // "),
                     Set = m.Groups[3].Success ? m.Groups[3].Value : null, Number = m.Groups[4].Success ? m.Groups[4].Value : null,
-                });
+                };
+                ResolveTitle(entry);
+                section.Add(entry);
             }
             return deck;
         }

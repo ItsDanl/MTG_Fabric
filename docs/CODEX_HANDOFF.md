@@ -1,0 +1,134 @@
+# MTG Fabric development handoff — 2026-12-15
+
+## 2026-12-16 UTC — Windows release 2026.12.16.035548
+
+Dan requested public distribution. Built and tagged 91f9c0e on claude/integration-m0-1. Main unchanged. Linked ignored vendor/forge to the existing pinned checkout after missing pom.xml. No tracked build changes. Claude audited compatibility, identified a missing Forge library check and drafted player notes.
+
+- From .worktrees/m0-1, `.\tools\release.ps1` passed 172 EditMode, 4 selected PlayMode, Windows build and three package checks. Evidence in build/release/20261216-035341-64008 and dist/releases/20261216-035341-64008/verified.json.
+- Rehearsed the game ZIP on an isolated copy of 2026.12.14.203149 using tar.exe and the updater's robocopy /MIR for Unity data and /E for the rest. Four Forge JARs present, runtime DLL and bridge hashes matched, custom sound and card archive retained. No packaged restart or live match tested.
+- `.\tools\release.ps1 -Resume 20261216-035341-64008 -Publish` succeeded. Public latest.json returned the new game and existing forge-24b9d96-java25.0.1. Anonymous HEAD checks returned 200 and expected lengths. Both SHA-256 digests from `gh api repos/ItsDanl/MTG_Fabric/releases/tags/game-2026.12.16.035548` matched local Get-FileHash.
+- Next suggested release improvement is checking Forge dependencies automatically in tools/check-package.ps1. No release blocker.
+
+## 2026-12-16 UTC — 2.5D presentation and interactive stack, based on bd70ffa
+
+Integration worktree only. Dan delegated depth and effects. Use the Claude display only if desktop interaction is needed. The saved GDD §§4 and 7, mockup guide, and docs/ui-mockups table artboards guided this pass.
+
+- `UI/CardWidget.cs` tilts the moving visual during long flights and swings, adds thickness and varies the cast shadow with height. Stationary layout and click slots remain in canvas space.
+- `UI/Vfx.cs` replaces each spark and trail dot object with a shared, non-interactive mesh in its own canvas per effects layer. Up to 320 sparks and 320 short ribbon segments. Decorative overflow recycles slots. Orbs keep arrival callbacks independently. Reduced Motion suppresses new animation and clears particles. No Forge or protocol change.
+- `UI/TableScreen.cs` adds depth and hover contrast to stack rows, target-aware paging and a footer outside the choices. `Tests/EditMode/ReducedMotionTests.cs` checks mesh sharing and `Tests/PlayMode/MenuTourTest.cs` accounts for suppressed pulses. Neither test was run.
+- Unity's [particle system comparison](https://docs.unity3d.com/6000.0/Documentation/Manual/ChoosingYourParticleSystem.html) distinguishes CPU scripting control and GPU-scale simulation. For this overlay, a bounded canvas mesh uses the existing UI texture, layering and clock. Trail width and opacity follow age, informed by [Unity's trail controls](https://docs.unity3d.com/6000.0/Documentation/Manual/PartSysTrailsModule.html). The separate canvas follows [Unity's UI optimization guidance](https://unity.com/how-to/unity-ui-optimization-tips). Profile batches, transparent overdraw and allocations before increasing density or adding a rendering package.
+
+From the worktree with `$Unity` set to the installed 6000.3.2f1 executable, the compile-only command ran twice, including after the paging fix. Both exited 0. No C# errors or warnings in the final compile log. Diff check passed with line-ending notices.
+
+~~~powershell
+$proc=Start-Process -WindowStyle Hidden -FilePath $Unity -ArgumentList "-batchmode -nographics -quit -projectPath $PWD/unity -logFile $PWD/build/AstralCompile.log" -PassThru -Wait
+$proc.ExitCode
+git diff --check
+~~~
+
+Next visual checks include a tall ability spanning both viewport edges, scrolling to a selectable trigger, a large burst during combat, hidden sources, input stability and mid-flight Reduced Motion. No visual verification, performance claim, push or release.
+
+## 2026-12-16 UTC — Visual and stack interaction pass from 6a0b10f
+
+- Worktree `.worktrees/m0-1`, local branch `claude/integration-m0-1`. Dan requested visual, stack and interaction improvements with no test delay.
+- UI files under `unity/Assets/MTGFabric/Scripts/Runtime/UI` include `Metalwork.cs` and `Ui.cs` for Claude's gold and steel finishes, `TableArt.cs` for generated seat mats, `Stage.cs` and `RequestDialog.cs` for answers, and `TableScreen.cs` for the stack, action area, turn, priorities and named public event feed. Existing custom mats still load first.
+- Per-player event feeds previously shared the same coordinates. The combined lane respects spotlight targets and trigger options. Stack entries use existing CardImages and reject stale artwork. The main spotlight remains. Scrolling, Find and Details never submit a choice. The shared click handler rechecks Forge's selectable stack IDs.
+- Source review with Claude. `git -c core.whitespace=cr-at-eol diff --check` clean, preserving the tracked CRLF in TableArt.cs. No compile or Unity tests for these changes. No push or release.
+- Next visual check should include long trigger text, countering a lower entry, auto-yield controls, notifications with several targets, hidden sources and the crowded combat scenario at 720p and 1080p. Earlier off-page combat validation remains pending.
+
+## 2026-12-16 UTC — M2.1d on claude/integration-m0-1, based on a4ad55e
+
+Use `.worktrees/m0-1` for this work. The original checkout described below is historical and remains untouched. GitHub backup checked at 2231923. No push.
+
+- `TableScreen.cs` measures seat and pile sizes before layout. Narrow seats share the header across both rows. Crowded support types share a lane. Paging preserves pooled cards, tracks whole columns, counts individual off-page cards, and points arrows to the appropriate edge. Minimum widths are 56/72 Unity reference units, scaled with the canvas.
+- `CardPool.cs` restores input and visibility when changing zones and snapshots the page edge for departing cards. No Forge, protocol or rules changes.
+- `VerticalSliceTest.cs` extends TableLookScreenshots. The initial geometry checks passed but screenshots showed a neighbouring card behind the button. Explicit visibility and raycast control fixed this. Checks now cover size, containment, visibility, input flags, every crowded opponent ID across pages and returning to the first page.
+- From the integration worktree with the installed Unity editor path in `$Unity`, run
+
+~~~powershell
+$env:MTGFABRIC_SCREENSHOTS="$PWD/build/M21"
+Start-Process -WindowStyle Hidden -FilePath $Unity -ArgumentList "-projectPath $PWD/unity -runTests -testPlatform PlayMode -testFilter TableLookScreenshots -testResults $PWD/build/M21Retry.xml -logFile $PWD/build/M21Retry.log" -PassThru | Select-Object Id
+git diff --check
+~~~
+
+Earlier runs used M21.xml and M21.log. One editor exit before tests produced no fresh result. Final retry 4/4 passed (normal and crowded four-seat boards at 1920×1080 and 1280×720). Diff check clean. No full suite. Temporary notifications still overlap the lower edge of the first opponent. Next validate a spell and combat across pages, including a departing target. Two- and three-seat layouts, multiple commanders, elimination and resize during play were not rechecked in this pass.
+
+## Earlier stabilization notes
+
+**Local stabilization work, unpublished.** Preserve the working tree. The older `docs/HANDOFF.md` covers machine setup and `DEVELOPMENT_STATUS.md` predates these changes.
+
+## Working tree and release boundary
+
+- Windows project on the dev PC, Unity 6000.3.2f1, Maven/Java Forge bridge. Branch `claude/project-thread-llbc7t`, HEAD `efffbac`, tracking the same remote branch. Many unstaged modifications and untracked source, assets, Unity metadata, fixtures and tools. No source commit or push for this work. A fresh chat must use this checkout. GitHub alone cannot restore it.
+- Last verified public [release 2026.12.14.203149](https://github.com/ItsDanl/MTG_Fabric/releases/tag/game-2026.12.14.203149) includes the previous gameplay fixes, bracket estimator, campaign booster prefetch, UI trim, textures and one-click Settings update. Both ZIP hashes and the live update manifest were checked. The previous installer applied the game ZIP in an isolated directory. Restart was simulated. Release tests passed 125 EditMode and 4 PlayMode **before** the stabilization work below.
+- **Unpublished** importer, decisions, stack, combat and sound changes are mixed into the same working tree. Do not reuse the previous release package to ship them. `Update friends.cmd` and `tools/release.ps1` are release tooling. Publish only on explicit request. Preserve pre-existing `unity/Assets/_Recovery*` and `unity/Sounds/`. The latter can override bundled audio.
+
+## Implemented locally and verified to the extent indicated
+
+Paths below use **bridge** for `bridge/src/mtgbridge`, **runtime** for `unity/Assets/MTGFabric/Scripts/Runtime`, and **tests** for `unity/Assets/MTGFabric/Tests`.
+
+- **Importer.** Forge's lazy database could miss printing titles before loading the base card. Unity indexed rules names separately from art. Bridge `CardAliases.java`, `DeckText.java`, runtime `Cards/DeckModel.cs` and generated `content/card-aliases.tsv` map 715 alternate printings and retain collector numbers. Regenerate the table when upgrading Forge. The supplied Nissa list went from 95 to **97 recognized cards** in real Java DeckCheck. Bucklebury Ferry (LTC 371) maps to Oboro, Palace in the Clouds. Starbase Yorktown (SDS 28) maps to Talon Gates of Madara. All supplied cards now load. The pasted list itself is three cards short of 100 including Nissa. Local reproducer files `build/nissa-import.txt` and `build/nissa-check.txt` are ignored. No cards were invented.
+- **Decisions agent.** Forge provided already ordered triggers in `destChoices`. The bridge ignored them and could return an empty order. Updated bridge `human/JsonGuiGame.java` and runtime `UI/RequestDialog.cs` to preserve orderable choices and avoid vacuous selections. The reported MAIN2 Walking Atlas was restricted by the opponent's Linvala, Keeper of Silence. The actionable highlight was misleading. The change filters prohibited activations, explains the prevention and supplies visible prompt source names. Agent reported a passing direct bridge regression with boards `content/devtests/21-*` and `22-*`: free mulligan skipped zero selection, second mulligan required one, both landfalls gave two triggers and both creatures reached 4 power, Atlas placed Forest after Plains with landsPlayed still 1, and Linvala blocked Atlas with an explanation. The independent rerun of `tools/decision_test.py` is recorded below.
+- **Combat agent.** Bridge `StateJson.java` includes legal blocker IDs and filters lost defenders. Runtime `Protocol/ProtocolMessages.cs`, `UI/TableScreen.cs`, `BattlefieldDrag.cs`, `Arrows.cs`, `CardPool.cs` and `CardWidget.cs` contain assignment, stable ribbon, attack identity and motion changes. Four combat EditMode cases passed for repeat snapshots, casualties, additional combat, first/double strike and repeated arrows. Expanded PlayMode tests and `18-extra-block.txt` include Grizzly Bears alongside Sagittars. See the focused PlayMode results below for live coverage. Five existing four-player logs showed zero new attacks declared against already lost players. No confirmed AI selection defect or AI rules change. Check stale visuals and elimination during combat separately.
+- **Audio agent.** Runtime `UI/Feedback.cs`, `tools/make-table-sounds.py`, `unity/Assets/MTGFabric/Resources/Audio/Table/` and `Audio/LICENSES.md`. Agent reports 33 original synthetic WAVs for 23 events, no external samples or charges, 10 voices with two reserved, pitch variation, overlap attenuation and repeat gating. Agent's isolated compile and offline checks covering 28 events including legacy assets passed, max peak −3.10 dBFS. No listening verification. Confirm cue wiring, duplicate hit prevention and user overrides in gameplay.
+- **Primary integration.** Runtime `UI/MenuScreen.cs` starts from the selected deck. Bridge `MatchFlow.java` adds a seat-based round counter while retaining Forge turns, extra-turn flags and direction, plus stack copy/trigger/causal data. Bridge `human/FxEvents.java` and `HumanGameServer.java` relay outcomes. Runtime `Game/GameSession.cs`, `Game/StackText.cs`, `UI/TableScreen.cs`, `UI/HelpOverlay.cs` and protocol fields implement persistent stack rows, source snapshots, priority wording, contextual prompts, outcome-gated effects and deduplication. Synthetic tests passed for Ward linkage across responses, alternate titles, duplicate snapshots/outcomes and opponent turn labels. Forge event ordering and actual screen behavior remain unverified.
+
+## 2026-12-15 follow-up — priority between damage steps
+
+- **Reproduced.** The Damage control already grouped both steps, but `GameSession.StopPhases` filtered out `COMBAT_FIRST_STRIKE_DAMAGE` for that control and for Full Control. On `content/devtests/01-big-block.txt`, the next priority prompt after blockers arrived at `COMBAT_DAMAGE` with Full Control on. See the failing `build/FirstStrikeBaseline.xml`.
+- **Changed.** Added the missing phase to the shared stop list in `runtime/Game/GameSession.cs`. Default stops are unchanged. Forge still decides whether the step exists, offers priority and applies damage. No bridge or vendored rules changes.
+- **Regression.** Added `FullControlStopsBetweenCombatDamageSteps` to `tests/PlayMode/VerticalSliceTest.cs`. White Knight hit first, Forge accepted tapping a Forest for green before regular damage, and the five attackers produced five distinct portrait slashes in total. The opponent Damage marker toggled both stops on and off.
+- **PlayMode.** The original three filters passed before the fix (`build/CombatBaseline.xml`). The new test plus `SagittarsCanBlockTwice`, `AttacksAndBlocksThroughTheUi` and `FloatingManaAndIntruderAlarm` passed **4/4** after it (`build/CombatPriority.xml` and `.log`, exit 0, none skipped). Covered blocker eligibility for flying and reach, stable slot and drag handler, single-pair removal, reassignment, clear-all and mana in response to Intruder Alarm. The lethal Sagittars run logged a socket close but still showed the correct winner and result panel without a fatal error. No manual visual or audio review.
+
+## Verification boundary and blockers
+
+- Previous full EditMode result `build/StabilityEditMode.xml` **132/132 passed**, zero skipped or failed. `build/StabilityEditMode.log` exited 0. No corresponding `StabilityPlayMode.xml`. No complete four-player playthrough, live multiplayer verification, profiling, listening session or Windows release build for the current stabilization pass.
+- Rebuilt the local JAR with Unity closed using `mvn -o -q -f bridge/pom.xml package` (exit 0). `python tools/decision_test.py` passed board 21, then timed out connecting to board 22 on loopback. A complete rerun outside the sandbox passed both boards (`build/CombatDecisionsRetry.log`).
+- Last `git diff --check` flagged CRLF-related whitespace in `Cards/DeckModel.cs`. Preserve unrelated edits and avoid whole-file normalization.
+
+## 2026-12-15 follow-up — displayed rounds
+
+- Created root `AGENTS.md` with the supplied project instructions. Unity's `TableScreen.cs` reads `state.round` directly. Forge's `PhaseHandler` numbers actual turns, marks extras and bypasses replaced turns. `Game.getNextPlayerAfter` follows the current direction and handles a departed player.
+- **Confirmed defect.** With A → B → A → D → C after reversal at B, the old distance counter displayed round 2 on C's first turn (turn 5). `bridge/src/mtgbridge/MatchFlow.java` now tracks remaining seat IDs per rotation, walks skipped seats in Forge order, removes eliminated seats and ignores extra turns. C finishes round 1 and B starts round 2. No Forge or Unity changes.
+- **Focused regression passed, exit 0.** `bridge/test/mtgbridge/RoundClockTest.java` uses four-seat Forge games and checks the JSON round, turn and active player twice per turn. Covered normal rotations, eliminated opener, consecutive extras, skipped seats including the opener, mid-round reversal and elimination followed by reversal. Used Forge's dev phase setter with scripted skips and extra flags, real turn-order and loss methods, and the existing JAR's dependencies. No full match, Unity run or package rebuild. Rebuild the JAR before playing with this change.
+- Reproduce from the repo root in PowerShell.
+
+```powershell
+javac --release 17 -cp "bridge/target/mtg-bridge.jar" -d build/round-test bridge/src/mtgbridge/MatchFlow.java bridge/src/mtgbridge/StateJson.java bridge/test/mtgbridge/RoundClockTest.java
+java -cp "build/round-test;bridge/target/mtg-bridge.jar" mtgbridge.RoundClockTest
+```
+
+## 2026-12-15 follow-up — remembering simultaneous trigger order
+
+- Per the user's priority, addressed trigger decisions first. Forge offered to remember an order, but `bridge/src/mtgbridge/human/JsonGuiGame.java` always returned false. The bridge now forwards `canRemember` and accepts explicit `remember: true` only for an offered, valid order. Forge owns matching and reuse. No rules changes.
+- Updated `docs/PROTOCOL.md`, `runtime/Protocol/ProtocolMessages.cs` and `runtime/UI/RequestDialog.cs`. **Done** keeps prompting. **Done and remember** opts in. Older clients omit the flag and retain the previous behavior.
+- Offline Maven package passed, including the earlier round change. After a sandbox loopback timeout and correcting a board-21 assertion accidentally applied to board 22, `python tools/decision_test.py` passed all three runs (`build/RememberOrder.log`). Board 21 prompted twice by default and once with opt-in. Both runs verified the chosen order of all four landfall resolutions and the intervening Atlas activation by stack ID. Board 22 verified Linvala prevention.
+- `tests/PlayMode/VerticalSliceTest.cs` added `RememberLandfallOrderThroughTheUi`. Unity passed 1/1 (`build/RememberOrderPlay.xml` and `.log`). The button sent the opt-in and Forge returned both triggers in order. Replacement-effect ordering was not exercised.
+
+## 2026-12-15 follow-up — optional attacker decisions
+
+- Reproduced with `content/devtests/23-optional-exert.txt`. Forge allowed leaving either or both attackers unselected. The bridge sent a mandatory two-card order (`build/OptionalBaseline.log`).
+- `bridge/src/mtgbridge/human/JsonGuiGame.java` now uses the existing Unity choice dialog when Forge permits the entire source range to remain unselected with an empty destination, excluding sideboarding and rememberable orders. Declining returns an empty list. Mandatory orders still require a full permutation. Forge handles all costs, triggers and combat. Enlist uses the same Forge call shape but was not played separately.
+- Offline Maven package passed. Extended `tools/decision_test.py` and ran all six cases successfully (`build/OptionalDecisions.log`). Exerting neither, only Glory-Bound Initiate or both attackers left the opponent at 35, 34 or 33 life and the attacker at 40, 44 or 44. Both landfall ordering modes and Linvala prevention passed.
+- Added `DeclineExertForSingleAttacker` in `tests/PlayMode/VerticalSliceTest.cs`. The first run clicked before confirmation was enabled. After waiting for the button, **2/2 passed** including `RememberLandfallOrderThroughTheUi` (`build/OptionalAttackFinal.xml` and `.log`, exit 0). Choose none sent empty indices and the lone Initiate dealt 3 without lifelink.
+
+## 2026-12-15 follow-up — selected deck at game start
+
+- Updated `tests/PlayMode/VerticalSliceTest.cs` (`StartsAGameFromTheMenu`). The old test used obsolete controls. The replacement selects Kozilek then Omnath via **Seat You**, checks the portrait and saved deck after each selection, starts VS AI and verifies Omnath, Locus of Mana by local commander ID and command-zone name in Forge's state. The portrait and saved choice still matched after returning to the menu.
+- Only this PlayMode test ran. **1/1 passed**, exit 0 (`build/MenuDeck.xml` and `.log`). No runtime defect reproduced or production changes needed. No blockers. Used developer test decks. App restart, imported decks and four-player play were not tested.
+
+## Recommended next bounded task
+
+**Check AI defender selection and displayed rounds in a four-player match.** Compare Forge attack declarations and player loss timing with Unity's displayed defenders and rounds. Distinguish stale attack indicators from new declarations against eliminated players.
+
+## Remaining roadmap in order
+
+1. Check AI defender selection and round presentation during a four-player match.
+2. Exercise real stack ordering and source retention with Ward, simultaneous and nested triggers, copies, responses, retargeting, invalid targets, counters, optional payments, departed sources and reconnects. Check that cast IDs pair with exactly one outcome, that removed objects never imply resolution, that changing targets updates the spotlight without replaying entry effects, and that priority stops and cancellation preserve legal responses.
+3. Review UI stability and audio in motion, measure long-chain pacing, finish cue routing and document confirmed findings. Keep Forge authoritative and separate presentation from rules. Use original or licensed assets only.
+
+## 2026-12-15 UI review capture
+
+- Added docs/ui_review/README.md, screenshots/ (27 Unity PlayMode PNGs at 1920 x 1080) and docs/ui_review.zip. Verified dimensions and ZIP integrity. Existing bridge JAR used. Temporary capture calls in MenuTourTest and VerticalSliceTest restored with matching hashes.
+- First capture pass missed regular damage and defeat due to a timeout and blocker position assertion. Follow-up with fewer capture interruptions passed all four selected runs including both combat cases (build/UIReviewB.xml). Four seats used AI. Exile inspection unavailable.
+- Next review the indexed frames externally. Confirm inspector clipping in a standalone window before treating it as a gameplay defect.

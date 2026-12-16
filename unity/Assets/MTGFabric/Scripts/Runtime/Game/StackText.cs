@@ -14,6 +14,53 @@ namespace MTGFabric.Game
     /// </summary>
     public static class StackText
     {
+        /// <summary>
+        /// Forge names the plain spell "Mulldrifter - Creature 2 / 2" next to "Evoke {2}{U}...": that one becomes
+        /// "Cast Mulldrifter". A spell another card lets you cast its own way keeps what makes it different, e.g.
+        /// "The Ur-Dragon - Creature 10 / 10 by Dracogenesis (333) (without paying its mana cost)" →
+        /// "Cast The Ur-Dragon without paying its mana cost (Dracogenesis)"; dropping it left two identical choices.
+        /// Null when the label is not Forge's spell label for this card.
+        /// </summary>
+        public static string CastLabel(string label, string cardName)
+        {
+            if (string.IsNullOrEmpty(label) || string.IsNullOrEmpty(cardName) || !label.StartsWith(cardName + " - ")) return null;
+            string rest = CardIds.Replace(label.Substring(cardName.Length + 3), "");
+            var notes = Regex.Matches(rest, @"\(([^)]+)\)").Cast<Match>().Select(m => m.Groups[1].Value.Trim()).ToList();
+            rest = Regex.Replace(rest, @"\s*\([^)]+\)", "");
+            var by = Regex.Match(rest, @"\bby (.+)$");
+            string text = "Cast " + cardName;
+            if (notes.Count > 0) text += " " + string.Join(", ", notes);
+            if (by.Success) text += " (" + by.Groups[1].Value.Trim() + ")";
+            return text;
+        }
+
+        public static string ActionLabel(string label, bool mine)
+        {
+            if (string.Equals(label?.Trim(), "End Turn", StringComparison.OrdinalIgnoreCase))
+                return mine ? "End turn" : "Pass this turn";
+            return label;
+        }
+
+        public static string TypeLabel(StackItemState item) =>
+            item.copy ? "COPY" : KindOf(item) == Kind.Spell ? "SPELL" : Label(KindOf(item));
+
+        public static string Link(StackItemState item, IList<StackItemState> stack)
+        {
+            var parent = stack.FirstOrDefault(x => x.id == item.causeId);
+            if (parent == null) return null;
+            string name = parent.source?.name ?? Clean(parent.text);
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            return item.triggerMode == "BecomesTarget" ? "Targeted by " + name : "Triggered by " + name;
+        }
+
+        public static string Instruction(string text, string source, string player)
+        {
+            if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(source)) return text;
+            if (text.IndexOf(source, StringComparison.OrdinalIgnoreCase) >= 0) return text;
+            return "<size=16><color=#EAD2A6>" + (string.IsNullOrEmpty(player) ? "" : player + "  /  ")
+                + source + "</color></size>\n" + text;
+        }
+
         public enum Kind { Spell, Activated, Triggered }
 
         public static Kind KindOf(StackItemState item)

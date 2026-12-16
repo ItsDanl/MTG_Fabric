@@ -11,6 +11,10 @@ namespace MTGFabric.Protocol
     {
         public string type;
         [Newtonsoft.Json.JsonIgnore] public JObject Raw;
+        /// <summary>When the network thread received it (Stopwatch seconds): how long the table held it back.</summary>
+        [Newtonsoft.Json.JsonIgnore] public double ReceivedAt;
+        /// <summary>Developer rig only: the animation-clock time the main thread first saw it (see Latency).</summary>
+        [Newtonsoft.Json.JsonIgnore] public double SeenAt;
     }
 
     public sealed class HelloMessage : ServerMessage
@@ -57,7 +61,10 @@ namespace MTGFabric.Protocol
 
     public sealed class StateMessage : ServerMessage
     {
+        /// <summary>The line it was read from (to recognise the same board sent twice).</summary>
+        [Newtonsoft.Json.JsonIgnore] public string Line;
         public int turn;
+        public int round;
         public string phase = "";
         public int activePlayerId = -1;
         /// <summary>Who Forge is waiting on to act or pass right now (-1 = nobody / an older engine).</summary>
@@ -83,6 +90,8 @@ namespace MTGFabric.Protocol
         public int defenderId = -1;
         public bool defenderIsPlayer;
         public List<int> blockerIds = new List<int>();
+        // InputBlock's legal additions and single-blocker moves. Null on older hosts.
+        public List<int> legalBlockerIds;
     }
 
     public sealed class PlayerState
@@ -138,6 +147,7 @@ namespace MTGFabric.Protocol
         public int? power;
         public int? toughness;
         public int? basePower, baseToughness; // printed values (not for tokens or "*" creatures)
+        public int blockCapacity = 1;
         public bool tapped;
         public bool summoningSick;
         public bool token;
@@ -200,6 +210,9 @@ namespace MTGFabric.Protocol
         public string text = "";
         /// <summary>"spell", "ability" (activated) or "trigger"; null from an older bridge.</summary>
         public string kind;
+        public bool copy, resolving;
+        public int causeId = -1;
+        public string triggerMode;
         public int sourceCardId = -1;
         public int controllerId = -1;
         public List<int> targetCardIds = new List<int>();
@@ -215,11 +228,13 @@ namespace MTGFabric.Protocol
 
     public sealed class PromptMessage : ServerMessage
     {
+        public string sourceName;
         public int playerId = -1;
         public string message = "";
         public int? cardId;
         /// <summary>True for Forge's yes/no questions (InputConfirm): OK = yes, Cancel = no.</summary>
         public bool question;
+        public bool payingMana;
     }
 
     public sealed class ButtonState
@@ -262,6 +277,7 @@ namespace MTGFabric.Protocol
     /// <summary>A question that needs a reply. Which fields are set depends on <see cref="kind"/> (see PROTOCOL.md).</summary>
     public sealed class RequestMessage : ServerMessage
     {
+        public bool canRemember;
         public int requestId;
         public string kind = "";
         public string title;
@@ -336,6 +352,7 @@ namespace MTGFabric.Protocol
     public sealed class LobbySeat
     {
         public int seat;
+        public int bracket;
         public string name, deckName, commander;
         public bool ready, ai, connected;
     }
@@ -343,6 +360,8 @@ namespace MTGFabric.Protocol
     public sealed class FxMessage : ServerMessage
     {
         public string fx;
+        public int stackId = -1;
+        public string outcome;
         public int? player;
         public bool heads;
         public int sides;

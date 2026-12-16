@@ -1,0 +1,11 @@
+[metadata]
+Name:Additional blocker
+Description:Block the Angel and Lions with Selesnya Sagittars, then try a third attacker.
+[state]
+turn=3
+activeplayer=p1
+activephase=COMBAT_DECLARE_BLOCKERS
+p0life=5
+p1life=40
+p0battlefield=Selesnya Sagittars;Grizzly Bears
+p1battlefield=Serra Angel|Attacking;Savannah Lions|Attacking;Elite Vanguard|Attacking

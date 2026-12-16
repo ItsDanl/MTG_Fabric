@@ -13,6 +13,29 @@ namespace MTGFabric.Tests
     /// </summary>
     public class RejoinTests
     {
+        sealed class FramePacing : MTGFabric.Game.IPacing
+        {
+            public float Before(StateMessage current, StateMessage next) => 0;
+            public float After(StateMessage before, StateMessage now) => 0;
+            public bool Quiet(StateMessage current, StateMessage next) => false;
+        }
+
+        [Test]
+        public void ClosedSocketDrainsPacedCombatBeforeReportingLoss()
+        {
+            var connection = new ForgeConnection();
+            var session = new MTGFabric.Game.GameSession(connection) { Pace = new FramePacing() };
+            connection.Incoming.Enqueue(new StateMessage());
+            connection.Incoming.Enqueue(new GameOverMessage { winner = "Player" });
+            connection.Dispose();
+            session.Pump();
+            Assert.IsNull(session.FatalError);
+            Assert.IsNull(session.GameOver);
+            session.Pump();
+            Assert.AreEqual("Player", session.GameOver.winner);
+            Assert.IsNull(session.FatalError);
+        }
+
         const string Presence =
             "{\"type\":\"presence\",\"you\":1,\"canConcedeAway\":true,\"seats\":[" +
             "{\"seat\":1,\"name\":\"Player 1 (green-omnath)\",\"connected\":true,\"conceded\":false,\"awaySeconds\":0}," +

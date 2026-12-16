@@ -5,89 +5,51 @@ using System.Text.RegularExpressions;
 namespace MTGFabric.Game
 {
     /// <summary>
-    /// Splits Forge's prompt ("Sakashima the Impostor\n- You may have Sakashima enter as a copy...\nChoose a card")
-    /// into what you can read at a glance: a short context (usually the card's name) and the one instruction
-    /// (what to do now). Everything else goes in a "details" string for the hover tooltip.
-    /// Pure C#: no Unity, unit-tested.
+    /// The prompt banner's words from Forge's prompt ("Card - what it does\n\nInstruction"): the card is already on
+    /// screen, so the instruction is the prompt and the card's name becomes the source shown above it
+    /// (<see cref="StackText.Instruction"/>). Pure C#: no Unity, unit-tested.
     /// </summary>
     public static class PromptText
     {
-        public struct Parts
+        static readonly Regex SourcePrefix = new Regex(@"^([^\n]{2,70}?) (?:\(\d+\) )?- .+\n");
+        static readonly Regex CardRulesLine = new Regex(@"^[^.\n]{2,60}? - ");
+        static readonly Regex CardIds = new Regex(@" \(\d+\)");
+
+        /// <summary>Banner text (lines joined with " · ") and the source card's name (the given one, else Forge's prefix).</summary>
+        public static (string Text, string Source) Banner(string text, string sourceName)
         {
-            public string Context;      // small, dim: "Sakashima the Impostor" (may be empty)
-            public string Instruction;  // big, bold: "Choose a card"
-            public string Details;      // the full text, for the tooltip (empty when nothing was left out)
-        }
-
-        public const int MaxInstruction = 90;
-        public const int MaxContext = 44;
-
-        // Words Forge starts an instruction with.
-        static readonly Regex Imperative = new Regex(
-            @"^(Choose|Select|Pay|Put|Discard|Sacrifice|Exile|Return|Declare|Order|Pick|Search|Reveal|Tap|Untap|Assign|Distribute|Name|Click|Do you|Use|Cast|Play|Attack|Block|Remove|Target|Look|Send|Move|Divide|Announce|Specify|Vote|Reorder|Activate)\b",
-            RegexOptions.IgnoreCase);
-
-        public static Parts Split(string text)
-        {
-            var parts = new Parts { Context = "", Instruction = "", Details = "" };
-            if (string.IsNullOrWhiteSpace(text)) return parts;
-            var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-            if (lines.Count == 0) return parts;
-
-            // One line: "Card - effect. Choose a card" may still hide an instruction at its end.
-            if (lines.Count == 1)
+            text = text ?? "";
+            var prefix = SourcePrefix.Match(text);
+            if (string.IsNullOrEmpty(sourceName) && prefix.Success) sourceName = prefix.Groups[1].Value;
+            var blocks = Regex.Split(text, @"\n\s*\n");
+            string chosen = null;
+            if (blocks.Length > 1 && CardRulesLine.IsMatch(blocks[0]))
             {
-                string only = lines[0];
-                var sentences = Regex.Split(only, @"(?<=[.?!])\s+").Where(s => s.Length > 0).ToList();
-                int last = sentences.FindLastIndex(s => Imperative.IsMatch(s));
-                if (sentences.Count > 1 && last > 0)
-                {
-                    parts.Instruction = Shorten(sentences[last], MaxInstruction);
-                    parts.Context = CardName(only);
-                }
-                else
-                {
-                    var named = Regex.Match(only, @"^([^.\n]{2,60}?) - (.+)$");
-                    parts.Instruction = Shorten(only, MaxInstruction);
-                    if (named.Success && only.Length > MaxInstruction)
-                    {
-                        parts.Context = Shorten(named.Groups[1].Value, MaxContext);
-                        parts.Instruction = Shorten(named.Groups[2].Value, MaxInstruction);
-                    }
-                }
-                parts.Details = parts.Instruction == only ? "" : only;
-                return parts;
+                // Paying for a spell whose targets are already chosen: Forge's rules line then names them
+                // ("Exile Serra Angel (338). ..."). Its first sentence goes with the cost, so you see what you pay for.
+                var rules = blocks[0].Substring(blocks[0].IndexOf(" - ") + 3);
+                var first = Regex.Match(rules, @"^[^.\n]*\(\d+\)[^.\n]*\.?");
+                if (first.Success) chosen = CardIds.Replace(first.Value, "").Trim().TrimEnd('.');
+                text = string.Join("\n", blocks.Skip(1));
             }
-
-            // Several lines: the instruction is the last imperative line (else the last line), the context is the first.
-            int pick = lines.FindLastIndex(l => Imperative.IsMatch(l));
-            if (pick < 0) pick = lines.Count - 1;
-            parts.Instruction = Shorten(lines[pick], MaxInstruction);
-            if (pick != 0 && !lines[0].StartsWith("-")) parts.Context = CardName(lines[0]);
-            string full = string.Join("\n", lines);
-            parts.Details = full == parts.Instruction ? "" : full;
-            return parts;
-        }
-
-        /// <summary>"Sakashima the Impostor - You may have..." → "Sakashima the Impostor"; capped.</summary>
-        public static string CardName(string line)
-        {
-            string s = line.Trim();
-            int dash = s.IndexOf(" - ", System.StringComparison.Ordinal);
-            if (dash > 1) s = s.Substring(0, dash);
-            int colon = s.IndexOf(": ", System.StringComparison.Ordinal);
-            if (colon > 1) s = s.Substring(0, colon);
-            return Shorten(s.TrimEnd('.', ':'), MaxContext);
-        }
-
-        /// <summary>Cuts at a word boundary with an ellipsis; leaves short text alone.</summary>
-        public static string Shorten(string s, int max)
-        {
-            s = (s ?? "").Trim();
-            if (s.Length <= max) return s;
-            int cut = s.LastIndexOf(' ', max - 1);
-            if (cut < max / 2) cut = max - 1;
-            return s.Substring(0, cut).TrimEnd(',', ';', ' ') + "…";
+            var lines = CardIds.Replace(text, "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            // Forge's "Card - what it does" line repeats the card that is already on screen (casting / stack): with an
+            // instruction after it, the instruction alone is the prompt.
+            if (lines.Count > 1 && Regex.IsMatch(lines[0], @"^[^.]{2,60}? - ")) lines.RemoveAt(0);
+            // Forge sometimes splits the source and its leading dash across two lines.
+            if (lines.Count >= 3 && lines[1].StartsWith("- ") &&
+                (lines.Last().StartsWith("Choose") || lines.Last().StartsWith("Select")))
+            {
+                string action = lines.Last();
+                if (action == "Choose a card" && lines[1].Contains("enter as a copy"))
+                    action = "Choose a card to copy";
+                lines = new List<string> { "<b>" + action + "</b>", lines[0] };
+            }
+            // "Pay Mana Cost: {W}" -> "Pay {W}", with what it pays for when Forge names it.
+            if (lines.Count == 1 && lines[0].StartsWith("Pay Mana Cost:"))
+                lines[0] = "<b>Pay " + lines[0].Substring("Pay Mana Cost:".Length).Trim() + "</b>"
+                    + (string.IsNullOrEmpty(chosen) ? "" : "  ·  " + chosen);
+            return (string.Join("  ·  ", lines), sourceName);
         }
     }
 }

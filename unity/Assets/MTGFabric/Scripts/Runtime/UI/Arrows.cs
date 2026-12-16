@@ -7,12 +7,17 @@ namespace MTGFabric.UI
     /// <summary>Straight arrows drawn on an overlay layer (targets, attacks, blocks). Purely visual: no raycasts.</summary>
     public sealed class Arrows
     {
-        readonly RectTransform layer, dragLayer;
+        readonly RectTransform layer, dragLayer, labels, pointer;
+        readonly Dictionary<string, (ArrowGraphic glow, ArrowGraphic line)> ribbons = new Dictionary<string, (ArrowGraphic, ArrowGraphic)>();
 
         public Arrows(RectTransform layer)
         {
             this.layer = Ui.Stretch(Ui.Rect(layer, "State"));
+            labels = Ui.Stretch(Ui.Rect(layer, "Labels"));
             dragLayer = Ui.Stretch(Ui.Rect(layer, "Drag"));
+            pointer = Ui.Rect(dragLayer, "Pointer");
+            pointer.anchorMin = pointer.anchorMax = new Vector2(.5f, .5f);
+            pointer.sizeDelta = Vector2.zero;
         }
 
         // When each arrow (by its ends and colour) first appeared, so an arrow grows out once when it is new and
@@ -31,23 +36,36 @@ namespace MTGFabric.UI
             foreach (var k in born.Keys)
                 if (drawn.Contains(k)) lastDrawn[k] = Anim.Now;
                 else if (!lastDrawn.TryGetValue(k, out float seen) || Anim.Now - seen > 0.6f) gone.Add(k);
-            foreach (var k in gone) { born.Remove(k); lastDrawn.Remove(k); }
+            foreach (var k in gone)
+            {
+                born.Remove(k);
+                lastDrawn.Remove(k);
+                if (!ribbons.TryGetValue(k, out var pair)) continue;
+                Object.Destroy(pair.glow.gameObject);
+                Object.Destroy(pair.line.gameObject);
+                ribbons.Remove(k);
+            }
+            foreach (var key in drawn) Hide(key);
             drawn.Clear();
-            Ui.Clear(layer);
+            Ui.Clear(labels);
+        }
+
+        void Hide(string key)
+        {
+            if (!ribbons.TryGetValue(key, out var pair)) return;
+            pair.glow.enabled = pair.line.enabled = false;
         }
 
         /// <summary>The arrow that follows the pointer while dragging a card.</summary>
         public void DrawDrag(RectTransform from, Vector2 screenPoint, Camera cam)
         {
-            Ui.Clear(dragLayer);
-            var target = Ui.Rect(dragLayer, "Pointer");
+            ClearDrag();
             RectTransformUtility.ScreenPointToLocalPointInRectangle(dragLayer, screenPoint, cam, out var local);
-            target.anchorMin = target.anchorMax = new Vector2(0.5f, 0.5f);
-            target.anchoredPosition = local;
-            Draw(from, target, new Color(1f, 0.85f, 0.3f, 0.95f), dragLayer);
+            pointer.anchoredPosition = local;
+            Draw(from, pointer, new Color(1f, 0.85f, 0.3f, 0.95f), dragLayer, "pointer");
         }
 
-        public void ClearDrag() => Ui.Clear(dragLayer);
+        public void ClearDrag() { if (dragLayer) Hide("pointer"); }
 
         /// <summary>
         /// Draws an arrow between two UI elements (from their centres, stopping short of the target).
@@ -65,7 +83,7 @@ namespace MTGFabric.UI
             if (!born.TryGetValue(key, out float t)) { born[key] = t = Anim.Now + delay; lastDrawn[key] = Anim.Now; }
             pendingBorn = t;
             pendingShift = headShift;
-            Draw(from, to, color, layer, bend, flow);
+            Draw(from, to, color, layer, key, bend, flow);
             pendingBorn = -1;
             pendingShift = Vector2.zero;
         }
@@ -76,7 +94,7 @@ namespace MTGFabric.UI
         public RectTransform Label(RectTransform near, string text, Color fill, Vector2 offset)
         {
             if (near == null) return null;
-            var pill = Ui.Round(Ui.Panel(layer, "Label", fill, false));
+            var pill = Ui.Round(Ui.Panel(labels, "Label", fill, false));
             pill.rectTransform.anchorMin = pill.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             pill.rectTransform.pivot = new Vector2(0, 0.5f);
             pill.rectTransform.anchoredPosition = (Vector2)layer.InverseTransformPoint(near.TransformPoint(near.rect.center)) + offset;
@@ -93,7 +111,7 @@ namespace MTGFabric.UI
             return pill.rectTransform;
         }
 
-        void Draw(RectTransform from, RectTransform to, Color color, RectTransform layer, float bend = 0.16f, bool flow = false)
+        void Draw(RectTransform from, RectTransform to, Color color, RectTransform layer, string key, float bend = 0.16f, bool flow = false)
         {
             if (from == null || to == null) return;
             Vector2 a = layer.InverseTransformPoint(from.TransformPoint(from.rect.center));
@@ -109,18 +127,24 @@ namespace MTGFabric.UI
             // The head lands on the target itself (just inside its edge), so it is never ambiguous which card is meant.
             if (radius > 1 && (b - a).magnitude > radius + 40) b -= (b - a).normalized * (radius * 0.45f);
             // A wide faint pass for the glow, then the ribbon itself (with a big head).
-            var glow = Ribbon(layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), 18, 46, bend, false);
-            var line = Ribbon(layer, a, b, color, 6, 18, bend, flow);
+            ribbons.TryGetValue(key, out var previous);
+            var glow = Ribbon(previous.glow, layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), 18, 46, bend, false);
+            var line = Ribbon(previous.line, layer, a, b, color, 6, 18, bend, flow);
+            ribbons[key] = (glow, line);
             glow.Born = line.Born = pendingBorn;
         }
 
-        static ArrowGraphic Ribbon(RectTransform layer, Vector2 a, Vector2 b, Color color, float startWidth, float endWidth, float bend, bool flow)
+        static ArrowGraphic Ribbon(ArrowGraphic g, RectTransform layer, Vector2 a, Vector2 b, Color color, float startWidth, float endWidth, float bend, bool flow)
         {
-            var go = Ui.Rect(layer, "Arrow").gameObject;
-            go.AddComponent<CanvasRenderer>(); // not added automatically for a custom Graphic created from code
-            var g = go.AddComponent<ArrowGraphic>();
-            Ui.Stretch(g.rectTransform);
-            g.raycastTarget = false;
+            if (g == null)
+            {
+                var go = Ui.Rect(layer, "Arrow").gameObject;
+                go.AddComponent<CanvasRenderer>();
+                g = go.AddComponent<ArrowGraphic>();
+                Ui.Stretch(g.rectTransform);
+                g.raycastTarget = false;
+            }
+            else g.enabled = true;
             g.color = color;
             g.Bend = bend;
             g.Flow = flow;

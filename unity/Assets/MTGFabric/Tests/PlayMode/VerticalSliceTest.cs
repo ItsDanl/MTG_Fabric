@@ -30,7 +30,11 @@ namespace MTGFabric.Tests
 
         /// <summary>A test that ends mid-game leaves a game to rejoin (and its engine running): give it up.</summary>
         [TearDown]
-        public void ForgetLeftGame() => FabricApp.Instance?.ForgetLeftGame();
+        public void ForgetLeftGame()
+        {
+            FabricApp.Instance?.ShowMenu();
+            FabricApp.Instance?.ForgetLeftGame();
+        }
         PlayerState Me => Session?.Me;
 
         [UnityTest, Timeout(360000)]
@@ -65,6 +69,7 @@ namespace MTGFabric.Tests
                     landId = land.id;
                     Debug.Log($"[slice] clicking land {land.name} ({land.id}) in hand");
                     yield return Screenshot("02-before-land");
+                    yield return new WaitForSecondsRealtime(0.5f); // clicks just after a view closes are ignored (TableScreen.Tick)
                     ClickCardWidget(landId);
                     break;
                 }
@@ -183,7 +188,9 @@ namespace MTGFabric.Tests
         [UnityTest, Timeout(480000)]
         public IEnumerator AttacksAndBlocksThroughTheUi()
         {
-            yield return StartFreshGame("test-library-search", "green-omnath");
+            // Start with two ready attackers and a must-attack opponent. Random hands
+            // could lose before drawing a second creature, without testing combat at all.
+            yield return LoadScenario("20-combat-cycle");
 
             bool attacked = false, blocked = false;
             float deadline = Time.realtimeSinceStartup + 360;
@@ -310,29 +317,58 @@ namespace MTGFabric.Tests
                 .First(b => b.name == "Help" && b.GetComponentInChildren<TMPro.TextMeshProUGUI>()?.text != "?").onClick.Invoke();
         }
 
-        /// <summary>The start menu lists decks and starts a real game with the selected ones.</summary>
+        /// <summary>Changing the player portrait selects the commander Forge deals and survives returning to Play.</summary>
         [UnityTest, Timeout(300000)]
         public IEnumerator StartsAGameFromTheMenu()
         {
             yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "FabricApp did not start");
-            FabricApp.Instance.ShowMenu();
-            yield return null;
-            Assert.IsTrue(GameObject.Find("Menu") != null, "menu is shown");
-            Assert.IsNotNull(GameObject.Find("Deck green-omnath"), "repo test decks are listed");
-            GameObject.Find("Deck green-omnath").GetComponent<Button>().onClick.Invoke();
-            GameObject.Find("Button 3 opponents").GetComponent<Button>().onClick.Invoke();
-            yield return Screenshot("00-menu");
-            GameObject.Find("Start game").GetComponent<Button>().onClick.Invoke();
-            yield return WaitUntil(() => Me != null && Me.name.Contains("green-omnath") && Session.State.players.Count == 4,
-                StartupTimeout, () => "no 4-player game from the menu. " + FabricApp.Instance.Server?.Tail);
-            // Let a few turns pass so every board has permanents, then look at the 4-player table.
-            float until = Time.realtimeSinceStartup + 60;
-            while (Time.realtimeSinceStartup < until && Session.GameOver == null)
+            void Click(string name)
             {
-                Proceed();
-                yield return new WaitForSecondsRealtime(0.3f);
+                var button = GameObject.Find(name)?.GetComponent<Button>();
+                Assert.IsTrue(button != null && button.IsInteractable(), "Expected active button " + name);
+                button.onClick.Invoke();
             }
-            yield return Screenshot("09-four-players");
+
+            void AssertPortrait(string deck)
+            {
+                var labels = GameObject.Find("Seat You").GetComponentsInChildren<TMPro.TextMeshProUGUI>();
+                Assert.IsTrue(labels.Any(t => t.text.Contains(deck)), "Expected player portrait for " + deck);
+                Assert.AreEqual(deck, Path.GetFileNameWithoutExtension(PlayerPrefs.GetString("MyDeck")));
+            }
+
+            string previous = PlayerPrefs.GetString("MyDeck", null);
+            bool hadDevMode = PlayerPrefs.HasKey("devMode"), devMode = Preferences.DevMode;
+            try
+            {
+                Preferences.DevMode = true; // expose the repo decks
+                FabricApp.Instance.ShowMenu();
+                yield return null;
+                // Force a change even when Omnath was already the saved deck.
+                foreach (string deck in new[] { "eldrazi-kozilek", "green-omnath" })
+                {
+                    Click("Seat You");
+                    yield return null;
+                    Click("Choose " + deck);
+                    yield return null;
+                    AssertPortrait(deck);
+                }
+                yield return Screenshot("00-menu");
+                Click("Start game");
+                yield return WaitUntil(() => Me != null && Me.command.Count > 0,
+                    StartupTimeout, () => "No player commander from Forge. " + FabricApp.Instance.Server?.Tail);
+                Assert.IsTrue(Me.command.Any(c => Me.commanderIds.Contains(c.id) && c.name == "Omnath, Locus of Mana"),
+                    "Expected Omnath as the local player's commander");
+                FabricApp.Instance.ShowMenu();
+                yield return null;
+                AssertPortrait("green-omnath");
+            }
+            finally
+            {
+                if (previous == null) PlayerPrefs.DeleteKey("MyDeck");
+                else PlayerPrefs.SetString("MyDeck", previous);
+                if (hadDevMode) Preferences.DevMode = devMode;
+                else PlayerPrefs.DeleteKey("devMode");
+            }
         }
 
         /// <summary>Cast the commander from the command zone; Forge counts the cast and the player bar shows the tax.</summary>
@@ -366,13 +402,17 @@ namespace MTGFabric.Tests
             Assert.IsTrue(Me.battlefield.Any(c => c.id == commander), "the commander never resolved");
             Assert.AreEqual(1, Me.commanderCasts[commander.ToString()], "Forge counts one cast from the command zone");
             yield return null;
-            StringAssert.Contains(Icons.Crown + "</color> +2", GameObject.Find("Player " + Me.id).GetComponent<TMPro.TextMeshProUGUI>().text);
+            // What the player sees, whatever the markup around it: the crown followed by the +2 tax.
+            var badge = GameObject.Find("Player " + Me.id).GetComponent<TMPro.TextMeshProUGUI>();
+            badge.ForceMeshUpdate();
+            StringAssert.Contains(Icons.Crown + " +2", badge.GetParsedText());
 
             // Concede (Forge's own): the game ends and the Victory / Defeat screen shows.
             Session.Concede();
             yield return WaitUntil(() => Session.GameOver != null, 30, "conceding did not end the game");
-            yield return new WaitForSecondsRealtime(1.5f);
-            Assert.IsNotNull(GameObject.Find("Game Over"), "the game-over screen shows");
+            // Victory / Defeat comes after the table's deliberate pause; the engine closing meanwhile is not an error.
+            yield return WaitUntil(() => GameObject.Find("Game Over") != null, 10, "the game-over screen shows");
+            Assert.IsNull(Session.FatalError, "the game end is not reported as a lost connection");
             yield return Screenshot("11-game-over");
         }
 
@@ -474,6 +514,630 @@ namespace MTGFabric.Tests
         {
             s = System.Text.RegularExpressions.Regex.Replace(s ?? "", @"[^A-Za-z0-9]+", "-").Trim('-');
             return s.Length > 28 ? s.Substring(0, 28) : s;
+        }
+
+        IEnumerator LoadScenario(string name)
+        {
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            FabricApp.Instance.StartGame(MTGFabric.Engine.GameSetup.TestTable(
+                Path.Combine(root, "bridge/test-decks/green-omnath.txt"),
+                Path.Combine(root, "bridge/test-decks/eldrazi-kozilek.txt"),
+                Path.Combine(root, "content/devtests/" + name + ".txt")));
+            // DevPanel handles Play and Keep. GameView reports turn 1 for a loaded puzzle.
+            yield return WaitUntil(() => Me != null && Me.battlefield.Count > 0 && Session.State.turn > 0,
+                StartupTimeout, "Scenario startup");
+            yield return new WaitForSecondsRealtime(1.4f);
+        }
+
+        /// <summary>
+        /// Pinned reference (D70, explicit, windowed): pin Soul Warden in its details, then Essence Warden's details
+        /// show it beside them; unpinning removes it.
+        /// </summary>
+        [UnityTest, Explicit, Timeout(150000)]
+        public IEnumerator PinACardToCompare()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                yield return SetGameViewSize(1920, 1080);
+            yield return LoadScenario("29-long-stack");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            void Details(string name) => MTGFabric.UI.CardWidget.RequestDetails(Me.battlefield.First(c => c.name == name));
+            void Press(string label)
+            {
+                var b = GameObject.Find("Card Details").GetComponentsInChildren<Button>()
+                    .First(x => x.GetComponentInChildren<TMPro.TMP_Text>()?.text == label);
+                b.onClick.Invoke();
+            }
+            Transform Pinned() => GameObject.Find("Card Details")?.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Pinned");
+            Details("Soul Warden");
+            yield return WaitUntil(() => GameObject.Find("Card Details") != null, 5, "details");
+            Press("Pin to compare");
+            yield return null;
+            Details("Essence Warden");
+            yield return WaitUntil(() => GameObject.Find("Card Details") != null, 5, "details again");
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Screenshot("d70-compare");
+            Assert.IsNotNull(Pinned(), "the pinned card shows");
+            MTGFabric.UI.CardDetails.Close();
+            yield return null;
+            Details("Soul Warden");
+            yield return WaitUntil(() => GameObject.Find("Card Details") != null, 5, "pinned details");
+            Press("Unpin");
+            yield return null;
+            Details("Essence Warden");
+            yield return WaitUntil(() => GameObject.Find("Card Details") != null, 5, "details after unpin");
+            Assert.IsNull(Pinned(), "unpinned");
+            MTGFabric.UI.CardDetails.Close();
+        }
+
+        /// <summary>
+        /// Stack look check (explicit, windowed): Grizzly Bears enters under Soul Warden, Essence Warden and Ajani's
+        /// Pridemate (you order the triggers), and the AI, holding Murder, may answer. Screenshots along the way.
+        /// </summary>
+        [UnityTest, Explicit, Timeout(240000)]
+        public IEnumerator TriggerPileAndAnOpponentsAnswer()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                yield return SetGameViewSize(1920, 1080);
+            yield return LoadScenario("04-trigger-pile");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            var opponent = Session.Opponents.First();
+            var bears = Me.hand.First(c => c.name == "Grizzly Bears");
+            ClickCardWidget(bears.id);
+            var shot = new System.Collections.Generic.HashSet<string>();
+            float end = Time.realtimeSinceStartup + 40;
+            float quietSince = -1;
+            while (Time.realtimeSinceStartup < end)
+            {
+                yield return new WaitForSecondsRealtime(0.25f);
+                Assert.IsNull(Session.FatalError);
+                var dialog = GameObject.Find("Request Dialog");
+                if (dialog != null && dialog.activeInHierarchy)
+                {
+                    if (shot.Add("dialog")) { yield return new WaitForSecondsRealtime(0.5f); yield return Screenshot("04-order-triggers"); }
+                    AnswerOpenDialog();
+                    continue;
+                }
+                var stack = Session.State.stack;
+                if (stack.Count >= 2 && shot.Add("pile")) { yield return new WaitForSecondsRealtime(0.6f); yield return Screenshot("04-trigger-pile"); }
+                if (stack.Count > 0 && stack[0].controllerId == opponent.id && shot.Add("answer"))
+                { yield return new WaitForSecondsRealtime(0.8f); yield return Screenshot("04-opponent-answer"); }
+                if (stack.Count == 0 && Me.battlefield.Any(c => c.name == "Grizzly Bears") || stack.Count == 0 && shot.Contains("answer"))
+                {
+                    if (quietSince < 0) quietSince = Time.realtimeSinceStartup;
+                    if (Time.realtimeSinceStartup - quietSince > 3) break;
+                    continue;
+                }
+                quietSince = -1;
+                if (Session.PendingRequest == null && Session.Buttons.ok.enabled) Session.PressOk(); // pay, then pass
+            }
+            yield return Screenshot("04-after");
+            Debug.Log("[slice] trigger pile shots: " + string.Join(",", shot) + "; life " + Me.life);
+        }
+
+        /// <summary>
+        /// Stack look check (explicit, windowed): twelve Warden triggers in the compact pile ("+N deeper", ×N), then a
+        /// Lightning Bolt countered by your own Counterspell (its target in the pile, the COUNTERED verdict).
+        /// </summary>
+        [UnityTest, Explicit, Timeout(240000)]
+        public IEnumerator LongStackAndCounterspell()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                yield return SetGameViewSize(1920, 1080);
+            yield return LoadScenario("29-long-stack");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            var opponent = Session.Opponents.First();
+            Session.SetPassAfterCast(false); // keep priority after casting: the Counterspell answers our own bolt
+
+            // Casts a card from the hand: picks its target with pick(), pays with OK, until it is on the stack and the
+            // priority question is back.
+            IEnumerator Cast(string name, System.Func<bool> pick)
+            {
+                var card = Me.hand.First(c => c.name == name);
+                ClickCardWidget(card.id);
+                float until = Time.realtimeSinceStartup + 12;
+                while (Time.realtimeSinceStartup < until)
+                {
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    bool onStack = Session.State.stack.Any(i => i.sourceCardId == card.id);
+                    if (onStack && Session.Prompt?.message.StartsWith("Priority:") == true) yield break;
+                    var sel = Session.Selection;
+                    Debug.Log($"[slice] cast {name}: onStack={onStack} prompt='{Session.Prompt?.message}' ok='{Session.Buttons.ok.label}' players={sel.selectablePlayerIds.Count} stack={sel.selectableStackIds.Count}");
+                    if ((sel.selectablePlayerIds.Count > 0 || sel.selectableStackIds.Count > 0) && pick()) continue;
+                    if (AnswerOpenDialog()) continue;
+                    string ok = Session.Buttons.ok.label ?? "";
+                    if (!onStack && Session.Buttons.ok.enabled && Session.PendingRequest == null && !ok.StartsWith("OK") && ok.Length > 0) Session.PressOk(); // pay
+                }
+                Assert.Fail(name + " never reached the stack");
+            }
+
+            yield return Cast("Lightning Bolt", () => Session.ClickPlayer(opponent.id));
+            int bolt = Session.State.stack[0].id;
+            yield return Cast("Counterspell", () => Session.ClickStackItem(bolt));
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return Screenshot("29-counterspell-target");
+            Session.PressOk(); // pass: Counterspell resolves
+            yield return WaitUntil(() => Session.State.stack.All(i => i.id != bolt) || Session.Outcome(bolt) != null, 10, "bolt countered");
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return Screenshot("29-countered");
+            Assert.AreEqual(40, Session.FindPlayer(opponent.id).life, "the countered bolt dealt no damage");
+            yield return WaitUntil(() => Session.State.stack.Count == 0 && Session.Prompt?.message.StartsWith("Priority:") == true, 10, "Priority after the counter");
+            // Raise the Alarm: two Soldiers enter, six Wardens trigger twice each. Your own triggers pass on their
+            // own (the default yield options), so the pile is caught while it is still tall.
+            MTGFabric.Game.Latency.Reset();
+            var alarm = Me.hand.First(c => c.name == "Raise the Alarm");
+            ClickCardWidget(alarm.id);
+            float deadline = Time.realtimeSinceStartup + 20;
+            int tallest = 0;
+            while (Time.realtimeSinceStartup < deadline && Session.State.stack.Count < 6)
+            {
+                if (!AnswerOpenDialog() && Session.Buttons.ok.enabled && Session.PendingRequest == null) Session.PressOk(); // pay, pass
+                yield return null;
+            }
+            tallest = Session.State.stack.Count;
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Screenshot("29-long-stack");
+            Assert.GreaterOrEqual(tallest, 6, "the Warden triggers");
+            ClickButton("Stack details");
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Screenshot("29-stack-details");
+            ClickButton("Stack details");
+            // Then the pile drains: how long the table took to show it, and what each redraw cost.
+            yield return WaitUntil(() => Session.State.stack.Count == 0, 30, "the pile drains");
+            yield return new WaitForSecondsRealtime(1f);
+            Debug.Log("[feel] long stack: " + MTGFabric.Game.Latency.Summary());
+            Debug.Log("[feel] long stack redraw parts: " + MTGFabric.Game.Latency.Sections());
+            Debug.Log("[feel] long stack hold reasons: " + MTGFabric.Game.Latency.Reasons());
+
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator SagittarsCanBlockTwice()
+        {
+            yield return LoadScenario("18-extra-block");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Select creatures to block") == true, 8, "Block prompt");
+            var archer = Me.battlefield.Single(c => c.name == "Selesnya Sagittars");
+            Assert.AreEqual(2, archer.blockCapacity);
+            int Blocks() => Session.State.combat.Count(a => a.blockerIds.Contains(archer.id));
+            var targets = Session.State.combat.Select(a => a.attackerId).ToArray();
+            yield return new WaitForSecondsRealtime(1.5f);
+            var bears = Me.battlefield.Single(c => c.name == "Grizzly Bears");
+            int angel = targets.Single(id => Session.FindCard(id).name == "Serra Angel");
+            var ground = targets.Where(id => id != angel).ToArray();
+            var blocker = FindCardWidget("My Board", archer.id);
+            var handler = blocker.GetComponent<BattlefieldDrag>();
+            var slot = blocker.transform.position;
+            Assert.IsNotNull(handler);
+            Assert.IsTrue(Session.State.combat.All(a => a.legalBlockerIds.Contains(archer.id)), "Reach can block the flyer");
+            Assert.IsFalse(Session.State.combat.Single(a => a.attackerId == angel).legalBlockerIds.Contains(bears.id));
+            DragCardOnto(archer.id, targets[0]);
+            yield return WaitUntil(() => Blocks() == 1, 5, "First block");
+            ClickCardWidget(archer.id);
+            ClickCardWidget(targets[1]);
+            yield return WaitUntil(() => Blocks() == 2, 5, "Second block");
+            yield return null;
+            Assert.AreSame(handler, FindCardWidget("My Board", archer.id).GetComponent<BattlefieldDrag>());
+            Assert.Less(Vector3.Distance(slot, blocker.transform.position), 1f, "Assigning blockers must not move their slots");
+            DragCardOnto(archer.id, targets[0]);
+            yield return WaitUntil(() => Blocks() == 1, 5, "Dragging to an existing assignment toggles just that pair");
+            DragCardOnto(bears.id, ground[0]);
+            yield return WaitUntil(() => Session.State.combat.Any(a => a.attackerId == ground[0] && a.blockerIds.Contains(bears.id)), 5, "Ground block");
+            DragCardOnto(bears.id, ground[1]);
+            yield return WaitUntil(() => Session.State.combat.Any(a => a.attackerId == ground[1] && a.blockerIds.Contains(bears.id)), 5, "Reassign an ordinary blocker");
+            Assert.AreEqual(1, Blocks(), "Changing another assignment must not remove the Sagittars");
+            ClickButton("Cancel");
+            yield return WaitUntil(() => Session.State.combat.All(a => a.blockerIds.Count == 0), 5, "Clear all assignments");
+
+            // Three unblocked attackers are lethal. Forge exits before the last animated
+            // swing is done. The result must survive the server closing its socket.
+            float end = Time.realtimeSinceStartup + 20;
+            while (Session.GameOver == null && Time.realtimeSinceStartup < end)
+            {
+                Assert.IsNull(Session.FatalError);
+                if (Session.Buttons.ok.enabled) Session.PressOk();
+                yield return new WaitForSecondsRealtime(0.35f);
+            }
+            Assert.IsNotNull(Session.GameOver);
+            Assert.AreEqual("Test opponent", Session.GameOver.winner);
+            yield return WaitUntil(() => GameObject.Find("Game Over") != null, 8, "Combat result panel");
+            Assert.IsNull(Session.FatalError);
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator FullControlStopsBetweenCombatDamageSteps()
+        {
+            yield return LoadScenario("01-big-block");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Select creatures to block") == true, 8, "Block prompt");
+            var attackers = Session.State.combat.Select(a => Session.FindCard(a.attackerId)).ToArray();
+            int initialLife = Me.life;
+            int firstDamage = attackers.Single(c => c.name == "White Knight").power.Value;
+            Session.SetFullControl(true);
+
+            // Pass through blockers only. Wait for a fresh Forge prompt after the Knight hits.
+            var slashes = new System.Collections.Generic.HashSet<Slash>();
+            PromptMessage passed = null;
+            yield return WaitUntil(() =>
+            {
+                Assert.IsNull(Session.FatalError);
+                slashes.UnionWith(UnityEngine.Object.FindObjectsByType<Slash>(FindObjectsSortMode.None));
+                if (!Session.Buttons.ok.enabled || Session.Prompt == passed) return false;
+                if (Session.State.phase != "COMBAT_DECLARE_BLOCKERS") return Session.Prompt.message.StartsWith("Priority:");
+                passed = Session.Prompt;
+                Session.PressOk();
+                return false;
+            }, 20, "Priority after first strike");
+            Assert.AreEqual("COMBAT_FIRST_STRIKE_DAMAGE", Session.State.phase);
+            Assert.AreEqual(initialLife - firstDamage, Me.life);
+            Assert.AreEqual(1, slashes.Count, "Only White Knight has struck");
+
+            ClickCardWidget(Me.battlefield.First(c => c.name == "Forest").id);
+            yield return WaitUntil(() => Me.manaPool.ContainsKey("G"), 5, "Float mana between damage steps");
+            Assert.AreEqual("COMBAT_FIRST_STRIKE_DAMAGE", Session.State.phase);
+            Session.PressOk();
+            yield return WaitUntil(() =>
+            {
+                slashes.UnionWith(UnityEngine.Object.FindObjectsByType<Slash>(FindObjectsSortMode.None));
+                return Session.State.phase == "COMBAT_DAMAGE" && Me.life == initialLife - attackers.Sum(c => c.power.Value);
+            }, 12, "Regular damage");
+            Assert.AreEqual(attackers.Length, slashes.Count, "One portrait strike per attacker");
+            Session.SetFullControl(false);
+
+            var marker = GameObject.Find("Phase Damage/Pip/Stop opponents").GetComponent<Button>();
+            marker.onClick.Invoke();
+            Assert.Contains("COMBAT_FIRST_STRIKE_DAMAGE", Session.OpponentTurnStops.ToList());
+            Assert.Contains("COMBAT_DAMAGE", Session.OpponentTurnStops.ToList());
+            marker.onClick.Invoke();
+            Assert.IsFalse(Session.OpponentTurnStops.Any(p => p == "COMBAT_FIRST_STRIKE_DAMAGE" || p == "COMBAT_DAMAGE"));
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator DeclineExertForSingleAttacker()
+        {
+            yield return LoadScenario("23-optional-exert");
+            PromptMessage passed = null;
+            yield return WaitUntil(() =>
+            {
+                if (Session.Prompt?.message.StartsWith("Select creatures to attack") == true) return true;
+                if (Session.Prompt != passed && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled)
+                {
+                    passed = Session.Prompt;
+                    Session.PressOk();
+                }
+                return false;
+            }, 12, "Declare attackers");
+            int id = Me.battlefield.Single(c => c.name == "Glory-Bound Initiate").id;
+            ClickCardWidget(id);
+            yield return WaitUntil(() => Session.CombatOf(id)?.attackerId == id
+                && GameObject.Find("OK")?.GetComponent<Button>()?.interactable == true, 5, "Confirm attack");
+            ClickButton("OK");
+            yield return WaitUntil(() => Session.PendingRequest?.kind == "choose", 8, "Optional exert");
+            Assert.AreEqual(id, Session.PendingRequest.options.Single().cardId);
+            ClickButton("Button Choose none");
+            yield return WaitUntil(() => Session.State.phase == "MAIN2", 15, "Finish combat without exerting");
+            Assert.AreEqual(37, Session.Opponents.Single().life);
+            Assert.AreEqual(40, Me.life, "Unexerted Initiate should not gain life");
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator RememberLandfallOrderThroughTheUi()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                yield return SetGameViewSize(1920, 1080);
+            yield return LoadScenario("21-landfall-activation");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            ClickCardWidget(Me.hand.Single(c => c.name == "Plains").id);
+            yield return WaitUntil(() => Session.PendingRequest?.kind == "order", 8, "Landfall order");
+            yield return Screenshot("landfall-order");
+            var request = Session.PendingRequest;
+            Assert.IsTrue(request.canRemember);
+            Assert.AreEqual(2, request.options.Count);
+            ClickButton("Button Done and remember");
+            yield return WaitUntil(() => Session.State.stack.Count == 2, 8, "Both landfall triggers");
+            CollectionAssert.AreEqual(request.options.Select(o => o.cardId.Value),
+                Session.State.stack.Select(s => s.sourceCardId));
+            yield return Screenshot("landfall-stack");
+            // A land can't be played while the stack has the triggers: it shakes, and a line over it says why.
+            var forest = Me.hand.Single(c => c.name == "Forest");
+            yield return new WaitForSecondsRealtime(0.5f); // clicks just after a dialog closes are ignored (see TableScreen.Tick)
+            ClickCardWidget(forest.id);
+            yield return new WaitForSecondsRealtime(0.25f);
+            yield return Screenshot("not-now");
+            Assert.IsNotNull(GameObject.Find("Not Now"), "the reason shows over the card");
+            Assert.IsTrue(Me.hand.Any(c => c.id == forest.id), "nothing was played");
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS"))) yield break;
+            // Let the first trigger resolve: its creature's +2/+2 shows over it.
+            // (Your own triggers may already have resolved on their own.)
+            int pumped = Session.State.stack.Count > 0 ? Session.State.stack[0].sourceCardId : Me.battlefield.First(c => c.name == "Steppe Lynx").id;
+            if (Session.State.stack.Count > 0) Session.PressOk();
+            yield return WaitUntil(() => Me.battlefield.Any(c => c.id == pumped && c.power >= 2 && c.toughness >= 3), 10, "pump");
+            yield return new WaitForSecondsRealtime(0.45f);
+            yield return Screenshot("landfall-pump");
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator FloatingManaAndIntruderAlarm()
+        {
+            yield return LoadScenario("19-intruder-alarm");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            Assert.AreEqual(1, Me.manaPool["C"]);
+            ClickCardWidget(Me.hand.Single(c => c.name == "Grizzly Bears").id);
+            yield return WaitUntil(() => Session.Prompt?.payingMana == true, 5, "Payment");
+            var pool = GameObject.Find("Mana Pool");
+            Assert.IsNotNull(pool);
+            // Floating mana pays first, as in Arena: the table spends {C} and {G} itself, without clicks or tapping a mana source.
+            yield return WaitUntil(() => Me.manaPool.Count == 0, 5, "Floating mana spent automatically");
+            Assert.IsFalse(Me.battlefield.Single(c => c.name == "Llanowar Elves").tapped, "the Elves stay untapped: floating mana paid");
+            yield return WaitUntil(() => Session.State.stack.FirstOrDefault()?.source?.name == "Intruder Alarm"
+                && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled,
+                10, "Priority to tap mana creatures before the trigger resolves");
+            ClickCardWidget(Me.battlefield.Single(c => c.name == "Llanowar Elves").id);
+            yield return WaitUntil(() => Me.manaPool.ContainsKey("G") && Me.battlefield.Any(c => c.name == "Llanowar Elves" && c.tapped),
+                5, "Float mana in response");
+            if (Session.State.stack.Count > 0 && Session.Buttons.ok.enabled) Session.PressOk();
+            yield return WaitUntil(() => Session.State.stack.Count == 0
+                && !Session.State.players.SelectMany(p => p.battlefield).Any(c => c.IsCreature && c.tapped), 6, "Untap both sides");
+            Assert.IsTrue(Me.battlefield.Any(c => c.name == "Grizzly Bears"));
+            Assert.IsFalse(Session.State.players.SelectMany(p => p.battlefield).Any(c => c.IsCreature && c.tapped));
+        }
+
+        [UnityTest]
+        public IEnumerator FloatingManaChoiceStaysWithThePlayer()
+        {
+            yield return LoadScenario("24-floating-mana-choice");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            Assert.AreEqual(1, Me.manaPool["R"]);
+            Assert.AreEqual(1, Me.manaPool["G"]);
+            ClickCardWidget(Me.hand.Single(c => c.name == "Myr Servitor").id);
+            yield return WaitUntil(() => Session.Prompt?.payingMana == true, 5, "Payment");
+            // {1} from red or green is a real choice (keep green for the next spell?): nothing is spent for you.
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.AreEqual(2, Me.manaPool.Values.Sum(), "the table spent floating mana the player had to choose");
+            Assert.IsTrue(Session.Prompt?.payingMana == true);
+            var chips = GameObject.Find("Mana Pool").GetComponentsInChildren<Button>();
+            Assert.AreEqual(2, chips.Length);
+            Assert.IsTrue(chips.All(b => b.interactable));
+            ClickButton("Spend G");
+            yield return WaitUntil(() =>
+            {
+                if (Session.State.stack.Count > 0 && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled)
+                    Session.PressOk(); // pass priority so the Servitor resolves
+                return Me.battlefield.Any(c => c.name == "Myr Servitor");
+            }, 10, "Myr Servitor resolves");
+            Assert.IsFalse(Me.manaPool.ContainsKey("G"));
+            Assert.AreEqual(1, Me.manaPool["R"], "the red the player kept is still floating");
+            Assert.IsFalse(Me.battlefield.Single(c => c.name == "Llanowar Elves").tapped);
+        }
+
+        /// <summary>
+        /// Four-seat Commander through the real engine and table: one seat is knocked out mid-game (the game goes on,
+        /// its turn is skipped), a full round passes, then the last two opponents fall at once: Victory, not
+        /// "connection lost", even though the engine closes right after.
+        /// </summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator FourPlayerCommanderLifecycle()
+        {
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            var setup = MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                new[] { deck("eldrazi-kozilek"), deck("eldrazi-kozilek"), deck("eldrazi-kozilek") });
+            setup.dev = true;
+            setup.board = Path.Combine(root, "content/devtests/25-four-player.txt");
+            FabricApp.Instance.StartGame(setup);
+            yield return WaitUntil(() => Me != null && Me.hand.Any(c => c.name == "Flame Rift") && Session.State.players.Count == 4
+                && Session.State.players.Skip(1).All(p => p.life <= 4), StartupTimeout,
+                () => $"four-seat board. Prompt: {Session?.Prompt?.message} | OK: {Session?.Buttons.ok.label}/{Session?.Buttons.ok.enabled}"
+                    + $" | request: {Session?.PendingRequest?.kind} {Session?.PendingRequest?.title} {Session?.PendingRequest?.message} | players: {Session?.State?.players.Count}");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            var seats = Session.State.players.Select(p => p.id).ToList();
+            Assert.AreEqual(Me.id, seats[0]);
+            foreach (int id in seats) Assert.IsNotNull(GameObject.Find("Player " + id), "a panel for every seat");
+            int startTurn = Session.State.turn;
+
+            // Bolt the third seat, across the table (once Forge marks it playable and the board has settled, as in
+            // LoadScenario: a click while the placed cards still fly in is not a cast).
+            int bolt = Me.hand.Single(c => c.name == "Lightning Bolt").id;
+            yield return WaitUntil(() => Session.HighlightFor(bolt) == CardHighlight.Playable, 10, "Bolt playable");
+            yield return new WaitForSecondsRealtime(1.4f);
+            ClickCardWidget(bolt);
+            yield return WaitUntil(() => Session.Selection.selectablePlayerIds.Contains(seats[2]), 5, "Bolt asks for a target");
+            GameObject.Find("Player " + seats[2]).GetComponent<Button>().onClick.Invoke();
+            yield return WaitUntil(() =>
+            {
+                if (Session.Prompt?.payingMana == true && Session.Buttons.ok.enabled) Session.PressOk(); // Auto-pay
+                else if (Session.State.stack.Count > 0 && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled)
+                    Session.PressOk();
+                return Session.FindPlayer(seats[2])?.lost == true;
+            }, 15, "the third seat is out");
+            Assert.IsNull(Session.GameOver, "one seat out does not end a four-player game");
+            Assert.AreEqual(3, Session.State.players.Count(p => !p.lost));
+
+            // A full round: the two remaining opponents take their turns, the knocked-out seat is skipped.
+            var activeSeen = new System.Collections.Generic.HashSet<int>();
+            float deadline = Time.realtimeSinceStartup + 120;
+            while (!(Session.State.activePlayerId == Me.id && Session.State.turn > startTurn && Session.State.phase.StartsWith("MAIN")))
+            {
+                Assert.Less(Time.realtimeSinceStartup, deadline, "the round never came back to you");
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                activeSeen.Add(Session.State.activePlayerId);
+                if (!AnswerOpenDialog() && Session.Buttons.ok.enabled && Session.PendingRequest == null) Session.PressOk();
+                yield return new WaitForSecondsRealtime(0.3f);
+            }
+            Assert.IsTrue(activeSeen.Contains(seats[1]) && activeSeen.Contains(seats[3]), "both remaining opponents had a turn");
+            Assert.IsFalse(activeSeen.Contains(seats[2]), "the knocked-out seat has no turn");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true
+                && Me.battlefield.Count(c => c.name == "Mountain" && !c.tapped) == 2, 10, "your main phase, Mountains untapped");
+
+            // Flame Rift: 4 damage to each player. Both opponents at 4 fall together.
+            int rift = Me.hand.Single(c => c.name == "Flame Rift").id;
+            yield return WaitUntil(() => Session.HighlightFor(rift) == CardHighlight.Playable, 10, "Flame Rift playable");
+            yield return new WaitForSecondsRealtime(0.6f);
+            ClickCardWidget(rift);
+            yield return WaitUntil(() =>
+            {
+                if (Session.Prompt?.payingMana == true && Session.Buttons.ok.enabled) Session.PressOk();
+                else if (Session.State.stack.Count > 0 && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled)
+                    Session.PressOk();
+                return Session.GameOver != null;
+            }, 20, "the game ends");
+            Assert.IsFalse(Session.GameOver.draw);
+            Assert.AreEqual(Me.name, Session.GameOver.winner);
+            yield return WaitUntil(() => GameObject.Find("Game Over") != null, 10, "the Victory screen shows");
+            Assert.IsNull(Session.FatalError, "the game end is not reported as a lost connection");
+            yield return Screenshot("25-four-player-victory");
+        }
+
+        /// <summary>
+        /// The coin toss must not sit over its own answer: while Forge asks (Play / Keep, or with four seats who
+        /// starts), every answer button is the first thing under the pointer, during the flip and after it.
+        /// </summary>
+        [UnityTest, Timeout(240000)]
+        public IEnumerator CoinTossLeavesTheAnswerClickable([Values(2, 4)] int seats)
+        {
+            yield return SetGameViewSize(1920, 1080);
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            FabricApp.Instance.StartGame(MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                Enumerable.Repeat(deck("eldrazi-kozilek"), seats - 1)));
+            yield return WaitUntil(() => Me != null && AnswerButtons().Any(), StartupTimeout, "no opening question");
+            Debug.Log("[slice] screen " + Screen.width + "x" + Screen.height + ", asked: " + Session.Prompt?.message + " | " + string.Join(", ", AnswerButtons().Select(b => b.name)) + " OK=" + Session.Buttons.ok.label);
+            yield return new WaitForSecondsRealtime(0.4f); // mid-flip
+            AssertAnswersOnTop("during the coin flip");
+            yield return Screenshot("coin-toss-flip");
+            yield return new WaitForSecondsRealtime(2f); // landed (and faded, when someone else won)
+            AssertAnswersOnTop("after the coin landed");
+            yield return Screenshot("coin-toss-landed");
+            Session.Concede();
+        }
+
+        static System.Collections.Generic.IEnumerable<Button> AnswerButtons() =>
+            UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+                .Where(b => b.isActiveAndEnabled && b.interactable && (b.name.StartsWith("Decision") || b.name.StartsWith("Question") || b.name.StartsWith("Starter")));
+
+        void AssertAnswersOnTop(string when)
+        {
+            // Nor may the coin cover the question's words (it is drawn above the table's views).
+            var coin = GameObject.Find("Coin Holder");
+            var question = GameObject.Find("Question");
+            if (coin != null && question != null && coin.activeInHierarchy && question.activeInHierarchy)
+                Assert.IsFalse(WorldRect((RectTransform)coin.transform).Overlaps(WorldRect((RectTransform)question.transform)),
+                    $"the coin {WorldRect((RectTransform)coin.transform)} covers the question {WorldRect((RectTransform)question.transform)} {when}");
+            var buttons = AnswerButtons().ToList();
+            if (coin != null && coin.activeInHierarchy)
+                foreach (var b in buttons)
+                    Assert.IsFalse(WorldRect((RectTransform)coin.transform).Overlaps(WorldRect((RectTransform)b.transform)), $"the coin covers '{b.name}' {when}");
+            Assert.IsNotEmpty(buttons, "no answer on screen " + when + ". Prompt: " + Session.Prompt?.message + " | OK: "
+                + Session.Buttons.ok.label + "/" + Session.Buttons.ok.enabled + " | Cancel: " + Session.Buttons.cancel.label + "/" + Session.Buttons.cancel.enabled
+                + " | request: " + Session.PendingRequest?.kind + " | buttons: " + string.Join(", ",
+                    UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b => b.isActiveAndEnabled && b.interactable).Select(b => b.name)));
+            foreach (var b in buttons)
+            {
+                var data = new PointerEventData(EventSystem.current)
+                    { position = RectTransformUtility.WorldToScreenPoint(null, ((RectTransform)b.transform).TransformPoint(((RectTransform)b.transform).rect.center)) };
+                var hits = new System.Collections.Generic.List<RaycastResult>();
+                EventSystem.current.RaycastAll(data, hits);
+                var top = hits.FirstOrDefault().gameObject;
+                Assert.IsTrue(top != null && top.transform.IsChildOf(b.transform),
+                    $"'{b.name}' is covered by '{(top == null ? "nothing" : top.name)}' {when}");
+            }
+        }
+
+        /// <summary>The card inspector opened over any card, on any of four seats or in hand, stays inside the screen.</summary>
+        [UnityTest, Timeout(240000)]
+        public IEnumerator FourPlayerInspectorStaysOnScreen([Values(1920, 1280, 1440)] int width)
+        {
+            // 1920x1080 and 1280x720 (the targets, both 16:9) and 1440x900 (16:10: the UI then scales by width).
+            int height = width == 1440 ? 900 : width * 9 / 16;
+            yield return SetGameViewSize(width, height);
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            var setup = MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                new[] { deck("eldrazi-kozilek"), deck("eldrazi-kozilek"), deck("eldrazi-kozilek") });
+            setup.dev = true;
+            setup.board = Path.Combine(root, "content/devtests/26-four-player-inspector.txt");
+            FabricApp.Instance.StartGame(setup);
+            yield return WaitUntil(() => Me != null && Me.hand.Any(c => c.name == "Teferi's Protection") && Session.State.players.Count == 4
+                && Session.State.players.All(p => p.battlefield.Count >= 2), StartupTimeout, "four-seat board");
+            yield return new WaitForSecondsRealtime(1.4f);
+            var canvas = (RectTransform)GameObject.Find("Table").GetComponentInParent<Canvas>().rootCanvas.transform;
+            var screen = WorldRect(canvas);
+            var cards = Session.State.players.SelectMany(p => p.battlefield).Concat(Me.hand).Select(c => c.id).ToList();
+            var problems = new System.Collections.Generic.List<string>();
+            foreach (int id in cards)
+            {
+                var widget = FindCardWidget("Table", id);
+                if (widget == null) continue; // grouped into a pile (e.g. lands)
+                var data = new PointerEventData(EventSystem.current) { position = RectTransformUtility.WorldToScreenPoint(null, widget.transform.position) };
+                ExecuteEvents.Execute(widget, data, ExecuteEvents.pointerEnterHandler);
+                yield return null;
+                yield return null;
+                var preview = GameObject.Find("Hover Preview");
+                if (preview != null)
+                    foreach (var r in preview.GetComponentsInChildren<RectTransform>().Where(r => r.gameObject.activeInHierarchy && r.rect.width > 1 && r.name != "Shadow"))
+                        // (the soft drop shadow may bleed past the edge: it is not content)
+                    {
+                        var box = WorldRect(r);
+                        if (box.xMin < screen.xMin - 1 || box.xMax > screen.xMax + 1 || box.yMin < screen.yMin - 1 || box.yMax > screen.yMax + 1)
+                            { problems.Add($"{Session.FindCard(id)?.name}: '{r.name}' {box} outside {screen}"); break; }
+                    }
+                if (problems.Count == 1 && problems[0].StartsWith(Session.FindCard(id)?.name ?? "?")) yield return Screenshot("inspector-clipped");
+                ExecuteEvents.Execute(widget, data, ExecuteEvents.pointerExitHandler);
+                yield return null;
+            }
+            Assert.IsEmpty(problems, string.Join("\n", problems));
+        }
+
+        /// <summary>The Game view's size (the screen the UI lays out for); checked, since batch mode may not honour it.</summary>
+        static IEnumerator SetGameViewSize(int width, int height)
+        {
+#if UNITY_EDITOR
+            UnityEditor.PlayModeWindow.SetCustomRenderingResolution((uint)width, (uint)height, "MTG Fabric test");
+#endif
+            yield return null;
+            yield return null;
+            Debug.Log($"[slice] screen {Screen.width}x{Screen.height} (asked {width}x{height})");
+            Assert.AreEqual(width, Screen.width, "screen width");
+            Assert.AreEqual(height, Screen.height, "screen height");
+        }
+
+        static Rect WorldRect(RectTransform r)
+        {
+            var c = new Vector3[4];
+            r.GetWorldCorners(c);
+            return Rect.MinMaxRect(c[0].x, c[0].y, c[2].x, c[2].y);
+        }
+
+        /// <summary>Dracogenesis: the Dragon commander is cast from the command zone without paying its mana cost.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator DracogenesisCastsTheDragonCommanderForFree()
+        {
+            yield return LoadScenario("27-dracogenesis-commander");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true
+                && Me.command.Any(c => c.name == "The Ur-Dragon"), 10, "Priority with the commander in the command zone");
+            int dragon = Me.command.Single(c => c.name == "The Ur-Dragon").id;
+            yield return WaitUntil(() => Session.HighlightFor(dragon) == CardHighlight.Playable, 10,
+                () => "the commander is not playable: " + Session.HighlightFor(dragon));
+            ClickCardWidget(dragon);
+            yield return WaitUntil(() => Session.PendingRequest != null || Session.Prompt?.payingMana == true || Session.State.stack.Count > 0, 10,
+                () => "clicking the commander did nothing. Prompt: " + Session.Prompt?.message);
+            Debug.Log($"[slice] after click: request={Session.PendingRequest?.kind} paying={Session.Prompt?.payingMana} stack={Session.State.stack.Count} dialog={GameObject.Find("Request Dialog")?.activeInHierarchy}");
+            Assert.IsNotNull(Session.PendingRequest, "Forge offers the free cast as a choice");
+            var dialog = GameObject.Find("Request Dialog");
+            Assert.IsTrue(dialog != null && dialog.activeInHierarchy, "the choice is shown");
+            var free = dialog.GetComponentsInChildren<Button>().FirstOrDefault(b => b.GetComponentInChildren<TMPro.TextMeshProUGUI>()?.text.Contains("without paying") == true);
+            Assert.IsNotNull(free, "the free cast is one of the choices: " + string.Join(" | ",
+                dialog.GetComponentsInChildren<TMPro.TextMeshProUGUI>().Select(t => t.text)));
+            free.onClick.Invoke();
+            yield return null;
+            AnswerOpenDialog(); // Done, when the pick needs it
+            yield return WaitUntil(() =>
+            {
+                if (Session.State.stack.Count > 0 && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled) Session.PressOk();
+                return Me.battlefield.Any(c => c.id == dragon);
+            }, 15, () => "the Ur-Dragon never resolved. Prompt: " + Session.Prompt?.message + " paying=" + Session.Prompt?.payingMana);
+            Assert.AreEqual(1, Me.commanderCasts[dragon.ToString()]);
         }
 
         IEnumerator StartFreshGame(string myDeck, string aiDeck)
@@ -595,14 +1259,144 @@ namespace MTGFabric.Tests
             }
         }
 
+        /// <summary>
+        /// Feel check: a four-seat Commander game played by pressing the real buttons for a few turns. Logs how long
+        /// each click takes to show a change, how long Forge's messages wait in the client, and the game's pace.
+        /// Explicit: a measurement, not a pass/fail check.
+        /// </summary>
+        [UnityTest, Explicit, Timeout(300000)]
+        public IEnumerator FeelTimings()
+        {
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            FabricApp.Instance.StartGame(MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                new[] { deck("eldrazi-kozilek"), deck("eldrazi-kozilek"), deck("eldrazi-kozilek") }));
+            yield return WaitUntil(() => Me != null && Session.State.players.Count == 4, StartupTimeout, "four-seat game");
+            MTGFabric.Game.Latency.Reset();
+            var acks = new System.Collections.Generic.List<float>();
+            float start = Time.realtimeSinceStartup, deadline = start + 200;
+            int startTurn = Session.State.turn;
+            while (Time.realtimeSinceStartup < deadline && Session.GameOver == null && Session.State.turn < startTurn + 8)
+            {
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                var before = Session.State;
+                var prompt = Session.Prompt;
+                float clicked = Time.realtimeSinceStartup;
+                if (!Proceed()) { yield return null; continue; }
+                // A click is answered when anything Forge sends changes the screen: a new state or a new question.
+                while (ReferenceEquals(Session.State, before) && ReferenceEquals(Session.Prompt, prompt)
+                       && Time.realtimeSinceStartup - clicked < 10) yield return null;
+                acks.Add(Time.realtimeSinceStartup - clicked);
+                yield return new WaitForSecondsRealtime(0.05f);
+            }
+            acks.Sort();
+            float elapsed = Time.realtimeSinceStartup - start;
+            int turns = Session.State.turn - startTurn;
+            Debug.Log($"[feel] {turns} turns in {elapsed:0.0}s ({(turns == 0 ? 0 : elapsed / turns):0.0}s per turn); " +
+                      $"{acks.Count} clicks, median ack {(acks.Count == 0 ? 0 : acks[acks.Count / 2] * 1000):0} ms, " +
+                      $"p90 {(acks.Count == 0 ? 0 : acks[acks.Count * 9 / 10] * 1000):0} ms, max {(acks.Count == 0 ? 0 : acks[acks.Count - 1] * 1000):0} ms");
+            Debug.Log("[feel] client holds: " + MTGFabric.Game.Latency.Summary()); Debug.Log("[feel] redraw parts: " + MTGFabric.Game.Latency.Sections()); Debug.Log("[feel] hold reasons: " + MTGFabric.Game.Latency.Reasons());
+        }
+
+        /// <summary>
+        /// Look check for visual passes: a four-seat Commander board at 1920x1080 and 1280x720, saved to
+        /// MTGFABRIC_SCREENSHOTS. Explicit only: needs a windowed (non-batch) run to capture.
+        /// </summary>
+        [UnityTest, Explicit, Timeout(240000)]
+        public IEnumerator TableLookScreenshots([Values(1920, 1280)] int width, [Values("26-four-player-inspector", "28-crowded-board")] string board)
+        {
+            yield return SetGameViewSize(width, width * 9 / 16);
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            var setup = MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                new[] { deck("eldrazi-kozilek"), deck("eldrazi-kozilek"), deck("eldrazi-kozilek") });
+            setup.dev = true;
+            setup.board = Path.Combine(root, "content/devtests/" + board + ".txt");
+            FabricApp.Instance.StartGame(setup);
+            yield return WaitUntil(() => Me != null && Session.State.players.Count == 4
+                && Session.State.players.All(p => p.battlefield.Count >= 2), StartupTimeout, "four-seat board");
+            yield return new WaitForSecondsRealtime(2f);
+            yield return Screenshot(board + "-" + width);
+            if (board != "28-crowded-board") yield break;
+
+            var crowded = Session.State.players.Where(p => p.id != Me.id).OrderByDescending(p => p.battlefield.Count).First();
+            foreach (var widget in GameObject.Find("My Board").GetComponentsInChildren<CardWidget>())
+                if (widget.transform.parent.name == "Cards") Assert.That(widget.CardHeight / 1.4f, Is.AtLeast(71.99f));
+            var seat = GameObject.Find("Opponent " + crowded.id).transform.Find("Board");
+            var buttons = seat.GetComponentsInChildren<Button>().Where(b => b.name == "More cards").ToList();
+            Assert.That(buttons.Count, Is.Positive);
+            var seen = new System.Collections.Generic.HashSet<int>();
+            foreach (Transform band in seat)
+            {
+                var viewport = (RectTransform)band.Find("Viewport");
+                if (viewport == null) continue;
+                var cards = viewport.GetComponentsInChildren<CardWidget>();
+                var more = buttons.FirstOrDefault(b => b.transform.parent == band);
+                for (int page = 0; page <= cards.Length; page++)
+                {
+                    foreach (var card in cards)
+                    {
+                        Assert.That(card.CardHeight / 1.4f, Is.AtLeast(55.99f));
+                        Vector2 centre = viewport.InverseTransformPoint(card.transform.position);
+                        bool visible = viewport.rect.Contains(centre);
+                        var group = card.GetComponent<CanvasGroup>();
+                        Assert.AreEqual(visible, !group || group.blocksRaycasts);
+                        Assert.AreEqual(visible, !group || group.alpha > 0);
+                        if (!visible) continue;
+                        float half = card.CardHeight / 2 - 0.1f;
+                        Assert.That(viewport.rect.Contains(centre + Vector2.one * half) &&
+                            viewport.rect.Contains(centre - Vector2.one * half), Is.True, "Clipped " + card.CardId);
+                        seen.UnionWith(card.PileIds);
+                    }
+                    if (more == null || !more.interactable) break;
+                    more.onClick.Invoke();
+                    yield return null;
+                }
+                if (more == null) continue;
+                Assert.IsFalse(more.interactable);
+                var earlier = band.Find("Earlier cards").GetComponent<Button>();
+                for (int page = 0; earlier.interactable && page < cards.Length; page++)
+                    earlier.onClick.Invoke();
+                Assert.IsFalse(earlier.interactable);
+                Assert.IsTrue(more.interactable);
+                Assert.IsTrue(viewport.rect.Contains(viewport.InverseTransformPoint(cards[0].transform.position)));
+                Assert.IsTrue(cards[0].GetComponent<CanvasGroup>().blocksRaycasts);
+            }
+            CollectionAssert.AreEquivalent(crowded.battlefield.Select(c => c.id), seen);
+
+            // The look of a decision and of the stack: cast Lightning Bolt, show the target prompt, aim it at an
+            // opponent's creature, show the spell on the stack.
+            if (width != 1920) yield break;
+            var bolt = Me.hand.FirstOrDefault(c => c.name == "Lightning Bolt");
+            if (bolt == null) yield break;
+            Session.ClickCard(bolt.id);
+            yield return WaitUntil(() => (Session.Prompt?.message ?? "").IndexOf("target", StringComparison.OrdinalIgnoreCase) >= 0, 15, "target prompt");
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Screenshot(board + "-target");
+            var victim = crowded.battlefield.First(c => c.IsCreature);
+            Session.ClickCard(victim.id);
+            // The AIs may let it resolve within a frame: show the stack only if it is still there.
+            for (float t = 0; t < 3 && Session.State.stack.Count == 0; t += Time.unscaledDeltaTime) yield return null;
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Screenshot(board + "-after-bolt");
+
+        }
+
         static IEnumerator Screenshot(string name)
         {
             string dir = Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS");
-            if (string.IsNullOrEmpty(dir)) yield break;
+            // Batch mode never reaches the end of a frame (WaitForEndOfFrame would hang the run): no screenshots there.
+            if (string.IsNullOrEmpty(dir) || Application.isBatchMode) yield break;
             yield return new WaitForSecondsRealtime(0.3f);
+            // The real mouse may rest over the window: a card preview under it would cover the table in the shot.
+            var preview = GameObject.Find("Hover Preview");
+            if (preview != null) preview.SetActive(false);
             yield return new WaitForEndOfFrame();
             Directory.CreateDirectory(dir);
             var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            if (preview != null) preview.SetActive(true);
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
             UnityEngine.Object.Destroy(tex);
             Debug.Log("[slice] screenshot " + name);

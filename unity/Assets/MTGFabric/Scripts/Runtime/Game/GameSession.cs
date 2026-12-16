@@ -42,10 +42,18 @@ namespace MTGFabric.Game
         /// <summary>Changes on every new entry (the count stops changing once the history is full).</summary>
         public int HistoryVersion { get; private set; }
         readonly HashSet<int> seenStackIds = new HashSet<int>();
+        readonly Dictionary<int, string> outcomes = new Dictionary<int, string>();
+        readonly Dictionary<int, StackItemState> recentStack = new Dictionary<int, StackItemState>();
+        public string Outcome(int id) => outcomes.TryGetValue(id, out var value) ? value : null;
+        public StackItemState StackItem(int id) => recentStack.TryGetValue(id, out var item) ? item : null;
         const int MaxHistory = 200;
 
         /// <summary>Raised on the main thread after one or more messages were applied in a frame.</summary>
         public event Action Changed;
+
+        /// <summary>Counts what Forge says about its question (prompt, buttons, a request). An answer is only
+        /// "answered" once this moves: a state or highlight update alone doesn't say the old buttons are over.</summary>
+        public int QuestionVersion { get; private set; }
         /// <summary>Popups that should be shown to the player (message / error), main thread.</summary>
         public event Action<NoticeMessage> Notice;
         /// <summary>A player sent an emote (player id, emote key); not raised while emotes are muted.</summary>
@@ -114,29 +122,52 @@ namespace MTGFabric.Game
                 Log?.Invoke(diag);
                 changed = true;
             }
-            // Pacing: the table can hold the next messages for a moment so a big moment reads (attackers swinging in,
-            // combat damage landing) instead of everything arriving in one frame. Holds never drop a message.
+            // Pacing: the table can hold the next game state for a moment so a big moment reads (attackers swinging
+            // in, combat damage landing) instead of everything arriving in one frame. Holds never drop a message.
+            // Only what changes the board waits (states, the game's end, coin/dice/stack effects): a question for
+            // the player (prompt, buttons, playable cards, a choice) belongs to the state already on screen, so it is
+            // shown at once, also during a hold. Questions used to queue behind every hold and animation pause, so a
+            // click could take seconds to get its answer on screen.
             float now = Pace != null ? MTGFabric.UI.Anim.Now : 0;
-            while (now >= holdUntil && connection.Incoming.TryPeek(out ServerMessage next))
+            Latency.Seen(connection.Incoming, MTGFabric.UI.Anim.Now);
+            bool appliedState = false;
+            while (connection.Incoming.TryPeek(out ServerMessage next))
             {
-                if (next is StateMessage upcoming && Pace != null && !ReferenceEquals(next, leadPlayedFor))
+                if (Paced(next))
                 {
-                    float lead = Pace.Before(State, upcoming);
-                    leadPlayedFor = next;
-                    if (lead > 0) { holdUntil = now + lead; break; } // the screen plays its wind-up first
+                    // One game state per frame: each one is drawn (and animated) before the next is applied. Applying
+                    // a burst at once skipped states, e.g. your spell on the stack when the opponent passed at once.
+                    // A hold keeps the next board change off the screen while a moment is read. A state that moves
+                    // nothing (only the phase, priority or highlights change, e.g. your main phase after the draw)
+                    // can't disturb that moment, so it isn't held: your next decision comes with it.
+                    if (appliedState || now < holdUntil && !(Pace != null && next is StateMessage calm && State != null && Pace.Quiet(State, calm))) break;
+                    // The same board again (an older server sends the state before every question): nothing to show.
+                    if (next is StateMessage same && State != null && same.Line != null && same.Line == State.Line)
+                    {
+                        connection.Incoming.TryDequeue(out _);
+                        Latency.Skipped();
+                        continue;
+                    }
+                    if (next is StateMessage upcoming && Pace != null && !ReferenceEquals(next, leadPlayedFor))
+                    {
+                        float lead = Pace.Before(State, upcoming);
+                        leadPlayedFor = next;
+                        if (lead > 0) { holdUntil = now + lead; Latency.Lead += lead; Latency.LeadCount++; break; } // the screen plays its wind-up first
+                    }
                 }
                 if (!connection.Incoming.TryDequeue(out ServerMessage msg)) break;
                 var before = State;
+                if (msg != null) Latency.Applied(msg);
                 Apply(msg);
                 changed = true;
-                if (msg is StateMessage applied && Pace != null)
+                if (msg is StateMessage applied)
                 {
-                    float hold = Pace.After(before, applied);
-                    if (hold > 0) { holdUntil = now + hold; break; }
-                    // One game state per frame: each one is drawn (and animated) before the next is applied. Applying
-                    // a burst at once skipped states, e.g. your spell on the stack when the opponent passed at once.
-                    break;
+                    appliedState = true;
+                    float hold = Pace != null ? Pace.After(before, applied) : 0;
+                    // (Max: a quiet state applied during a hold must not cut that hold short.)
+                    if (hold > 0) { holdUntil = Math.Max(holdUntil, now + hold); Latency.Hold += hold; Latency.HoldCount++; }
                 }
+                else if (msg != null && Paced(msg)) break;
             }
             // A closed socket is only a lost connection once everything it delivered has been shown. The server sends
             // "gameOver" and exits half a second later; while the table is still pacing the last combat, that message
@@ -147,8 +178,20 @@ namespace MTGFabric.Game
                 PendingRequest = null;
                 changed = true;
             }
-            if (changed) Changed?.Invoke();
+            if (changed)
+            {
+                double t0 = Latency.Clock;
+                Changed?.Invoke();
+                Latency.Redraw(Latency.Clock - t0);
+            }
         }
+
+        /// <summary>
+        /// Messages that change what the board shows, in order with the table's pacing (see <see cref="Pump"/>):
+        /// game states, the game's end (the last blow is seen first) and effects (a coin flip, a stack outcome).
+        /// Everything else (questions, the log, notices, presence) is shown as soon as it arrives.
+        /// </summary>
+        static bool Paced(ServerMessage m) => m is StateMessage || m is GameOverMessage || m is FxMessage;
 
         void Apply(ServerMessage msg)
         {
@@ -171,6 +214,12 @@ namespace MTGFabric.Game
                     SendStops(notify: false); // part of this batch's single Changed
                     break;
                 case StateMessage s:
+                    foreach (var item in s.stack)
+                    {
+                        if (recentStack.TryGetValue(item.id, out var earlier) && item.source == null)
+                            item.source = earlier.source;
+                        recentStack[item.id] = item;
+                    }
                     State = s;
                     // History = what was played: every spell or ability the first time it appears on the stack.
                     foreach (var item in s.stack)
@@ -180,7 +229,8 @@ namespace MTGFabric.Game
                                 Player = FindPlayer(item.controllerId)?.name ?? "?",
                                 Mine = MyPlayerIds.Contains(item.controllerId),
                                 Card = item.source,
-                                Text = item.source?.name ?? FirstLine(item.text),
+                                Text = StackText.TypeLabel(item) + "  " + (item.source?.name ?? FirstLine(item.text))
+                                    + (StackText.Link(item, s.stack) is string cause ? "  /  " + cause : ""),
                             });
                     break;
                 case LogMessage lm:
@@ -201,15 +251,18 @@ namespace MTGFabric.Game
                     break;
                 case PromptMessage p:
                     Prompt = p;
+                    QuestionVersion++;
                     break;
                 case ButtonsMessage b:
                     Buttons = b;
+                    QuestionVersion++;
                     break;
                 case SelectionMessage sel:
                     Selection = sel;
                     break;
                 case RequestMessage r:
                     PendingRequest = r;
+                    QuestionVersion++;
                     break;
                 case GameOverMessage go:
                     GameOver = go;
@@ -232,6 +285,17 @@ namespace MTGFabric.Game
                     DevBoard?.Invoke(db.text);
                     break;
                 case FxMessage fx:
+                    if (fx.fx == "stack")
+                    {
+                        if (fx.stackId < 0 || outcomes.ContainsKey(fx.stackId)) break;
+                        outcomes[fx.stackId] = fx.outcome;
+                        var finished = StackItem(fx.stackId);
+                        if (finished == null) break;
+                        if (fx.outcome != "resolved") // Forge already logs normal resolutions
+                            AddEntry(new HistoryEntry { Kind = fx.outcome == "fizzled" ? "NO VALID TARGET" :
+                                fx.outcome == "countered" ? "COUNTERED" : "REMOVED",
+                                Text = finished.source?.name ?? FirstLine(finished.text), Card = finished.source });
+                    }
                     Fx?.Invoke(fx);
                     break;
                 case LobbyMessage lobby:
@@ -353,7 +417,7 @@ namespace MTGFabric.Game
         public bool UseMana(string color) => Send(ProtocolParser.UseMana(color));
         public bool AlphaStrike() => Send(ProtocolParser.AlphaStrike());
         public bool Undo() => Send(ProtocolParser.Undo());
-        public bool SendLobbyDeck(string deckText, string deckName, string commander) => Send(ProtocolParser.LobbyDeck(deckText, deckName, commander));
+        public bool SendLobbyDeck(string deckText, string deckName, string commander, int bracket = 0) => Send(ProtocolParser.LobbyDeck(deckText, deckName, commander, bracket));
         public bool SendReady(bool ready) => Send(ProtocolParser.Ready(ready));
         public bool SendLobbyStart() => Send(ProtocolParser.LobbyStart());
 
@@ -445,7 +509,7 @@ namespace MTGFabric.Game
         public static readonly string[] StopPhases =
         {
             "UPKEEP", "DRAW", "MAIN1", "COMBAT_BEGIN", "COMBAT_DECLARE_ATTACKERS", "COMBAT_DECLARE_BLOCKERS",
-            "COMBAT_DAMAGE", "COMBAT_END", "MAIN2", "END_OF_TURN",
+            "COMBAT_FIRST_STRIKE_DAMAGE", "COMBAT_DAMAGE", "COMBAT_END", "MAIN2", "END_OF_TURN",
         };
         public HashSet<string> MyTurnStops { get; } = new HashSet<string> { "MAIN1", "MAIN2" };
         public HashSet<string> OpponentTurnStops { get; } = new HashSet<string> { "END_OF_TURN" };
@@ -539,5 +603,8 @@ namespace MTGFabric.Game
     {
         float Before(StateMessage current, StateMessage next);
         float After(StateMessage before, StateMessage now);
+        /// <summary>True when <paramref name="next"/> shows the same board as <paramref name="current"/> (only the
+        /// phase, priority or highlights differ): it may be applied during a hold.</summary>
+        bool Quiet(StateMessage current, StateMessage next);
     }
 }

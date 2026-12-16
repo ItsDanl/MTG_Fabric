@@ -6,7 +6,7 @@
 #   2. release "game-<version>": the game update zip + the full zip (for new friends)
 #   3. release "engine-<version>": the engine zip, only if that engine isn't published yet
 #   4. release "updates": latest.json (what friends' games check), replaced every time
-param([string]$Repo = 'ItsDanl/MTG_Fabric')
+param([string]$Repo = 'ItsDanl/MTG_Fabric', [Parameter(Mandatory)][string]$Dist)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -21,11 +21,11 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "GitHub CLI not
 function Quietly([scriptblock]$cmd) { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & $cmd 2>&1 | Out-Null; $code = $LASTEXITCODE; $ErrorActionPreference = $old; return $code }
 if ((Quietly { gh auth status }) -ne 0) { throw "GitHub CLI isn't signed in. Run: gh auth login" }
 
-$dist = Join-Path $root 'dist'
+& "$PSScriptRoot\check-package.ps1" -Dist $Dist
 $v = Get-Content (Join-Path $dist 'MTG Fabric\version.json') -Raw | ConvertFrom-Json
 $gameZip = Join-Path $dist "MTG-Fabric-game-$($v.game).zip"
 $engineZip = Join-Path $dist "MTG-Fabric-engine-$($v.engine).zip"
-$fullZip = Get-ChildItem $dist -Filter 'MTG-Fabric-20*.zip' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$fullZip = Get-ChildItem -LiteralPath $dist -Filter 'MTG-Fabric-20*.zip' -File
 foreach ($f in $gameZip, $engineZip) { if (-not (Test-Path $f)) { throw "Missing $f. Run tools\package-windows.ps1 first." } }
 $base = "https://github.com/$Repo/releases/download"
 
@@ -34,6 +34,34 @@ $base = "https://github.com/$Repo/releases/download"
 # succeeded. So gh's real result is its exit code; its messages are shown as plain text.
 function Run-Gh { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & gh.exe @args 2>&1 | ForEach-Object { Write-Host "  $_" }; $code = $LASTEXITCODE; $ErrorActionPreference = $old; $global:LASTEXITCODE = $code }
 function Release-Exists($tag) { return (Quietly { gh release view $tag --repo $Repo }) -eq 0 }
+
+function Read-LiveManifest {
+    $path = Join-Path $dist 'published.json'
+    & gh release download updates --repo $Repo --pattern latest.json --output $path --clobber
+    if ($LASTEXITCODE) { throw 'Cannot check the current update. Retry when GitHub is available.' }
+    $data = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+    if (!$data.game.version -or !$data.engine.version) { throw 'Incomplete live manifest.' }
+    if ([string]::CompareOrdinal($data.game.version, $v.game) -gt 0) { throw 'A newer update is already live. Build again.' }
+    return $data
+}
+
+function Confirm-Asset($tag, $name, $expectedSize) {
+    $json = & gh release view $tag --repo $Repo --json assets
+    if ($LASTEXITCODE) { throw "Could not verify $tag" }
+    $asset = ($json | ConvertFrom-Json).assets | Where-Object { $_.name -eq $name }
+    if (!$asset -or $asset.size -le 0 -or ($expectedSize -and $asset.size -ne $expectedSize)) {
+        throw "Upload missing or wrong size: $name"
+    }
+    return $asset.size
+}
+
+# Existing installations use the updates release. Fail closed if we cannot read it.
+$previous = Read-LiveManifest
+if ($previous.game.version -eq $v.game) {
+    if ($previous.engine.version -ne $v.engine) { throw 'Version collision. Build again.' }
+    Write-Host "Game $($v.game) is already live."
+    return
+}
 
 Write-Host "1/3 Game $($v.game) ..."
 $full = "MTG-Fabric-full-$($v.game).zip"
@@ -45,7 +73,7 @@ if (Release-Exists "game-$($v.game)") {
     if ($LASTEXITCODE -ne 0) { throw "Couldn't upload the game files." }
 } else {
     Run-Gh release create "game-$($v.game)" $gameZip (Join-Path $dist $full) --repo $Repo --title "Game $($v.game)" `
-        --notes "Update: Settings > Updates in the game. New players: download $full, unzip, run MTG Fabric.exe."
+        --notes "In Settings, click Update. Older versions may show Check first on the Game row. New players: download $full, unzip, run MTG Fabric.exe."
     if ($LASTEXITCODE -ne 0) { throw "Couldn't create the game release." }
 }
 
@@ -56,20 +84,27 @@ else {
     if ($LASTEXITCODE -ne 0) { throw "Couldn't create the engine release." }
 }
 
+$gameSize = Confirm-Asset "game-$($v.game)" (Split-Path -Leaf $gameZip) (Get-Item $gameZip).Length
+$null = Confirm-Asset "game-$($v.game)" $full $fullZip.Length
+# A previously published runtime can have different ZIP timestamps and compression.
+$engineSize = Confirm-Asset "engine-$($v.engine)" (Split-Path -Leaf $engineZip) $null
 Write-Host "3/3 latest.json ..."
 $latest = [ordered]@{
-    game   = [ordered]@{ version = $v.game; url = "$base/game-$($v.game)/$(Split-Path -Leaf $gameZip)"; size = (Get-Item $gameZip).Length }
-    engine = [ordered]@{ version = $v.engine; url = "$base/engine-$($v.engine)/$(Split-Path -Leaf $engineZip)"; size = (Get-Item $engineZip).Length }
+    game   = [ordered]@{ version = $v.game; url = "$base/game-$($v.game)/$(Split-Path -Leaf $gameZip)"; size = $gameSize }
+    engine = [ordered]@{ version = $v.engine; url = "$base/engine-$($v.engine)/$(Split-Path -Leaf $engineZip)"; size = $engineSize }
 }
 $file = Join-Path $dist 'latest.json'
 # Without a byte-order mark: Windows PowerShell's "-Encoding utf8" adds one, which JSON readers may refuse.
 [System.IO.File]::WriteAllText($file, ($latest | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
-if (-not (Release-Exists 'updates')) {
-    Run-Gh release create updates --repo $Repo --title 'Update check' --notes 'latest.json: what MTG Fabric checks for updates. Not a download.' --prerelease
-    if ($LASTEXITCODE -ne 0) { throw "Couldn't create the updates release." }
-}
+$null = Read-LiveManifest
 Run-Gh release upload updates $file --repo $Repo --clobber
 if ($LASTEXITCODE -ne 0) { throw "Couldn't upload latest.json." }
+$live = Read-LiveManifest
+foreach ($part in 'game','engine') {
+    foreach ($field in 'version','url','size') {
+        if ($live.$part.$field -ne $latest.$part.$field) { throw "Check the live manifest: $part.$field differs." }
+    }
+}
 
-Write-Host "OK: published game $($v.game) (engine $($v.engine)). Friends: Settings > Updates > Check."
+Write-Host "OK: published game $($v.game) (engine $($v.engine)). Friends: Settings > Update."
 Write-Host "New players: https://github.com/$Repo/releases/tag/game-$($v.game)"

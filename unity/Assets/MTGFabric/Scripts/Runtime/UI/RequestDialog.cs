@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MTGFabric.Cards;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
 using Newtonsoft.Json.Linq;
@@ -68,23 +69,29 @@ namespace MTGFabric.UI
             var abilityCards = r.options.Where(o => o.kind == "ability" && o.cardId.HasValue).Select(o => o.cardId.Value).Distinct().ToList();
             if (about == null && abilityCards.Count == 1) about = session.FindCard(abilityCards[0]);
             if (about == null && r.kind == "assignCombatDamage") about = session.FindCard(r.attackerId);
-            var col = Stage.Column(root, about);
+            root.GetComponent<Image>().color = new Color(0, 0, 0, Stage.DimAlpha);
             string title = !string.IsNullOrEmpty(r.title) ? r.title : DefaultTitle(r.kind), message = r.message;
-            // The commander rule's long question: one plain line.
-            if ((message ?? "").StartsWith("Apply replacement effect") && message.IndexOf("command zone", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (r.kind == "confirm" && r.options.Count == 2 && !string.IsNullOrEmpty(message))
             {
-                title = "Send commander to command zone?";
-                message = null;
-            }
-            else if (r.kind == "confirm" && r.options.Count == 2 && !string.IsNullOrEmpty(message))
-            {
-                // Same plain wording as the yes/no questions asked through the prompt (TableScreen.ShowQuestion).
-                var q = QuestionText.Describe(message, r.options[0].label, r.options[1].label);
+                var q = QuestionText.Describe(message, r.options[0].label, r.options[1].label, about?.name);
                 title = q.Title;
-                message = string.IsNullOrEmpty(q.Detail) ? null : q.Detail;
+                message = q.Detail;
                 r.options[0].label = q.Yes;
                 r.options[1].label = q.No;
             }
+            if ((r.kind == "confirm" || r.kind == "option") && r.options.Count <= 3 && r.options.Count > 0)
+            {
+                var row = Stage.Question(root, title, message);
+                row.name = "Options";
+                foreach (var option in r.options)
+                {
+                    int index = option.index;
+                    var button = Ui.Button(row, Icons.Symbols(option.label), () => session.Reply(ProtocolParser.ReplyIndex(r.requestId, index)), 20);
+                    Stage.Answer(button, index == r.@default || r.options.Count == 1);
+                }
+                return;
+            }
+            var col = Stage.Column(root, about);
             Stage.Title(col, title, message);
 
             switch (r.kind)
@@ -139,16 +146,15 @@ namespace MTGFabric.UI
         // confirm / option: one button per option.
         void BuildOptions(RectTransform col, RequestMessage r)
         {
-            Ui.Size(Ui.Rect(col, "Space"), -1, -1, -1, 1); // push the answers to the bottom
-            var row = Ui.Rect(col, "Options");
-            Ui.HRow(row, 16, 4, TextAnchor.MiddleCenter);
-            Ui.Size(row, -1, 72);
+            var row = Ui.ScrollList(col, "Options", out var scroll);
+            Ui.Size(scroll, -1, 180, 1, 1);
             foreach (var o in r.options)
             {
                 int index = o.index;
                 var b = Ui.Button(row, Icons.Symbols(o.label), () => session.Reply(ProtocolParser.ReplyIndex(r.requestId, index)), 22);
-                Ui.Size(b, Mathf.Max(220, b.GetComponentInChildren<TextMeshProUGUI>().preferredWidth + 60));
-                if (index == r.@default || r.options.Count == 1) Ui.Primary(b); else Theme.Ghost(b);
+                Ui.TableAction(b, index == r.@default || r.options.Count == 1);
+                var label = b.GetComponentInChildren<TextMeshProUGUI>();
+                Ui.Size(b, -1, Mathf.Max(54, label.GetPreferredValues(label.text, 620, 0).y + 18), 1, 0);
             }
         }
 
@@ -307,7 +313,10 @@ namespace MTGFabric.UI
         {
             if (r.options.Count > 0 && r.options.All(o => o.kind == "card" && o.cardId.HasValue)) { BuildCardOrder(col, r); return; }
             var order = r.options.Select(o => o.index).ToList();
-            Ui.Text(col, "First in the list = first / top.", 15, Theme.TextDim);
+            bool triggers = r.options.All(o => o.kind == "ability");
+            var hint = Ui.Text(col, triggers ? "The top ability resolves first. Move abilities up or down to change the order."
+                : "Move items up or down. The top item goes first.", 17, Theme.TextDim);
+            Ui.Size(hint, -1, 32);
             var list = Ui.ScrollList(col, "Order", out _);
             Ui.Size(list.parent.GetComponent<Image>(), -1, -1, -1, 1);
 
@@ -319,10 +328,33 @@ namespace MTGFabric.UI
                     int p = pos;
                     var o = r.options.First(x => x.index == order[p]);
                     var row = Ui.Panel(list, "Row", RowColor);
-                    Ui.Size(row, -1, 40);
+                    Ui.Size(row, -1, triggers ? 98 : 60);
                     Ui.HRow(row.rectTransform, 6, 4);
-                    var t = Ui.Text(row.transform, (p + 1) + ".  " + OptionLabel(o), 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
-                    Ui.Size(t, -1, -1, 1);
+                    var sourceCard = o.cardId.HasValue ? session.FindCard(o.cardId.Value) : null;
+                    string source = sourceCard?.name;
+                    // The source's art leads the row: which creature's trigger this is reads at a glance.
+                    if (sourceCard != null && !sourceCard.faceDown)
+                    {
+                        var thumb = Ui.Round(Ui.Panel(row.transform, "Source", Theme.Background, false));
+                        Ui.Size(thumb, triggers ? 120 : 72, -1);
+                        thumb.gameObject.AddComponent<Mask>();
+                        var art = Ui.Rect(thumb.transform, "Art").gameObject.AddComponent<RawImage>();
+                        Ui.Stretch(art.rectTransform, 1, 1, 1, 1);
+                        art.raycastTarget = false;
+                        art.enabled = false;
+                        CardImages.Instance.Get(sourceCard.name, sourceCard.Printing, tex =>
+                        {
+                            if (art == null) return; // the list was rebuilt meanwhile
+                            art.texture = tex;
+                            art.enabled = tex != null;
+                        }, art: true);
+                    }
+                    string description = o.label ?? "";
+                    if (!string.IsNullOrEmpty(source) && !Names(description, source))
+                        description = source + "  ·  " + description;
+                    var t = Ui.Text(row.transform, (p + 1) + ".  " + Icons.Symbols(description), 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                    Ui.Size(t, 0, -1, 1);
+                    Tooltip.Attach(row, description);
                     var up = Ui.Button(row.transform, "Up", () => { Swap(order, p, p - 1); Rebuild(); }, 14);
                     Ui.Size(up, 60);
                     up.interactable = p > 0;
@@ -333,7 +365,10 @@ namespace MTGFabric.UI
                 }
             }
             Rebuild();
-            AddFooter(col, "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, order)), () => true);
+            var done = AddFooter(col, "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, order)), () => true);
+            if (r.canRemember)
+                AddFooterButton(done.transform.parent, "Done and remember", () => session.Reply(ProtocolParser.Reply(r.requestId,
+                    new JObject { ["indices"] = new JArray(order), ["remember"] = true })));
         }
 
         /// <summary>
@@ -709,8 +744,9 @@ namespace MTGFabric.UI
             {
                 var c = session.FindCard(o.cardId.Value);
                 if (c != null && o.kind == "card" && o.label != c.name) return o.label + "  (" + c.name + ")";
-                // Forge names the plain spell "Mulldrifter - Creature 2 / 2" next to "Evoke {2}{U}…": say what it does.
-                if (c != null && o.kind == "ability" && o.label.StartsWith(c.name + " - ")) return "Cast " + c.name;
+                // Forge names the plain spell "Mulldrifter - Creature 2 / 2" next to "Evoke {2}{U}…": say what it does
+                // (keeping what another card's way of casting it changes, e.g. Dracogenesis: without paying its cost).
+                if (c != null && o.kind == "ability" && StackText.CastLabel(o.label, c.name) is string cast) return cast;
             }
             return o.label;
         }

@@ -143,6 +143,60 @@ namespace MTGFabric.Cards
 
         readonly Dictionary<string, List<CardInfo>> searches = new Dictionary<string, List<CardInfo>>();
 
+        /// <summary>One official ruling (Scryfall's card rulings: Wizards of the Coast's, or Scryfall's own notes).</summary>
+        public sealed class Ruling
+        {
+            public string date, source, text;
+        }
+
+        /// <summary>A card's rulings, newest first. Cached on disk for 30 days; offline, an older copy is used.
+        /// <paramref name="done"/> gets null when there is neither a network answer nor a copy; its second value is
+        /// the day the copy was fetched (so the window can say how fresh it is).</summary>
+        public void Rulings(string cardName, Action<List<Ruling>, DateTime> done)
+        {
+            if (string.IsNullOrEmpty(cardName)) { done(null, default); return; }
+            StartCoroutine(RulingsRoutine(Front(cardName), done));
+        }
+
+        IEnumerator RulingsRoutine(string name, Action<List<Ruling>, DateTime> done)
+        {
+            string dir = Path.Combine(Application.persistentDataPath, "Rulings");
+            Directory.CreateDirectory(dir);
+            string file = Path.Combine(dir, string.Concat(name.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)) + ".json");
+            List<Ruling> Read() => JsonConvert.DeserializeObject<List<Ruling>>(File.ReadAllText(file));
+            if (File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromDays(30))
+            {
+                List<Ruling> cached = null;
+                try { cached = Read(); } catch (Exception) { }
+                if (cached != null) { done(cached, File.GetLastWriteTimeUtc(file)); yield break; }
+            }
+            List<Ruling> fresh = null;
+            string uri = "https://api.scryfall.com/cards/named?format=json&exact=" + UnityWebRequest.EscapeURL(name);
+            using (var req = UnityWebRequest.Get(uri))
+            {
+                yield return Send(req);
+                uri = req.result == UnityWebRequest.Result.Success ? (string)JObject.Parse(req.downloadHandler.text)["rulings_uri"] : null;
+            }
+            if (uri != null)
+                using (var req = UnityWebRequest.Get(uri))
+                {
+                    yield return Send(req);
+                    if (req.result == UnityWebRequest.Result.Success)
+                    {
+                        fresh = new List<Ruling>();
+                        foreach (var r in JObject.Parse(req.downloadHandler.text)["data"] ?? new JArray())
+                            fresh.Add(new Ruling { date = (string)r["published_at"], source = (string)r["source"], text = (string)r["comment"] });
+                        fresh = fresh.OrderByDescending(r => r.date).ToList();
+                        try { File.WriteAllText(file, JsonConvert.SerializeObject(fresh)); } catch (Exception) { }
+                    }
+                }
+            if (fresh != null) { done(fresh, DateTime.UtcNow); yield break; }
+            // Offline or Scryfall unreachable: an older copy is better than nothing.
+            List<Ruling> stale = null;
+            if (File.Exists(file)) try { stale = Read(); } catch (Exception) { }
+            done(stale, stale != null ? File.GetLastWriteTimeUtc(file) : default);
+        }
+
         /// <summary>Every printing of a card (newest first), for choosing its art.</summary>
         public void Printings(string cardName, Action<List<CardInfo>> done)
         {

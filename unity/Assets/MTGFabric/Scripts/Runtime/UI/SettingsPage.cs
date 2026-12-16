@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using MTGFabric.Game;
 using TMPro;
 using UnityEngine;
@@ -13,7 +14,15 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class SettingsPage
     {
-        readonly RectTransform page, list;
+        readonly RectTransform list;
+        readonly ScrollRect scroll;
+        readonly TMP_InputField search;
+        readonly Button clearSearch;
+        readonly SettingsSearch<GameObject> index = new();
+        readonly List<Action> resetRows = new();
+        readonly SettingsReset reset = new(v => Preferences.Volume = v, v => Preferences.Fullscreen = v,
+            v => Preferences.FrameLimit = v, v => Preferences.ShowFps = v, PlayerPrefs.Save);
+        GameObject noMatches;
 
         /// <summary>
         /// The game being played, when Settings is opened from inside a game: changes to passing, auto-pass and the
@@ -26,7 +35,6 @@ namespace MTGFabric.UI
 
         public SettingsPage(RectTransform page)
         {
-            this.page = page;
             var head = Ui.Text(page, "SETTINGS", 30, Theme.Gold, TextAlignmentOptions.MidlineLeft);
             if (Theme.Display != null) head.font = Theme.Display;
             head.characterSpacing = 10;
@@ -35,49 +43,108 @@ namespace MTGFabric.UI
             head.rectTransform.anchorMax = new Vector2(1, 1);
             head.rectTransform.offsetMin = new Vector2(16, -70);
             head.rectTransform.offsetMax = new Vector2(-16, -14);
-            list = Ui.ScrollList(page, "Settings", out var scroll);
+            // Keep the input outside the scrolling rows: async status changes and preference
+            // redraws must not take the caret, lose a partial query, or trigger gameplay keys.
+            var bar = Ui.Anchor(Ui.Rect(page, "Settings search bar"), 0, 1, 0.62f, 1);
+            bar.offsetMin = new Vector2(20, -122);
+            bar.offsetMax = new Vector2(-20, -74);
+            search = MenuScreen.Input(bar, "Search settings by name or category", false);
+            search.name = "Search settings";
+            search.characterLimit = 100;
+            search.richText = false;
+            search.textComponent.richText = false;
+            search.textComponent.fontSize = ((TMP_Text)search.placeholder).fontSize = 18;
+            Ui.Stretch((RectTransform)search.transform, 0, 0, 104, 0);
+            clearSearch = Ui.Button(bar, "Clear", () => search.text = "", 18, "Clear settings search");
+            Theme.Ghost(clearSearch);
+            clearSearch.interactable = false;
+            var clear = Ui.Anchor((RectTransform)clearSearch.transform, 1, 0, 1, 1);
+            clear.offsetMin = new Vector2(-94, 0);
+
+            list = Ui.ScrollList(page, "Settings", out scroll);
             scroll.scrollSensitivity = Ui.ScrollSpeed;
             var view = (RectTransform)list.parent;
-            Ui.Stretch(view, 16, 16, 16, 84);
+            Ui.Stretch(view, 16, 16, 16, 130);
             view.anchorMax = new Vector2(0.62f, 1);
             view.GetComponent<Image>().color = Color.clear;
             var col = list.GetComponent<VerticalLayoutGroup>();
             col.spacing = 8;
             col.childForceExpandHeight = false;
+            search.onValueChanged.AddListener(_ =>
+            {
+                if (reset.Pending.HasValue) { reset.Cancel(); RefreshResetRows(); }
+                ApplySearch();
+                scroll.StopMovement();
+                list.anchoredPosition = Vector2.zero;
+            });
+        }
+
+        void ApplySearch()
+        {
+            clearSearch.interactable = search.text.Length != 0;
+            bool found = index.Apply(search.text, (view, show) => view.SetActive(show));
+            if (noMatches != null) noMatches.SetActive(!found);
+        }
+
+        void Switch(string label, bool on, Action<bool> set, string aliases = "")
+        {
+            Stage.Switch(list, label, on, set);
+            // Stage.Switch appends one row to this list.
+            index.Add(list.GetChild(list.childCount - 1).gameObject, label + " " + aliases);
         }
 
         public void Redraw()
         {
+            // Opening the page or changing another setting never carries an old confirmation forward.
+            reset.Cancel();
+            Draw();
+        }
+
+        void Draw()
+        {
+            index.Clear();
+            resetRows.Clear();
             Ui.Clear(list);
             Section("UPDATES");
-            UpdateRow(false);
-            UpdateRow(true);
+            UpdateRow();
 
             Section("SOUND");
             VolumeSlider("Sound effects");
+            ResetRow(SettingsReset.Section.Sound, "sound",
+                $"Sound effects volume: {Preferences.DefaultVolume:P0}. Your custom sounds are kept.",
+                () => Preferences.Volume != Preferences.DefaultVolume, "audio effects volume");
 
             Section("DISPLAY");
             Segments("Window", new[] { "Window", "Full screen" }, Preferences.Fullscreen ? 1 : 0,
-                i => Preferences.Fullscreen = i == 1);
-            Segments("Frame rate limit", Preferences.FrameLimitNames, Preferences.FrameLimit, i => Preferences.FrameLimit = i);
-            Stage.Switch(list, "Show frames per second", Preferences.ShowFps, x => { Preferences.ShowFps = x; Redraw(); });
+                i => Preferences.Fullscreen = i == 1, "fullscreen windowed");
+            Segments("Frame rate limit", Preferences.FrameLimitNames, Preferences.FrameLimit,
+                i => Preferences.FrameLimit = i, "fps cap framerate performance");
+            Switch("Reduced motion (no shaking, sparks or drifting effects)", Preferences.ReducedMotion,
+                x => { Preferences.ReducedMotion = x; Redraw(); }, "accessibility animations screen shake");
+            Switch("Show frames per second", Preferences.ShowFps,
+                x => { Preferences.ShowFps = x; Redraw(); }, "fps counter diagnostics performance");
+            ResetRow(SettingsReset.Section.Display, "display",
+                $"{(Preferences.DefaultFullscreen ? "Full screen" : "Windowed")}, {Preferences.FrameLimitNames[Preferences.DefaultFrameLimit]} limit, "
+                + $"FPS counter {(Preferences.DefaultShowFps ? "on" : "off")}. Keeps reduced motion.",
+                () => Preferences.Fullscreen != Preferences.DefaultFullscreen || Preferences.FrameLimit != Preferences.DefaultFrameLimit
+                    || Preferences.ShowFps != Preferences.DefaultShowFps, "window fullscreen frame rate fps counter");
 
             Section("ONLINE");
             FirewallRow();
 
             Section("OPPONENTS");
             Segments("Pause after each opponent action", Preferences.SpeedNames, Preferences.OpponentSpeed,
-                i => { Preferences.OpponentSpeed = i; Live?.SetPacing(Preferences.ReadTimeMs); });
+                i => { Preferences.OpponentSpeed = i; Live?.SetPacing(Preferences.ReadTimeMs); }, "speed pacing delay");
 
             Section("PASSING");
-            Stage.Switch(list, "Pass automatically when I have nothing to do", Preferences.AutoPass,
-                x => { Preferences.AutoPass = x; Live?.SetAutoPass(x); Redraw(); });
-            Stage.Switch(list, "Pass right after I cast a spell (hold Ctrl to keep priority)", Preferences.PassAfterCast,
+            Switch("Pass automatically when I have nothing to do", Preferences.AutoPass,
+                x => { Preferences.AutoPass = x; Live?.SetAutoPass(x); Redraw(); }, "autopass auto-pass");
+            Switch("Pass right after I cast a spell (hold Ctrl to keep priority)", Preferences.PassAfterCast,
                 x => { Preferences.PassAfterCast = x; Live?.SetPassAfterCast(x); Redraw(); });
             Note("When you pass to the end of the turn or resolve the whole stack, stop if:");
             var y = Preferences.Yields;
             void Yield(string label, bool on, Action<bool> set) =>
-                Stage.Switch(list, label, on, x => { set(x); Preferences.Yields = y; if (Live != null) Live.SetYieldOptions(y); Redraw(); });
+                Switch(label, on, x => { set(x); Preferences.Yields = y; Live?.SetYieldOptions(y); Redraw(); }, "yield interrupts");
             Yield("An opponent casts a spell", y.opponentSpell, x => y.opponentSpell = x);
             Yield("Creatures attack you", y.attackers, x => y.attackers = x);
             Yield("Something targets you or your permanents", y.targeting, x => y.targeting = x);
@@ -93,8 +160,78 @@ namespace MTGFabric.UI
             LogsRow();
 
             Section("DEVELOPER");
-            Stage.Switch(list, "Developer mode (Test table on the Play page)", Preferences.DevMode,
+            Switch("Developer mode (Test table on the Play page)", Preferences.DevMode,
                 x => { Preferences.DevMode = x; Redraw(); DevModeChanged?.Invoke(); });
+
+            var empty = Ui.Text(list, "No matching settings. Try another term or clear your search.", 19,
+                Theme.TextDim, TextAlignmentOptions.MidlineLeft, "No matching settings");
+            Ui.Size(empty, -1, 64);
+            noMatches = empty.gameObject;
+            RefreshResetRows();
+            ApplySearch();
+        }
+
+        void RefreshResetRows()
+        {
+            foreach (var refresh in resetRows) refresh();
+        }
+
+        void ResetRow(SettingsReset.Section section, string name, string details, Func<bool> hasChanges, string aliases)
+        {
+            var row = Ui.Round(Ui.Panel(list, "Reset " + name + " settings", Theme.Panel));
+            Ui.Size(row, -1, 82);
+            // Only index the options this reset actually changes, not the protected settings in its description.
+            index.Add(row.gameObject, "reset " + name + " settings restore defaults " + aliases);
+            var text = Ui.Text(row.transform, "", 18, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            Ui.Stretch(text.rectTransform, 20, 4, 208, 4);
+
+            Button Place(string label, int left, int right, Action click)
+            {
+                var button = Ui.Button(row.transform, label, () =>
+                {
+                    if (row.isActiveAndEnabled) click();
+                }, 16, "Reset " + name + ": " + label);
+                var rect = Ui.Anchor((RectTransform)button.transform, 1, 0, 1, 1);
+                rect.offsetMin = new Vector2(left, 16);
+                rect.offsetMax = new Vector2(right, -16);
+                return button;
+            }
+
+            Button cancel = null;
+            var request = Place("Reset", -94, -12, () =>
+            {
+                if (!reset.Request(section, hasChanges())) return;
+                RefreshResetRows();
+                cancel.Select();
+            });
+            // Replace the original action with Cancel under the pointer, not Confirm: a double-click cannot reset.
+            var confirm = Place("Reset now", -198, -101, () =>
+            {
+                if (reset.Confirm(section, hasChanges())) Redraw();
+                else RefreshResetRows();
+            });
+            cancel = Place("Cancel", -94, -12, () =>
+            {
+                reset.Cancel();
+                RefreshResetRows();
+                if (request.interactable) request.Select();
+            });
+            Theme.Ghost(request);
+            Ui.Primary(confirm);
+            Theme.Ghost(cancel);
+
+            resetRows.Add(() =>
+            {
+                bool changed = hasChanges();
+                if (!changed && reset.Pending == section) reset.Cancel();
+                bool asking = reset.Pending == section;
+                text.text = (asking ? "Reset " + name + " settings?" : "Default " + name + " settings")
+                    + "\n<size=16>" + details + "</size>";
+                request.gameObject.SetActive(!asking);
+                request.interactable = changed;
+                confirm.gameObject.SetActive(asking);
+                cancel.gameObject.SetActive(asking);
+            });
         }
 
         bool listening;
@@ -103,7 +240,8 @@ namespace MTGFabric.UI
         void SoundTools()
         {
             if (!listening) { Sfx.Reloaded += Redraw; listening = true; }
-            var row = Ui.Round(Ui.Panel(list, "Sound tools", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Sound tools", Theme.Panel));
+            index.Add(row.gameObject, "audio custom sounds mp3 ogg wav open folder reload");
             Ui.Size(row, -1, 60);
             var t = Ui.Text(row.transform, "Your sounds <color=#8A93A6>mp3 · ogg · wav</color>", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
@@ -121,7 +259,8 @@ namespace MTGFabric.UI
         /// <summary>One event: its name and when it plays, whose sound it uses, and a play button.</summary>
         void SoundRow(string id, string name, string when)
         {
-            var row = Ui.Round(Ui.Panel(list, "Sound " + id, new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Sound " + id, Theme.Panel));
+            index.Add(row.gameObject, $"audio preview play {name} {when}");
             Ui.Size(row, -1, 52);
             var t = Ui.Text(row.transform, name + "  <size=15><color=#8A93A6>" + when + "</color></size>", 19, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
@@ -156,7 +295,8 @@ namespace MTGFabric.UI
                 firewallBusy = true;
                 System.Threading.Tasks.Task.Run(() => { firewallOpen = Engine.Firewall.IsOpen(game, java); firewallBusy = false; pendingRedraw = true; });
             }
-            var row = Ui.Round(Ui.Panel(list, "Firewall", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Firewall", Theme.Panel));
+            index.Add(row.gameObject, "Windows firewall network allow friends join host multiplayer");
             Ui.Size(row, -1, 60);
             string state = firewallBusy ? "<color=#8A93A6>checking…</color>"
                 : firewallOpen == true ? "<color=#4CC38A>allowed</color>" : "<color=#E5A04D>not allowed: friends can't join games you host</color>";
@@ -172,6 +312,7 @@ namespace MTGFabric.UI
                     Redraw();
                     System.Threading.Tasks.Task.Run(() => { firewallOpen = Engine.Firewall.Allow(game, java); firewallBusy = false; pendingRedraw = true; });
                 }, 16, "Allow firewall");
+                Theme.Ghost(allow);
                 var art = (RectTransform)allow.transform;
                 Ui.Anchor(art, 0.8f, 0, 1, 1);
                 art.offsetMin = new Vector2(4, 9);
@@ -189,43 +330,42 @@ namespace MTGFabric.UI
             // The updater works in the background; redraw when what it shows changed (progress in 5% steps).
             string u = Engine.Updater.Status + Engine.Updater.Busy + (int)(Engine.Updater.Progress * 20) + Engine.Updater.GameNew + Engine.Updater.EngineNew;
             if (u != shownUpdate) { shownUpdate = u; pendingRedraw = true; }
-            if (pendingRedraw && list.gameObject.activeInHierarchy) { pendingRedraw = false; Redraw(); }
+            if (pendingRedraw && list.gameObject.activeInHierarchy) { pendingRedraw = false; Draw(); }
         }
 
-        /// <summary>One part (game or engine): installed version, what's new, and the Check / Update button.</summary>
-        void UpdateRow(bool engine)
+        void UpdateRow()
         {
-            var row = Ui.Round(Ui.Panel(list, engine ? "Update engine" : "Update game", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
-            Ui.Size(row, -1, 60);
-            string mine = engine ? Engine.Updater.EngineVersion : Engine.Updater.GameVersion;
-            bool isNew = engine ? Engine.Updater.EngineNew : Engine.Updater.GameNew;
-            var latest = engine ? Engine.Updater.Latest?.engine : Engine.Updater.Latest?.game;
-            string state;
-            if (!Engine.Updater.CanUpdate) state = "<color=#8A93A6>updates work in the packaged game</color>";
-            else if (Engine.Updater.Busy && Engine.Updater.Progress > 0 && Engine.Updater.Progress < 1) state = $"<color=#E8B85A>downloading {Engine.Updater.Progress:P0}</color>";
-            else if (isNew) state = $"<color=#E8B85A>new: {latest.version} · {latest.size / (1024 * 1024)} MB</color>";
-            else if (Engine.Updater.Latest != null) state = "<color=#4CC38A>up to date</color>";
-            else state = Engine.Updater.Status != null ? "<color=#E5A04D>" + Engine.Updater.Status + "</color>" : "";
-            if (Engine.Updater.Status != null && Engine.Updater.Status.StartsWith("Installing")) state = "<color=#E8B85A>" + Engine.Updater.Status + "</color>";
-            var t = Ui.Text(row.transform, (engine ? "Engine" : "Game") + $"  <size=15><color=#8A93A6>{mine}</color>   {state}</size>",
-                20, Theme.Text, TextAlignmentOptions.MidlineLeft);
-            t.raycastTarget = false;
-            t.textWrappingMode = TextWrappingModes.NoWrap;
+            var row = Ui.Round(Ui.Panel(list, "Game updates", Theme.Panel));
+            index.Add(row.gameObject, "game engine check for updates download install version restart");
+            Ui.Size(row, -1, 86);
+            var latest = Engine.Updater.Latest;
+            bool available = Engine.Updater.GameNew || Engine.Updater.EngineNew;
+            string state = Engine.Updater.Status;
+            if (!Engine.Updater.CanUpdate) state = "Updates are available in the installed game.";
+            else if (Engine.Updater.Busy)
+            {
+                state = state ?? "Checking...";
+                if (state.StartsWith("Downloading")) state += $"  {Engine.Updater.Progress:P0}";
+            }
+            else if (state == null && available)
+            {
+                long bytes = (Engine.Updater.GameNew ? latest.game.size : 0) + (Engine.Updater.EngineNew ? latest.engine.size : 0);
+                state = $"Update available  /  {bytes / (1024 * 1024)} MB  /  Restarts automatically";
+            }
+            else if (state == null) state = latest != null ? "Up to date" : "Check for updates and install";
+            var t = Ui.Text(row.transform, $"Game  {Engine.Updater.GameVersion}    <size=15>Engine  {Engine.Updater.EngineVersion}</size>\\n" +
+                $"<size=18><color=#EAD2A6>{state}</color></size>", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             Ui.Anchor(t.rectTransform, 0, 0, 0.78f, 1);
             t.rectTransform.offsetMin = new Vector2(20, 0);
             if (!Engine.Updater.CanUpdate) return;
-            var b = Ui.Button(row.transform, isNew ? "Update" : "Check", () =>
-            {
-                if (isNew) _ = Engine.Updater.Install(engine);
-                else _ = Engine.Updater.Check();
-            }, 16, (isNew ? "Update " : "Check ") + (engine ? "engine" : "game"));
-            if (isNew) Ui.Primary(b); else Theme.Ghost(b);
+            var b = Ui.Button(row.transform, "Update", () => _ = Engine.Updater.UpdateAll(), 20, "Update");
+            if (available) Ui.Primary(b); else Theme.Ghost(b);
             b.interactable = !Engine.Updater.Busy;
             var brt = (RectTransform)b.transform;
             Ui.Anchor(brt, 0.8f, 0, 1, 1);
             brt.offsetMin = new Vector2(4, 9);
             brt.offsetMax = new Vector2(-12, -9);
-            if (isNew) Tooltip.Attach(b.GetComponent<Image>(), "<b>Downloads and installs it</b>\n<color=#C9CED8>The game closes and opens again by itself. Your decks and runs are kept.</color>");
+            Tooltip.Attach(b.GetComponent<Image>(), "<b>Checks and installs game and engine updates</b>\n<color=#C9CED8>The game closes and opens again by itself. Your decks and runs are kept.</color>");
         }
 
         string logsStatus;
@@ -233,7 +373,8 @@ namespace MTGFabric.UI
         /// <summary>Collect logs: one zip on the Desktop with every log, to send when something went wrong.</summary>
         void LogsRow()
         {
-            var row = Ui.Round(Ui.Panel(list, "Collect logs", new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Collect logs", Theme.Panel));
+            index.Add(row.gameObject, "collect logs diagnostics crashes bugs zip desktop");
             Ui.Size(row, -1, 60);
             string state = logsStatus ?? (Engine.CrashLog.LastRunCrashed != null
                 ? "<color=#E5A04D>the game didn't close normally last time</color>"
@@ -266,15 +407,18 @@ namespace MTGFabric.UI
 
         void Section(string title)
         {
-            var t = Ui.Text(list, title, 14, Theme.TextDim, TextAlignmentOptions.BottomLeft, "Heading");
-            t.characterSpacing = 10;
-            Ui.Size(t, -1, 40);
+            var t = Ui.Text(list, title, 17, Theme.Hex("#EAD2A6"), TextAlignmentOptions.BottomLeft, "Heading");
+            t.characterSpacing = 5;
+            t.fontStyle = FontStyles.Bold;
+            Ui.Size(t, -1, 44);
+            index.Section(t.gameObject, title);
         }
 
         void Note(string text)
         {
             var t = Ui.Text(list, text, 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
             Ui.Size(t, -1, 34);
+            index.Note(t.gameObject, text);
         }
 
         /// <summary>A labelled row of choices (the menu's segmented style); picking one saves and redraws.</summary>
@@ -284,7 +428,8 @@ namespace MTGFabric.UI
         /// </summary>
         void VolumeSlider(string label)
         {
-            var row = Ui.Round(Ui.Panel(list, "Option " + label, new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Option " + label, Theme.Panel));
+            index.Add(row.gameObject, label + " volume audio mute");
             Ui.Size(row, -1, 60);
             var t = Ui.Text(row.transform, label, 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
@@ -340,23 +485,26 @@ namespace MTGFabric.UI
             {
                 Preferences.Volume = v;
                 value.text = Mathf.RoundToInt(v * 100) + "%";
+                RefreshResetRows();
                 // Hear the new level as you drag (a click now and then, not one per pixel).
                 if (Anim.Now - lastClick > 0.15f) { lastClick = Anim.Now; Sfx.Play("click"); }
             });
         }
 
-        void Segments(string label, string[] options, int selected, Action<int> pick)
+        void Segments(string label, string[] options, int selected, Action<int> pick, string aliases = "")
         {
-            var row = Ui.Round(Ui.Panel(list, "Option " + label, new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+            var row = Ui.Round(Ui.Panel(list, "Option " + label, Theme.Panel));
             Ui.Size(row, -1, 60);
+            index.Add(row.gameObject, label + " " + string.Join(" ", options) + " " + aliases);
+            float split = options.Length > 4 ? .31f : .45f;
             var t = Ui.Text(row.transform, label, 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
             t.rectTransform.anchorMin = new Vector2(0, 0);
-            t.rectTransform.anchorMax = new Vector2(0.45f, 1);
+            t.rectTransform.anchorMax = new Vector2(split, 1);
             t.rectTransform.offsetMin = new Vector2(20, 0);
             t.rectTransform.offsetMax = Vector2.zero;
             var chips = Ui.Rect(row.transform, "Choices");
-            chips.anchorMin = new Vector2(0.45f, 0);
+            chips.anchorMin = new Vector2(split, 0);
             chips.anchorMax = new Vector2(1, 1);
             chips.offsetMin = new Vector2(0, 9);
             chips.offsetMax = new Vector2(-12, -9);

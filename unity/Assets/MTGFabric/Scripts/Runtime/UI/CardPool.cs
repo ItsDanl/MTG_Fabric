@@ -18,6 +18,7 @@ namespace MTGFabric.UI
         readonly Dictionary<int, Vector3> seenAt = new Dictionary<int, Vector3>();
         readonly Dictionary<int, float> beforeHeight = new Dictionary<int, float>();
         readonly HashSet<int> used = new HashSet<int>();
+        readonly Dictionary<Transform, int> nextGridSlot = new Dictionary<Transform, int>();
         readonly RectTransform fxLayer;
         readonly Action<CardState> onHover, onClick;
 
@@ -39,20 +40,26 @@ namespace MTGFabric.UI
 
         readonly System.Collections.Generic.Dictionary<int, Vector3> beforeSlot = new System.Collections.Generic.Dictionary<int, Vector3>();
 
-        public void Begin()
+        public void Begin(Func<RectTransform, RectTransform> visibleAnchor = null)
         {
             before.Clear();
             seenAt.Clear();
             beforeSlot.Clear();
             beforeHeight.Clear();
             used.Clear();
+            nextGridSlot.Clear();
             foreach (var kv in live)
                 if (kv.Value != null)
                 {
-                    before[kv.Key] = kv.Value.FlightPosition;
-                    seenAt[kv.Key] = kv.Value.Motion.position; // where it is drawn (a card leaving starts from there)
+                    // Capture before rows change. A departing visual leaves the mask and
+                    // must start at the page control, never over another player's seat.
+                    var slot = (RectTransform)kv.Value.transform;
+                    var anchor = visibleAnchor?.Invoke(slot);
+                    bool paged = anchor != null && anchor != slot;
+                    before[kv.Key] = paged ? anchor.position : kv.Value.FlightPosition;
+                    seenAt[kv.Key] = paged ? anchor.position : kv.Value.Motion.position + kv.Value.HeldOffset;
                     beforeSlot[kv.Key] = kv.Value.transform.position; // where its slot is (a flying card is elsewhere)
-                    beforeHeight[kv.Key] = kv.Value.CardHeight * kv.Value.Motion.lossyScale.y;
+                    beforeHeight[kv.Key] = kv.Value.CardHeight * kv.Value.Motion.lossyScale.y * kv.Value.HeldScale;
                 }
         }
 
@@ -62,8 +69,24 @@ namespace MTGFabric.UI
             used.Add(id);
             if (!live.TryGetValue(id, out var w) || w == null)
                 live[id] = w = CardWidget.CreateEmpty(parent, id, onHover, onClick);
-            if (w.transform.parent != parent) w.transform.SetParent(parent, false);
-            w.transform.SetAsLastSibling();
+            if (w.transform.parent != parent)
+            {
+                // Off-page battlefield cards must be visible again in their new zone.
+                if (w.transform.parent.TryGetComponent<UnityEngine.UI.GridLayoutGroup>(out _) &&
+                    w.TryGetComponent<CanvasGroup>(out var group))
+                {
+                    group.alpha = 1;
+                    group.blocksRaycasts = true;
+                }
+                w.transform.SetParent(parent, false);
+            }
+            if (parent.TryGetComponent<UnityEngine.UI.GridLayoutGroup>(out _))
+            {
+                nextGridSlot.TryGetValue(parent, out int slot);
+                nextGridSlot[parent] = slot + 1;
+                if (w.transform.GetSiblingIndex() != slot) w.transform.SetSiblingIndex(slot);
+            }
+            else w.transform.SetAsLastSibling();
             w.gameObject.SetActive(true);
             return w;
         }
@@ -256,6 +279,13 @@ namespace MTGFabric.UI
                 }
             }
             if (Mode == Style.Exiled || Mode == Style.Warped || Mode == Style.Dies) { InPlaceStep(local); return; }
+            if (Anim.Reduced)
+            {
+                // Reduced Motion: it fades where it stood instead of flying away (its new zone's count says where).
+                group.alpha = 1f - Mathf.Clamp01(local / 0.25f);
+                if (local >= 0.25f) Destroy(gameObject);
+                return;
+            }
             float pre = Prelude;
             // The prelude: the card reacts where it is.
             if (local < pre)
@@ -270,7 +300,7 @@ namespace MTGFabric.UI
                         SetVeil(k < 0.27f
                             ? new Color(0.6f, 0.04f, 0.04f, 0.7f * (1 - 0.5f * k / 0.27f))
                             : Color.Lerp(new Color(0.6f, 0.04f, 0.04f, 0.35f), new Color(0.04f, 0.03f, 0.04f, 0.58f), Anim.OutCubic((k - 0.27f) / 0.73f)));
-                        transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
+                        transform.position = from + (Anim.Reduced ? Vector3.zero : new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x);
                         transform.localScale = Scaled(Vector3.one * (1f - 0.05f * Anim.OutCubic(k)));
                         break;
                     case Style.Exiled:
@@ -420,7 +450,7 @@ namespace MTGFabric.UI
             {
                 float k = local / Hit;
                 SetVeil(new Color(0.6f, 0.04f, 0.04f, 0.42f * (1 - 0.4f * k)));
-                transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
+                transform.position = from + (Anim.Reduced ? Vector3.zero : new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x);
                 return;
             }
             float drain = Anim.OutCubic(Mathf.Clamp01((local - Hit) / Drain));

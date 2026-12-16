@@ -124,7 +124,12 @@ namespace MTGFabric.Campaign
         {
             while (running)
             {
-                try { NewLinks.Enqueue(new LineLink(listener.AcceptTcpClient())); }
+                try
+                {
+                    var link = new LineLink(listener.AcceptTcpClient());
+                    NewLinks.Enqueue(link);
+                    if (!running) DrainLinks(); // accepted while closing: nobody will take it now
+                }
                 catch (Exception) { if (!running) return; Thread.Sleep(100); }
             }
         }
@@ -133,6 +138,16 @@ namespace MTGFabric.Campaign
         {
             running = false;
             try { listener.Stop(); } catch { }
+            DrainLinks();
+        }
+
+        /// <summary>
+        /// Closes friends' connections that arrived but were never taken (the host closed before the next Pump):
+        /// left open, such a guest waited forever instead of seeing the connection close.
+        /// </summary>
+        void DrainLinks()
+        {
+            while (NewLinks.TryDequeue(out var link)) link?.Dispose();
         }
     }
 }

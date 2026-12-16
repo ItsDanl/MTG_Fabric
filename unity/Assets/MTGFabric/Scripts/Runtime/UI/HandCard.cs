@@ -69,9 +69,39 @@ namespace MTGFabric.UI
             foreach (RectTransform v in widget.Motion) { v.anchoredPosition = Vector2.zero; v.localScale = Vector3.one; }
         }
 
-        bool Lifted => hovered || dragPos != null;
+        bool Lifted => hovered || dragPos != null || PlayHeld;
 
-        void Update() => Apply(1f - Mathf.Exp(-Ease * Anim.Dt));
+        // ------------------------------------------------------------------
+        //  Played: the card stays where you let go of it until Forge answers
+        // ------------------------------------------------------------------
+
+        /// <summary>Counts Forge's answers (the table calls <see cref="Answered"/> on every update from Forge).</summary>
+        static int answers;
+        public static void Answered() => answers++;
+        int answersAtPlay = -1;
+        float holdUntil;
+        bool heldDrag;
+
+        /// <summary>
+        /// Played and waiting for Forge: it stays where it was dropped (or lifted, when clicked) instead of sliding
+        /// back into the hand and then flying out again. Ends at Forge's next answer, or after a second.
+        /// </summary>
+        public bool PlayHeld => answersAtPlay == answers && Anim.Now < holdUntil;
+
+        public void HoldForPlay()
+        {
+            answersAtPlay = answers;
+            holdUntil = Anim.Now + 1f;
+        }
+
+        /// <summary>Not sent after all (the table refused it): back into the hand.</summary>
+        public void ReleasePlay() => holdUntil = 0;
+
+        void Update()
+        {
+            if (heldDrag && !PlayHeld) { heldDrag = false; dragPos = null; } // Forge answered: back to normal
+            Apply(1f - Mathf.Exp(-Ease * Anim.Dt));
+        }
 
         /// <summary>Moves the visuals a fraction of the way to where they should be (1 = snap).</summary>
         void Apply(float t)
@@ -123,7 +153,6 @@ namespace MTGFabric.UI
 
         public void OnEndDrag(PointerEventData e)
         {
-            dragPos = null;
             Held = false;
             foreach (Transform sibling in transform.parent)
             {
@@ -132,9 +161,13 @@ namespace MTGFabric.UI
             }
             if (!InHand(e))
             {
+                // Stays where it was dropped (dragPos kept) until Forge answers; see PlayHeld.
+                HoldForPlay();
+                heldDrag = true;
                 onPlay();
                 return;
             }
+            dragPos = null;
             int index = TargetIndex(e);
             if (index != transform.GetSiblingIndex()) onReorder(index);
         }

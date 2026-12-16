@@ -29,7 +29,31 @@ namespace MTGFabric.UI
     {
         Button button;
         bool over, down;
-        float scale = 1;
+        float scale = 1, sentUntil;
+        CanvasGroup sentGroup;
+
+        /// <summary>
+        /// Instant feedback for an answer sent to Forge: the button stays pressed in and dimmed until Forge's reply
+        /// arrives (<see cref="Answered"/>), at most <paramref name="max"/> seconds. It never claims the action worked:
+        /// it only shows the click was taken.
+        /// </summary>
+        public void Sent(float max = 1.2f)
+        {
+            sentUntil = Anim.Now + max;
+            if (sentGroup == null) sentGroup = Ui.GetOrAdd<CanvasGroup>(gameObject);
+            sentGroup.alpha = 0.78f;
+        }
+
+        /// <summary>Sent and not answered yet: a second click now would answer Forge's next question unseen.</summary>
+        public bool Waiting => sentUntil > 0;
+
+        /// <summary>Forge answered: the button comes back up.</summary>
+        public void Answered()
+        {
+            if (sentUntil <= 0) return;
+            sentUntil = 0;
+            if (sentGroup != null) sentGroup.alpha = 1f;
+        }
 
         void Awake() => button = GetComponent<Button>();
 
@@ -49,12 +73,13 @@ namespace MTGFabric.UI
 
         public void OnPointerUp(PointerEventData e) => down = false;
 
-        void OnDisable() { over = down = false; scale = 1; transform.localScale = Vector3.one; }
+        void OnDisable() { over = down = false; scale = 1; transform.localScale = Vector3.one; Answered(); }
 
         void Update()
         {
+            if (sentUntil > 0 && Anim.Now >= sentUntil) Answered();
             bool live = button == null || button.interactable;
-            float target = !live ? 1 : down ? 0.95f : over ? 1.045f : 1;
+            float target = sentUntil > 0 ? 0.95f : !live ? 1 : down ? 0.95f : over ? 1.045f : 1;
             if (Mathf.Abs(scale - target) < 0.001f) return;
             scale = Mathf.Lerp(scale, target, 1 - Mathf.Exp(-22 * Anim.Dt));
             transform.localScale = new Vector3(scale, scale, 1);
@@ -75,7 +100,7 @@ namespace MTGFabric.UI
         {
             float target = over ? Target : 1;
             if (Mathf.Abs(scale - target) < 0.001f) return;
-            scale = Mathf.Lerp(scale, target, 1 - Mathf.Exp(-18 * Anim.Dt));
+            scale = Anim.Reduced ? target : Mathf.Lerp(scale, target, 1 - Mathf.Exp(-18 * Anim.Dt));
             transform.localScale = new Vector3(scale, scale, 1);
         }
     }
@@ -84,11 +109,12 @@ namespace MTGFabric.UI
     {
         float age = -1, amount;
 
-        public void Play(float a) { amount = a; age = 0; }
+        public void Play(float a) { if (Anim.Reduced) return; amount = a; age = 0; }
 
         void Update()
         {
             if (age < 0) return;
+            if (Anim.Reduced) { transform.localScale = Vector3.one; age = -1; return; }
             age += Anim.Dt;
             const float length = 0.3f;
             float k = Mathf.Clamp01(age / length);
@@ -149,7 +175,7 @@ namespace MTGFabric.UI
             if (age < 0) { group.alpha = 0; return; }
             float e = 1 - (1 - age) * (1 - age) * (1 - age); // ease out
             group.alpha = e;
-            float s = Mathf.Lerp(FromScale, 1, e);
+            float s = Anim.Reduced ? 1f : Mathf.Lerp(FromScale, 1, e); // Reduced Motion: a fade only, no growing
             transform.localScale = new Vector3(s, s, 1);
         }
     }

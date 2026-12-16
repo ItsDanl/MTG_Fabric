@@ -1,7 +1,17 @@
 # Sound licences
 
-One folder per game event; the game plays a random file from the folder (`Sfx` in `Feedback.cs`).
-Your own files in the Sounds folder (Settings > Sounds > Open folder) replace these.
+Your files in the Sounds folder (Settings > Sounds > Open folder) take precedence.
+The game then checks the Table bank before falling back to the legacy event folders listed below.
+
+## MTG Fabric originals
+
+The 33 mono WAV files in `Table/` are original synthetic effects for 23 events.
+Rebuild them from the repository root with `python tools/make-table-sounds.py`.
+The generator uses the Python standard library to shape noise, simulate ringing
+materials, layer impacts and add short reflections. No external samples, music
+or licensed game assets were used to produce those WAVs.
+
+The original coin, dice, victory and defeat clips below remain active by default.
 
 ## Kenney (CC0, https://creativecommons.org/publicdomain/zero/1.0/)
 

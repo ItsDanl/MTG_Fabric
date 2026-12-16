@@ -10,7 +10,7 @@ namespace MTGFabric.EditorTools
     /// Menu: MTG Fabric ▸ Make zip for friends. One click for the whole release:
     ///   1. builds the Windows game (unity/Builds/Windows),
     ///   2. builds the Java bridge (tools/build-bridge.ps1),
-    ///   3. packages everything with its own Java (tools/package-windows.ps1) into dist/MTG-Fabric-&lt;date&gt;.zip,
+    ///   3. packages everything with its own Java and verifies the archives in dist/releases/&lt;run&gt;,
     /// then opens the dist folder. Steps 2–3 run in the background (a few minutes); the Console shows progress.
     /// </summary>
     public static class MakeZip
@@ -57,12 +57,17 @@ namespace MTGFabric.EditorTools
 
             running = true;
             Debug.Log("[MTG Fabric] Zip 2/3 and 3/3: Java bridge, then packaging (a few minutes; Unity stays usable)...");
-            string commands = "& '.\\tools\\build-bridge.ps1'; if ($LASTEXITCODE) { exit $LASTEXITCODE }; & '.\\tools\\package-windows.ps1'";
-            if (publish) commands += "; & '.\\tools\\publish-update.ps1'";
+            var run = System.DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture)
+                + "-" + System.Diagnostics.Process.GetCurrentProcess().Id;
+            var folder = $"'.\\dist\\releases\\{run}'";
+            string commands = "& '.\\tools\\build-bridge.ps1'; if ($LASTEXITCODE) { exit $LASTEXITCODE }; "
+                + $"& '.\\tools\\package-windows.ps1' -RunId {run}; "
+                + $"& '.\\tools\\check-package.ps1' -Dist {folder} -Prepare";
+            if (publish) commands += $"; & '.\\tools\\publish-update.ps1' -Dist {folder}";
             BuildBridge.PowerShell(commands, (code, log) =>
             {
                 running = false;
-                string dist = Path.Combine(BuildBridge.Root, "dist");
+                string dist = Path.Combine(BuildBridge.Root, "dist", "releases", run);
                 if (code != 0)
                 {
                     Debug.LogError("[MTG Fabric] " + (publish ? "Publishing" : "Making the zip") + " FAILED (exit " + code + ").\n" + log);

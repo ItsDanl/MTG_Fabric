@@ -8,6 +8,26 @@ Unity is the screen, and Forge's open-source rules engine handles the rules, car
 > Wizards of the Coast. ©Wizards of the Coast LLC.
 > This project will never have any monetization.
 
+## Updating friends on Windows
+
+Close Unity and double-click **Update friends.cmd**. Press Enter for a fresh build
+or choose **R** to retry the last verified package without including later edits.
+A fresh build compiles the bridge, runs EditMode
+and four PlayMode checks, builds Windows and verifies three ZIPs. Type **YES** at the
+final prompt to publish publicly to GitHub. Enter keeps the build local. Friends use
+**Settings > Update**. Older versions may show **Check** first on the Game row.
+Publishing requires GitHub CLI signed in with `gh auth login`.
+
+From PowerShell in this folder, use `.\tools\release.ps1` for a local build or add
+`-Publish` for a complete release. Use `-Resume <run-id> -Publish` to ship a previously
+verified build or retry an upload without rebuilding. The command prints the run ID.
+Resume uses the original files even if you have since edited the project.
+
+Logs and test reports live in `build/release/<run-id>`. Each build stays in
+`dist/releases/<run-id>` until you remove it. Set `MTGFABRIC_UNITY` to Unity.exe
+if your editor is outside the default install locations. Publishing updates GitHub
+Releases only. It does not commit or push source code.
+
 ## Folder layout
 
 | Folder | What's in it | Do we edit it? |

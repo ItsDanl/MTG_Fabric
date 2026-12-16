@@ -1,0 +1,16 @@
+[metadata]
+Name:Crowded four-player board
+Description:20 identical lands (some tapped), 28 Soldier tokens plus one wearing Bonesplitter, 25 different permanents on one opponent, light boards elsewhere. Every card must stay reachable.
+[state]
+turn=6
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p2life=40
+p3life=40
+p0hand=Lightning Bolt;Swords to Plowshares
+p0battlefield=Forest|Tapped;Forest|Tapped;Forest|Tapped;Forest|Tapped;Forest|Tapped;Forest|Tapped;Forest|Tapped;Forest|Tapped;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier|Tapped;T:w_1_1_soldier|Tapped;T:w_1_1_soldier|Tapped;T:w_1_1_soldier|Tapped;T:w_1_1_soldier|Id:900;Bonesplitter|AttachedTo:900;Plains;Plains;Mountain
+p1battlefield=Llanowar Elves;Birds of Paradise;Grizzly Bears;Serra Angel;Savannah Lions;White Knight;Elite Vanguard;Benalish Marshal;Glorious Anthem;Sol Ring;Arcane Signet;Smothering Tithe;Doubling Season;Rhystic Study;Mystic Remora;Kozilek, the Great Distortion;Sakashima the Impostor;Nissa, Who Shakes the World;Pacifism;Intruder Alarm;Phyrexian Arena;Propaganda;Island;Island|Tapped;Swamp
+p2battlefield=Sakashima the Impostor;Island;Island;Island
+p3battlefield=Nissa, Who Shakes the World;Forest;Forest

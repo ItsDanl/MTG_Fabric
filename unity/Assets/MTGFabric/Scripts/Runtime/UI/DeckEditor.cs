@@ -74,7 +74,11 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Closes the editor without saving (the menu is being reset).</summary>
-        public void Hide() => root.gameObject.SetActive(false);
+        public void Hide()
+        {
+            ParkToolbar(); // Unity rejects reparenting inside the hovered row's OnDisable.
+            root.gameObject.SetActive(false);
+        }
 
         /// <summary>Shows a deck. <paramref name="check"/>: also run Forge's check once the cards are looked up.</summary>
         public void Open(string file, bool check = false, string note = null)
@@ -598,6 +602,9 @@ namespace MTGFabric.UI
         {
             if (statsContent == null || deck == null) return;
             Ui.Clear(statsContent);
+            var bracket = CommanderBracket.Estimate(deck);
+            StatsHead(CommanderBracket.Label(bracket.level).ToUpperInvariant());
+            Ui.Text(statsContent, bracket.reason + "\nEstimates 2-4 from known cards. Check combos, extra turns and intent with your group.", 15, Theme.TextDim);
             var names = deck.Commanders.Concat(deck.Main).SelectMany(e => Enumerable.Repeat(e.Name, e.Count));
             var st = DeckStats.Of(names, CardData.Instance.Cached);
 
@@ -771,12 +778,12 @@ namespace MTGFabric.UI
 
         void SetView(DeckView v)
         {
+            ParkToolbar();
             deckView = v;
             foreach (var kv in viewButtons) kv.Value.color = kv.Key == v ? Theme.PanelActive : Theme.PanelLight;
             list.parent.gameObject.SetActive(v == DeckView.List); // the list's scroll view
             boardViewport.gameObject.SetActive(v == DeckView.Stacks);
             grid.parent.gameObject.SetActive(v == DeckView.Grid);
-            ParkToolbar();
             if (v != DeckView.List) RedrawBoard();
         }
 
@@ -1372,7 +1379,7 @@ namespace MTGFabric.UI
 
         void Close()
         {
-            root.gameObject.SetActive(false);
+            Hide();
             onClose();
         }
 
