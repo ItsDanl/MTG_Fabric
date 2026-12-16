@@ -4258,6 +4258,7 @@ namespace MTGFabric.UI
         // the spotlight. In that case reserve room for the feed under the stack list.
         /// <summary>How far the compact pile rises above the spotlight (its "waiting for" line goes above it).</summary>
         float pileLift;
+        TextMeshProUGUI commanderWaitingLine;
         Vector2 WaitingPosition => new Vector2(0, 6 + pileLift / SpotScale);
 
         void SetPileLift(float lift)
@@ -4266,8 +4267,8 @@ namespace MTGFabric.UI
             pileLift = lift;
             // Details/Compact and resize can reflow the rail without a Forge redraw.
             // Move only the existing label; the session still owns its wording.
-            if (CommanderSeats && spotlight.Find("Waiting") is RectTransform line)
-                line.anchoredPosition = WaitingPosition;
+            if (CommanderSeats && commanderWaitingLine != null && commanderWaitingLine.gameObject.activeSelf)
+                commanderWaitingLine.rectTransform.anchoredPosition = WaitingPosition;
         }
 
         void LayoutStackRail()
@@ -4381,6 +4382,11 @@ namespace MTGFabric.UI
             if (top == null || session.GameOver != null)
             {
                 SendOffSpotlight(s);
+                if (commanderWaitingLine != null)
+                {
+                    commanderWaitingLine.text = "";
+                    commanderWaitingLine.gameObject.SetActive(false);
+                }
                 spotlight.gameObject.SetActive(false);
                 spotlightItemId = -1;
                 StopSourceBeacon();
@@ -4411,9 +4417,12 @@ namespace MTGFabric.UI
                 if (sentOff) wait = Mathf.Max(wait, 0.24f);
                 if (chained) wait = 0f;
                 Anim.Mark("stack");
-                Ui.Clear(spotlight);
+                // The Commander line belongs to the rail, not the latest card. Keep it while the
+                // other children are retired (Destroy leaves inactive children until end of frame).
+                Ui.Clear(spotlight, commanderWaitingLine != null ? commanderWaitingLine.transform : null);
                 BuildSpotlight(s, top, out var w);
                 StackOptions(top);
+                if (commanderWaitingLine != null) commanderWaitingLine.transform.SetAsLastSibling();
                 spotlightSourceId = top.sourceCardId;
                 spotlightIsSpell = StackText.KindOf(top) == StackText.Kind.Spell;
                 if (!fresh)
@@ -4741,12 +4750,15 @@ namespace MTGFabric.UI
         /// </summary>
         void SpotlightWaiting(StateMessage s)
         {
-            var line = spotlight.Find("Waiting") as RectTransform;
-            TextMeshProUGUI t;
-            if (line == null)
+            bool keep = CommanderSeats;
+            var t = commanderWaitingLine;
+            if (t == null && !keep && spotlight.Find("Waiting") is RectTransform existing)
+                t = existing.GetComponent<TextMeshProUGUI>();
+            if (t == null)
             {
                 t = Ui.Text(spotlight, "", 17, Theme.Text, TextAlignmentOptions.Center, "Waiting");
-                line = t.rectTransform;
+                if (keep) commanderWaitingLine = t;
+                var line = t.rectTransform;
                 line.anchorMin = line.anchorMax = new Vector2(0.5f, 1);
                 line.pivot = new Vector2(0.5f, 0);
                 // As wide as the spotlight looks on screen (it is drawn at SpotScale, this line at full size).
@@ -4758,8 +4770,7 @@ namespace MTGFabric.UI
                 t.richText = true;
                 t.raycastTarget = false;
             }
-            else t = line.GetComponent<TextMeshProUGUI>();
-            line.anchoredPosition = WaitingPosition;
+            t.rectTransform.anchoredPosition = WaitingPosition;
             int id = s?.priorityPlayerId ?? -1;
             var who = id >= 0 ? session.FindPlayer(id) : null;
             if (s.stack[0].resolving) t.text = "Resolving  /  " + (s.stack[0].source?.faceDown == true ? "Face-down card" : s.stack[0].source?.name ?? "Effect");
@@ -4769,6 +4780,7 @@ namespace MTGFabric.UI
                 t.text = Icons.Game(Icons.Hourglass, "#E2C275") + " <color=#E2C275><b>You can respond</b></color>  <color=#8A93A6>or pass priority</color>";
             else
                 t.text = Icons.Game(Icons.Hourglass, "#7DD3FC") + " Waiting for <b>" + Short(who.name) + "</b> to respond";
+            if (commanderWaitingLine != null && !t.gameObject.activeSelf) t.gameObject.SetActive(true);
         }
 
         /// <summary>The spotlight is drawn at 70% of its layout size, centred at this share of the screen height.</summary>

@@ -684,11 +684,15 @@ namespace MTGFabric.UI
             if (frame.GetComponent<Mask>() == null) frame.gameObject.AddComponent<Mask>();
         }
 
-        public static void Clear(Transform t)
+        public static void Clear(Transform t) => Clear(t, null);
+
+        internal static void Clear(Transform t, Transform keep)
         {
             for (int i = t.childCount - 1; i >= 0; i--)
             {
-                var child = t.GetChild(i).gameObject;
+                var rt = t.GetChild(i);
+                if (rt == keep) continue;
+                var child = rt.gameObject;
                 child.SetActive(false); // hide now; Destroy happens at end of frame
                 UnityEngine.Object.Destroy(child);
             }

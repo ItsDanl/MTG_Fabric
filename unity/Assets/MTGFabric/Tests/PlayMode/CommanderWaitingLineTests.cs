@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using MTGFabric.Engine;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
@@ -29,12 +30,14 @@ namespace MTGFabric.Tests
             var viewport = (RectTransform)canvas.transform;
             viewport.sizeDelta = new Vector2(1920, 1080);
             var previousPlay = TableScreen.PlayFromHand;
+            var previousCounters = CardWidget.CounterStyles;
+            float previousBusy = Anim.BusyUntil;
             TableScreen table = null;
             try
             {
                 table = new TableScreen(viewport, session, () => { }, () => { });
                 session.Pace = null; // Exercise synchronous redraws without waiting on presentation holds.
-                Push(2);
+                Push(2, count, 100);
                 var original = session.State;
                 var rail = (RectTransform)viewport.Find("Table/Stack");
                 var toggle = rail.Find("Stack details").GetComponent<Button>();
@@ -45,6 +48,14 @@ namespace MTGFabric.Tests
                 Check(true, "East");
                 toggle.onClick.Invoke();
                 Check(false, "East");
+                if (count == 20)
+                {
+                    var scroll = rail.GetComponentInChildren<ScrollRect>();
+                    scroll.verticalNormalizedPosition = 0.35f;
+                    table.Tick();
+                    Check(false, "East");
+                    Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(0.35f).Within(0.01f));
+                }
                 toggle.onClick.Invoke();
                 Check(true, "East");
 
@@ -55,23 +66,70 @@ namespace MTGFabric.Tests
                 if (count == 20) Assert.That(label.rectTransform.anchoredPosition.y, Is.LessThan(tall));
                 Assert.That(session.State, Is.SameAs(original), "no intervening Forge snapshot");
 
-                Push(3);
+                Send(new SelectionMessage { selectableStackIds = { original.stack[1].id } });
+                Check(false, "East"); // Legal stack targets force the list, even with Details off.
+                Send(new SelectionMessage());
+                Check(true, "East");
+
+                Push(3, count, 100);
                 Check(true, "North");
-                Push(4);
+                Push(4, count, 100);
                 Check(true, "West");
-                Push(1);
+                Push(1, count, 100);
                 Check(true, "You can respond");
+
+                // Simulate an inactive same-name child left by Unity's deferred Destroy.
+                var old = new GameObject("Waiting", typeof(RectTransform), typeof(TextMeshProUGUI));
+                old.SetActive(false);
+                old.transform.SetParent(spotlight, false);
+                old.transform.SetAsFirstSibling();
+                old.GetComponent<TextMeshProUGUI>().text = "Old seat";
+                Assert.That(spotlight.Find("Waiting"), Is.SameAs(old.transform));
+
+                Push(2, count, 300, playerTarget: true); // Replace top without changing the stack size.
+                Check(true, "East");
+                toggle.onClick.Invoke();
+                Check(false, "East");
+                toggle.onClick.Invoke();
+                Check(true, "East");
+
+                Send(new LogMessage { entries = { new LogEntry { kind = "LAND", text = "East played a land" } } });
+                Assert.That(FindActive("Targets", spotlight), Is.Not.Null);
+                table.Tick(); // Same-height reflow after an event toast.
+                Check(true, "East");
+                var feed = (RectTransform)viewport.Find("Table/Notices/Events");
+                Assert.That(feed, Is.Not.Null);
+                float pileTop = viewport.rect.height * rail.anchorMin.y + rail.anchoredPosition.y + rail.rect.height;
+                Assert.That(feed.anchoredPosition.y, Is.GreaterThan(pileTop + 40), "toast clears the targeted pile and its waiting line");
+
+                yield return null;
+                Assert.That(old == null, Is.True, "the deferred child has now been destroyed");
+                Check(true, "East");
+
+                Push(3, 2, 500);
+                Check(true, "North");
+                Push(4, 1, 500); // Count changes, but the top item stays the same.
+                Check(true, "West", pileVisible: false);
+                Push(2, 0, 500);
+                Assert.That(FindActive("Waiting", spotlight), Is.Null);
+                Assert.That(label.gameObject.activeSelf, Is.False);
+                Assert.That(label.text, Is.Empty, "closure clears the previous seat");
+                Push(1, 2, 700); // Refill before Unity has destroyed any retiring children.
+                Check(true, "You can respond");
+                yield return null;
+                Check(true, "You can respond");
+                Assert.That(spotlight.Cast<Transform>().Count(child => child.name == "Waiting"), Is.EqualTo(1));
                 Assert.That(connection.Status, Is.EqualTo(ConnectionStatus.Idle));
 
-                void Check(bool compact, string priority)
+                void Check(bool compact, string priority, bool pileVisible = true)
                 {
                     Assert.That(rail.pivot.y, Is.EqualTo(compact ? 0f : 1f));
-                    Assert.That(spotlight.Find("Waiting"), Is.SameAs(label.rectTransform));
+                    Assert.That(FindActive("Waiting", spotlight), Is.SameAs(label.rectTransform));
                     Assert.That(label.raycastTarget, Is.False);
                     StringAssert.Contains(priority, label.text);
                     // Compare against the actual pile top, independent of spotlight entrance animation.
                     float scale = holder.localScale.y;
-                    float lift = compact ? rail.anchoredPosition.y + rail.rect.height - holder.rect.height * scale / 2 : 0;
+                    float lift = compact && pileVisible ? rail.anchoredPosition.y + rail.rect.height - holder.rect.height * scale / 2 : 0;
                     Assert.That(label.rectTransform.anchoredPosition.y, Is.EqualTo(6 + lift / scale).Within(0.01f));
                 }
             }
@@ -79,12 +137,20 @@ namespace MTGFabric.Tests
             {
                 table?.Dispose();
                 TableScreen.PlayFromHand = previousPlay;
+                CardWidget.CounterStyles = previousCounters;
+                Anim.BusyUntil = previousBusy;
                 canvas.SetActive(false);
                 Object.Destroy(canvas);
             }
             yield return null;
 
-            void Push(int priority)
+            void Send(ServerMessage message)
+            {
+                connection.Incoming.Enqueue(message);
+                session.Pump();
+            }
+
+            void Push(int priority, int stackCount, int firstId, bool playerTarget = false)
             {
                 var state = new StateMessage
                 {
@@ -97,16 +163,19 @@ namespace MTGFabric.Tests
                         new PlayerState { id = 4, name = "West", life = 40 }
                     }
                 };
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < stackCount; i++)
                     state.stack.Add(new StackItemState
                     {
-                        id = 100 + i, controllerId = 2, kind = "trigger", text = "Effect " + i,
-                        sourceCardId = 200 + i, source = new CardState { id = 200 + i, faceDown = true }
+                        id = firstId + i, controllerId = 2, kind = "trigger", text = "Effect " + i,
+                        sourceCardId = firstId + i, source = new CardState { id = firstId + i, faceDown = true }
                     });
-                connection.Incoming.Enqueue(state);
-                session.Pump();
+                if (playerTarget) state.stack[0].targetPlayerIds.Add(4);
+                Send(state);
                 Assert.That(session.State, Is.SameAs(state));
             }
         }
+
+        static Transform FindActive(string name, Transform parent) =>
+            parent.Cast<Transform>().SingleOrDefault(child => child.name == name && child.gameObject.activeInHierarchy);
     }
 }
