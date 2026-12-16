@@ -23,5 +23,31 @@ namespace MTGFabric.Tests
             Assert.That(scope, Is.Not.Null);
             Assert.That(scope.Invoke(null, new object[] { view, mode, seats }), Is.EqualTo(expected));
         }
+
+        [TestCase(0, 2)]
+        [TestCase(1, 171)]
+        [TestCase(7, 171)]
+        [TestCase(8, 168)]
+        [TestCase(9, 63)]
+        [TestCase(10, 2)]
+        [TestCase(24, 2)]
+        public void HandAlignmentSpendsOnlySpareSpaceAndResets(int count, int expectedRight)
+        {
+            MethodInfo padding = typeof(TableScreen).GetMethod("HandRightPadding", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(padding, Is.Not.Null);
+            int Right(bool align, float width) => (int)padding.Invoke(null, new object[] { align, count, width });
+
+            // 720p and 1080p both use a 1920-wide logical canvas. Simulate an ultrawide
+            // shrinking to the smallest logical width and leaving/re-entering Focus.
+            const float handWidth = 1090.42f, minimum = handWidth - 10.8f;
+            int wide = Right(true, handWidth + 640);
+            Assert.That(wide, Is.EqualTo(expectedRight));
+            Assert.That(Right(true, minimum), Is.EqualTo(wide));
+            Assert.That(Right(false, handWidth), Is.EqualTo(2));
+            Assert.That(Right(true, handWidth), Is.EqualTo(wide));
+            Assert.That(Right(true, 0), Is.EqualTo(2));
+            if (wide > 2)
+                Assert.That(2 + wide + 171.5f + (count - 1) * 105.35f, Is.LessThanOrEqualTo(minimum));
+        }
     }
 }

@@ -3366,12 +3366,35 @@ namespace MTGFabric.UI
             }
             TaxBadge((RectTransform)commandZone.parent, string.Join(" ", taxes));
 
+            RefreshHand(me);
+        }
+
+        const float HandStep = CardWidget.BaseWidth * HandScale * 0.86f;
+
+        // MiddleCenter moves the fan left by half the extra right padding. Spend only unused
+        // space, never change the card step, and keep the existing two-unit gutters for a full hand.
+        static int HandRightPadding(bool align, int count, float width)
+        {
+            const int gutter = 2;
+            if (!align || count < 1) return gutter;
+            const float right = CommandRight + HandCell + CommandGap;
+            // Refresh is state-driven. Cap slack at AspectScaler's narrowest canvas (less the
+            // hand's two 2-unit margins) so shrinking an ultrawide before the next state is safe.
+            const float narrowest = 1080f * (16f / 9f - 0.01f) - 4 - HandLeft - right;
+            float spare = Mathf.Min(width, narrowest) - 2 * gutter - HandCell - (count - 1) * HandStep;
+            return gutter + Mathf.Clamp(Mathf.FloorToInt(spare), 0, Mathf.RoundToInt(StackRail + HandLeft - right));
+        }
+
+        void RefreshHand(PlayerState me)
+        {
             // Hand: overlapping fan (each card shows ~70% of its width), tighter when it would not fit.
-            float cell = CardWidget.BaseHeight * HandScale, width = myHand.rect.width;
+            float cell = HandCell, width = myHand.rect.width;
             int total = me.hand.Count;
-            float overlapStep = CardWidget.BaseWidth * HandScale * 0.86f;
-            myHand.GetComponent<HorizontalLayoutGroup>().spacing =
-                total <= 1 ? 0 : Mathf.Min(overlapStep - cell, (width - total * cell) / (total - 1));
+            var row = myHand.GetComponent<HorizontalLayoutGroup>();
+            int right = HandRightPadding(view == BoardView.Focus && CommanderSeats, total, width);
+            var pad = row.padding;
+            if (pad.right != right) row.padding = new RectOffset(pad.left, right, pad.top, pad.bottom);
+            row.spacing = total <= 1 ? 0 : Mathf.Min(HandStep - cell, (width - total * cell) / (total - 1));
             bool anyPlayable = me.hand.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable);
             for (int i = 0; i < me.hand.Count; i++)
             {
