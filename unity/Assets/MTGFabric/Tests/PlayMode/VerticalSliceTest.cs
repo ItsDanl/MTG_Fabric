@@ -578,6 +578,7 @@ namespace MTGFabric.Tests
             yield return WaitUntil(() => Session.State.stack.Count == 0 && Session.Prompt?.message.StartsWith("Priority:") == true, 10, "Priority after the counter");
             // Raise the Alarm: two Soldiers enter, six Wardens trigger twice each. Your own triggers pass on their
             // own (the default yield options), so the pile is caught while it is still tall.
+            MTGFabric.Game.Latency.Reset();
             var alarm = Me.hand.First(c => c.name == "Raise the Alarm");
             ClickCardWidget(alarm.id);
             float deadline = Time.realtimeSinceStartup + 20;
@@ -591,6 +592,12 @@ namespace MTGFabric.Tests
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Screenshot("29-long-stack");
             Assert.GreaterOrEqual(tallest, 6, "the Warden triggers");
+            // Then the pile drains: how long the table took to show it, and what each redraw cost.
+            yield return WaitUntil(() => Session.State.stack.Count == 0, 30, "the pile drains");
+            yield return new WaitForSecondsRealtime(1f);
+            Debug.Log("[feel] long stack: " + MTGFabric.Game.Latency.Summary());
+            Debug.Log("[feel] long stack redraw parts: " + MTGFabric.Game.Latency.Sections());
+            Debug.Log("[feel] long stack hold reasons: " + MTGFabric.Game.Latency.Reasons());
 
         }
 

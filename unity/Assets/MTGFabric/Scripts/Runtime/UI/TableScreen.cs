@@ -4057,7 +4057,7 @@ namespace MTGFabric.UI
             }
         }
 
-        string spotlightSignature;
+        string spotlightSignature, spotlightRunKey;
         void RefreshSpotlight(StateMessage s)
         {
             var top = s?.stack.FirstOrDefault();
@@ -4077,6 +4077,11 @@ namespace MTGFabric.UI
                 // in place. Fading out and growing in again for each one left it blank most of the time.
                 bool chained = spotlight.gameObject.activeSelf && spotlightItemId != -1 && !spotlightIsSpell
                     && StackText.KindOf(top) != StackText.Kind.Spell && !s.stack.Any(x => x.id == spotlightItemId);
+                // The same trigger again (the next of twelve Soul Warden triggers): already read once, so it only
+                // swaps and holds a short beat (GDD D86: equivalent objects read as one run, each still shown).
+                string runKey = (top.source?.name ?? "") + "|" + top.controllerId + "|" + top.text;
+                bool repeat = chained && runKey == spotlightRunKey;
+                spotlightRunKey = runKey;
                 spotlightItemId = top.id;
                 spotlightSignature = signature;
                 bool fresh = presented.Add(top.id);
@@ -4129,14 +4134,14 @@ namespace MTGFabric.UI
                 // It arrives big (a showcase you can read), holds a beat, then docks to its place in the spotlight.
                 // Lands at its final size in one eased flight (a second scale step read as an unexplained motion);
                 // the reading time comes after it has landed.
-                float shown = wait + Anim.Flight;
+                float shown = repeat ? 0.1f : wait + Anim.Flight;
                 Anim.Busy(shown);
                 spotlightArrives = Anim.Now + wait + Anim.Flight; // its target arrows grow out as it arrives
                 // Nobody resolves it before you have had time to read it (an opponent passing instantly included).
                 // Your own spell or ability needs no reading time (you chose it): it lands, then may resolve, so your
                 // next decision isn't held back by a pause meant for news.
                 bool mine = session.MyPlayerIds.Contains(top.controllerId);
-                spotlightReadable = Anim.Now + shown + (mine || s.stack.Count > 3 ? 0.12f : 0.42f);
+                spotlightReadable = Anim.Now + shown + (repeat ? 0.12f : mine || s.stack.Count > 3 ? 0.12f : 0.42f);
                 var rt = (RectTransform)w.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
