@@ -147,8 +147,9 @@ namespace MTGFabric.UI
                 100, 0, SpriteMeshType.FullRect, Vector4.one * Border);
         }
 
-        // Idle seats only need a short ownership catch, not four closed window frames.
-        // The active variant adds an opaque 2px rim for the unchanged Graphic Outline.
+        // The top cut groups a remote badge and its piles without boxing in the battlefield.
+        // Its returns span the fixed corner plus 11 of the 38 stretch texels: about 141 of
+        // 446 logical units on the opponent row. The opaque cue rim still owns all four edges.
         public static Color32[] PaintFrame(int seat, bool cue)
         {
             var pixels = new Color32[FrameSize * FrameSize];
@@ -156,7 +157,8 @@ namespace MTGFabric.UI
                 new Color32(83,126,120,255), new Color32(104,96,135,255), new Color32(137,96,93,255),
                 new Color32(87,112,151,255), new Color32(85,124,102,255), new Color32(120,116,104,255),
             };
-            Color32 mark = ownership[Math.Abs(seat % ownership.Length)];
+            int owner = Math.Abs(seat % ownership.Length);
+            Color32 mark = ownership[owner];
             for (int y = 0; y < FrameSize; y++)
             for (int x = 0; x < FrameSize; x++)
             {
@@ -168,8 +170,17 @@ namespace MTGFabric.UI
                 double d = h + Math.Min(0, Math.Max(dx, dy)) - radius;
                 if (d > 0 || d < -2.6) continue;
                 bool ownershipCatch = y > FrameSize - 7 && x >= 14 && x <= 27;
-                if (!cue && !ownershipCatch) continue;
-                pixels[y * FrameSize + x] = ownershipCatch ? mark : new Color32(38, 46, 53, 255);
+                if (cue || ownershipCatch)
+                    pixels[y * FrameSize + x] = ownershipCatch ? mark : new Color32(38, 46, 53, 255);
+                else if (owner != 0 && y >= FrameSize - (Border + 11))
+                {
+                    // Recess the outer lip, with a lightly scuffed, seat-coloured inner edge.
+                    // No fill behind cards, and no header over the local player's creature row.
+                    byte wear = (byte)(101 + (x * 13 + y * 7) % 17);
+                    pixels[y * FrameSize + x] = d > -.75
+                        ? new Color32(4, 9, 13, 204)
+                        : new Color32(mark.r, mark.g, mark.b, wear);
+                }
             }
             return pixels;
         }
