@@ -308,10 +308,15 @@ namespace MTGFabric.UI
         float risePixels = 46f;
         System.Collections.Generic.List<TextMeshProUGUI> rims;
 
-        public static FloatingNumber Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34, float risePixels = 46f)
+        public static FloatingNumber Spawn(RectTransform layer, Vector3 worldPosition, int delta, float size = 34, float risePixels = 46f) =>
+            Spawn(layer, worldPosition, (delta > 0 ? "+" : "") + delta, delta < 0, size, risePixels);
+
+        /// <summary>Any short change, e.g. "+2/+2" on a creature: red-edged when <paramref name="bad"/>, else green.</summary>
+        public static FloatingNumber Spawn(RectTransform layer, Vector3 worldPosition, string label, bool bad, float size = 34, float risePixels = 46f)
         {
+            int delta = bad ? -1 : 1;
             // A bright face with a thick coloured edge (red for damage, green for gain): reads on any card or felt.
-            var t = Ui.Text(layer, (delta > 0 ? "+" : "") + delta, size, delta < 0 ? new Color(1f, 0.93f, 0.88f) : new Color(0.92f, 1f, 0.92f), TextAlignmentOptions.Center, "Life change");
+            var t = Ui.Text(layer, label, size, delta < 0 ? new Color(1f, 0.93f, 0.88f) : new Color(0.92f, 1f, 0.92f), TextAlignmentOptions.Center, "Life change");
             t.fontStyle = FontStyles.Bold;
             // Room for the whole number at any size (a box shorter than the line hid big numbers completely).
             t.rectTransform.sizeDelta = new Vector2(size * 4f, size * 1.6f);

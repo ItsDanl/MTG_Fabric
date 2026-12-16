@@ -93,6 +93,9 @@ namespace MTGFabric.UI
         readonly Dictionary<int, float> graveHold = new Dictionary<int, float>();
         // Life totals held during an effect that removes a card, then changes life.
         readonly Dictionary<int, int> shownLife = new Dictionary<int, int>();
+        // Each creature's last power/toughness seen, so a pump or a shrink shows as "+2/+2" over the card.
+        readonly Dictionary<int, (int p, int t)> lastPt = new Dictionary<int, (int, int)>();
+        readonly List<(int id, string label, bool bad, float at)> ptPops = new List<(int, string, bool, float)>();
         readonly Dictionary<int, TextMeshProUGUI> lifeLabels = new Dictionary<int, TextMeshProUGUI>();
         readonly HashSet<int> handIdsBefore = new HashSet<int>();
         int spotlightItemId = -1;
@@ -840,9 +843,45 @@ namespace MTGFabric.UI
 
         bool wasAsking;
 
+        /// <summary>
+        /// Forge changed a creature's power/toughness (a pump, a counter, an anthem leaving): queue a "+2/+2" over it.
+        /// Shown a moment later, once the layout has put the card in its place.
+        /// </summary>
+        void NotePtChange(CardState c)
+        {
+            if (!c.IsCreature || c.faceDown || !c.power.HasValue || !c.toughness.HasValue) { lastPt.Remove(c.id); return; }
+            var now = (c.power.Value, c.toughness.Value);
+            if (lastPt.TryGetValue(c.id, out var was) && was != now)
+            {
+                int dp = now.Item1 - was.p, dt = now.Item2 - was.t;
+                string Signed(int v) => (v >= 0 ? "+" : "") + v;
+                ptPops.RemoveAll(x => x.id == c.id); // one number per card: the latest change
+                ptPops.Add((c.id, Signed(dp) + "/" + Signed(dt), dp + dt < 0, Time.unscaledTime + 0.15f));
+            }
+            lastPt[c.id] = now;
+        }
+
+        void ShowPtPops()
+        {
+            for (int i = ptPops.Count - 1; i >= 0; i--)
+            {
+                var (id, label, bad, at) = ptPops[i];
+                if (Time.unscaledTime < at) continue;
+                ptPops.RemoveAt(i);
+                var w = pool.Find(id);
+                if (w == null || !w.isActiveAndEnabled) continue;
+                var rt = (RectTransform)w.transform;
+                Vector3 top = rt.TransformPoint(new Vector3(0, rt.rect.height * 0.2f, 0));
+                FloatingNumber.Spawn(noticeLayer, top, label, bad, 30, Anim.Reduced ? 0 : 40).Lasting(1.4f);
+                Juice.Punch(w.transform, Anim.Reduced ? 0 : 0.08f);
+                Sfx.Play(bad ? "damage" : "resolve");
+            }
+        }
+
         public void Tick()
         {
             flash.enabled = Time.time < flashUntil;
+            ShowPtPops();
             AnimateYourMove();
             RefreshGameOver();
             CheckBlock();
@@ -1792,6 +1831,7 @@ namespace MTGFabric.UI
             var w = pool.Get(group[0].id, row);
             HandCard.Detach(w);
             int id = group[0].id;
+            NotePtChange(group[0]);
             if (mine && group[0].IsCreature)
             {
                 if (!w.TryGetComponent<BattlefieldDrag>(out _))

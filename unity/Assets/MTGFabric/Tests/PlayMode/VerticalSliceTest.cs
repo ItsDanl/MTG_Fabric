@@ -674,6 +674,17 @@ namespace MTGFabric.Tests
             CollectionAssert.AreEqual(request.options.Select(o => o.cardId.Value),
                 Session.State.stack.Select(s => s.sourceCardId));
             yield return Screenshot("landfall-stack");
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS"))) yield break;
+            // Let the first trigger resolve: its creature's +2/+2 shows over it.
+            int pumped = Session.State.stack[0].sourceCardId;
+            Session.PressOk();
+            yield return WaitUntil(() => Me.battlefield.Any(c => c.id == pumped && c.power >= 2 && c.toughness >= 3), 10, "pump");
+            yield return new WaitForSecondsRealtime(0.45f);
+            // The real mouse may rest over the hand in this window: its card preview would cover the board.
+            var preview = GameObject.Find("Hover Preview");
+            if (preview != null) preview.SetActive(false);
+            yield return Screenshot("landfall-pump");
+            if (preview != null) preview.SetActive(true);
         }
 
         [UnityTest, Timeout(150000)]
