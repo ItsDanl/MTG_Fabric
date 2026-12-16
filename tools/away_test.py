@@ -162,4 +162,6 @@ one.send({"type": "concedeFor", "seat": 2})
 over = one.wait_for(lambda m: m["type"] == "gameOver", 60)
 check("host conceded for seat 2: game over", over is not None, json.dumps(over)[:200] if over else "")
 
-print("AWAY TEST", "PASSED" if results and all(results.values()) else "FAILED", flush=True)
+passed = bool(results) and all(results.values())
+print("AWAY TEST", "PASSED" if passed else "FAILED", flush=True)
+sys.exit(0 if passed else 1)
