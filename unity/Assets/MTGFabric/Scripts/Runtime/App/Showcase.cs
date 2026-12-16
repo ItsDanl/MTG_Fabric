@@ -18,18 +18,54 @@ namespace MTGFabric.App
     ///   MTGFABRIC_DECK       your deck file (default: the first test deck)
     ///   MTGFABRIC_AI_DECK    the opponent's deck file (default: the second test deck)
     ///   MTGFABRIC_SERVER_PORT  connect to a Forge server the rig already started (instead of starting one)
+    ///   MTGFABRIC_OFFLINE_STANDARD_RIG=1 only connects to the separate IPv4 loopback Standard proof (explicit port/decks).
     ///   MTGFABRIC_THINK      seconds the autopilot waits before each decision (default 0.9: like a quick player)
     /// </summary>
     public static class Showcase
     {
         public static string Board => Environment.GetEnvironmentVariable("MTGFABRIC_SHOWCASE");
-        public static bool Enabled => !string.IsNullOrEmpty(Board);
+        /// <summary>Only the separately started loopback proof can enable this private capture rig.</summary>
+        static string OfflineStandardFlag => Environment.GetEnvironmentVariable("MTGFABRIC_OFFLINE_STANDARD_RIG");
+        public static bool Enabled => OfflineStandardFlag == null ? !string.IsNullOrEmpty(Board)
+            : TryOfflineStandard(out _, out _);
+
+        static bool TryOfflineStandard(out string mine, out string theirs)
+        {
+            mine = Environment.GetEnvironmentVariable("MTGFABRIC_DECK");
+            theirs = Environment.GetEnvironmentVariable("MTGFABRIC_AI_DECK");
+            return OfflineStandardFlag == "1"
+                && int.TryParse(Environment.GetEnvironmentVariable("MTGFABRIC_SERVER_PORT"),
+                    System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int port)
+                && port >= 1 && port <= 65535 && IsLocalList(mine) && IsLocalList(theirs);
+        }
+
+        static bool IsLocalList(string path) => !string.IsNullOrEmpty(path) && Path.IsPathFullyQualified(path)
+            && !path.StartsWith(@"\\", StringComparison.Ordinal) // no UNC or device paths in the fixture
+            && !path.StartsWith("//", StringComparison.Ordinal)
+            && string.Equals(Path.GetExtension(path), ".txt", StringComparison.OrdinalIgnoreCase)
+            && File.Exists(path);
+
         /// <summary>MTGFABRIC_SERVER_PORT: Forge is already running on this port (the rig started it); 0 = start it as usual.</summary>
         public static int Port => int.TryParse(Environment.GetEnvironmentVariable("MTGFABRIC_SERVER_PORT"), out int p) ? p : 0;
 
         /// <summary>The test table this run starts with, or null to show the menu as usual.</summary>
         public static Engine.GameSetup Setup(string root)
         {
+            if (OfflineStandardFlag != null)
+            {
+                // FabricApp connects externally only when Port > 0 and always uses literal 127.0.0.1.
+                // With a malformed flag or missing files, do not fall back to starting Commander.
+                if (!TryOfflineStandard(out string playerDeck, out string aiDeck)) return null;
+                return new Engine.GameSetup
+                {
+                    mode = "Standard",
+                    seats = new List<Engine.GameSetup.Seat>
+                    {
+                        new Engine.GameSetup.Seat { deck = playerDeck, human = true },
+                        new Engine.GameSetup.Seat { deck = aiDeck },
+                    },
+                };
+            }
             if (!Enabled) return null;
             string decks = Path.Combine(root, "bridge", "test-decks");
             string mine = Environment.GetEnvironmentVariable("MTGFABRIC_DECK");
