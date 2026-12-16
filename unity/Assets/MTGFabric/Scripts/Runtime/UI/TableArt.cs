@@ -21,6 +21,22 @@ namespace MTGFabric.UI
         };
 
         static readonly Dictionary<int, Sprite> mats = new Dictionary<int, Sprite>();
+        static readonly Dictionary<int, Texture2D> matSources = new Dictionary<int, Texture2D>();
+
+        internal static bool IsStockMat(int seat, Sprite candidate)
+        {
+            seat = Mathf.Abs(seat) % MatColours.Length;
+            if (!mats.TryGetValue(seat, out var stock) || candidate != stock ||
+                !matSources.TryGetValue(seat, out var source)) return false;
+            if (source == null) return true; // The code-generated built-in seat.
+            if (!source.isReadable) return false;
+            try
+            {
+                return CommanderTableSurface.MatchesStockSamples(seat, source.width, source.height,
+                    i => (Color32)source.GetPixelBilinear((i % 3 + 1) * .25f, (i / 3 + 1) * .25f));
+            }
+            catch (UnityException) { return false; } // Unknown compression/import: keep the original art.
+        }
 
         /// <summary>
         /// A player's playmat: a softly lit rounded area with a dark bevel and a cool double hairline, coloured by seat.
@@ -32,6 +48,7 @@ namespace MTGFabric.UI
             seat = Mathf.Abs(seat) % MatColours.Length;
             if (mats.TryGetValue(seat, out var cached) && cached != null) return cached;
             var custom = Resources.Load<Texture2D>("Mats/Seat" + seat);
+            matSources[seat] = custom;
             if (custom != null)
             {
                 // Painted mats (original art, Resources/Mats): the ornate corners stay whole and the calm middle

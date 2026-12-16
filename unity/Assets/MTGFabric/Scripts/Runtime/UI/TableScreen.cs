@@ -107,6 +107,7 @@ namespace MTGFabric.UI
         sealed class OpponentPanel
         {
             public Image Root;
+            public CommanderTableSurface.Seat Surface;
             public Outline Outline;
             public RectTransform Info;
             /// <summary>Everything under the badge (minimized together in the Windows view).</summary>
@@ -244,7 +245,7 @@ namespace MTGFabric.UI
             var me = Ui.Panel(centre, "My Board", Color.clear).rectTransform; // invisible, but catches drops
             Ui.Anchor(me, 0, HandTop, 1, SeamY - 0.025f, 2);
             myBoard = me;
-            MatUnder(me, 0); // your own playmat (each player has one)
+            mySeatSurface = MatUnder(me, 0); // your own playmat (each player has one)
             myRows = CreateRows(me);
 
             BuildPhaseStrip(centre);
@@ -1038,6 +1039,8 @@ namespace MTGFabric.UI
 
         Image playmat;
         Vector2 playmatFor;
+        CommanderTableSurface.Seat mySeatSurface;
+        bool sharedStone, playmatWasShared;
 
         // Count all rendered seats, including AI and eliminated players whose seats remain on the table.
         static bool UsesOrreryStyle(BoardView view, string mode, int seats) =>
@@ -1049,13 +1052,23 @@ namespace MTGFabric.UI
         {
             bool orreryStyle = UsesOrreryStyle(view, session.Hello?.gameType, session.State?.players?.Count ?? 0);
             if (arrows.UseOrreryTracers != orreryStyle) arrows.UseOrreryTracers = orreryStyle;
+            var stone = orreryStyle ? CommanderTableSurface.Stone : null;
+            bool showSharedStone = stone != null;
+            if (sharedStone != showSharedStone)
+            {
+                sharedStone = showSharedStone;
+                mySeatSurface.UseSharedStone(sharedStone);
+                foreach (var panel in panels.Values) panel.Surface.UseSharedStone(sharedStone);
+            }
             bool on = view == BoardView.Focus;
             if (playmat.gameObject.activeSelf != on) playmat.gameObject.SetActive(on);
             var size = root.rect.size;
             if (!on || size.x < 10 || size.y < 10) return;
-            if (playmat.enabled && Mathf.Abs(size.x - playmatFor.x) < 4 && Mathf.Abs(size.y - playmatFor.y) < 4) return;
+            if (playmat.enabled && playmatWasShared == sharedStone &&
+                Mathf.Abs(size.x - playmatFor.x) < 4 && Mathf.Abs(size.y - playmatFor.y) < 4) return;
             playmatFor = size;
-            playmat.sprite = Theme.Playmat(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y), SeamY, HandTop, zones: false);
+            playmatWasShared = sharedStone;
+            playmat.sprite = stone ?? Theme.Playmat(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y), SeamY, HandTop, zones: false);
             playmat.enabled = true;
         }
 
@@ -1778,7 +1791,8 @@ namespace MTGFabric.UI
         {
             // Each player's own playmat, their badge top-centre (or top-left when wide), their board below it.
             var plate = Ui.Panel(opponentsArea, "Opponent " + playerId, Color.white);
-            plate.sprite = TableArt.Mat(1 + Mathf.Abs(playerId) % 5);
+            int seat = 1 + Mathf.Abs(playerId) % 5;
+            plate.sprite = TableArt.Mat(seat);
             plate.type = Image.Type.Sliced;
             var panel = new OpponentPanel { Root = plate };
             Ui.Size(panel.Root, -1, -1, 1, 1);
@@ -1786,6 +1800,8 @@ namespace MTGFabric.UI
             light.sprite = TableArt.MatLight;
             light.raycastTarget = false;
             Ui.Stretch(light.rectTransform, 6, 6, 6, 6);
+            panel.Surface = new CommanderTableSurface.Seat(plate, light, seat);
+            panel.Surface.UseSharedStone(sharedStone);
             panel.Outline = panel.Root.gameObject.AddComponent<Outline>();
             panel.Outline.effectDistance = new Vector2(2, -2);
             // Their hand as card backs peeking down from the top edge (drawn first: the badge sits over them).
@@ -1930,7 +1946,7 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A player's own playmat under their board (seat 0 is you; custom mats later).</summary>
-        static Image MatUnder(RectTransform board, int seat)
+        static CommanderTableSurface.Seat MatUnder(RectTransform board, int seat)
         {
             var mat = Ui.Panel(board, "Mat", Color.white, false);
             mat.sprite = TableArt.Mat(seat);
@@ -1942,7 +1958,7 @@ namespace MTGFabric.UI
             light.sprite = TableArt.MatLight;
             light.raycastTarget = false;
             Ui.Stretch(light.rectTransform, 6, 6, 6, 6);
-            return mat;
+            return new CommanderTableSurface.Seat(mat, light, seat);
         }
 
         static Vector2 PilesSize(float scale) =>

@@ -4,3 +4,5 @@
 design studio from our own brief: "Astral Table" playmats, one hue per seat). `Default.jpg` (the tabletop under the mats, loaded by `Theme.Playmat`) comes from the same studio and brief.
 No Magic: The Gathering or Arena assets.
 `TableArt.Mat` loads `Seat<n>` and 9-slices it; seats without a picture fall back to the generated mat.
+
+CommanderStone.jpg is original deterministic procedural stone made for MTG Fabric, seed 9272406. It uses no sampled images or external assets.
