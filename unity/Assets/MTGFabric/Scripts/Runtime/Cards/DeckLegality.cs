@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 using MTGFabric.Engine;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -88,6 +89,62 @@ namespace MTGFabric.Cards
                 Checking = false;
                 done();
             }));
+        }
+
+        // This separate, in-memory cache must never make a Standard result playable in the existing Commander menus.
+        static readonly Dictionary<string, (StandardDeckValidation input, StandardDeckValidation.Result result)> standardCache
+            = new Dictionary<string, (StandardDeckValidation, StandardDeckValidation.Result)>();
+
+        /// <summary>Checks one text deck against the installed Forge Standard catalog. Callback runs on the main thread.</summary>
+        public static void CheckStandard(string file, ForgeServerSettings settings, Action<StandardDeckValidation.Result> done)
+        {
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            if (done == null) throw new ArgumentNullException(nameof(done));
+            var engine = new ForgeServerSettings
+            {
+                RootDirectory = settings.RootDirectory, ForgeGuiDirectory = settings.ForgeGuiDirectory,
+                BridgeJar = settings.BridgeJar, JavaExecutable = settings.JavaExecutable,
+            };
+            void Complete(StandardDeckValidation.Result result) => UI.MainThread.Post(() => done(result));
+            void Failed(Exception e) => Complete(StandardDeckValidation.Failure("Could not check Standard: " + e.Message));
+            Task.Run(() =>
+            {
+                try
+                {
+                    var before = StandardDeckValidation.Capture(file, engine);
+                    lock (standardCache)
+                    {
+                        if (before.CanCache && standardCache.TryGetValue(before.File, out var cached) && before.SameInput(cached.input))
+                        {
+                            Complete(cached.result);
+                            return;
+                        }
+                    }
+
+                    ForgeTool.Run(engine, "mtgbridge.DeckCheck", before.Arguments(), line =>
+                    {
+                        try
+                        {
+                            var result = before.ReadReply(line);
+                            if (result.Legal.HasValue)
+                            {
+                                var after = StandardDeckValidation.Capture(before.File, engine);
+                                if (!before.SameInput(after))
+                                    result = StandardDeckValidation.Failure("The deck or installed Forge data changed. Retry the check.");
+                                else if (before.CanCache && after.CanCache)
+                                {
+                                    lock (standardCache) standardCache[before.File] = (before, result);
+                                }
+                            }
+                            Complete(result);
+                        }
+                        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+                        { Failed(e); }
+                    });
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+                { Failed(e); }
+            });
         }
 
         static void Load()
