@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Threading;
 using MTGFabric.Campaign;
 using Newtonsoft.Json;
@@ -250,6 +251,59 @@ namespace MTGFabric.Tests
             Assert.AreEqual(count, returning.View.heroes.Count);
             Assert.AreEqual(count, RunStore.Load(path).heroes.Count);
         }
+
+        [Test]
+        public void AReplacedGuestCannotSpendBufferedActionsAfterASameFrameCheckpoint()
+        {
+            var room = Fixture(RunState.Status.Room);
+            room.room = Encounter.Kinds.Shop;
+            room.current = new Encounter { id = 21, kind = Encounter.Kinds.Battle };
+            foreach (var hero in room.heroes) room.choices[hero.id] = new List<string> { "reroll", "leave" };
+            foreach (var (key, _) in Rooms.Stalls) room.shelves[key] = new List<string> { "Opt" };
+            using var host = Start(room, out int port);
+            using var first = Join(port, Ben);
+            using var second = Join(port, Cam);
+            PumpUntil(host, "both guests to get their shop view", () => first.View != null && second.View != null, first, second);
+
+            var links = HostField<Dictionary<string, LineLink>>(host, "links");
+            var listener = HostField<LobbyListener>(host, "listener");
+            string actorId = links.Keys.First(), oldId = links.Keys.Last();
+            var actor = actorId == Ben ? first : second;
+            var old = oldId == Ben ? first : second;
+            string oldName = room.Hero(oldId).name;
+            var actorLink = links[actorId];
+            var oldLink = links[oldId];
+            using var returning = Join(port, oldId);
+            actor.Send("choose", ("option", "reroll"));
+            old.Send("name", ("name", "Buffered old action"));
+
+            // Wait for all three real TCP messages without pumping. The neighbour's synchronous stock completion
+            // publishes during Pump, so the returning socket takes over while the old link is still in the loop snapshot.
+            var wait = Stopwatch.StartNew();
+            bool Queued() => !actorLink.Incoming.IsEmpty && !oldLink.Incoming.IsEmpty &&
+                listener.NewLinks.TryPeek(out var incoming) && !incoming.Incoming.IsEmpty;
+            while (!Queued() && wait.Elapsed < TimeSpan.FromSeconds(5)) Thread.Sleep(5);
+            Assert.IsTrue(Queued(), "reroll, old action and replacement hello must all be queued");
+            int synchronousLookups = 0;
+            host.FindCards = (_, reply) =>
+            {
+                synchronousLookups++;
+                reply(new List<(string name, string rarity)>());
+            };
+
+            host.Pump();
+            Assert.Greater(synchronousLookups, 0);
+            Assert.AreEqual(1, host.Run.rerolls);
+            Assert.AreNotSame(oldLink, links[oldId], "the reroll checkpoint already switched the guest's link");
+            Assert.AreEqual(oldName, RunStore.Load(path).Hero(oldId).name, "a disposed former link's queued action was ignored");
+
+            returning.Send("name", ("name", "New active action"));
+            PumpUntil(host, "the new owner's legitimate action", () => returning.View?.Hero(oldId)?.name == "New active action", returning);
+            Assert.AreEqual("New active action", RunStore.Load(path).Hero(oldId).name);
+        }
+
+        static T HostField<T>(CampaignHost host, string name) =>
+            (T)typeof(CampaignHost).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(host);
 
         [Test]
         public void RejoinedGuestCannotClaimTheSameRewardAfterHostReload()
