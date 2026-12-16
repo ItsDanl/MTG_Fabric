@@ -29,13 +29,14 @@ namespace MTGFabric.UI
         CardWidget widget;         // its Motion layer holds the visuals (the cell stays where the layout puts it)
         RectTransform handArea;
         Canvas sortCanvas;
-        float fanAngle, fanDrop, shiftX, raise;
+        float fanAngle, restY, shiftX;
         bool hovered;
         Vector2? dragPos;
         Action onPlay;
         Action<int> onReorder;
 
-        public static void Attach(CardWidget widget, RectTransform handArea, int index, int count, Action onPlay, Action<int> onReorder, bool playable = false)
+        public static void Attach(CardWidget widget, RectTransform handArea, int index, int count,
+            Action onPlay, Action<int> onReorder, bool playable = false, bool fitFan = false)
         {
             var h = widget.GetComponent<HandCard>();
             bool fresh = h == null;
@@ -44,18 +45,29 @@ namespace MTGFabric.UI
             h.onPlay = onPlay;
             h.onReorder = onReorder;
             h.widget = widget;
-            h.raise = playable ? 16 : 0; // what you can play stands up a little out of the hand
-            // A true arc: equal angle steps from the middle, each step lower by the square of its distance.
-            float k = index - (count - 1) / 2f;
-            float step = Mathf.Min(4f, 28f / Mathf.Max(1, count));
-            h.fanAngle = -k * step;
-            // The ends dip at most MaxFanDrop px: with a big hand the square used to push the outer cards off screen.
-            float kMax = Mathf.Max(1, (count - 1) / 2f);
-            h.fanDrop = (k / kMax) * (k / kMax) * Mathf.Min(MaxFanDrop, kMax * kMax * step * 0.8f);
+            (h.fanAngle, h.restY) = RestPose(index, count, playable, fitFan);
             if (!fresh) return;
             // Own canvas so a lifted card draws above its neighbours without changing the layout order.
             h.sortCanvas = widget.gameObject.AddComponent<Canvas>();
             widget.gameObject.AddComponent<GraphicRaycaster>();
+        }
+
+        // Equal angle steps, parabolic dip. Change only the visuals, never the hit cells or drag thresholds.
+        static (float angle, float y) RestPose(int index, int count, bool playable, bool fitFan)
+        {
+            float k = index - (count - 1) / 2f;
+            float kMax = Mathf.Max(1, (count - 1) / 2f);
+            // The three-card arc is the last one whose rotated outer corners clear the bottom.
+            // Keep that span in Commander Focus; leave room for the playable lift below the local board.
+            if (fitFan)
+            {
+                float t = k / kMax;
+                return (-4f * t, (playable ? 9f : 0) - 3.2f * t * t);
+            }
+
+            float step = Mathf.Min(4f, 28f / Mathf.Max(1, count));
+            float drop = (k / kMax) * (k / kMax) * Mathf.Min(MaxFanDrop, kMax * kMax * step * 0.8f);
+            return (-k * step, (playable ? 16f : 0) - drop);
         }
 
         /// <summary>The card left the hand: remove the hand behaviour and put the visuals back to neutral.</summary>
@@ -106,7 +118,7 @@ namespace MTGFabric.UI
         /// <summary>Moves the visuals a fraction of the way to where they should be (1 = snap).</summary>
         void Apply(float t)
         {
-            Vector2 pos = dragPos ?? new Vector2(shiftX, Lifted ? HoverLift : raise - fanDrop);
+            Vector2 pos = dragPos ?? new Vector2(shiftX, Lifted ? HoverLift : restY);
             var rot = Quaternion.Euler(0, 0, Lifted ? 0 : fanAngle);
             var scale = Vector3.one * (Lifted ? HoverScale : 1f);
             foreach (RectTransform v in widget.Motion)

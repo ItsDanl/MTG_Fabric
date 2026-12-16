@@ -3570,7 +3570,8 @@ namespace MTGFabric.UI
             float cell = HandCell, width = myHand.rect.width;
             int total = me.hand.Count;
             var row = myHand.GetComponent<HorizontalLayoutGroup>();
-            int right = HandRightPadding(view == BoardView.Focus && CommanderSeats, total, width);
+            bool focusCommander = view == BoardView.Focus && CommanderSeats;
+            int right = HandRightPadding(focusCommander, total, width);
             var pad = row.padding;
             if (pad.right != right) row.padding = new RectOffset(pad.left, right, pad.top, pad.bottom);
             row.spacing = total <= 1 ? 0 : Mathf.Min(HandStep - cell, (width - total * cell) / (total - 1));
@@ -3586,7 +3587,8 @@ namespace MTGFabric.UI
                 group.alpha = anyPlayable && session.HighlightFor(c.id) == CardHighlight.None ? 0.75f : 1f;
                 int handSize = me.hand.Count;
                 HandCard.Attach(widget, (RectTransform)myHand.parent, i, total, () => ClickCard(c),
-                    index => session.ReorderHand(c.id, Mathf.Min(index, handSize - 1)), session.HighlightFor(c.id) == CardHighlight.Playable);
+                    index => session.ReorderHand(c.id, Mathf.Min(index, handSize - 1)),
+                    session.HighlightFor(c.id) == CardHighlight.Playable, fitFan: focusCommander);
             }
         }
 
