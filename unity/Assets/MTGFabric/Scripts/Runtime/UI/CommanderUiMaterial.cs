@@ -9,6 +9,7 @@ namespace MTGFabric.UI
         public const string GrainResource = "Mats/CommanderEnamel";
         const string Layer = "Commander Enamel Grain";
         const float Opacity = 0.04f;
+        const int TileSize = 64;
 
         static Sprite sharedGrain;
         static bool loaded;
@@ -20,6 +21,7 @@ namespace MTGFabric.UI
                 if (!loaded)
                 {
                     sharedGrain = Resources.Load<Sprite>(GrainResource);
+                    if (!CanRepeat(sharedGrain)) sharedGrain = CreateBrushedSwatch();
                     loaded = true;
                 }
                 return sharedGrain;
@@ -29,7 +31,7 @@ namespace MTGFabric.UI
         /// <summary>
         /// Add or update a quiet, non-interactive grain behind a plate's content. Use on flat fills,
         /// not tiny badges; inset must cover the existing cut corners. A null swatch uses the shared
-        /// loose Sprite, and a missing/incompatible swatch leaves the plate completely unchanged.
+        /// authored or built-in tile. An incompatible explicit swatch leaves the plate unchanged.
         /// </summary>
         public static Image Apply(Image plate, Sprite swatch = null, float inset = 6f)
         {
@@ -68,6 +70,54 @@ namespace MTGFabric.UI
             if (plate == null) return;
             var grain = Find(plate);
             if (grain != null) grain.enabled = false;
+        }
+
+        static Sprite CreateBrushedSwatch()
+        {
+            var tex = new Texture2D(TileSize, TileSize, TextureFormat.RGBA32, false)
+            {
+                name = "Commander Matte Grain Tile",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            tex.SetPixels32(BrushedPixels());
+            tex.Apply(false, true);
+            var swatch = Sprite.Create(tex, new Rect(0, 0, TileSize, TileSize), Vector2.one * 0.5f,
+                100f, 0, SpriteMeshType.FullRect);
+            swatch.name = "Commander Matte Grain";
+            swatch.hideFlags = HideFlags.HideAndDontSave;
+            return swatch;
+        }
+
+        static Color32[] BrushedPixels()
+        {
+            var pixels = new Color32[TileSize * TileSize];
+            for (int y = 0; y < TileSize; y++)
+                for (int x = 0; x < TileSize; x++)
+                {
+                    // Uneven micro-grain, not a highlight gradient: packed horizontal samples make
+                    // short scratches and vertical neighbors keep them from looking like stripes.
+                    int brush = (Noise(x - 2, y) + 2 * Noise(x - 1, y) + 3 * Noise(x, y)
+                        + 2 * Noise(x + 1, y) + Noise(x + 2, y)) / 9;
+                    int grain = (6 * brush + Noise(x, y - 1) + Noise(x, y + 1)) / 8;
+                    int alpha = Mathf.Clamp(63 + (grain - 127) * 17 / 10, 8, 175);
+                    pixels[y * TileSize + x] = new Color32(210, 210, 210, (byte)alpha);
+                }
+            return pixels;
+        }
+
+        static int Noise(int x, int y)
+        {
+            // Mask both axes before hashing, so sample neighbors wrap smoothly on the tile edges.
+            unchecked
+            {
+                const int mask = TileSize - 1;
+                uint bits = (uint)((x & mask) | ((y & mask) * TileSize)) + 0x9E3779B9u;
+                bits = (bits ^ (bits >> 16)) * 0x21F0AAADu;
+                bits = (bits ^ (bits >> 15)) * 0x735A2D97u;
+                return (int)((bits ^ (bits >> 15)) & 255);
+            }
         }
 
         static Image Find(Image plate)
