@@ -26,9 +26,10 @@ namespace MTGFabric.Engine
         public readonly ConcurrentQueue<string> Diagnostics = new ConcurrentQueue<string>();
 
         const int PrivateLobbyQueueLimit = 16;
+        const int LobbyAckAwaited = 1, LobbyAckReceived = 2, LobbyChatEnded = 3;
         readonly BlockingCollection<(string line, bool privateLobby)> outgoing =
             new BlockingCollection<(string line, bool privateLobby)>();
-        int queuedPrivateLobby, unreadLobbyChat;
+        int queuedPrivateLobby, unreadLobbyChat, unreadLobbyStatus, lobbyAckState;
         TcpClient client;
         Thread reader, writer;
         volatile ConnectionStatus status = ConnectionStatus.Idle;
@@ -177,16 +178,7 @@ namespace MTGFabric.Engine
                             Close("Unexpected online message in a local Standard game.");
                             return;
                         }
-                        if (parsed is LobbyChatMessage chat)
-                        {
-                            // A long Unity frame or paused editor must not build an unbounded private backlog.
-                            if (Interlocked.Increment(ref unreadLobbyChat) > PrivateLobbyQueueLimit)
-                            {
-                                Interlocked.Decrement(ref unreadLobbyChat);
-                                continue;
-                            }
-                            chat.CountedInTransport = true;
-                        }
+                        if (!AdmitLobbyFrame(parsed)) continue;
                         parsed.ReceivedAt = MTGFabric.Game.Latency.Clock;
                         if (parsed is StateMessage state) state.Line = line;
                         Incoming.Enqueue(parsed);
@@ -200,10 +192,44 @@ namespace MTGFabric.Engine
             }
         }
 
+        bool AdmitLobbyFrame(ServerMessage frame)
+        {
+            switch (frame)
+            {
+                case LobbyChatAckMessage:
+                    // The first exact ACK after this socket's opt-in has its own slot. Neither text nor status
+                    // can displace it, and duplicates cannot fill the queue even with Unity paused.
+                    return Interlocked.CompareExchange(ref lobbyAckState, LobbyAckReceived, LobbyAckAwaited) == LobbyAckAwaited;
+                case LobbyChatMessage chat:
+                    if (Volatile.Read(ref lobbyAckState) != LobbyAckReceived) return false;
+                    if (Interlocked.Increment(ref unreadLobbyChat) > PrivateLobbyQueueLimit)
+                    {
+                        Interlocked.Decrement(ref unreadLobbyChat);
+                        return false;
+                    }
+                    chat.CountedInTransport = true;
+                    return true;
+                case LobbyChatStatusMessage statusFrame:
+                    // Keep the first unread status in wire order; later status frames may be dropped.
+                    if (Volatile.Read(ref lobbyAckState) != LobbyAckReceived ||
+                        Interlocked.CompareExchange(ref unreadLobbyStatus, 1, 0) != 0) return false;
+                    statusFrame.CountedInTransport = true;
+                    return true;
+                case LobbyStartedMessage:
+                case StateMessage:
+                    Interlocked.Exchange(ref lobbyAckState, LobbyChatEnded);
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
         internal void ReleaseLobbyChatFrame(ServerMessage frame)
         {
-            if (frame is LobbyChatMessage chat && chat.CountedInTransport)
-                Interlocked.Decrement(ref unreadLobbyChat);
+            if (frame is not PrivateLobbyChatMessage counted || !counted.CountedInTransport) return;
+            counted.CountedInTransport = false;
+            if (counted is LobbyChatMessage) Interlocked.Decrement(ref unreadLobbyChat);
+            else if (counted is LobbyChatStatusMessage) Interlocked.Exchange(ref unreadLobbyStatus, 0);
         }
 
         void WriteLoop(Stream stream)
@@ -233,6 +259,15 @@ namespace MTGFabric.Engine
 
         /// <summary>Queues one JSON line for sending. Returns false (and sends nothing) if not connected.</summary>
         public bool Send(string jsonLine) => Queue(jsonLine, privateLobby: false);
+
+        internal bool SendLobbyChatOptIn()
+        {
+            if (IsLocalStandard || status != ConnectionStatus.Connected ||
+                Interlocked.CompareExchange(ref lobbyAckState, LobbyAckAwaited, 0) != 0) return false;
+            if (Queue(ProtocolParser.LobbyChatOptIn(), privateLobby: true)) return true;
+            Interlocked.CompareExchange(ref lobbyAckState, 0, LobbyAckAwaited);
+            return false;
+        }
 
         internal bool SendPrivateLobbyChat(string jsonLine) =>
             !IsLocalStandard && Queue(jsonLine, privateLobby: true);
@@ -264,6 +299,7 @@ namespace MTGFabric.Engine
                 if (status == ConnectionStatus.Closed) return;
                 closeReason = reason;
                 status = ConnectionStatus.Closed;
+                Interlocked.Exchange(ref lobbyAckState, LobbyChatEnded);
             }
             localStandard?.Cancel();
             Diagnostics.Enqueue(reason);
