@@ -100,7 +100,9 @@ namespace MTGFabric.UI
         readonly Dictionary<int, TextMeshProUGUI> lifeLabels = new Dictionary<int, TextMeshProUGUI>();
         readonly HashSet<int> handIdsBefore = new HashSet<int>();
         int spotlightItemId = -1;
-        RectTransform spotlightCardHolder;
+        // Building the holder assigns its display identity. Options can invalidate spotlightItemId
+        // to request a redraw without changing which live card the arrow belongs to.
+        (int itemId, RectTransform holder) commanderSpotlightAnchor;
         RectTransform commandZone;
         readonly Dictionary<int, OpponentPanel> panels = new Dictionary<int, OpponentPanel>();
         string lastSides = ""; // which other players were opponents/allies when the boards were last arranged
@@ -4055,9 +4057,10 @@ namespace MTGFabric.UI
         // throughout this frame. A Details row must not stand in for a missing spotlight either.
         void BindCommanderSpotlight(int id)
         {
-            if (id == spotlightItemId && spotlightCardHolder != null && spotlightCardHolder.parent == spotlight
-                && spotlightCardHolder.gameObject.activeInHierarchy)
-                stackAnchors[id] = spotlightCardHolder;
+            var (ownerId, holder) = commanderSpotlightAnchor;
+            if (id == ownerId && holder != null && holder.parent == spotlight
+                && holder.gameObject.activeInHierarchy)
+                stackAnchors[id] = holder;
             else
                 stackAnchors.Remove(id);
         }
@@ -4500,7 +4503,7 @@ namespace MTGFabric.UI
                 }
                 spotlight.gameObject.SetActive(false);
                 spotlightItemId = -1;
-                spotlightCardHolder = null;
+                commanderSpotlightAnchor = default;
                 if (CommanderSeats && top != null) stackAnchors.Remove(top.id);
                 StopSourceBeacon();
                 return;
@@ -4992,7 +4995,7 @@ namespace MTGFabric.UI
 
             // Right column: the card.
             var holder = Ui.Rect(spotlight, "Card");
-            spotlightCardHolder = holder;
+            commanderSpotlightAnchor = (top.id, holder);
             holder.anchorMin = new Vector2(1, 0);
             holder.anchorMax = new Vector2(1, 1);
             holder.pivot = new Vector2(1, 0.5f);

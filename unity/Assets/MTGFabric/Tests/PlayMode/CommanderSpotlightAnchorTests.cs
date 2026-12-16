@@ -73,8 +73,13 @@ namespace MTGFabric.Tests
                 Assert.That(Anchor(200), Is.SameAs(holder));
                 CheckArrow(true);
 
+                // The real UI callback invokes AutoYield -> Changed synchronously before marking
+                // the spotlight for a later repaint. No data has arrived when Details is toggled.
+                CheckYield(250, false);
+                CheckYield(260, true);
+
                 Push(0, 0);
-                Assert.That(Anchor(200), Is.Null);
+                Assert.That(Anchor(260), Is.Null);
                 CheckArrow(false);
                 Push(300, 8, deepTarget: true);
                 var refill = Current(300);
@@ -102,12 +107,49 @@ namespace MTGFabric.Tests
                     return (RectTransform)card;
                 }
 
-                void CheckArrow(bool visible)
+                void CheckYield(int id, bool turnOff)
+                {
+                    const string key = "fixture.trigger";
+                    Push(id, 2, yieldKey: key);
+                    var live = Current(id);
+                    var state = session.State;
+                    var options = spotlight.Cast<Transform>().Single(x => x.name == "Stack Options" && x.gameObject.activeInHierarchy);
+                    options.Find("Yield yield").GetComponent<Button>().onClick.Invoke();
+                    if (turnOff) Assert.That(session.AutoYields.ContainsKey(key), Is.False);
+                    else Assert.That(session.AutoYields[key], Is.EqualTo("yield"));
+                    Assert.That(Current(id), Is.SameAs(live));
+                    CheckArrow(true, live);
+
+                    // The holder, not a stale duplicate or the row, owns the source in both views.
+                    for (int n = 0; n < 2; n++)
+                    {
+                        toggle.onClick.Invoke();
+                        Assert.That(Current(id), Is.SameAs(live));
+                        CheckArrow(true, live);
+                    }
+                    live.gameObject.SetActive(false);
+                    toggle.onClick.Invoke();
+                    Assert.That(Anchor(id), Is.Null);
+                    CheckArrow(false);
+                    live.gameObject.SetActive(true);
+                    toggle.onClick.Invoke();
+                    Assert.That(Current(id), Is.SameAs(live));
+                    CheckArrow(true, live);
+                    Assert.That(session.State, Is.SameAs(state), "no answer from the idle transport");
+                }
+
+                void CheckArrow(bool visible, RectTransform source = null)
                 {
                     // One enabled halo/core pair, or none. Disabled ribbons may be retained for reuse.
                     var arrows = layer.GetComponentsInChildren<ArrowGraphic>().Where(x => x.isActiveAndEnabled).ToArray();
                     Assert.That(arrows.Length, Is.EqualTo(visible ? 2 : 0));
                     Assert.That(arrows.All(x => !x.raycastTarget), Is.True);
+                    if (source == null) return;
+                    var from = typeof(ArrowGraphic).GetField("from", BindingFlags.NonPublic | BindingFlags.Instance);
+                    Assert.That(from, Is.Not.Null);
+                    Vector2 expected = layer.InverseTransformPoint(source.TransformPoint(source.rect.center));
+                    foreach (var arrow in arrows)
+                        Assert.That(((Vector2)from.GetValue(arrow) - expected).sqrMagnitude, Is.LessThan(0.0001f));
                 }
 
                 void CheckCompact()
@@ -128,7 +170,7 @@ namespace MTGFabric.Tests
             }
             yield return null;
 
-            void Push(int top, int count, bool deepTarget = false)
+            void Push(int top, int count, bool deepTarget = false, string yieldKey = null)
             {
                 var state = new StateMessage { turn = 2, phase = "MAIN1", activePlayerId = 2, priorityPlayerId = 1 };
                 for (int seat = 1; seat <= seats; seat++)
@@ -142,6 +184,7 @@ namespace MTGFabric.Tests
                         id = top + i, controllerId = 2, kind = "trigger", text = "Effect " + i,
                         sourceCardId = top + i, source = new CardState { id = top + i, faceDown = true }
                     });
+                if (yieldKey != null) state.stack[0].yieldKey = yieldKey;
                 if (deepTarget) state.stack[0].targetStackIds.Add(top + count - 1);
                 else if (count > 0) state.stack[0].targetPlayerIds.Add(1);
                 connection.Incoming.Enqueue(state);
