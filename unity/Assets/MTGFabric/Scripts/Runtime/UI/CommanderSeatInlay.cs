@@ -28,6 +28,8 @@ namespace MTGFabric.UI
             rt.anchorMax = Vector2.one;
             rt.offsetMin = new Vector2(44, -60);
             rt.offsetMax = Vector2.zero;
+            // The gold turn cut reaches ten units into the face. Keep it and the seams unbrushed.
+            CommanderUiMaterial.Apply(image, inset: 11f);
         }
 
         // Preserve the original Life object's outline, flashes, numeric animation and hit behaviour.
@@ -95,8 +97,8 @@ namespace MTGFabric.UI
                 int edge = Math.Min(Math.Min(dx, dy), dx + dy - (name ? 2 : 8)); // cut corners
                 if (edge < 0) continue;
 
-                // Cool upper reflection, charcoal lower bevel, then a fine brushed grain.
-                int light = 14 * y / h + ((x * 17 + y * 43) % 7) / 3 + (y * 13 % 3);
+                // Flat enamel under the names; the shared tile supplies the grain. Preserve the life plate's paint.
+                int light = name ? 8 : 14 * y / h + ((x * 17 + y * 43) % 7) / 3 + (y * 13 % 3);
                 var paint = low
                     ? new Color32((byte)(98 + 3 * light), (byte)(12 + light), (byte)(22 + light), 255)
                     : new Color32((byte)(9 + light), (byte)(17 + light), (byte)(28 + 2 * light), 255);
