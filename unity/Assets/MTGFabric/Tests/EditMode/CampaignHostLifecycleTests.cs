@@ -100,7 +100,9 @@ namespace MTGFabric.Tests
                 this.link = link;
                 this.allowSaveFailure = allowSaveFailure;
             }
+            public bool Open => link.Open;
             public string Problem { get; private set; }
+            public readonly List<string> Messages = new List<string>();
             public string HeroId { get; private set; }
             public RunState View { get; private set; }
 
@@ -116,7 +118,9 @@ namespace MTGFabric.Tests
                 while (link.Incoming.TryDequeue(out string line))
                 {
                     var message = JObject.Parse(line);
-                    switch ((string)message["type"])
+                    string type = (string)message["type"];
+                    Messages.Add(type);
+                    switch (type)
                     {
                         case "welcome": HeroId = (string)message["heroId"]; break;
                         case "run": View = message["run"].ToObject<RunState>(); break;
@@ -202,6 +206,49 @@ namespace MTGFabric.Tests
             Assert.AreEqual("External restore", RunStore.Load(path).Hero(HostId).name);
             Assert.AreEqual("Ana", ben.View.Hero(HostId).name, "the guest still has the last published state");
             StringAssert.Contains("paused", ben.Problem);
+        }
+
+        [Test]
+        public void AStaleHostDoesNotWelcomeAReplacementForTheGuestsSavedIdentity()
+        {
+            var oldLobby = Fixture(RunState.Status.Lobby);
+            oldLobby.heroes.RemoveAll(hero => hero.id == Ben);
+            using var stale = Start(oldLobby, out int port);
+            var current = Fixture(RunState.Status.Map);
+            current.joinCode = code;
+            RunStore.Save(current, path);
+            string before = File.ReadAllText(path);
+
+            // The client remembers Ben; the old lobby would allocate a different id, but must not tell it to.
+            using var guest = Join(port, Ben, allowSaveFailure: true);
+            PumpUntil(stale, "the stale lobby to give a failure and close the unaccepted connection",
+                () => guest.Problem != null && !guest.Open, guest);
+            Assert.IsNull(guest.HeroId, "a rejected welcome must not overwrite the client's saved seat");
+            Assert.IsNull(guest.View, "no uncommitted lobby may be sent to the guest");
+            CollectionAssert.AreEqual(new[] { "error" }, guest.Messages);
+            Assert.AreEqual(before, File.ReadAllText(path));
+            Assert.IsNotNull(RunStore.Load(path).Hero(Ben), "the durable session still has the actual returned hero");
+        }
+
+        [Test]
+        public void NewAndReturningGuestsReceiveWelcomeBeforeTheirCommittedRun()
+        {
+            using var host = Start(Fixture(RunState.Status.Lobby), out int port);
+            using var newcomer = Join(port, null);
+            PumpUntil(host, "the new guest to see their saved lobby", () => newcomer.View != null, newcomer);
+            string id = newcomer.HeroId;
+            Assert.IsNotNull(id);
+            CollectionAssert.AreEqual(new[] { "welcome", "run" }, newcomer.Messages.Take(2));
+            Assert.IsNotNull(RunStore.Load(path).Hero(id));
+            Assert.IsNotNull(newcomer.View.Hero(id));
+            int count = newcomer.View.heroes.Count;
+
+            using var returning = Join(port, id);
+            PumpUntil(host, "the guest to get the same reserved seat back", () => returning.View != null, returning);
+            Assert.AreEqual(id, returning.HeroId);
+            CollectionAssert.AreEqual(new[] { "welcome", "run" }, returning.Messages.Take(2));
+            Assert.AreEqual(count, returning.View.heroes.Count);
+            Assert.AreEqual(count, RunStore.Load(path).heroes.Count);
         }
 
         [Test]
