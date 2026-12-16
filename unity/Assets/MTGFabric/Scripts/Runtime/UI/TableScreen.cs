@@ -1085,7 +1085,9 @@ namespace MTGFabric.UI
         {
             bool orreryStyle = UsesOrreryStyle(view, session.Hello?.gameType, session.State?.players?.Count ?? 0);
             if (arrows.UseOrreryTracers != orreryStyle) arrows.UseOrreryTracers = orreryStyle;
-            var backdrop = orreryStyle ? CommanderTableSurface.Backdrop(Preferences.CommanderBackdrop) : null;
+            var backdrop = orreryStyle
+                ? CommanderTableSurface.Backdrop(CommanderDeckBackdrop.Resolve(session, Preferences.CommanderBackdrop))
+                : null;
             bool showSharedStone = backdrop != null;
             if (sharedStone != showSharedStone)
             {

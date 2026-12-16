@@ -191,7 +191,7 @@ namespace MTGFabric.UI
             var list = MyDecks();
             bool selected = myDeck != null && list.Contains(myDeck);
             if (!selected || !commanderPaint || mine == null || !mine.connected || mine.ai)
-                session.LocalDeckBackdrop = null;
+                session.ClearLocalLobbyBackdrop();
             if (!selected)
             {
                 string last = PlayerPrefs.GetString("MyDeck", null);
@@ -233,14 +233,19 @@ namespace MTGFabric.UI
 
         void SendDeck(string file)
         {
-            if (session != null) session.LocalDeckBackdrop = null;
+            session?.ClearLocalLobbyBackdrop();
+            var slots = commanderPaint ? CommanderDeckBackdrop.Local : null;
+            bool sameHostSlot = slots?.TakeInitialHostSlot(session, file) == true;
+            if (slots == null && session != null) session.LocalHostDeckSlot = null;
             try
             {
                 var model = DeckModel.Load(file);
-                bool sent = session?.SendLobbyDeck(File.ReadAllText(file), model.Name,
-                    model.Commanders.FirstOrDefault()?.Name, CommanderBracket.Estimate(model).level) == true;
-                if (commanderPaint)
-                    CommanderDeckBackdrop.Local.BindLobby(session, shown, file, sent);
+                string deckText = File.ReadAllText(file);
+                string commander = model.Commanders.FirstOrDefault()?.Name;
+                int bracket = CommanderBracket.Estimate(model).level;
+                double beforeSend = Latency.Clock;
+                bool sent = session?.SendLobbyDeck(deckText, model.Name, commander, bracket) == true;
+                if (sent) slots?.BindLobby(session, shown, file, model.Name, sent, beforeSend, sameHostSlot);
             }
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
         }

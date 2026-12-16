@@ -175,43 +175,182 @@ namespace MTGFabric.Tests
             }
         }
 
+        static LobbyMessage Lobby(double at, string name, int own = 2, bool connected = true, bool ready = false)
+        {
+            var message = new LobbyMessage { ReceivedAt = at, mode = "Commander", you = own };
+            message.seats.Add(new LobbySeat { seat = 1, connected = true, deckName = "Copper Finch" });
+            message.seats.Add(new LobbySeat { seat = 2, connected = true, deckName = "Copper Finch" });
+            message.seats.Add(new LobbySeat { seat = 3, ai = true });
+            var me = message.seats.First(s => s.seat == own);
+            me.deckName = name;
+            me.connected = connected;
+            me.ready = ready;
+            return message;
+        }
+
+        const System.Reflection.BindingFlags InstancePrivate = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic;
+        static void ApplyLobby(GameSession target, LobbyMessage lobby) =>
+            typeof(GameSession).GetMethod("Apply", InstancePrivate).Invoke(target, new object[] { lobby });
+
+        void Queue(LobbyMessage lobby, string file, string name, bool sent, double at, bool fromSetup = false) =>
+            typeof(CommanderDeckBackdrop).GetMethod("BindLobby", InstancePrivate)
+                .Invoke(slots, new object[] { session, lobby, file, name, sent, at, fromSetup });
+
+        bool TakeHostSlot(string file) =>
+            (bool)typeof(CommanderDeckBackdrop).GetMethod("TakeInitialHostSlot", InstancePrivate)
+                .Invoke(slots, new object[] { session, file });
+
         [Test]
-        public void LobbyUsesOnlyItsOwnSuccessfulCurrentSubmissionAndClearsStaleChoices()
+        public void EditorEquipAndInheritArePendingUntilSaveAndReopenDropsDrafts()
+        {
+            var edit = new CommanderDeckBackdrop.EditChoice();
+            edit.Open(false, Mat.Astral);
+            Assert.IsNull(edit.Selected);
+            Assert.IsFalse(edit.Select(Mat.Stone), "unsaved, demo, or nonlocal copy");
+            edit.Open(true, null);
+            Assert.IsTrue(edit.Select(Mat.Astral));
+            Assert.IsTrue(edit.Dirty);
+            Assert.IsNull(slots.Read(Mine));
+            Assert.IsTrue(slots.Saved(Mine, Mine, true, false, edit.Dirty, edit.Selected));
+            edit.Open(true, Open().Read(Mine));
+            Assert.AreEqual(Mat.Astral, edit.Saved);
+            Assert.IsFalse(edit.Dirty);
+            Assert.IsTrue(edit.Select(null));
+            Assert.IsTrue(edit.Dirty);
+            Assert.AreEqual(Mat.Astral, slots.Read(Mine)); // hasn't been saved yet
+            edit.Open(true, slots.Read(Mine));
+            Assert.IsFalse(edit.Dirty);
+            Assert.AreEqual(Mat.Astral, edit.Selected);
+            Assert.IsTrue(edit.Select(null));
+            Assert.IsTrue(slots.Saved(Mine, Mine, true, false, edit.Dirty, edit.Selected));
+            Assert.IsNull(Open().Read(Mine));
+        }
+
+        [Test]
+        public void FailedRenameWriteLeavesSourceChoiceAndKeepsEditorDraftForRetry()
         {
             slots.Set(Mine, Mat.Astral);
-            var lobby = new LobbyMessage { mode = "Commander", you = 2 };
-            lobby.seats.Add(new LobbySeat { seat = 1, connected = true, deckName = "Copper Finch" });
-            lobby.seats.Add(new LobbySeat { seat = 2, connected = true });
-            lobby.seats.Add(new LobbySeat { seat = 3, ai = true });
-            var current = typeof(GameSession).GetProperty("Lobby");
-            current.SetValue(session, lobby);
-            string before = JsonConvert.SerializeObject(lobby);
-            slots.BindLobby(session, lobby, Other, true);
-            Assert.AreEqual("stone", Resolve(), "opponent deck name is not a local ID");
-            slots.BindLobby(session, lobby, Mine, true);
+            string source = prefs.Keys.Single();
+            var failing = new CommanderDeckBackdrop(Folder,
+                key => prefs.TryGetValue(key, out var id) ? id : null, (key, id) =>
+                {
+                    Assert.AreNotEqual(source, key, "the original is not deleted after the failed write");
+                    throw new UnityEngine.PlayerPrefsException("test-only store failure");
+                });
+            var edit = new CommanderDeckBackdrop.EditChoice();
+            edit.Open(true, slots.Read(Mine));
+            edit.Select(Mat.Stone);
+            Assert.IsFalse(failing.Saved(Mine, Other, false, true, edit.Dirty, edit.Selected));
+            Assert.AreEqual(Mat.Astral, slots.Read(Mine));
+            Assert.IsNull(slots.Read(Other));
+            edit.RetainAfterFailure(Mat.Stone);
+            Assert.IsTrue(edit.Failed);
+            Assert.IsTrue(edit.Dirty);
+            Assert.AreEqual(Mat.Stone, edit.Selected);
+            Assert.IsTrue(slots.Saved(Mine, Other, false, true, edit.Dirty, edit.Selected));
+            edit.Open(true, slots.Read(Other));
+            Assert.IsFalse(edit.Failed || edit.Dirty);
+            Assert.AreEqual(Mat.Stone, slots.Read(Other));
+            Assert.IsNull(slots.Read(Mine));
+        }
+
+        [Test]
+        public void GuestWaitsForNewerOwnSeatEchoBeforePaintAndRejectsStaleOrFailedSends()
+        {
+            slots.Set(Mine, Mat.Astral);
+            var before = Lobby(1, "Old deck");
+            ApplyLobby(session, before);
+            string wire = JsonConvert.SerializeObject(before);
+            Queue(before, Mine, "Copper Finch", true, at: 3);
+            Assert.AreEqual("stone", Resolve(), "queued isn't received");
+            Assert.AreEqual(wire, JsonConvert.SerializeObject(before), "source lobby message wasn't modified");
+            ApplyLobby(session, Lobby(2, "Copper Finch"));
+            Assert.AreEqual("stone", Resolve(), "a packet received before the send isn't confirmation");
+            ApplyLobby(session, Lobby(3, "Copper Finch"));
+            Assert.AreEqual("stone", Resolve(), "equal-time receive is uncertain");
+            ApplyLobby(session, Lobby(4, "Copper Finch", ready: true));
+            Assert.AreEqual("stone", Resolve(), "a changed deck is acknowledged not ready");
+            var ownEcho = Lobby(5, "Copper Finch");
+            ApplyLobby(session, ownEcho);
             Assert.AreEqual("astral", Resolve());
-            Assert.AreEqual(before, JsonConvert.SerializeObject(lobby));
-            slots.BindLobby(session, lobby, Other, false);
+            ApplyLobby(session, Lobby(6, "Copper Finch", ready: true));
+            Assert.AreEqual("astral", Resolve());
+            Queue(ownEcho, Mine, "Copper Finch", true, at: 7); // mismatched latest lobby object
             Assert.AreEqual("stone", Resolve());
-            slots.BindLobby(session, lobby, Mine, true);
-            current.SetValue(session, new LobbyMessage());
-            slots.BindLobby(session, lobby, Mine, true);
-            Assert.AreEqual("stone", Resolve(), "stale lobby");
-            current.SetValue(session, lobby);
-            foreach (Action invalidate in new Action[] { () => lobby.seats[1].ai = true,
-                () => lobby.seats[1].connected = false, () => lobby.mode = "Overlord",
-                () => lobby.you = -1, () => lobby.seats.RemoveAt(2) })
+            var now = Lobby(8, "Other");
+            ApplyLobby(session, now);
+            Queue(now, Mine, "Copper Finch", false, 9);
+            ApplyLobby(session, Lobby(10, "Copper Finch"));
+            Assert.AreEqual("stone", Resolve());
+        }
+
+        [TestCase("same-name")]
+        [TestCase("repeated-in-flight")]
+        [TestCase("seat-changed")]
+        [TestCase("disconnected")]
+        [TestCase("too-few")]
+        [TestCase("not-commander")]
+        public void AmbiguousAuthorityAlwaysInherits(string condition)
+        {
+            slots.Set(Mine, Mat.Astral);
+            var before = Lobby(1, condition == "same-name" ? "Copper Finch" : "Before");
+            ApplyLobby(session, before);
+            Queue(before, Mine, "Copper Finch", true, 2);
+            if (condition == "repeated-in-flight")
             {
-                slots.BindLobby(session, lobby, Mine, true);
-                Assert.AreEqual("astral", Resolve());
-                invalidate();
-                slots.BindLobby(session, lobby, Mine, true);
-                Assert.AreEqual("stone", Resolve());
-                lobby.seats[1].ai = false;
-                lobby.seats[1].connected = true;
-                lobby.mode = "Commander";
-                lobby.you = 2;
+                Queue(before, Other, "Different", true, 2.1);
+                Queue(before, Mine, "Copper Finch", true, 2.2);
             }
+            var echoed = Lobby(3, "Copper Finch", condition == "seat-changed" ? 1 : 2,
+                connected: condition != "disconnected");
+            if (condition == "too-few") echoed.seats.RemoveAt(2);
+            if (condition == "not-commander") echoed.mode = "Overlord";
+            ApplyLobby(session, echoed);
+            Assert.AreEqual("stone", Resolve());
+        }
+
+        [Test]
+        public void ExactHostSetupSlotCanRetainChoiceWithoutUnrelatedNameEcho()
+        {
+            slots.Set(Mine, Mat.Astral);
+            var setup = GameSetup.Commander(Mine, new[] { Other }, 1);
+            slots.BindLocal(session, setup);
+            Assert.AreEqual("stone", Resolve(), "no lobby identity yet");
+            Assert.IsFalse(TakeHostSlot(Other));
+            Assert.IsFalse(TakeHostSlot(Mine), "first different slot consumed the exemption");
+            slots.BindLocal(session, setup);
+            Assert.IsTrue(TakeHostSlot(Mine), "opaque setup slot matches exactly");
+            Assert.IsFalse(TakeHostSlot(Mine), "never applies to a later ambiguous submission");
+            var before = Lobby(1, "Copper Finch", own: 1);
+            ApplyLobby(session, before);
+            Queue(before, Mine, "Copper Finch", true, 2, fromSetup: true);
+            Assert.AreEqual("astral", Resolve());
+            var later = Lobby(3, "Copper Finch", own: 1);
+            ApplyLobby(session, later);
+            Assert.AreEqual("astral", Resolve());
+            Queue(later, Mine, "Copper Finch", true, 4, fromSetup: false);
+            ApplyLobby(session, Lobby(5, "Copper Finch", own: 1));
+            Assert.AreEqual("stone", Resolve(), "a later same-name send doesn't inherit the trusted setup slot");
+        }
+
+        [Test]
+        public void ReceivedUnknownChoiceKeepsProfileDynamicAndDoesNotReviveOldOverride()
+        {
+            slots.Set(Mine, Mat.Astral);
+            var initial = Lobby(1, "");
+            ApplyLobby(session, initial);
+            Queue(initial, Mine, "Copper Finch", true, 2);
+            var first = Lobby(3, "Copper Finch");
+            ApplyLobby(session, first);
+            Assert.AreEqual("astral", Resolve());
+            Queue(first, Other, "Stonefish", true, 4);
+            Assert.AreEqual("stone", Resolve());
+            ApplyLobby(session, Lobby(5, "Stonefish"));
+            Assert.AreEqual("stone", Resolve());
+            Assert.AreEqual("astral", Resolve("astral"));
+            ApplyLobby(session, Lobby(6, "Copper Finch"));
+            Assert.AreEqual("stone", Resolve());
         }
     }
 }

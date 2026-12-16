@@ -21,6 +21,23 @@ namespace MTGFabric.Game
 
         // A paint-only local slot. It is never part of a Forge command, snapshot or rejoin ticket.
         [Newtonsoft.Json.JsonIgnore] internal CommanderDeckBackdrop.Mat? LocalDeckBackdrop;
+        [Newtonsoft.Json.JsonIgnore] internal string LocalHostDeckSlot;
+        CommanderDeckBackdrop.LobbyChoice localLobbyBackdrop;
+
+        internal void ClearLocalLobbyBackdrop()
+        {
+            LocalDeckBackdrop = null;
+            localLobbyBackdrop?.Clear();
+        }
+
+        internal void QueueLocalLobbyBackdrop(LobbyMessage current, string name, CommanderDeckBackdrop.Mat? choice,
+            bool sent, double queuedAt, bool sameHostSlot)
+        {
+            ClearLocalLobbyBackdrop();
+            if (sent && State == null && ReferenceEquals(current, Lobby))
+                LocalDeckBackdrop = (localLobbyBackdrop ??= new CommanderDeckBackdrop.LobbyChoice())
+                    .Queue(current, name, choice, sent, queuedAt, sameHostSlot);
+        }
 
         public HelloMessage Hello { get; private set; }
         /// <summary>Keyword → Forge's reminder text, for explaining keywords on hover.</summary>
@@ -303,6 +320,8 @@ namespace MTGFabric.Game
                     break;
                 case LobbyMessage lobby:
                     Lobby = lobby;
+                    if (State == null && localLobbyBackdrop != null)
+                        LocalDeckBackdrop = localLobbyBackdrop.Receive(lobby);
                     break;
                 case PresenceMessage presence:
                     Presence = presence;

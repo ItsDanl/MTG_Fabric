@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -40,12 +41,22 @@ namespace MTGFabric.Game
                 PlayerPrefs.Save();
             });
 
-        static Mat? Parse(string id) => id switch { "stone" => Mat.Stone, "astral" => Mat.Astral, _ => null };
-        static string Id(Mat? mat) => mat switch { Mat.Stone => "stone", Mat.Astral => "astral", _ => null };
+        internal static Mat? Parse(string id) => id switch
+        {
+            CommanderBackdropChoice.Stone => Mat.Stone,
+            CommanderBackdropChoice.Astral => Mat.Astral,
+            _ => null,
+        };
+        static string Id(Mat? mat) => mat switch
+        {
+            Mat.Stone => CommanderBackdropChoice.Stone,
+            Mat.Astral => CommanderBackdropChoice.Astral,
+            _ => null,
+        };
 
         // Table paint must never read files or query PlayerPrefs every frame.
         public static string Resolve(GameSession session, string profile) =>
-            Id(session?.LocalDeckBackdrop ?? Parse(profile)) ?? "stone";
+            Id(session?.LocalDeckBackdrop ?? Parse(profile)) ?? CommanderBackdropChoice.Stone;
 
         // Only a direct child of DeckLibrary.UserFolder can own a slot. Keep deck paths, names,
         // card identities and file contents out of the value. The opaque key never leaves this PC.
@@ -74,6 +85,39 @@ namespace MTGFabric.Game
                 e is System.Security.SecurityException || e is CryptographicException) { return null; }
         }
 
+        internal bool IsLocalSlot(string file) => Key(file) != null;
+
+        /// <summary>Staged with the deck editor's other unsaved changes, not recorded by a tile click.</summary>
+        public sealed class EditChoice
+        {
+            public bool Editable { get; private set; }
+            public Mat? Saved { get; private set; }
+            public Mat? Selected { get; private set; }
+            public bool Failed { get; private set; }
+            public bool Dirty => Editable && (Failed || Saved != Selected);
+
+            public void Open(bool editable, Mat? saved)
+            {
+                Editable = editable;
+                Saved = Selected = editable ? saved : null;
+                Failed = false;
+            }
+
+            public bool Select(Mat? choice)
+            {
+                if (!Editable || (choice.HasValue && Id(choice) == null) || choice == Selected) return false;
+                Selected = choice;
+                return true;
+            }
+
+            public void RetainAfterFailure(Mat? intended)
+            {
+                Editable = true;
+                Selected = intended;
+                Failed = true; // SetString can succeed in memory while the save still fails
+            }
+        }
+
         public Mat? Read(string file)
         {
             string key = Key(file);
@@ -92,35 +136,115 @@ namespace MTGFabric.Game
         }
 
         // Called only after the editor has saved successfully. A same-slot edit keeps its choice.
-        // Duplicating, importing or overwriting an occupied destination starts on the profile.
-        public void Saved(string previous, string target, bool existed, bool renamed)
+        // Duplicating, importing or overwriting an occupied destination inherits unless explicitly equipped.
+        public bool Saved(string previous, string target, bool existed, bool renamed,
+            bool hasEdit = false, Mat? edit = null)
         {
             string to = Key(target);
-            if (to == null) return;
+            if (to == null) return !hasEdit;
             string from = Key(previous);
-            if (existed && from == to) return;
+            if (existed && from == to && !hasEdit) return true;
             bool moved = renamed && from != null && from != to;
-            Set(target, moved && !existed ? Read(previous) : null);
+            if (!Set(target, hasEdit ? edit : moved && !existed ? Read(previous) : null))
+                return false; // do not erase the old key when writing the replacement failed
             if (moved) Set(previous, null);
+            return true;
         }
 
-        // Only the first human's own file in an ordinary local game. For online games
-        // wait for the actual lobby choice; never guess from MyDeck, an AI, or a saved ticket.
+        // Only the first human's own file in an ordinary local setup is known here.
+        // For online hosts, remember this opaque slot only until their first submission.
         public void BindLocal(GameSession session, GameSetup setup)
         {
             if (session == null) return;
-            session.LocalDeckBackdrop = setup?.mode == "Commander" && !setup.dev && setup.HostPort == 0 &&
-                setup.seats?.Count >= 3 && setup.seats[0]?.human == true && setup.seats.Skip(1).All(s => s?.human == false)
-                ? Read(setup.seats[0].deck) : null;
+            session.LocalDeckBackdrop = null;
+            session.LocalHostDeckSlot = null;
+            if (setup?.mode != "Commander" || setup.dev || setup.HostPort != 0 ||
+                setup.seats == null || setup.seats.Count < 3 || setup.seats[0]?.human != true) return;
+            if (setup.seats.Skip(1).All(s => s?.human == false))
+                session.LocalDeckBackdrop = Read(setup.seats[0].deck);
+            else if (setup.seats.Skip(1).Any(s => s?.human == true && s.deck == null))
+                session.LocalHostDeckSlot = Key(setup.seats[0].deck);
         }
 
-        public void BindLobby(GameSession session, LobbyMessage lobby, string file, bool sent)
+        internal bool TakeInitialHostSlot(GameSession session, string file)
         {
-            if (session == null) return;
-            session.LocalDeckBackdrop = sent && ReferenceEquals(session.Lobby, lobby) &&
-                lobby?.mode == "Commander" && lobby.you > 0 && lobby.seats?.Count >= 3 &&
-                lobby.seats.Any(s => s != null && s.seat == lobby.you && !s.ai && s.connected)
-                ? Read(file) : null;
+            if (session == null) return false;
+            string slot = session.LocalHostDeckSlot;
+            session.LocalHostDeckSlot = null; // even a failed or different first submission consumes this fact
+            return slot != null && string.Equals(slot, Key(file), StringComparison.Ordinal);
+        }
+
+        internal void BindLobby(GameSession session, LobbyMessage lobby, string file, string name, bool sent,
+            double queuedAt, bool sameHostSlot)
+        {
+            session?.QueueLocalLobbyBackdrop(lobby, name, sent ? Read(file) : null, sent, queuedAt, sameHostSlot);
+        }
+
+        /// <summary>
+        /// On older peers lobbyDeck is an ordered TCP command, but its send result means only queued.
+        /// Use the next demonstrably different server deck echo for this connection/seat, not MyDeck
+        /// or a coincidentally matching name from an old/ambiguous send. No new wire field.
+        /// </summary>
+        public sealed class LobbyChoice
+        {
+            readonly HashSet<string> outstandingNames = new HashSet<string>(StringComparer.Ordinal);
+            string name;
+            Mat? choice;
+            double queuedAt;
+            int seat;
+            bool accepted;
+
+            public void Clear()
+            {
+                name = null;
+                choice = null;
+                accepted = false;
+                // A previous send may still arrive; remember its name until a newer send is confirmed.
+            }
+
+            static LobbySeat OwnSeat(LobbyMessage lobby) => lobby?.mode == "Commander" && lobby.you > 0 &&
+                lobby.seats?.Count >= 3
+                ? lobby.seats.FirstOrDefault(s => s != null && s.seat == lobby.you && !s.ai && s.connected)
+                : null;
+
+            public Mat? Queue(LobbyMessage current, string deckName, Mat? selected, bool sent, double now,
+                bool sameHostSlot = false)
+            {
+                Clear();
+                if (!sent || string.IsNullOrWhiteSpace(deckName) || !(now > 0) || double.IsInfinity(now)) return null;
+                var me = OwnSeat(current);
+                if (me == null) return null;
+                bool sameName = string.Equals(me.deckName, deckName, StringComparison.Ordinal);
+                // Only the owner of the first seat can know its exact setup slot. The existing
+                // and replacement decks then point to the same local slot even before Forge reads the queue.
+                bool preserved = sameHostSlot && me.seat == 1 && sameName;
+                if (!outstandingNames.Add(deckName) || (sameName && !preserved)) return null;
+                name = deckName;
+                choice = selected;
+                seat = me.seat;
+                queuedAt = now;
+                accepted = preserved;
+                if (preserved) outstandingNames.Clear();
+                return preserved ? choice : null;
+            }
+
+            public Mat? Receive(LobbyMessage message)
+            {
+                if (name == null) return null;
+                var me = OwnSeat(message);
+                if (me == null || me.seat != seat) { Clear(); return null; }
+                if (!(message.ReceivedAt > queuedAt)) return accepted ? choice : null;
+                bool same = string.Equals(me.deckName, name, StringComparison.Ordinal);
+                if (accepted)
+                {
+                    if (!same) Clear();
+                    return choice;
+                }
+                if (!same || me.ready) return null;
+                accepted = true;
+                outstandingNames.Clear(); // the ordered transport has processed earlier deck edits
+                return choice;
+            }
         }
     }
 }
