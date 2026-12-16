@@ -10,8 +10,8 @@ namespace MTGFabric.Tests
         public void SharedPaintLeavesTheInteriorTransparentButAllFourCueEdgesOpaque()
         {
             const int n = CommanderTableSurface.FrameSize;
-            var local = CommanderTableSurface.PaintFrame(0);
-            var opponent = CommanderTableSurface.PaintFrame(3);
+            var local = CommanderTableSurface.PaintFrame(0, true);
+            var opponent = CommanderTableSurface.PaintFrame(3, true);
             Assert.That(local[n * (n / 2) + n / 2].a, Is.Zero);
             for (int i = 20; i < n - 20; i++)
             {
@@ -20,8 +20,34 @@ namespace MTGFabric.Tests
                 Assert.That(local[i * n + 2].a, Is.EqualTo(255));
                 Assert.That(local[i * n + n - 3].a, Is.EqualTo(255));
             }
-            Assert.That(local[3 * n + 22], Is.Not.EqualTo(opponent[3 * n + 22]));
+            Assert.That(local[(n - 4) * n + 22], Is.Not.EqualTo(opponent[(n - 4) * n + 22]));
         }
+
+        [Test]
+        public void IdleSeatsLeaveOnlyOneShortOwnershipCatch()
+        {
+            const int n = CommanderTableSurface.FrameSize;
+            var idle = CommanderTableSurface.PaintFrame(0, false);
+            int shown = 0;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                if (idle[y * n + x].a == 0) continue;
+                Assert.That(y, Is.GreaterThan(n - 7));
+                Assert.That(x, Is.InRange(14, 27));
+                shown++;
+            }
+            Assert.That(shown, Is.InRange(1, 84));
+        }
+
+        [TestCase(false, false, false, false)]
+        [TestCase(false, true, false, true)]
+        [TestCase(false, false, true, true)]
+        [TestCase(false, true, true, true)]
+        [TestCase(true, true, true, false)]
+        [TestCase(true, false, false, false)]
+        public void PerimeterBelongsOnlyToLiveSeatCues(bool lost, bool outlined, bool selected, bool shown) =>
+            Assert.That(CommanderTableSurface.NeedsCuePerimeter(lost, outlined, selected), Is.EqualTo(shown));
 
         [Test]
         public void OnlyCompatibleStockArtIsRecognized()

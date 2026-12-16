@@ -1659,6 +1659,8 @@ namespace MTGFabric.UI
                 panel.Root.color = Color.white; // their own playmat (CreatePanel)
                 panel.Outline.effectColor = targetable ? Theme.Selectable :
                     s.activePlayerId == p.id && !p.lost ? Theme.Gold : Color.clear;
+                panel.Surface.ShowCuePerimeter(CommanderTableSurface.NeedsCuePerimeter(
+                    p.lost, panel.Outline.effectColor.a > 0, session.Selection.chosenPlayerIds.Contains(p.id)));
                 var playerGroup = Ui.GetOrAdd<CanvasGroup>(panel.Root.gameObject);
                 playerGroup.alpha = p.lost ? 0.35f : 1f;
                 playerGroup.blocksRaycasts = !p.lost;

@@ -11,7 +11,7 @@ namespace MTGFabric.UI
         const int Border = 29;
         static bool lookedUpStone;
         static Sprite stone;
-        static readonly Sprite[] frames = new Sprite[6];
+        static readonly Sprite[,] frames = new Sprite[6, 2];
 
         /// <summary>A missing bundled texture leaves the entire existing playmat path in place.</summary>
         internal static Sprite Stone
@@ -54,21 +54,24 @@ namespace MTGFabric.UI
             return error <= 135;
         }
 
-        internal static Sprite Frame(int seat)
+        public static bool NeedsCuePerimeter(bool lost, bool hasOutline, bool selected) =>
+            !lost && (hasOutline || selected);
+
+        internal static Sprite Frame(int seat, bool cue)
         {
-            int i = Math.Abs(seat % frames.Length);
-            if (frames[i] != null) return frames[i];
+            int i = Math.Abs(seat % frames.GetLength(0)), variant = cue ? 1 : 0;
+            if (frames[i, variant] != null) return frames[i, variant];
             var texture = new Texture2D(FrameSize, FrameSize, TextureFormat.RGBA32, false)
                 { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-            texture.SetPixels32(PaintFrame(i));
+            texture.SetPixels32(PaintFrame(i, cue));
             texture.Apply(false, true);
-            return frames[i] = Sprite.Create(texture, new Rect(0, 0, FrameSize, FrameSize), Vector2.one * .5f,
+            return frames[i, variant] = Sprite.Create(texture, new Rect(0, 0, FrameSize, FrameSize), Vector2.one * .5f,
                 100, 0, SpriteMeshType.FullRect, Vector4.one * Border);
         }
 
-        // Nine-sliced corner marks and a low-contrast, continuously opaque 2px rim.
-        // The opaque rim lets the original Image's Outline carry Forge's target/turn color.
-        public static Color32[] PaintFrame(int seat)
+        // Idle seats only need a short ownership catch, not four closed window frames.
+        // The active variant adds an opaque 2px rim for the unchanged Graphic Outline.
+        public static Color32[] PaintFrame(int seat, bool cue)
         {
             var pixels = new Color32[FrameSize * FrameSize];
             Color32[] ownership = {
@@ -86,9 +89,9 @@ namespace MTGFabric.UI
                 double h = Math.Sqrt(Math.Max(0, dx) * Math.Max(0, dx) + Math.Max(0, dy) * Math.Max(0, dy));
                 double d = h + Math.Min(0, Math.Max(dx, dy)) - radius;
                 if (d > 0 || d < -2.6) continue;
-                int nearEnd = Math.Min(x, FrameSize - 1 - x);
-                pixels[y * FrameSize + x] = (y < 6 || y > FrameSize - 7) && nearEnd >= 14 && nearEnd <= 27
-                    ? mark : new Color32(38, 46, 53, 255);
+                bool ownershipCatch = y > FrameSize - 7 && x >= 14 && x <= 27;
+                if (!cue && !ownershipCatch) continue;
+                pixels[y * FrameSize + x] = ownershipCatch ? mark : new Color32(38, 46, 53, 255);
             }
             return pixels;
         }
@@ -101,6 +104,7 @@ namespace MTGFabric.UI
             readonly bool originalLighting;
             readonly int number;
             Sprite applied;
+            bool cue;
 
             internal Seat(Image paint, Image light, int number)
             {
@@ -109,6 +113,14 @@ namespace MTGFabric.UI
                 original = paint.sprite;
                 originalLighting = light.enabled;
                 this.number = number;
+            }
+
+            internal void ShowCuePerimeter(bool show)
+            {
+                if (cue == show) return;
+                cue = show;
+                if (applied != null && paint.sprite == applied)
+                    paint.sprite = applied = Frame(number, cue);
             }
 
             internal void UseSharedStone(bool on)
@@ -122,7 +134,7 @@ namespace MTGFabric.UI
                     return;
                 }
                 if (applied != null || paint.sprite != original || !TableArt.IsStockMat(number, original)) return;
-                paint.sprite = applied = Frame(number);
+                paint.sprite = applied = Frame(number, cue);
                 light.enabled = false;
             }
         }
