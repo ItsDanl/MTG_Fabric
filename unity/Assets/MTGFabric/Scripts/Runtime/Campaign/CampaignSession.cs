@@ -45,6 +45,11 @@ namespace MTGFabric.Campaign
         void Unequip(string item);
     }
 
+    public sealed class CampaignSlotInUseException : IOException
+    {
+        internal CampaignSlotInUseException(Exception error) : base("The adventure writer lock could not be obtained.", error) { }
+    }
+
     /// <summary>
     /// The host's side: owns the run (the authority between fights), listens for friends on the lobby port, applies
     /// every choice through <see cref="CampaignRules"/>, saves, and sends the whole run to everyone after each change.
@@ -60,36 +65,38 @@ namespace MTGFabric.Campaign
         public RunState Run { get; private set; }
         public string MyHeroId { get; }
         public bool IsHost => true;
-        public string Problem => null;
+        public string Problem { get; private set; }
+        bool CanAdvance => !disposed && Problem == null;
         public event Action Changed;
 
-        readonly string joinCode, savePath, contentRoot;
+        readonly string joinCode, savePath, contentRoot, catalogRoot;
         readonly LobbyListener listener;
-        string catalogRoot;
+        FileStream saveLease;
+        byte[] lastGeneration;
         bool disposed;
         readonly List<LineLink> pending = new List<LineLink>();        // connected, no hello yet
         readonly Dictionary<string, LineLink> links = new Dictionary<string, LineLink>(); // hero id → link
 
-        public CampaignHost(int port, string joinCode, string hostName, string contentRoot, string savePath, RunState resume = null,
-            string difficulty = "Medium")
+        CampaignHost(int port, string joinCode, string hostName, string contentRoot, string savePath, string catalogRoot,
+            RunState resume, string difficulty)
         {
             this.joinCode = joinCode;
             this.savePath = savePath;
             this.contentRoot = contentRoot;
+            this.catalogRoot = catalogRoot;
             Run = resume ?? new RunState { seed = Environment.TickCount, difficulty = difficulty };
             MyHeroId = Run.heroes.FirstOrDefault(h => !h.ai)?.id ?? NewHero(hostName).id;
             listener = new LobbyListener(port);
         }
 
         /// <summary>
-        /// Creates a fresh named-by-id save slot, or resumes exactly the checkpoint selected in the local library.
-        /// A resumed lobby and all subsequent Publish calls use that same path, including the legacy path.
+        /// Open exactly the selected checkpoint, or publish a separate new lobby. Own the slot before either
+        /// operation, so no other cooperating app instance can host it at the same time.
         /// </summary>
         public static CampaignHost OpenSlot(int port, string campaignDirectory, RunCheckpoint selected,
             string newJoinCode, string hostName, string contentRoot, string difficulty = "Medium")
         {
             string root = Path.GetFullPath(campaignDirectory);
-            RunState saved = null;
             string path;
             if (selected == null)
             {
@@ -98,18 +105,58 @@ namespace MTGFabric.Campaign
                 EnsurePlainDirectory(folder);
                 path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".json");
             }
-            else if (!RunCatalog.TryReadResumable(root, selected, out saved, out path))
-                throw new InvalidDataException("That adventure changed or can no longer be resumed. Refresh the library and choose a save.");
+            else if (!RunCatalog.TryResolveResumablePath(root, selected, out path))
+                throw ResumeChanged();
 
-            string code = string.IsNullOrEmpty(saved?.joinCode) ? newJoinCode : saved.joinCode;
-            var host = new CampaignHost(port, code, hostName, contentRoot, path, saved, difficulty) { catalogRoot = root };
-            host.Run.joinCode = code;
-            if (selected == null)
+            FileStream lease = AcquireSlotLease(path);
+            CampaignHost host = null;
+            try
             {
-                try { WriteFirstCheckpoint(host.Run, path); }
-                catch { host.Dispose(); throw; }
+                RunState saved = null;
+                if (selected != null && (!RunCatalog.TryReadResumable(root, selected, out saved, out string confirmedPath)
+                    || !string.Equals(confirmedPath, path, StringComparison.Ordinal))) throw ResumeChanged();
+
+                string code = string.IsNullOrEmpty(saved?.joinCode) ? newJoinCode : saved.joinCode;
+                host = new CampaignHost(port, code, hostName, contentRoot, path, root, saved, difficulty);
+                host.saveLease = lease;
+                lease = null; // ownership moved to the host
+                host.Run.joinCode = code;
+                host.lastGeneration = selected == null
+                    ? RunStore.CreateCheckpoint(host.Run, path)
+                    : (byte[])selected.Fingerprint.Clone();
+                return host;
             }
-            return host;
+            catch
+            {
+                host?.Dispose();
+                throw;
+            }
+            finally { lease?.Dispose(); }
+        }
+
+        static InvalidDataException ResumeChanged() =>
+            new InvalidDataException("That adventure changed or can no longer be resumed. Refresh the library and choose a save.");
+
+        static FileStream AcquireSlotLease(string path)
+        {
+            // Retain the empty marker after releasing the OS handle. Removing it can create a second independent
+            // lock inode while another process has just opened the first. It is not a checkpoint or player data.
+            string marker = path + ".host.lock";
+            CheckPlainDirectory(Path.GetDirectoryName(path));
+            try
+            {
+                try
+                {
+                    if ((File.GetAttributes(marker) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+                        throw new IOException("The adventure writer lock is not a regular file.");
+                }
+                catch (FileNotFoundException) { } // first host creates the marker
+                return new FileStream(marker, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                throw new CampaignSlotInUseException(error);
+            }
         }
 
         static void EnsurePlainDirectory(string path)
@@ -136,25 +183,6 @@ namespace MTGFabric.Campaign
                 throw new IOException("The active adventure checkpoint is no longer a regular save file.");
         }
 
-        static void WriteFirstCheckpoint(RunState run, string path)
-        {
-            string directory = Path.GetDirectoryName(path);
-            CheckPlainDirectory(directory);
-            // Use the existing durable writer, then publish with a non-overwriting move. Even simultaneous creations
-            // that chose the same id cannot replace one another. The staging name is not a catalogue entry.
-            string staging = Path.Combine(directory, Path.GetRandomFileName());
-            using (new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
-            try
-            {
-                RunStore.Save(run, staging);
-                File.Move(staging, path);
-            }
-            finally
-            {
-                if (File.Exists(staging)) File.Delete(staging);
-            }
-        }
-
         Hero NewHero(string name, bool ai = false)
         {
             int hp = CampaignRules.StartingHp(Run.difficulty);
@@ -165,10 +193,13 @@ namespace MTGFabric.Campaign
 
         public void Pump()
         {
+            if (!CanAdvance) return;
             PrepPacks();
+            if (!CanAdvance) return;
             // A new floor, or a run saved before encounter cards: deal (Publish does).
             bool changed = Run.status == RunState.Status.Map && Run.hand.Count == 0 && Run.heroes.Count > 0;
             RefillOffers();
+            if (!CanAdvance) return;
             while (listener.NewLinks.TryDequeue(out var link)) pending.Add(link);
             foreach (var link in pending.ToList())
             {
@@ -184,7 +215,7 @@ namespace MTGFabric.Campaign
             }
             foreach (var kv in links.ToList())
             {
-                while (kv.Value.Incoming.TryDequeue(out string line))
+                while (CanAdvance && kv.Value.Incoming.TryDequeue(out string line))
                 {
                     var m = Parse(line);
                     if (m == null) continue;
@@ -335,7 +366,7 @@ namespace MTGFabric.Campaign
                 FindCards(query, found =>
                 {
                     // Too late (the team moved on, or rerolled again): ignore.
-                    if (!Rooms.IsShop(Run) || Run.position != position || Run.rerolls != rerolls || Run.shelves.ContainsKey(key)) return;
+                    if (!CanAdvance || !Rooms.IsShop(Run) || Run.position != position || Run.rerolls != rerolls || Run.shelves.ContainsKey(key)) return;
                     Rooms.Stock(Run, key, found, rng);
                     Publish();
                 });
@@ -347,12 +378,13 @@ namespace MTGFabric.Campaign
 
         // ---- The host's own choices ----
 
-        public void ChooseStarter(string starter) { if (SetStarter(MyHeroId, starter)) Publish(); }
-        public void Vote(int nodeId) { if (CastVote(MyHeroId, nodeId)) Publish(); }
+        public void ChooseStarter(string starter) { if (CanAdvance && SetStarter(MyHeroId, starter)) Publish(); }
+        public void Vote(int nodeId) { if (CanAdvance && CastVote(MyHeroId, nodeId)) Publish(); }
 
         /// <summary>The host renames their own hero or an AI ally (friends rename themselves).</summary>
         public void Rename(string heroId, string name)
         {
+            if (!CanAdvance) return;
             var h = Run.Hero(heroId);
             if (h == null || (heroId != MyHeroId && !h.ai)) return;
             if (SetName(heroId, name)) Publish();
@@ -361,7 +393,7 @@ namespace MTGFabric.Campaign
         /// <summary>Lobby: add or remove an AI ally (they fill empty hero seats; default none).</summary>
         public void SetAllies(int count)
         {
-            if (Run.status != RunState.Status.Lobby) return;
+            if (!CanAdvance || Run.status != RunState.Status.Lobby) return;
             var starters = DeckFile.Starters(contentRoot).Keys.OrderBy(k => k).ToList();
             var rng = new Random(Run.seed);
             while (Run.heroes.Count(h => h.ai) < count && Run.heroes.Count < 4)
@@ -376,7 +408,7 @@ namespace MTGFabric.Campaign
         /// <summary>Lobby → the first vote: every hero's deck is their starter deck, and the first hand is dealt.</summary>
         public bool StartRun()
         {
-            if (Run.status != RunState.Status.Lobby || Unready.Any()) return false;
+            if (!CanAdvance || Run.status != RunState.Status.Lobby || Unready.Any()) return false;
             var starters = DeckFile.Starters(contentRoot);
             foreach (var h in Run.heroes) h.deck = DeckFile.ReadMain(starters[h.starterDeck]);
             CampaignRules.OweStarterPacks(Run); // made by Forge in the background, handed out as they arrive
@@ -384,31 +416,65 @@ namespace MTGFabric.Campaign
             Run.status = RunState.Status.Map;
             EnsureHand();
             Publish();
-            return true;
+            return CanAdvance;
         }
 
-        /// <summary>Saves, sends the run to every friend, and tells this game's screens.</summary>
+        /// <summary>Only a durable checkpoint is broadcast to guests or reported as an accepted change.</summary>
         void Publish()
         {
-            if (disposed) return; // a callback from a closed run cannot overwrite a newly resumed save
+            if (!CanAdvance) return;
             EnsureHand();
-            if (savePath != null)
+            try
             {
-                if (catalogRoot != null)
-                {
-                    CheckPlainDirectory(catalogRoot);
-                    CheckExistingCheckpoint(savePath);
-                }
-                RunStore.Save(Run, savePath);
+                CheckPlainDirectory(catalogRoot);
+                CheckExistingCheckpoint(savePath);
+                lastGeneration = RunStore.AdvanceCheckpoint(Run, savePath, lastGeneration);
+            }
+            catch (Exception error) when (error is RunStore.CheckpointChangedException
+                || error is FileNotFoundException || error is DirectoryNotFoundException)
+            {
+                PauseAfterSaveFailure("The adventure save changed or disappeared. Latest changes were not saved. Return to the save library and reopen the checkpoint.");
+                return;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                PauseAfterSaveFailure("Could not confirm the adventure checkpoint. The host is paused. Return to the save library to check the last saved state.");
+                return;
             }
             string msg = new JObject { ["type"] = "run", ["run"] = JObject.Parse(RunStore.ToJson(Run)) }.ToString(Newtonsoft.Json.Formatting.None);
             foreach (var link in links.Values) link.Send(msg);
             Changed?.Invoke();
         }
 
+        void PauseAfterSaveFailure(string problem)
+        {
+            Problem = problem;
+            try
+            {
+                listener.Dispose(); // do not accept more writes to this host
+                while (listener.NewLinks.TryDequeue(out var next)) next.Dispose();
+                foreach (var link in pending) link.Dispose();
+                pending.Clear();
+            }
+            finally { ReleaseLease(); }
+            foreach (var link in links.Values)
+            {
+                try { Error(link, "The host paused the adventure because its checkpoint could not be saved. No new state was shared."); }
+                catch (InvalidOperationException) { } // this connection closed while queuing the notice
+            }
+            Changed?.Invoke();
+        }
+
+        void ReleaseLease()
+        {
+            saveLease?.Dispose();
+            saveLease = null;
+        }
+
         /// <summary>Tells every friend's game to join the fight the host just started.</summary>
         public void AnnounceFight(int port, string code)
         {
+            if (!CanAdvance) return;
             string msg = new JObject { ["type"] = "fight", ["port"] = port, ["code"] = code, ["node"] = Run.position }
                 .ToString(Newtonsoft.Json.Formatting.None);
             foreach (var link in links.Values) link.Send(msg);
@@ -417,15 +483,17 @@ namespace MTGFabric.Campaign
         /// <summary>The fight ended: HP carried over (or the run is lost), then everyone sees the result.</summary>
         public void FightOver(bool won, IDictionary<string, int> finalLife)
         {
-            if (Run.status != RunState.Status.Fight) return;
+            if (!CanAdvance || Run.status != RunState.Status.Fight) return;
             var node = Run.Current;
             CampaignRules.ApplyFightResult(Run, won, finalLife);
             if (won) GivePacks();
             else Run.lastGold = 0; // a lost fight pays nothing
+            if (!CanAdvance) return;
             if (Rooms.IsShop(Run))
             {
                 CampaignRules.PayEveryone(Run, CampaignRules.GoldFor(node?.kind, Run, rng)); // each hero gets it all
                 StockShop();
+                if (!CanAdvance) return;
                 ShopForAllies();
                 // Deal the next floor now, so heroes can look ahead from the shop (the vote starts once all have left).
                 if (Run.hand.Count == 0) EncounterDeck.Deal(Run, Enemies.Load(contentRoot), contentRoot);
@@ -474,7 +542,7 @@ namespace MTGFabric.Campaign
                 FindCards(query, found =>
                 {
                     // Too late (the team moved on) or already filled: ignore.
-                    if (Run.status != status || Run.position != position) return;
+                    if (!CanAdvance || Run.status != status || Run.position != position) return;
                     if (!Run.rewards.TryGetValue(heroId, out var list) || list.Count > 0) return;
                     list.AddRange(found.Select(f => f.name).Distinct().OrderBy(_ => rng.Next()).Take(3));
                     if (reward && list.Count == 0) Run.rewards.Remove(heroId); // nothing found: nothing to pick
@@ -497,22 +565,22 @@ namespace MTGFabric.Campaign
             }
         }
 
-        public void PickReward(string card) { if (CampaignRules.PickReward(Run, MyHeroId, card)) Publish(); }
-        public void Choose(string option) { if (Choose(MyHeroId, option)) Publish(); }
-        public void Buy(string card) { if (Rooms.Buy(Run, MyHeroId, card)) Publish(); }
-        public void MoveCard(string card, bool toDeck) { if (MoveCard(MyHeroId, card, toDeck)) Publish(); }
+        public void PickReward(string card) { if (CanAdvance && CampaignRules.PickReward(Run, MyHeroId, card)) Publish(); }
+        public void Choose(string option) { if (CanAdvance && Choose(MyHeroId, option)) Publish(); }
+        public void Buy(string card) { if (CanAdvance && Rooms.Buy(Run, MyHeroId, card)) Publish(); }
+        public void MoveCard(string card, bool toDeck) { if (CanAdvance && MoveCard(MyHeroId, card, toDeck)) Publish(); }
 
         static bool MoveCardRule(RunState run, string heroId, string card, bool toDeck) =>
             toDeck ? CampaignRules.TakeCard(run, heroId, card) : CampaignRules.ReturnCard(run, heroId, card);
 
         bool MoveCard(string heroId, string card, bool toDeck) => MoveCardRule(Run, heroId, card, toDeck);
 
-        public void BuyItem(string item) { if (Rooms.BuyItem(Run, MyHeroId, Items.Find(contentRoot, item), contentRoot)) Publish(); }
-        public void Share(string kind, string what) { if (CampaignRules.Share(Run, MyHeroId, kind, what, contentRoot)) Publish(); }
-        public void Grab(string kind, string what) { if (CampaignRules.Grab(Run, MyHeroId, kind, what, contentRoot)) Publish(); }
-        public void OpenPack(string packId) { if (CampaignRules.OpenPack(Run, MyHeroId, packId)) Publish(); }
-        public void Equip(string item) { if (CampaignRules.Equip(Run, MyHeroId, item, contentRoot)) Publish(); }
-        public void Unequip(string item) { if (CampaignRules.Unequip(Run, MyHeroId, item, contentRoot)) Publish(); }
+        public void BuyItem(string item) { if (CanAdvance && Rooms.BuyItem(Run, MyHeroId, Items.Find(contentRoot, item), contentRoot)) Publish(); }
+        public void Share(string kind, string what) { if (CanAdvance && CampaignRules.Share(Run, MyHeroId, kind, what, contentRoot)) Publish(); }
+        public void Grab(string kind, string what) { if (CanAdvance && CampaignRules.Grab(Run, MyHeroId, kind, what, contentRoot)) Publish(); }
+        public void OpenPack(string packId) { if (CanAdvance && CampaignRules.OpenPack(Run, MyHeroId, packId)) Publish(); }
+        public void Equip(string item) { if (CanAdvance && CampaignRules.Equip(Run, MyHeroId, item, contentRoot)) Publish(); }
+        public void Unequip(string item) { if (CanAdvance && CampaignRules.Unequip(Run, MyHeroId, item, contentRoot)) Publish(); }
 
         /// <summary>
         /// Makes booster packs (set by the app: Forge's booster generator, mtgbridge.BoosterPacks). Gets how many and
@@ -552,6 +620,7 @@ namespace MTGFabric.Campaign
             makingPacks = true;
             MakePacks(reserve - readyPacks.Count, packs =>
             {
+                if (!CanAdvance) return;
                 makingPacks = false;
                 if (packs != null)
                     foreach (var p in packs)
@@ -603,6 +672,7 @@ namespace MTGFabric.Campaign
                 string allyId = ally.id;
                 UpgradeAlly(AllyBrain.UpgradeRequest(ally).ToString(Newtonsoft.Json.Formatting.None), answer =>
                 {
+                    if (!CanAdvance) return;
                     upgrading.Remove(allyId);
                     var a = Run.Hero(allyId);
                     if (a == null || Run.status == RunState.Status.Fight || Run.status == RunState.Status.Lobby) return;
@@ -631,9 +701,14 @@ namespace MTGFabric.Campaign
         {
             if (disposed) return;
             disposed = true;
-            listener.Dispose();
-            foreach (var l in links.Values) l.Dispose();
-            foreach (var l in pending) l.Dispose();
+            try
+            {
+                listener.Dispose();
+                foreach (var l in links.Values) l.Dispose();
+                foreach (var l in pending) l.Dispose();
+                while (listener.NewLinks.TryDequeue(out var link)) link.Dispose();
+            }
+            finally { ReleaseLease(); }
         }
     }
 

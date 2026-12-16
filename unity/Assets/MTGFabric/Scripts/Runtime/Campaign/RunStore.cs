@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using Newtonsoft.Json;
 
 namespace MTGFabric.Campaign
@@ -18,45 +21,53 @@ namespace MTGFabric.Campaign
             return run;
         }
 
-        /// <summary>Publish a complete checkpoint without deleting the previous one first.</summary>
-        public static void Save(RunState run, string path)
+        /// <summary>Publish a complete standalone snapshot without deleting the previous file first.</summary>
+        public static void Save(RunState run, string path) => Write(run, path, createOnly: false, expected: null);
+
+        // The host holds the writer lease through both operations. Return the hash of exactly the bytes we wrote,
+        // never a hash reread from disk after publication, which might already be a different writer's save.
+        internal static byte[] CreateCheckpoint(RunState run, string path) => Write(run, path, createOnly: true, expected: null);
+
+        internal static byte[] AdvanceCheckpoint(RunState run, string path, byte[] expected) =>
+            Write(run, path, createOnly: false, expected: expected ?? throw new ArgumentNullException(nameof(expected)));
+
+        internal sealed class CheckpointChangedException : IOException
+        {
+            internal CheckpointChangedException() : base("The active adventure checkpoint changed on disk.") { }
+        }
+
+        static byte[] Write(RunState run, string path, bool createOnly, byte[] expected)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
-            string json = ToJson(run, true);
+            byte[] bytes = Encoding.UTF8.GetBytes(ToJson(run, true));
             path = Path.GetFullPath(path);
             string folder = Path.GetDirectoryName(path);
-            Directory.CreateDirectory(folder);
+            if (expected == null && !createOnly) Directory.CreateDirectory(folder);
 
-            // Stage beside the save so the move/replace stays on one volume. Never truncate a stale
-            // temporary file from a different save, or clean up a file we didn't create.
+            // Stage and flush beside the save, so the final move/replace stays on one volume.
             string tmp = Path.Combine(folder, Path.GetRandomFileName());
             var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             try
             {
                 using (stream)
-                using (var writer = new StreamWriter(stream))
                 {
-                    writer.Write(json);
-                    writer.Flush();
+                    stream.Write(bytes, 0, bytes.Length);
                     stream.Flush(true);
                 }
-
-                if (!File.Exists(path))
+                using var sha = SHA256.Create();
+                if (expected != null)
                 {
-                    File.Move(tmp, path);
-                    return;
+                    // Exclude other cooperative hosts via the lease, and deny in-place writers until replacement.
+                    // Deletion sharing is required for File.Replace; an outside program doing its own atomic
+                    // replacement can still race this check. This is not an OS-wide compare-and-swap.
+                    using var target = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    if (!sha.ComputeHash(target).SequenceEqual(expected)) throw new CheckpointChangedException();
+                    Replace(tmp, path);
                 }
-
-                // On Windows a late ReplaceFile failure can leave the old file under its backup
-                // name. Restore it in that case, and always tell the host that the save failed.
-                string previous = tmp + ".previous";
-                try { File.Replace(tmp, path, previous); }
-                catch when (File.Exists(previous) && !File.Exists(path))
-                {
-                    File.Move(previous, path);
-                    throw;
-                }
-                File.Delete(previous);
+                else if (createOnly || !File.Exists(path))
+                    File.Move(tmp, path); // never clobber someone else's file while allocating the first checkpoint
+                else Replace(tmp, path);
+                return sha.ComputeHash(bytes);
             }
             finally
             {
@@ -64,7 +75,20 @@ namespace MTGFabric.Campaign
             }
         }
 
-        /// <summary>Where the host's game keeps its run (one at a time).</summary>
+        static void Replace(string tmp, string path)
+        {
+            // On Windows a late ReplaceFile failure can leave the old file under the backup name.
+            string previous = tmp + ".previous";
+            try { File.Replace(tmp, path, previous); }
+            catch when (File.Exists(previous) && !File.Exists(path))
+            {
+                File.Move(previous, path);
+                throw;
+            }
+            File.Delete(previous);
+        }
+
+        /// <summary>The legacy single-save path; it remains a normal checkpoint in the adventure library.</summary>
         public static string DefaultPath => Path.Combine(UnityEngine.Application.persistentDataPath, "Campaign", "run.json");
 
         public static RunState Load(string path) => File.Exists(path) ? FromJson(File.ReadAllText(path)) : null;

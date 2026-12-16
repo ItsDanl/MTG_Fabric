@@ -52,7 +52,7 @@ namespace MTGFabric.UI
             brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 1);
             brt.sizeDelta = new Vector2(52, 44);
             brt.anchoredPosition = new Vector2(16, -16);
-            Tooltip.Attach(back.GetComponent<Image>(), "<b>Leave</b>" + (session.IsHost ? "\n<color=#C9CED8>Saved. Resume from the menu.</color>" : ""));
+            Tooltip.Attach(back.GetComponent<Image>(), "<b>Leave</b>" + (session.IsHost ? "\n<color=#C9CED8>Return to Adventure Saves.</color>" : ""));
 
             heroBar = Ui.Rect(root, "Heroes");
             heroBar.anchorMin = new Vector2(0, 1);
@@ -119,6 +119,8 @@ namespace MTGFabric.UI
         /// <summary>Called every frame: the invite code arrives late (the router answers in the background).</summary>
         public void Tick()
         {
+            // A pack callback can pause the host during its click; close the overlay after the callback unwinds.
+            if (session.IsHost && session.Problem != null && PackOpening.IsOpen) PackOpening.Close();
             // Host, after the lobby: the network state stays visible (bottom left) while something blocks friends.
             if (session.IsHost && session.Run != null && session.Run.status != RunState.Status.Lobby && NetLine() != shownNetBar)
             {
@@ -158,10 +160,10 @@ namespace MTGFabric.UI
                 ShowReveal(run, run.Current);
             shownHand = run.status == RunState.Status.Map && run.hand.Count > 0 ? new HashSet<int>(run.hand.Select(e => e.id)) : null;
             DrawHeroes(run);
-            AnnounceNewPacks(run);
+            if (session.Problem == null) AnnounceNewPacks(run);
             Ui.Clear(body);
             preview?.Hide();
-            bool canBuild = CampaignRules.CanBuildDecks(run) && run.Hero(session.MyHeroId) != null;
+            bool canBuild = session.Problem == null && CampaignRules.CanBuildDecks(run) && run.Hero(session.MyHeroId) != null;
             if (!canBuild) deckOpen = false;
 
             deckButton.gameObject.SetActive(canBuild && !deckOpen);
@@ -219,7 +221,7 @@ namespace MTGFabric.UI
                 Ui.Size(pill, 230, 56);
                 if (me) pill.gameObject.AddComponent<Outline>().effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.6f);
                 // In the lobby you name yourself (the host also names AI allies); later the name is fixed.
-                bool editable = run.status == RunState.Status.Lobby && (me || (h.ai && session.IsHost));
+                bool editable = session.Problem == null && run.status == RunState.Status.Lobby && (me || (h.ai && session.IsHost));
                 if (editable)
                 {
                     string heroId = h.id;
