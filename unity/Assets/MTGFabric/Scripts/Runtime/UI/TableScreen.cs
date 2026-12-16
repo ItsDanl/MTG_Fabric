@@ -654,10 +654,9 @@ namespace MTGFabric.UI
         /// the grid's area, so a board is as big as its space allows and shrinks only when it would overflow.
         /// Sets the grid's cell size and returns the scale.
         /// </summary>
-        /// <summary>Identical lands in the same state as one pile (xN): same name, art, tapped, counters, highlight.</summary>
+        /// <summary>Identical lands in the same state as one pile (xN); see <see cref="BoardGroups"/> for what must match.</summary>
         List<List<CardState>> LandPiles(IEnumerable<CardState> lands) =>
-            lands.GroupBy(c => $"{c.name}|{c.setCode}|{c.tapped}|{CounterKey(c)}|{session.HighlightFor(c.id)}|{c.keywords?.Count}")
-                .Select(g => g.ToList()).ToList();
+            BoardGroups.Piles(lands, _ => true, c => session.HighlightFor(c.id).ToString(), AttachmentHosts());
 
         static float FitScale(RectTransform grid, int count, float max)
         {
@@ -2921,12 +2920,13 @@ namespace MTGFabric.UI
         /// <summary>Groups identical tokens/cards (same name, state, counters) into piles, e.g. "Eldrazi Spawn ×5".</summary>
         IEnumerable<List<CardState>> Piles(IEnumerable<CardState> cards)
         {
-            return cards
-                .GroupBy(c => (c.token || c.IsLand) && !(c.IsCreature && session.State.phase.StartsWith("COMBAT_"))
-                    ? $"{c.name}|{c.setCode}|{c.tapped}|{c.power}/{c.toughness}|{c.damage}|{c.summoningSick}|{CounterKey(c)}|{CombatKey(c.id)}|{session.HighlightFor(c.id)}"
-                    : "id:" + c.id)
-                .Select(g => g.ToList());
+            return BoardGroups.Piles(cards,
+                c => (c.token || c.IsLand) && !(c.IsCreature && session.State.phase.StartsWith("COMBAT_")),
+                c => CombatKey(c.id) + "|" + session.HighlightFor(c.id), AttachmentHosts());
         }
+
+        /// <summary>Every card with an Aura or Equipment on it, whoever controls either (such a card never piles).</summary>
+        HashSet<int> AttachmentHosts() => BoardGroups.Hosts(session.State.players.SelectMany(p => p.battlefield));
 
         /// <summary>
         /// Arena-style: the spell or ability on top of the stack is shown large, with who played it, while it waits to
