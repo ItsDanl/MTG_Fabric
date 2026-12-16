@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Concurrent;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -21,6 +21,10 @@ namespace MTGFabric.Tests
         const string Acknowledgement = "{\"type\":\"lobbyChatAck\",\"version\":1}";
         const string Invalid = "{\"type\":\"lobbyChatStatus\",\"reason\":\"invalid\"}";
         const string RateLimited = "{\"type\":\"lobbyChatStatus\",\"reason\":\"rateLimited\"}";
+        const string OptIn = "{\"type\":\"lobbyChatOptIn\",\"version\":1}";
+        const string Ready = "{\"type\":\"ready\",\"ready\":true}";
+        const string LobbyStart = "{\"type\":\"lobbyStart\"}";
+        const string FirstState = "{\"type\":\"state\",\"turn\":1}";
         const string Receipt = "{\"type\":\"lobbyChat\",\"seat\":2,\"name\":\"Ada\",\"text\":\"synthetic private text\"}";
 
         [Test]
@@ -76,17 +80,72 @@ namespace MTGFabric.Tests
             session.Log += playerLog.Add;
             Apply(session, Hello);
             Apply(session, Advertisement);
-            Apply(session, Acknowledgement);
-            Assert.IsTrue(session.SendLobbyChat("synthetic outgoing private text"));
-            Assert.IsTrue(connection.Send("{\"type\":\"ready\",\"ready\":true}"));
-            Outgoing(connection).CompleteAdding();
-            using var wire = new MemoryStream();
-            typeof(ForgeConnection).GetMethod("WriteLoop", PrivateInstance).Invoke(connection, new object[] { wire });
+            using var wire = new FirstFlushMemoryStream(() =>
+            {
+                ApplyTransportAck(connection, session);
+                Assert.IsTrue(session.SendLobbyChat("synthetic outgoing private text"));
+                Assert.IsTrue(connection.Send(Ready));
+                CompleteOutgoing(connection);
+            });
+            WriteTo(connection, wire);
             string frames = Encoding.UTF8.GetString(wire.ToArray());
-            StringAssert.Contains("{\"type\":\"lobbyChatOptIn\",\"version\":1}", frames);
+            StringAssert.StartsWith(OptIn + "\n", frames);
             StringAssert.Contains("synthetic outgoing private text", frames);
-            CollectionAssert.AreEqual(new[] { "> {\"type\":\"ready\",\"ready\":true}" }, raw);
+            CollectionAssert.AreEqual(new[] { "> " + Ready }, raw);
             Assert.IsEmpty(playerLog);
+        }
+
+        [Test]
+        public void TextCannotEnterTransportWhileAckIsStillAwaited()
+        {
+            using var connection = SimulatedConnection(ConnectionStatus.Connected);
+            Assert.IsTrue(OptInRequest(connection));
+            Assert.IsFalse((bool)typeof(ForgeConnection).GetMethod("SendPrivateLobbyChat", PrivateInstance).Invoke(connection,
+                new object[] { ProtocolParser.LobbyChatSend("synthetic before ACK") }));
+            Assert.That(Outgoing(connection).Count, Is.EqualTo(1));
+        }
+
+        [TestCase(LobbyStart)]
+        [TestCase(FirstState)]
+        public void TerminalStopsRenderedLobbyAndQueuedTextBeforeMainThreadPump(string terminal)
+        {
+            using var connection = SimulatedConnection(ConnectionStatus.Connected);
+            var raw = new List<string>();
+            connection.RawLog = raw.Add;
+            var session = new GameSession(connection);
+            Apply(session, Hello);
+            Apply(session, Advertisement);
+            using var wire = new FirstFlushMemoryStream(() =>
+            {
+                ApplyTransportAck(connection, session);
+                Assert.IsTrue(session.SendLobbyChat("synthetic private queued before terminal"));
+                ReadTerminalWithoutPumping(connection, terminal);
+                Assert.IsTrue(session.LobbyChatReady, "the main thread has not yet applied the terminal frame");
+                Assert.IsFalse(session.SendLobbyChat("synthetic stale UI after terminal"));
+                Assert.IsTrue(connection.Send(Ready));
+                CompleteOutgoing(connection);
+            });
+            WriteTo(connection, wire);
+            Assert.AreEqual(OptIn + "\n" + Ready + "\n", Encoding.UTF8.GetString(wire.ToArray()));
+            CollectionAssert.AreEqual(new[] { "> " + Ready }, raw);
+            Assert.IsNotEmpty(connection.Incoming);
+        }
+
+        [TestCase(LobbyStart)]
+        [TestCase(FirstState)]
+        public void TerminalDropsAnUndrainedOptInButKeepsOrdinaryWrites(string terminal)
+        {
+            using var connection = SimulatedConnection(ConnectionStatus.Connected);
+            var raw = new List<string>();
+            connection.RawLog = raw.Add;
+            Assert.IsTrue(OptInRequest(connection));
+            ReadTerminalWithoutPumping(connection, terminal);
+            Assert.IsTrue(connection.Send(Ready));
+            CompleteOutgoing(connection);
+            using var wire = new MemoryStream();
+            WriteTo(connection, wire);
+            Assert.AreEqual(Ready + "\n", Encoding.UTF8.GetString(wire.ToArray()));
+            CollectionAssert.AreEqual(new[] { "> " + Ready }, raw);
         }
 
         [Test]
@@ -241,12 +300,18 @@ namespace MTGFabric.Tests
             var session = new GameSession(connection);
             Apply(session, Hello);
             Apply(session, Advertisement);
-            Apply(session, Acknowledgement);
-            Assert.IsFalse(session.SendLobbyChat(@"literal\u0000"));
-            for (int i = 0; i < 15; i++) Assert.IsTrue(session.SendLobbyChat("synthetic"));
-            Assert.IsFalse(session.SendLobbyChat("bounded queue"));
-            Assert.IsTrue(connection.Send("{\"type\":\"ready\",\"ready\":true}"));
-            Assert.That(Outgoing(connection).Count, Is.EqualTo(17));
+            using var wire = new FirstFlushMemoryStream(() =>
+            {
+                ApplyTransportAck(connection, session);
+                Assert.IsFalse(session.SendLobbyChat(@"literal\u0000"));
+                // The opt-in being flushed still holds a private queue slot until its write returns.
+                for (int i = 0; i < 15; i++) Assert.IsTrue(session.SendLobbyChat("synthetic"));
+                Assert.IsFalse(session.SendLobbyChat("bounded queue"));
+                Assert.IsTrue(connection.Send(Ready));
+                Assert.That(Outgoing(connection).Count, Is.EqualTo(16));
+                CompleteOutgoing(connection);
+            });
+            WriteTo(connection, wire);
         }
 
         static ForgeConnection SimulatedConnection(ConnectionStatus state, bool awaitingAcknowledgement = false)
@@ -266,8 +331,50 @@ namespace MTGFabric.Tests
             Assert.IsTrue(writer.Join(2000));
         }
 
-        static BlockingCollection<(string line, bool privateLobby)> Outgoing(ForgeConnection connection) =>
-            (BlockingCollection<(string, bool)>)typeof(ForgeConnection).GetField("outgoing", PrivateInstance).GetValue(connection);
+        static ICollection Outgoing(ForgeConnection connection) =>
+            (ICollection)typeof(ForgeConnection).GetField("outgoing", PrivateInstance).GetValue(connection);
+
+        static void CompleteOutgoing(ForgeConnection connection)
+        {
+            var queue = Outgoing(connection);
+            queue.GetType().GetMethod("CompleteAdding").Invoke(queue, null);
+        }
+
+        static void WriteTo(ForgeConnection connection, MemoryStream stream) =>
+            typeof(ForgeConnection).GetMethod("WriteLoop", PrivateInstance).Invoke(connection, new object[] { stream });
+
+        static bool OptInRequest(ForgeConnection connection) =>
+            (bool)typeof(ForgeConnection).GetMethod("SendLobbyChatOptIn", PrivateInstance).Invoke(connection, null);
+
+        static bool Admit(ForgeConnection connection, ServerMessage frame) =>
+            (bool)typeof(ForgeConnection).GetMethod("AdmitLobbyFrame", PrivateInstance).Invoke(connection, new object[] { frame });
+
+        static void ReadTerminalWithoutPumping(ForgeConnection connection, string line)
+        {
+            var frame = ProtocolParser.Parse(line);
+            Assert.IsTrue(Admit(connection, frame));
+            connection.Incoming.Enqueue(frame); // same reader gate and queue handoff, deliberately no GameSession.Pump
+        }
+
+        static void ApplyTransportAck(ForgeConnection connection, GameSession session)
+        {
+            Assert.IsTrue(Admit(connection, ProtocolParser.Parse(Acknowledgement)));
+            Apply(session, Acknowledgement);
+        }
+
+        sealed class FirstFlushMemoryStream : MemoryStream
+        {
+            Action onFirstFlush;
+            public FirstFlushMemoryStream(Action onFirstFlush) { this.onFirstFlush = onFirstFlush; }
+
+            public override void Flush()
+            {
+                base.Flush();
+                var callback = onFirstFlush;
+                onFirstFlush = null;
+                callback?.Invoke();
+            }
+        }
 
         static void Apply(GameSession session, string json) =>
             typeof(GameSession).GetMethod("Apply", PrivateInstance).Invoke(session, new object[] { ProtocolParser.Parse(json) });

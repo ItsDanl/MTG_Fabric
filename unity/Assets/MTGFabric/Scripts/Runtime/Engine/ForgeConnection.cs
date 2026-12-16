@@ -27,8 +27,9 @@ namespace MTGFabric.Engine
 
         const int PrivateLobbyQueueLimit = 16;
         const int LobbyAckAwaited = 1, LobbyAckReceived = 2, LobbyChatEnded = 3;
-        readonly BlockingCollection<(string line, bool privateLobby)> outgoing =
-            new BlockingCollection<(string line, bool privateLobby)>();
+        enum OutgoingKind { Ordinary, LobbyOptIn, LobbyText }
+        readonly BlockingCollection<(string line, OutgoingKind kind)> outgoing =
+            new BlockingCollection<(string line, OutgoingKind kind)>();
         int queuedPrivateLobby, unreadLobbyChat, unreadLobbyStatus, lobbyAckState;
         TcpClient client;
         Thread reader, writer;
@@ -152,7 +153,7 @@ namespace MTGFabric.Engine
                 writer = new Thread(() => WriteLoop(stream)) { IsBackground = true, Name = "forge-writer" };
                 writer.Start();
                 status = ConnectionStatus.Connected;
-                if (!IsLocalStandard && greeting != null) outgoing.Add((greeting, false));
+                if (!IsLocalStandard && greeting != null) outgoing.Add((greeting, OutgoingKind.Ordinary));
             }
 
             try
@@ -171,14 +172,13 @@ namespace MTGFabric.Engine
                             Diagnostics.Enqueue("Ignored an unreadable protocol message.");
                             continue;
                         }
-                        if (parsed == null) continue; // unrecognized private versions also stay out of diagnostics
+                        if (parsed == null || !AdmitLobbyFrame(parsed)) continue; // private frames stay out of diagnostics
                         if (parsed is not PrivateLobbyChatMessage) RawLog?.Invoke("< " + line);
                         if (IsLocalStandard && (parsed is HelloMessage || parsed is LobbyMessage || parsed is PresenceMessage))
                         {
                             Close("Unexpected online message in a local Standard game.");
                             return;
                         }
-                        if (!AdmitLobbyFrame(parsed)) continue;
                         parsed.ReceivedAt = MTGFabric.Game.Latency.Clock;
                         if (parsed is StateMessage state) state.Line = line;
                         Incoming.Enqueue(parsed);
@@ -217,7 +217,10 @@ namespace MTGFabric.Engine
                     return true;
                 case LobbyStartedMessage:
                 case StateMessage:
-                    Interlocked.Exchange(ref lobbyAckState, LobbyChatEnded);
+                    // End chat on receipt, even if the main thread still displays the lobby. Serialize
+                    // the transition with private enqueue; no socket operation holds this lock.
+                    if (Volatile.Read(ref lobbyAckState) != LobbyChatEnded)
+                        lock (lifecycle) Interlocked.Exchange(ref lobbyAckState, LobbyChatEnded);
                     return true;
                 default:
                     return true;
@@ -238,16 +241,20 @@ namespace MTGFabric.Engine
             {
                 foreach (var frame in outgoing.GetConsumingEnumerable())
                 {
+                    bool privateLobby = frame.kind != OutgoingKind.Ordinary;
                     try
                     {
                         byte[] bytes = Encoding.UTF8.GetBytes(frame.line + "\n");
+                        // A buffered private line may outlive its lobby. Once this final check passes,
+                        // its write is in flight; do not hold a reader/UI lock across stream I/O.
+                        if (privateLobby && !CanWriteLobbyFrame(frame.kind)) continue;
                         stream.Write(bytes, 0, bytes.Length);
                         stream.Flush();
-                        if (!frame.privateLobby) RawLog?.Invoke("> " + frame.line);
+                        if (!privateLobby) RawLog?.Invoke("> " + frame.line);
                     }
                     finally
                     {
-                        if (frame.privateLobby) Interlocked.Decrement(ref queuedPrivateLobby);
+                        if (privateLobby) Interlocked.Decrement(ref queuedPrivateLobby);
                     }
                 }
             }
@@ -258,23 +265,37 @@ namespace MTGFabric.Engine
         }
 
         /// <summary>Queues one JSON line for sending. Returns false (and sends nothing) if not connected.</summary>
-        public bool Send(string jsonLine) => Queue(jsonLine, privateLobby: false);
+        public bool Send(string jsonLine) => Queue(jsonLine, OutgoingKind.Ordinary);
 
         internal bool SendLobbyChatOptIn()
         {
-            if (IsLocalStandard || status != ConnectionStatus.Connected ||
-                Interlocked.CompareExchange(ref lobbyAckState, LobbyAckAwaited, 0) != 0) return false;
-            if (Queue(ProtocolParser.LobbyChatOptIn(), privateLobby: true)) return true;
-            Interlocked.CompareExchange(ref lobbyAckState, 0, LobbyAckAwaited);
-            return false;
+            lock (lifecycle)
+            {
+                if (IsLocalStandard || status != ConnectionStatus.Connected ||
+                    Interlocked.CompareExchange(ref lobbyAckState, LobbyAckAwaited, 0) != 0) return false;
+                if (Queue(ProtocolParser.LobbyChatOptIn(), OutgoingKind.LobbyOptIn)) return true;
+                Interlocked.CompareExchange(ref lobbyAckState, 0, LobbyAckAwaited);
+                return false;
+            }
         }
 
-        internal bool SendPrivateLobbyChat(string jsonLine) =>
-            !IsLocalStandard && Queue(jsonLine, privateLobby: true);
+        internal bool SendPrivateLobbyChat(string jsonLine)
+        {
+            lock (lifecycle)
+                return !IsLocalStandard && CanWriteLobbyFrame(OutgoingKind.LobbyText) &&
+                    Queue(jsonLine, OutgoingKind.LobbyText);
+        }
 
-        bool Queue(string jsonLine, bool privateLobby)
+        bool CanWriteLobbyFrame(OutgoingKind kind)
+        {
+            int eligible = kind == OutgoingKind.LobbyOptIn ? LobbyAckAwaited : LobbyAckReceived;
+            return status == ConnectionStatus.Connected && Volatile.Read(ref lobbyAckState) == eligible;
+        }
+
+        bool Queue(string jsonLine, OutgoingKind kind)
         {
             if (status != ConnectionStatus.Connected) return false;
+            bool privateLobby = kind != OutgoingKind.Ordinary;
             if (privateLobby && Interlocked.Increment(ref queuedPrivateLobby) > PrivateLobbyQueueLimit)
             {
                 Interlocked.Decrement(ref queuedPrivateLobby);
@@ -282,7 +303,7 @@ namespace MTGFabric.Engine
             }
             try
             {
-                outgoing.Add((jsonLine, privateLobby));
+                outgoing.Add((jsonLine, kind));
                 return true;
             }
             catch (InvalidOperationException)
