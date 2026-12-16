@@ -60,7 +60,8 @@ namespace MTGFabric.UI
             inviteEdge = inviteRow.gameObject.AddComponent<Outline>();
             inviteEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
             inviteLabel = LiteralText(inviteRow, "Private invite", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Invite label");
-            TopSpan(inviteLabel.rectTransform, 22, 206, 9, 21);
+            // Keep the baseline space for Copy, including its right-pivoted hover expansion.
+            TopSpan(inviteLabel.rectTransform, 22, 220, 9, 21);
             inviteLabel.gameObject.SetActive(false);
             inviteText = Ui.Text(inviteRow, "", 26, Theme.Gold, TextAlignmentOptions.MidlineLeft);
             Ui.Stretch(inviteText.rectTransform, 24, 0, 220, 0);
@@ -274,9 +275,6 @@ namespace MTGFabric.UI
             inviteText.fontStyle = enabled ? FontStyles.Bold : FontStyles.Normal;
             inviteText.fontSize = enabled ? 25 : 26;
             inviteText.color = enabled ? Theme.Text : Theme.Gold;
-            var copy = (RectTransform)copyButton.transform;
-            copy.sizeDelta = enabled ? new Vector2(174, 50) : new Vector2(190, 52);
-            copy.anchoredPosition = new Vector2(enabled ? -16 : -12, 0);
 
             hint.fontSize = enabled ? 21 : 17;
             hint.alignment = enabled ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Center;
@@ -285,7 +283,7 @@ namespace MTGFabric.UI
             readyLabel.fontSize = startLabel.fontSize = enabled ? 26 : 30;
             if (enabled)
             {
-                TopSpan(inviteText.rectTransform, 22, 206, 32, 40);
+                TopSpan(inviteText.rectTransform, 22, 220, 32, 40);
                 Ui.Anchor(hint.rectTransform, 0, 0.03f, 1, 0.10f);
                 hint.rectTransform.offsetMin = new Vector2(236, 0);
                 hint.rectTransform.offsetMax = new Vector2(-680, 0);
