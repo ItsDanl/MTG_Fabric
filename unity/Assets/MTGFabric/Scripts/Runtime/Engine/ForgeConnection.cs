@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using MTGFabric.Protocol;
 
 namespace MTGFabric.Engine
@@ -33,8 +34,10 @@ namespace MTGFabric.Engine
         string greeting;
         readonly object lifecycle = new object();
         LocalStandardChild localStandard;
+        TaskCompletionSource<bool> localCleanup;
 
         internal bool IsLocalStandard => localStandard != null;
+        internal Task<bool> LocalStandardCleanup => localCleanup.Task;
 
         public ConnectionStatus Status => status;
         public string CloseReason => closeReason;
@@ -60,6 +63,7 @@ namespace MTGFabric.Engine
         {
             if (status != ConnectionStatus.Idle) throw new InvalidOperationException("Already used; create a new connection.");
             localStandard = new LocalStandardChild(root, humanDeck, aiDeck);
+            localCleanup = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             status = ConnectionStatus.Connecting;
             reader = new Thread(ReadLocalStandard) { IsBackground = true, Name = "standard-child-reader" };
             reader.Start();
@@ -81,6 +85,7 @@ namespace MTGFabric.Engine
                 // The child handles private deck paths and a launch secret: never forward arbitrary exception text.
                 Close("The local Standard game could not start. Check both decks and the installed Forge engine.");
             }
+            finally { localCleanup.TrySetResult(localStandard.CleanedUp); }
         }
 
         void ConnectAndRead(string host, int port, int timeoutSeconds)
