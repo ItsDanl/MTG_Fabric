@@ -114,18 +114,19 @@ namespace MTGFabric.UI
     {
         const FileAttributes NonLocal = FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device;
 
-        public static IReadOnlyList<Deck> Read(string directory) => Collect(directory,
-            root => new DriveInfo(root).DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Ram,
+        static bool LocalDrive(string root) => new DriveInfo(root).DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Ram;
+
+        public static IReadOnlyList<Deck> Read(string directory) => Collect(directory, LocalDrive,
             File.GetAttributes, folder => Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly));
 
-        // The metadata operations are explicit so path policy tests can use inert, non-filesystem fixtures.
-        static IReadOnlyList<Deck> Collect(string directory, Func<string, bool> localDrive,
-            Func<string, FileAttributes> attributes, Func<string, IEnumerable<string>> enumerate)
+        internal static string LocalFolder(string directory) => LocalFolder(directory, LocalDrive, File.GetAttributes);
+
+        static string LocalFolder(string directory, Func<string, bool> localDrive, Func<string, FileAttributes> attributes)
         {
             if (!StandardQuickPlaySelection.TryNormalizeLocalPath(directory, out string folder))
-                return Array.Empty<Deck>();
+                return null;
             string root = Path.GetPathRoot(folder);
-            if (string.IsNullOrEmpty(root) || !localDrive(root)) return Array.Empty<Deck>();
+            if (string.IsNullOrEmpty(root) || !localDrive(root)) return null;
             if (folder.Length > root.Length) folder = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
             var parents = new Stack<string>();
@@ -137,12 +138,20 @@ namespace MTGFabric.UI
                 {
                     // Refuse a linked or offline ancestor before inspecting any of its descendants.
                     if ((attributes(parent) & (NonLocal | FileAttributes.Directory)) != FileAttributes.Directory)
-                        return Array.Empty<Deck>();
+                        return null;
                 }
             }
             catch (Exception error) when (error is FileNotFoundException || error is DirectoryNotFoundException)
-            { return Array.Empty<Deck>(); }
+            { return null; }
+            return folder;
+        }
 
+        // The metadata operations are explicit so path policy tests can use inert, non-filesystem fixtures.
+        static IReadOnlyList<Deck> Collect(string directory, Func<string, bool> localDrive,
+            Func<string, FileAttributes> attributes, Func<string, IEnumerable<string>> enumerate)
+        {
+            string folder = LocalFolder(directory, localDrive, attributes);
+            if (folder == null) return Array.Empty<Deck>();
             var decks = new List<Deck>();
             foreach (string path in enumerate(folder))
             {
@@ -168,19 +177,26 @@ namespace MTGFabric.UI
         readonly Func<string, string, (bool accepted, string notice)> launch;
         readonly Func<bool> canRefresh;
         readonly StandardQuickPlaySelection selection = new StandardQuickPlaySelection();
-        readonly RectTransform rows;
+        readonly RectTransform list, rows, pasteForm;
         readonly TextMeshProUGUI choosing, status;
-        readonly Button human, ai, refresh, play;
+        readonly Button human, ai, refresh, play, paste, cancel, save;
+        readonly TMP_InputField pasteName, pasteText;
+        readonly string pasteDirectory;
+        bool saving, previewQueued;
+        string previousNotice;
+        bool Pasting => pasteForm != null && pasteForm.gameObject.activeSelf;
         Seat editing = Seat.Human;
 
         public RectTransform Root { get; }
 
         public StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks, Func<string, string, bool> launch,
-            Func<bool> canRefresh = null) : this(parent, decks, WithNotice(launch), canRefresh) { }
+            Func<bool> canRefresh = null, string pasteDirectory = null)
+            : this(parent, decks, WithNotice(launch), canRefresh, pasteDirectory) { }
 
         internal StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks,
-            Func<string, string, (bool accepted, string notice)> launch, Func<bool> canRefresh)
+            Func<string, string, (bool accepted, string notice)> launch, Func<bool> canRefresh, string pasteDirectory)
         {
+            this.pasteDirectory = pasteDirectory;
             this.decks = decks ?? throw new ArgumentNullException(nameof(decks));
             this.launch = launch ?? throw new ArgumentNullException(nameof(launch));
             this.canRefresh = canRefresh;
@@ -201,16 +217,38 @@ namespace MTGFabric.UI
 
             choosing = Ui.Text(Root, "", 16, Theme.TextDim);
             Ui.Size(choosing, -1, 25);
-            var list = Ui.Rect(Root, "Local deck list");
+            list = Ui.Rect(Root, "Local deck list");
             Ui.Size(list, -1, 80, -1, 1);
             rows = Ui.ScrollList(list, "Local Standard decks", out var scroll);
             Ui.Stretch(scroll.GetComponent<RectTransform>());
+
+            if (pasteDirectory != null)
+            {
+                pasteForm = Ui.Rect(Root, "Standard paste form");
+                Ui.VCol(pasteForm, 8, 0);
+                Ui.Size(pasteForm, -1, 140, -1, 1);
+                pasteName = PasteField("Standard deck name", "New deck name (without .txt)", false, StandardDeckPaste.MaxName);
+                pasteText = PasteField("Standard deck text", "Paste a list here, e.g. 24 Mountain. Use a Sideboard header for reserves.",
+                    true, StandardDeckPaste.MaxCharacters);
+                pasteForm.gameObject.SetActive(false);
+            }
 
             status = Ui.Text(Root, "", 16, Theme.TextDim, name: "Standard status");
             Ui.Size(status, -1, 42);
             var actions = Ui.Rect(Root, "Standard actions");
             Ui.HRow(actions, 10, 0, TextAnchor.MiddleRight);
             Ui.Size(actions, -1, 52);
+            if (pasteDirectory != null)
+            {
+                paste = Ui.Button(actions, "Paste list", BeginPaste, 18, "Paste Standard list");
+                cancel = Ui.Button(actions, "Cancel", CancelPaste, 18, "Cancel Standard paste");
+                save = Ui.Primary(Ui.Button(actions, "Save & select", SavePaste, 18, "Save Standard deck"));
+                Ui.Size(paste, 142, 45);
+                Ui.Size(cancel, 120, 45);
+                Ui.Size(save, 190, 50);
+                cancel.gameObject.SetActive(false);
+                save.gameObject.SetActive(false);
+            }
             refresh = Ui.Button(actions, "Refresh", Refresh, 18, "Refresh Standard decks");
             Ui.Size(refresh, 120, 45);
             play = Ui.Primary(Ui.Button(actions, "Play", Play, 22, "Start Standard vs AI"));
@@ -219,10 +257,101 @@ namespace MTGFabric.UI
             Root.gameObject.SetActive(false);
         }
 
+        TMP_InputField PasteField(string name, string hint, bool multiline, int limit)
+        {
+            var field = MenuScreen.Input(pasteForm, hint, multiline);
+            field.name = name;
+            field.richText = field.textComponent.richText = false;
+            field.textComponent.parseCtrlCharacters = false;
+            // Keep an extra character so an oversize paste cannot be accepted as a valid truncated list.
+            field.characterLimit = limit + 1;
+            Ui.Size(field, -1, multiline ? 90 : 42, -1, multiline ? 1 : 0);
+            field.onValueChanged.AddListener(_ => QueuePreview());
+            return field;
+        }
+
+        void SetPasteMode(bool open)
+        {
+            pasteForm.gameObject.SetActive(open);
+            list.gameObject.SetActive(!open);
+            paste.gameObject.SetActive(!open);
+            refresh.gameObject.SetActive(!open);
+            play.gameObject.SetActive(!open);
+            cancel.gameObject.SetActive(open);
+            save.gameObject.SetActive(open);
+            human.interactable = ai.interactable = !open && selection.CanEdit;
+        }
+
+        void BeginPaste()
+        {
+            if (Pasting || saving || !selection.CanEdit || !Root.gameObject.activeInHierarchy) return;
+            previousNotice = status.text;
+            SetPasteMode(true);
+            choosing.text = (editing == Seat.Human ? "Paste your deck." : "Paste the AI deck.") + " Forge checks legality on Play.";
+            PreviewPaste();
+        }
+
+        // TMP raises one change per character during a paste. Reparse once per frame,
+        // not once per prefix of a large list. Save always checks the current fields again.
+        void QueuePreview()
+        {
+            if (previewQueued || !Pasting || saving) return;
+            previewQueued = true;
+            save.interactable = false;
+            MainThread.Post(() =>
+            {
+                previewQueued = false;
+                if (Root != null && Root.gameObject.activeInHierarchy) PreviewPaste();
+            });
+        }
+
+        void PreviewPaste()
+        {
+            if (!Pasting || saving) return;
+            bool valid = StandardDeckPaste.TryPreview(pasteText.text, out var draft, out string error);
+            string nameError = StandardDeckPaste.NameError(pasteName.text);
+            save.interactable = valid && nameError == null;
+            status.text = valid
+                ? $"{draft.Main} main / {draft.Sideboard} sideboard. " + (nameError ?? "Save a new .txt file in Decks.")
+                : error;
+        }
+
+        void CancelPaste()
+        {
+            if (!Pasting || saving) return;
+            SetPasteMode(false); // keep unsaved text if the player returns
+            status.text = previousNotice;
+            DrawChoices();
+        }
+
+        void SavePaste()
+        {
+            if (!Pasting || saving || !save.IsInteractable() || !selection.CanEdit || !Root.gameObject.activeInHierarchy) return;
+            saving = true;
+            try
+            {
+                if (!StandardDeckPaste.TryPreview(pasteText.text, out var draft, out string error)
+                    || !draft.TrySave(pasteDirectory, pasteName.text, out var saved, out error))
+                {
+                    status.text = error;
+                    return;
+                }
+                selection.Refresh(new[] { saved }.Concat(selection.Decks));
+                bool selected = selection.Select(editing, saved.Path);
+                SetPasteMode(false);
+                pasteName.SetTextWithoutNotify("");
+                pasteText.SetTextWithoutNotify("");
+                status.text = selected ? "Saved and selected. Forge checks legality on Play." : "Saved to Decks. Refresh to select it.";
+                DrawChoices();
+            }
+            finally { saving = false; }
+        }
+
         /// <summary>Opens the page and loads its current rows; only the finished launch's restore unlocks play.</summary>
         public void Show()
         {
             Root.gameObject.SetActive(true);
+            if (Pasting) SetPasteMode(false);
             Refresh();
         }
 
@@ -237,17 +366,20 @@ namespace MTGFabric.UI
 
         void ChooseFor(Seat seat)
         {
+            if (Pasting || saving || !selection.CanEdit) return;
             editing = seat;
             DrawChoices();
         }
 
         void Refresh()
         {
-            if (canRefresh?.Invoke() == false) return;
+            if (Pasting || saving || !selection.CanEdit || canRefresh?.Invoke() == false) return;
             try
             {
                 selection.Refresh(decks());
-                status.text = selection.Decks.Count == 0 ? "Place saved Standard .txt deck lists in your Decks folder, then Refresh." : "";
+                status.text = selection.Decks.Count > 0 ? "" : paste != null
+                    ? "Paste a Standard list, or put .txt files in your Decks folder and refresh."
+                    : "Place saved Standard .txt deck lists in your Decks folder, then Refresh.";
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException)
             {
@@ -268,7 +400,7 @@ namespace MTGFabric.UI
             {
                 var row = Ui.Button(rows, deck.Path == selected ? "Selected: " + deck.Name : deck.Name, () =>
                 {
-                    if (!selection.Select(editing, deck.Path)) return;
+                    if (Pasting || saving || !selection.Select(editing, deck.Path)) return;
                     status.text = "";
                     DrawChoices();
                 }, 17, "Choose Standard deck");
@@ -277,6 +409,7 @@ namespace MTGFabric.UI
                 row.interactable = selection.CanEdit;
             }
             human.interactable = ai.interactable = refresh.interactable = selection.CanEdit;
+            if (paste != null) paste.interactable = selection.CanEdit;
             play.interactable = selection.CanLaunch;
         }
 
@@ -288,7 +421,7 @@ namespace MTGFabric.UI
 
         void Play()
         {
-            if (!selection.CanLaunch) return;
+            if (Pasting || saving || !selection.CanLaunch) return;
             string notice = null;
             bool accepted = selection.TryLaunch((human, ai) =>
             {

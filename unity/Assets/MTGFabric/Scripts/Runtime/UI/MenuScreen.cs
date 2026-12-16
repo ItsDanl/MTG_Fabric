@@ -222,7 +222,7 @@ namespace MTGFabric.UI
                     (human, ai) => standardPage.gameObject.activeInHierarchy && OffersStandard()
                         ? StartStandard(human, ai)
                         : (false, "The local Standard engine is not available."),
-                    RecheckStandardBeforeRefresh);
+                    RecheckStandardBeforeRefresh, DeckLibrary.UserFolder);
             }
             ShowPage(standardPage);
             standardQuickPlay.Show();
