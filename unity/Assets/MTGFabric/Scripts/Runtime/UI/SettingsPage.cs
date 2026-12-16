@@ -21,7 +21,14 @@ namespace MTGFabric.UI
         readonly SettingsSearch<GameObject> index = new();
         readonly List<Action> resetRows = new();
         readonly SettingsReset reset = new(v => Preferences.Volume = v, v => Preferences.Fullscreen = v,
-            v => Preferences.FrameLimit = v, v => Preferences.ShowFps = v, PlayerPrefs.Save);
+            v => Preferences.FrameLimit = v, v => Preferences.ShowFps = v, PlayerPrefs.Save,
+            speed => Preferences.OpponentSpeed = speed, () => Preferences.Yields,
+            (autoPass, afterCast, stops) =>
+            {
+                Preferences.AutoPass = autoPass;
+                Preferences.PassAfterCast = afterCast;
+                Preferences.Yields = stops;
+            });
         GameObject noMatches;
 
         /// <summary>
@@ -135,12 +142,24 @@ namespace MTGFabric.UI
             Section("OPPONENTS");
             Segments("Pause after each opponent action", Preferences.SpeedNames, Preferences.OpponentSpeed,
                 i => { Preferences.OpponentSpeed = i; Live?.SetPacing(Preferences.ReadTimeMs); }, "speed pacing delay");
+            // The in-game panel applies individual choices immediately. Bulk restores are
+            // menu-only, including the confirmation recheck, so they cannot change a live yield.
+            if (Live == null)
+                ResetRow(SettingsReset.Section.Opponents, "opponents",
+                    $"Opponent action pause: {Preferences.SpeedNames[Preferences.DefaultOpponentSpeed]}.",
+                    () => Live == null && Preferences.OpponentSpeed != Preferences.DefaultOpponentSpeed,
+                    "opponent action pause speed pacing delay");
 
             Section("PASSING");
             Switch("Pass automatically when I have nothing to do", Preferences.AutoPass,
                 x => { Preferences.AutoPass = x; Live?.SetAutoPass(x); Redraw(); }, "autopass auto-pass");
             Switch("Pass right after I cast a spell (hold Ctrl to keep priority)", Preferences.PassAfterCast,
                 x => { Preferences.PassAfterCast = x; Live?.SetPassAfterCast(x); Redraw(); });
+            if (Live == null)
+                ResetRow(SettingsReset.Section.Passing, "passing",
+                    "Auto-pass and pass after casting: on. Stop for opposing spells, attacks on you, targets and wipes only.",
+                    () => Live == null && SettingsReset.PassingChanged(Preferences.AutoPass, Preferences.PassAfterCast, Preferences.Yields),
+                    "auto-pass autopass after cast priority yield interrupts stops");
             Note("When you pass to the end of the turn or resolve the whole stack, stop if:");
             var y = Preferences.Yields;
             void Yield(string label, bool on, Action<bool> set) =>

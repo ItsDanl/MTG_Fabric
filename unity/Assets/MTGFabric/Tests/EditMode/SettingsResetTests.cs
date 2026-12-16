@@ -28,6 +28,112 @@ namespace MTGFabric.Tests
                 () => writes.Add("save"));
         }
 
+        GameSession.YieldOptions stops;
+        bool autoPass, afterCast;
+        int speed;
+
+        void EnablePlayResets()
+        {
+            stops = new GameSession.YieldOptions { opponentSpell = false, triggers = true };
+            autoPass = afterCast = false;
+            speed = 3;
+            reset = new SettingsReset(
+                _ => Assert.Fail("volume"), _ => Assert.Fail("window"),
+                _ => Assert.Fail("frame limit"), _ => Assert.Fail("fps counter"),
+                () => writes.Add("save"), v => { speed = v; writes.Add("speed"); },
+                () => { writes.Add("read stops"); return stops; },
+                (a, b, y) => { autoPass = a; afterCast = b; stops = y; writes.Add("passing"); });
+        }
+
+        [Test]
+        public void OpponentsOnlyRestoresNormalSpeed()
+        {
+            EnablePlayResets();
+            Assert.That(reset.Request(SettingsReset.Section.Opponents, true), Is.True);
+            Assert.That(writes, Is.Empty);
+            Assert.That(reset.Confirm(SettingsReset.Section.Opponents, true), Is.True);
+            Assert.That(Preferences.SpeedNames[speed], Is.EqualTo("Normal"));
+            Assert.That(autoPass || afterCast, Is.False);
+            Assert.That(stops.opponentSpell, Is.False);
+            CollectionAssert.AreEqual(new[] { "speed", "save" }, writes);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PassingRestoresOnlyVisibleSwitchesAndKeepsLatestHiddenChoice(bool ignoreAlways)
+        {
+            EnablePlayResets();
+            stops.disableAutoYields = !ignoreAlways;
+            Assert.That(reset.Request(SettingsReset.Section.Passing, true), Is.True);
+            Assert.That(writes, Is.Empty);
+            var previous = stops;
+            previous.disableAutoYields = ignoreAlways;
+            Assert.That(reset.Confirm(SettingsReset.Section.Passing, true), Is.True);
+            Assert.That(reset.Confirm(SettingsReset.Section.Passing, true), Is.False);
+            Assert.That(stops, Is.Not.SameAs(previous));
+            Assert.That(previous.opponentSpell, Is.False);
+            Assert.That(stops.disableAutoYields, Is.EqualTo(ignoreAlways));
+            Assert.That(speed, Is.EqualTo(3));
+            Assert.That(autoPass && afterCast, Is.True);
+            Assert.That(stops.opponentSpell && stops.attackers && stops.targeting && stops.massRemoval, Is.True);
+            Assert.That(stops.reveal || stops.triggers, Is.False);
+            Assert.That(SettingsReset.PassingChanged(autoPass, afterCast, stops), Is.False);
+            CollectionAssert.AreEqual(new[] { "read stops", "passing", "save" }, writes);
+        }
+
+        [TestCase(nameof(GameSession.YieldOptions.opponentSpell))]
+        [TestCase(nameof(GameSession.YieldOptions.attackers))]
+        [TestCase(nameof(GameSession.YieldOptions.targeting))]
+        [TestCase(nameof(GameSession.YieldOptions.massRemoval))]
+        [TestCase(nameof(GameSession.YieldOptions.reveal))]
+        [TestCase(nameof(GameSession.YieldOptions.triggers))]
+        public void EachVisibleInterruptCanIndependentlyEnableReset(string field)
+        {
+            var y = new GameSession.YieldOptions { disableAutoYields = true };
+            Assert.That(SettingsReset.PassingChanged(true, true, y), Is.False);
+            var f = typeof(GameSession.YieldOptions).GetField(field);
+            f.SetValue(y, !(bool)f.GetValue(y));
+            Assert.That(SettingsReset.PassingChanged(true, true, y), Is.True);
+        }
+
+        [Test]
+        public void BothPriorityOptionsIndependentlyEnableReset()
+        {
+            var y = new GameSession.YieldOptions();
+            Assert.That(SettingsReset.PassingChanged(false, true, y), Is.True);
+            Assert.That(SettingsReset.PassingChanged(true, false, y), Is.True);
+            Assert.That(SettingsReset.PassingChanged(true, true, y), Is.False);
+            Assert.That(SettingsReset.PassingChanged(false, false, null), Is.False);
+        }
+
+        [TestCase(SettingsReset.Section.Opponents)]
+        [TestCase(SettingsReset.Section.Passing)]
+        public void UnsupportedCancelledOrStalePlayResetDoesNotTouchPreferences(SettingsReset.Section section)
+        {
+            Assert.That(reset.Request(section, true), Is.False, "Legacy caller has no gameplay setters");
+            EnablePlayResets();
+            Assert.That(reset.Request(section, false), Is.False);
+            Assert.That(reset.Request(section, true), Is.True);
+            reset.Cancel();
+            Assert.That(reset.Confirm(section, true), Is.False);
+            Assert.That(reset.Request(section, true), Is.True);
+            Assert.That(reset.Confirm(section, false), Is.False);
+            Assert.That(reset.Pending, Is.Null);
+            Assert.That(reset.Confirm(section, true), Is.False);
+            Assert.That(writes, Is.Empty);
+        }
+
+        [Test]
+        public void LostStopDataDoesNotOverwriteAnUnknownHiddenChoice()
+        {
+            EnablePlayResets();
+            Assert.That(reset.Request(SettingsReset.Section.Passing, true), Is.True);
+            stops = null;
+            Assert.That(reset.Confirm(SettingsReset.Section.Passing, true), Is.False);
+            Assert.That(reset.Pending, Is.Null);
+            CollectionAssert.AreEqual(new[] { "read stops" }, writes);
+        }
+
         [Test]
         public void SoundResetRequiresConfirmationAndOnlyChangesVolume()
         {

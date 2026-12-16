@@ -31,10 +31,14 @@ namespace MTGFabric.Game
         }
         static bool? reducedMotion;
 
+        internal const int DefaultOpponentSpeed = 1;
+        internal const bool DefaultAutoPass = true;
+        internal const bool DefaultPassAfterCast = true;
+
         /// <summary>How long Forge pauses after each opponent action so you can follow it: 0 slow … 3 instant.</summary>
         public static int OpponentSpeed
         {
-            get => PlayerPrefs.GetInt("opponentSpeed", 1);
+            get => PlayerPrefs.GetInt("opponentSpeed", DefaultOpponentSpeed);
             set => PlayerPrefs.SetInt("opponentSpeed", Mathf.Clamp(value, 0, 3));
         }
 
@@ -46,7 +50,7 @@ namespace MTGFabric.Game
         /// <summary>Pass priority automatically when you have nothing you could do (Arena's default).</summary>
         public static bool AutoPass
         {
-            get => PlayerPrefs.GetInt("autoPass", 1) == 1;
+            get => PlayerPrefs.GetInt("autoPass", DefaultAutoPass ? 1 : 0) == 1;
             set => PlayerPrefs.SetInt("autoPass", value ? 1 : 0);
         }
 
@@ -56,7 +60,7 @@ namespace MTGFabric.Game
         /// </summary>
         public static bool PassAfterCast
         {
-            get => PlayerPrefs.GetInt("passAfterCast", 1) == 1;
+            get => PlayerPrefs.GetInt("passAfterCast", DefaultPassAfterCast ? 1 : 0) == 1;
             set => PlayerPrefs.SetInt("passAfterCast", value ? 1 : 0);
         }
 
