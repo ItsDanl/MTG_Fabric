@@ -488,14 +488,23 @@ namespace MTGFabric.UI
                 shake = shakeAge > 0.3f ? 0 : Mathf.Sin(shakeAge * 60) * 10 * (1 - shakeAge / 0.3f);
                 if (shakeAge > 0.3f) shakeAge = -1;
             }
-            // A springy step (attacking, blocking): quick, overshoots a hair and settles, so it reads as a deliberate move.
-            float dt = Anim.Dt;
-            for (int i = 0; i < 2; i++) // two half steps keep the spring steady on slow frames
+            if (Anim.Reduced)
             {
-                leanVel += ((Lean - leanNow) * 260f - leanVel * 26f) * (dt * 0.5f);
-                leanNow += leanVel * (dt * 0.5f);
+                // Keep the declared attack pose, not the animated step into or out of it.
+                leanNow = Lean;
+                leanVel = Vector2.zero;
             }
-            if ((Lean - leanNow).sqrMagnitude < 0.04f && leanVel.sqrMagnitude < 1f) { leanNow = Lean; leanVel = Vector2.zero; }
+            else
+            {
+                // A springy step (attacking, blocking): quick, overshoots a hair and settles, so it reads as a deliberate move.
+                float dt = Anim.Dt;
+                for (int i = 0; i < 2; i++) // two half steps keep the spring steady on slow frames
+                {
+                    leanVel += ((Lean - leanNow) * 260f - leanVel * 26f) * (dt * 0.5f);
+                    leanNow += leanVel * (dt * 0.5f);
+                }
+                if ((Lean - leanNow).sqrMagnitude < 0.04f && leanVel.sqrMagnitude < 1f) { leanNow = Lean; leanVel = Vector2.zero; }
+            }
             // Flyers used to bob up and down (a 3 px sine). On screen that read as jitter: a few pixels moving every
             // frame snap from pixel to pixel, and a card that moves under a resting pointer flickers its hover.
             // Flying is shown by the deep, offset shadow alone: the card sits still, "lifted" off the table.
