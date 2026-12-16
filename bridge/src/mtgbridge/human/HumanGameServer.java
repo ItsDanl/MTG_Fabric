@@ -438,20 +438,12 @@ public class HumanGameServer {
         final java.util.concurrent.atomic.AtomicBoolean startAsked = new java.util.concurrent.atomic.AtomicBoolean(false);
         final java.util.concurrent.atomic.AtomicInteger screens = new java.util.concurrent.atomic.AtomicInteger();
         final LobbyChat<ClientConnection> chat = new LobbyChat<>(System::nanoTime);
-        final Runnable clearChat = () -> { // called while changing the lobby phase; never takes a socket writer lock
-            chat.close();
-            for (ClientConnection c : bySeat.values()) c.disableLobbyChat();
-        };
-        final Object broadcastOrder = new Object();
         final Runnable broadcast = () -> {
-            // Keep snapshots in capture/write order, but do not hold the lobby state lock while flushing sockets.
-            synchronized (broadcastOrder) {
-                List<LobbyUpdate> updates;
-                synchronized (lock) {
-                    if (!open.get()) return;
-                    updates = lobbyUpdates(setup, humanSeats, bySeat, joins, canStart(setup, humanSeats, bySeat, joins));
-                }
-                for (LobbyUpdate update : updates) update.client().sendLobbyUpdate(update.message());
+            synchronized (lock) {
+                if (!open.get()) return;
+                List<LobbyUpdate> updates = lobbyUpdates(setup, humanSeats, bySeat, joins,
+                        canStart(setup, humanSeats, bySeat, joins));
+                for (LobbyUpdate update : updates) update.client().queueLobbyUpdate(update.message());
             }
         };
 
@@ -534,7 +526,7 @@ public class HumanGameServer {
                 if (hostLeft || canStart(setup, humanSeats, bySeat, joins) && (full || ask)) {
                     go = !hostLeft;
                     open.set(false);
-                    clearChat.run();
+                    chat.freeze();
                 }
             }
             if (hostLeft) {
@@ -545,7 +537,7 @@ public class HumanGameServer {
                 err.addProperty("message", "The host closed the lobby.");
                 List<ClientConnection> closing;
                 synchronized (lock) { closing = List.copyOf(bySeat.values()); }
-                for (ClientConnection c : closing) c.send(err);
+                finishLobbyWrites(closing, err);
                 Thread.sleep(500);
                 System.exit(0);
             }
@@ -576,8 +568,35 @@ public class HumanGameServer {
         // A frame already on a client's writer precedes this; every pending chat/snapshot is invalidated.
         JsonObject go = new JsonObject();
         go.addProperty("type", "lobbyStart");
-        for (ClientConnection c : starting) c.send(go);
+        finishLobbyWrites(starting, go);
         System.out.println("Lobby: starting with " + starting.size() + " player(s)");
+    }
+
+    // Queue every terminal first so a stalled screen cannot delay another screen's start. A single
+    // short deadline reserves wire order for healthy screens without entering any socket writer monitor.
+    static void finishLobbyWrites(List<ClientConnection> screens, JsonObject terminal) {
+        finishLobbyWrites(screens, terminal, 750);
+    }
+
+    static void finishLobbyWrites(List<ClientConnection> screens, JsonObject terminal, long waitMillis) {
+        final var clock = java.util.concurrent.TimeUnit.NANOSECONDS;
+        var completions = screens.stream().map(c -> c.queueLobbyTerminal(terminal)).toList();
+        long limit = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(waitMillis);
+        boolean interrupted = false;
+        for (int i = 0; i < screens.size(); i++) {
+            var done = completions.get(i);
+            boolean delivered = false;
+            try {
+                long remaining = limit - System.nanoTime();
+                delivered = done.isDone() ? done.getNow(false) : remaining > 0 && done.get(remaining, clock);
+            } catch (InterruptedException stop) {
+                interrupted = true;
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failed) {
+                // The old invite socket, not its seat identity, is retired below.
+            }
+            screens.get(i).completeLobbyHandoff(delivered);
+        }
+        if (interrupted) Thread.currentThread().interrupt();
     }
 
     /** Everyone present has a deck and is ready, the host is here, and there are at least two players (people or AI). */

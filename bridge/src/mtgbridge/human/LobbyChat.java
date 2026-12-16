@@ -2,17 +2,12 @@ package mtgbridge.human;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.google.gson.Strictness;
-import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
 
-import java.io.IOException;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
@@ -49,6 +44,13 @@ final class LobbyChat<P> {
     synchronized void close() {
         open = false;
         for (Participant peer : peers.values()) peer.out.close();
+        peers.clear();
+    }
+
+    /** Stop routing immediately, leaving each recipient's writer available only for its terminal frame. */
+    synchronized void freeze() {
+        open = false;
+        for (Participant peer : peers.values()) peer.out.freeze();
         peers.clear();
     }
 
@@ -96,19 +98,6 @@ final class LobbyChat<P> {
                 ? element.getAsString() : null;
     }
 
-    /** The old routing parser is lenient; never forward malformed chat-shaped input as literal chat. */
-    static JsonObject strictRequest(String line) {
-        try (var reader = new JsonReader(new StringReader(line))) {
-            reader.setStrictness(Strictness.STRICT);
-            var parsed = JsonParser.parseReader(reader);
-            if (reader.peek() != JsonToken.END_DOCUMENT || !parsed.isJsonObject()) return null;
-            var msg = parsed.getAsJsonObject();
-            return isRequest(string(msg.get("type"))) ? msg : null;
-        } catch (IOException | RuntimeException invalid) {
-            return null;
-        }
-    }
-
     /** Check the raw code units first; a forbidden character cannot disappear by trimming. */
     private static String literal(String raw, int limit) {
         if (raw == null || raw.isEmpty() || raw.length() > limit) return null;
@@ -137,7 +126,7 @@ final class LobbyChat<P> {
         return msg;
     }
 
-    enum Kind { ACK, CHAT, STATUS }
+    enum Kind { SNAPSHOT, ACK, CHAT, STATUS, TERMINAL }
     record Frame(JsonObject body, Kind kind, Mailbox author) { }
 
     private static final class Participant {
@@ -180,24 +169,33 @@ final class LobbyChat<P> {
         }
     }
 
-    /** One writer, at most 16 pending frames (including the frame already held by the writer). */
+    /** One recipient writer: coalesced lobby snapshot, 16 chat frames including in-flight, one terminal. */
     static final class Mailbox {
+        private enum Phase { LOBBY, FROZEN, TERMINAL, CLOSED }
+
         private final BooleanSupplier connected;
         private final LongSupplier clock;
         private final ArrayDeque<Frame> pending = new ArrayDeque<>();
-        private volatile boolean alive = true;
+        private volatile Phase phase = Phase.LOBBY;
         private volatile boolean advertised, acknowledged;
         private boolean statusWritten;
         private long statusAt;
-        private Frame inFlight;
+        private Frame snapshot, terminal, inFlight;
+        private CompletableFuture<Boolean> terminalDone;
 
         Mailbox(BooleanSupplier connected, LongSupplier clock) {
             this.connected = connected;
             this.clock = clock;
         }
 
-        boolean active() { return alive && connected.getAsBoolean(); }
+        boolean active() { return phase == Phase.LOBBY && connected.getAsBoolean(); }
         void advertised() { if (active()) advertised = true; }
+
+        synchronized void snapshot(JsonObject message) {
+            if (!active()) return;
+            snapshot = new Frame(message, Kind.SNAPSHOT, null);
+            notifyAll();
+        }
 
         synchronized boolean offer(Frame frame) {
             if (!active() || pendingCount() >= MAX_PENDING) return false;
@@ -206,15 +204,49 @@ final class LobbyChat<P> {
             return true;
         }
 
-        synchronized int pendingCount() { return pending.size() + (inFlight == null ? 0 : 1); }
+        synchronized int pendingCount() {
+            return pending.size() + (inFlight != null && inFlight.kind() != Kind.SNAPSHOT
+                    && inFlight.kind() != Kind.TERMINAL ? 1 : 0);
+        }
+
+        synchronized void freeze() {
+            if (phase != Phase.LOBBY) return;
+            phase = Phase.FROZEN;
+            advertised = acknowledged = false;
+            pending.clear();
+            snapshot = null;
+            notifyAll();
+        }
+
+        synchronized CompletableFuture<Boolean> terminal(JsonObject message) {
+            if (terminalDone != null) return terminalDone;
+            if (!connected.getAsBoolean() || phase == Phase.CLOSED) return CompletableFuture.completedFuture(false);
+            freeze();
+            phase = Phase.TERMINAL;
+            terminal = new Frame(message, Kind.TERMINAL, null);
+            terminalDone = new CompletableFuture<>();
+            notifyAll();
+            return terminalDone;
+        }
 
         synchronized Frame poll() {
-            if (!active() || inFlight != null) return null;
+            if (inFlight != null || !connected.getAsBoolean()) return null;
+            if (phase == Phase.TERMINAL) {
+                inFlight = terminal;
+                terminal = null;
+                return inFlight;
+            }
+            if (phase != Phase.LOBBY) return null;
+            if (snapshot != null) {
+                inFlight = snapshot;
+                snapshot = null;
+                return inFlight;
+            }
             return inFlight = pending.pollFirst();
         }
 
         synchronized Frame take() throws InterruptedException {
-            while (active()) {
+            while (phase != Phase.CLOSED && connected.getAsBoolean()) {
                 Frame next = poll();
                 if (next != null) return next;
                 wait();
@@ -222,9 +254,11 @@ final class LobbyChat<P> {
             return null;
         }
 
-        /** Check immediately before using the actual connection's serialized writer. Never takes lobby state lock. */
+        /** Check on the socket's own writer immediately before writing; never acquires the lobby state lock. */
         synchronized boolean canWrite(Frame frame) {
-            if (!active() || inFlight != frame || frame.author() != null && !frame.author().active()) return false;
+            if (frame == null || inFlight != frame || !connected.getAsBoolean()) return false;
+            if (frame.kind() == Kind.TERMINAL) return phase == Phase.TERMINAL;
+            if (!active() || frame.author() != null && !frame.author().active()) return false;
             if (frame.kind() == Kind.STATUS) {
                 long now = clock.getAsLong();
                 if (statusWritten && now - statusAt < SECOND) return false;
@@ -236,8 +270,15 @@ final class LobbyChat<P> {
 
         synchronized void finish(Frame frame, boolean sent) {
             if (inFlight != frame) return;
-            if (sent && active() && frame.kind() == Kind.ACK) acknowledged = true;
+            if (sent && active()) {
+                if (frame.kind() == Kind.SNAPSHOT) advertised = true;
+                else if (frame.kind() == Kind.ACK) acknowledged = true;
+            }
             inFlight = null;
+            if (frame.kind() == Kind.TERMINAL) {
+                terminalDone.complete(sent);
+                close();
+            }
         }
 
         synchronized void discardFrom(Mailbox sender) {
@@ -245,10 +286,11 @@ final class LobbyChat<P> {
         }
 
         synchronized void close() {
-            alive = false;
+            phase = Phase.CLOSED;
             advertised = acknowledged = false;
             pending.clear();
-            inFlight = null;
+            snapshot = terminal = inFlight = null;
+            if (terminalDone != null) terminalDone.complete(false);
             notifyAll();
         }
     }

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,15 +14,23 @@ import java.io.OutputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.PrintStream;
+import java.io.Reader;
+import java.io.StringReader;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 /** Synthetic D54 contract: no listeners, socket connections, Forge model, user data, or wall clock. */
 public final class LobbyChatTest {
@@ -34,10 +43,14 @@ public final class LobbyChatTest {
         burstAndPrivateStatuses();
         slowRecipient();
         phaseAndReplacement();
+        boundedInviteFramesAndStrictEnvelope();
+        coalescedSnapshotAndPriorityTerminal();
         serializedInMemoryConnection();
+        stalledInviteDoesNotDelayHealthyTerminal();
         System.out.println("PASS D54 invite admission, exact version/ACK, receipt+broadcast and canonical server identity");
         System.out.println("PASS D54 literal UTF-16/Unicode, fixed errors, monotonic burst and paced sender-only status");
         System.out.println("PASS D54 capped per-recipient FIFO, dropped excess, and no queued chat across leave/start");
+        System.out.println("PASS duplicate keys, bounded pregame framing, full legacy deck/action, coalesced snapshots, and single-deadline handoff");
     }
 
     private static void admissionAndServerIdentity() {
@@ -108,10 +121,10 @@ public final class LobbyChatTest {
         requireOne(peer);
         for (String invalid : List.of("{type:\"lobbyChatSend\",text:\"hi\"}", "{\"type\":\"lobbyChatSend\",\"text\":'hi'}",
                 "{\"type\":\"lobbyChatSend\",\"text\":\"hi\"} this-is-not-json", "{\"type\":\"lobbyChatSend\"", "[]")) {
-            check(LobbyChat.strictRequest(invalid) == null, "malformed chat wire is ignored");
+            check(ClientConnection.parseEnvelope(invalid) == null, "malformed chat wire is ignored");
         }
-        check(LobbyChat.strictRequest("{\"type\":\"lobbyChatSend\",\"text\":\"ok\"}") != null, "strict JSON ChatSend");
-        check(LobbyChat.strictRequest("{\"type\":\"action\",\"text\":\"ignored\"}") == null, "no route outside chat kinds");
+        check(ClientConnection.parseEnvelope("{\"type\":\"lobbyChatSend\",\"text\":\"ok\"}") != null, "strict JSON ChatSend");
+        check(ClientConnection.parseEnvelope("{\"type\":\"action\",\"text\":\"ignored\"}") != null, "valid legacy actions retain their envelope");
     }
 
     private static void literalBounds() {
@@ -291,7 +304,11 @@ public final class LobbyChatTest {
             var processedInvited = new AtomicReference<>(new CountDownLatch(1));
             var processedOrdinary = new CountDownLatch(1);
             invited.setActionHandler(action -> processedInvited.get().countDown());
-            ordinary.setActionHandler(action -> processedOrdinary.countDown());
+            var ordinaryActions = new AtomicInteger();
+            ordinary.setActionHandler(action -> {
+                ordinaryActions.incrementAndGet();
+                if (action.has("cardId") && action.get("cardId").getAsInt() == 9) processedOrdinary.countDown();
+            });
 
             invitedWire.feed("{\"type\":\"lobbyChatOptIn\",\"version\":1}");
             invitedWire.feed("{\"type\":\"action\"}");
@@ -300,16 +317,17 @@ public final class LobbyChatTest {
             ordinaryWire.feed("{\"type\":\"lobbyChatOptIn\",\"version\":1}");
             ordinaryWire.feed("{\"type\":\"lobbyChatSend\",\"text\":\"private-normal-fixture\"}");
             ordinaryWire.feed("{\"type\":\"lobbyChatSend\",\"text\":\"private-malformed-normal-fixture\"");
-            ordinaryWire.feed("{\"type\":\"action\"}");
-            check(processedOrdinary.await(3, TimeUnit.SECONDS) && ordinaryWire.sent.isEmpty(),
-                    "ordinary reader still handles actions and never admits chat");
+            ordinaryWire.feed("{\"type\":\"lobbyChatSend\",\"type\":\"action\",\"text\":\"private-duplicate-fixture\"}");
+            ordinaryWire.feed("{\"type\":\"action\",\"action\":\"selectCard\",\"cardId\":9}");
+            check(processedOrdinary.await(3, TimeUnit.SECONDS) && ordinaryActions.get() == 1 && ordinaryWire.sent.isEmpty(),
+                    "legacy ordinary valid action preserved; duplicate/chat request cannot dispatch");
 
             var chat = new LobbyChat<ClientConnection>(System::nanoTime);
             var mailbox = chat.admit(invited, 2, new JsonPrimitive("Foyer"), invited::isOpen);
             invited.enableLobbyChat(mailbox, message -> chat.receive(invited, message));
             JsonObject advertisement = request("lobby");
             advertisement.addProperty("chatVersion", 1);
-            invited.sendLobbyUpdate(advertisement);
+            invited.queueLobbyUpdate(advertisement);
             check("lobby".equals(type(invitedWire.next())), "real advertisement is written first");
             invitedWire.feed("{\"type\":\"lobbyChatOptIn\",\"version\":1}");
             check("lobbyChatAck".equals(type(invitedWire.next())), "real ACK precedes any relay");
@@ -321,17 +339,19 @@ public final class LobbyChatTest {
                     && "private-accepted-fixture".equals(receipt.get("text").getAsString()),
                     "real reader relays only a valid strict chat, using the assigned seat");
 
+            CompletableFuture<Boolean> terminal;
             synchronized (invited) {
-                // The same writer monitor blocks an already-queued chat until we move past the pregame phase.
+                // The writer monitor holds a pregame frame until the lobby terminal has priority.
                 var pending = request("lobbyChatSend");
                 pending.addProperty("text", "private-old-frame-fixture");
                 chat.receive(invited, pending);
-                chat.close();
-                invited.disableLobbyChat();
-                invited.send(request("lobbyStart"));
+                chat.freeze();
+                terminal = invited.queueLobbyTerminal(request("lobbyStart"));
+                invited.queueLobbyUpdate(advertisement);
             }
-            check("lobbyStart".equals(type(invitedWire.next())), "terminal frame ordered before any stale pregame frame");
-            invited.sendLobbyUpdate(advertisement); // a snapshot captured before the phase transition
+            check("lobbyStart".equals(type(invitedWire.next())) && terminal.get(3, TimeUnit.SECONDS),
+                    "terminal frame ordered before any stale pregame frame");
+            invited.completeLobbyHandoff(true);
             processedInvited.set(new CountDownLatch(1));
             invitedWire.feed("{\"type\":\"lobbyChatSend\",\"text\":\"private-after-start-fixture\"}");
             invitedWire.feed("{\"type\":\"lobbyChatOptIn\",\"version\":1}");
@@ -349,12 +369,29 @@ public final class LobbyChatTest {
         final PipedInputStream input = new PipedInputStream(8192);
         final PipedOutputStream remote = new PipedOutputStream(input);
         final LinkedBlockingQueue<String> sent = new LinkedBlockingQueue<>();
+        final CountDownLatch writeBlocked = new CountDownLatch(1);
+        final CountDownLatch released = new CountDownLatch(1);
+        volatile boolean blockNext, closed;
+        Consumer<String> onFrame = line -> { };
         final OutputStream output = new OutputStream() {
             final ByteArrayOutputStream partial = new ByteArrayOutputStream();
 
-            @Override public void write(int b) {
+            @Override public void write(int b) throws IOException {
+                if (blockNext) {
+                    blockNext = false;
+                    writeBlocked.countDown();
+                    try {
+                        if (!released.await(5, TimeUnit.SECONDS)) throw new IOException("fixture stalled");
+                    } catch (InterruptedException stopped) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("fixture interrupted");
+                    }
+                }
+                if (closed) throw new IOException("fixture socket closed");
                 if (b == '\n') {
-                    sent.add(partial.toString(StandardCharsets.UTF_8));
+                    String line = partial.toString(StandardCharsets.UTF_8);
+                    onFrame.accept(line);
+                    sent.add(line);
                     partial.reset();
                 } else partial.write(b);
             }
@@ -363,7 +400,12 @@ public final class LobbyChatTest {
         MemorySocket() throws IOException { }
         @Override public InputStream getInputStream() { return input; }
         @Override public OutputStream getOutputStream() { return output; }
-        @Override public void close() throws IOException { remote.close(); input.close(); }
+        @Override public void close() throws IOException {
+            closed = true;
+            released.countDown();
+            remote.close();
+            input.close();
+        }
 
         void feed(String line) throws IOException {
             remote.write((line + "\n").getBytes(StandardCharsets.UTF_8));
@@ -375,6 +417,140 @@ public final class LobbyChatTest {
             check(line != null, "in-memory writer did not produce its expected frame");
             return JsonParser.parseString(line).getAsJsonObject();
         }
+    }
+
+    private static void boundedInviteFramesAndStrictEnvelope() throws Exception {
+        String deck = Files.readString(Path.of("bridge/test-decks/eldrazi-overlord.txt"), StandardCharsets.UTF_8);
+        var legacy = request("lobbyDeck");
+        legacy.addProperty("deckText", deck);
+        legacy.addProperty("deckName", "Imported deck");
+        legacy.addProperty("commander", "Kozilek, Butcher of Truth");
+        legacy.addProperty("bracket", 3);
+        var actual = new ClientConnection.InviteFraming(new BufferedReader(new StringReader(legacy + "\r\n")),
+                ClientConnection.InviteFraming.MAX_BYTES);
+        String framed = actual.readLine(() -> true);
+        check(framed.equals(legacy.toString()) && deck.equals(ClientConnection.parseEnvelope(framed).get("deckText").getAsString()),
+                "actual supported legacy invite deck passes bounded framing and retains its full text");
+
+        var astral = new ClientConnection.InviteFraming(new BufferedReader(new StringReader("\uD83D\uDE03\r\nabcdefghijkl\n")), 4);
+        check("\uD83D\uDE03".equals(astral.readLine(() -> true)), "exact four-byte scalar fits, with CRLF not counted");
+        check("abcdefghijkl".equals(astral.readLine(() -> false)), "ordinary match mode is not capped");
+        var boundary = new ClientConnection.InviteFraming(new BufferedReader(new StringReader("aaaa\n")), 4);
+        check("aaaa".equals(boundary.readLine(() -> true)), "exact ASCII byte limit accepted");
+        var counted = new CountingReader("a".repeat(50));
+        var tiny = new ClientConnection.InviteFraming(new BufferedReader(counted, 2), 8);
+        try {
+            tiny.readLine(() -> true);
+            throw new AssertionError("oversize did not fail before parse");
+        } catch (IOException rejected) {
+            check(counted.observed <= 12, "oversize rejected without draining or collecting the rest of the frame");
+        }
+        var scalarTooLong = new ClientConnection.InviteFraming(new BufferedReader(new StringReader("\uD83D\uDE03x\n")), 4);
+        try {
+            scalarTooLong.readLine(() -> true);
+            throw new AssertionError("multibyte limit not measured before parse");
+        } catch (IOException rejected) {
+            // The fifth UTF-8 byte is rejected even though the string uses only three UTF-16 code units.
+        }
+
+        for (String ambiguous : List.of(
+                "{\"type\":\"lobbyChatSend\",\"type\":\"action\",\"text\":\"private-duplicate\"}",
+                "{\"type\":\"action\",\"type\":\"lobbyChatSend\",\"text\":\"private-duplicate\"}",
+                "{\"type\":\"lobbyChatOptIn\",\"\\u0074ype\":\"action\",\"version\":1}",
+                "{\"type\":\"lobbyChatSend\",\"text\":\"one\",\"text\":\"two\"}",
+                "{\"type\":[\"action\"],\"action\":\"ok\"}")) {
+            check(ClientConnection.parseEnvelope(ambiguous) == null, "ambiguous top-level envelope rejected before dispatch");
+        }
+    }
+
+    private static void stalledInviteDoesNotDelayHealthyTerminal() throws Exception {
+        try (var stalledWire = new MemorySocket(); var healthyWire = new MemorySocket(); var rejoined = new MemorySocket()) {
+            var stalled = new ClientConnection(stalledWire, "fixture-stalled", true);
+            var healthy = new ClientConnection(healthyWire, "fixture-healthy", true);
+            var chat = new LobbyChat<ClientConnection>(System::nanoTime);
+            var slowBox = chat.admit(stalled, 1, new JsonPrimitive("Stalled"), stalled::isOpen);
+            var healthyBox = chat.admit(healthy, 2, new JsonPrimitive("Healthy"), healthy::isOpen);
+            stalled.enableLobbyChat(slowBox, message -> chat.receive(stalled, message));
+            healthy.enableLobbyChat(healthyBox, message -> chat.receive(healthy, message));
+            JsonObject advertisement = request("lobby");
+            advertisement.addProperty("chatVersion", 1);
+            stalled.queueLobbyUpdate(advertisement);
+            healthy.queueLobbyUpdate(advertisement);
+            check("lobby".equals(type(stalledWire.next())) && "lobby".equals(type(healthyWire.next())),
+                    "both initial ads complete on their own writer");
+
+            stalledWire.blockNext = true;
+            stalledWire.feed("{\"type\":\"lobbyChatOptIn\",\"version\":1}");
+            check(stalledWire.writeBlocked.await(3, TimeUnit.SECONDS), "first seat is stalled on an ACK");
+            healthyWire.feed("{\"type\":\"lobbyChatOptIn\",\"version\":1}");
+            check("lobbyChatAck".equals(type(healthyWire.next())), "healthy seat ACK not delayed by the slow seat");
+
+            var healthyBeforeRetire = new AtomicBoolean();
+            healthyWire.onFrame = line -> {
+                if (line.contains("\"type\":\"lobbyStart\"")) healthyBeforeRetire.set(!stalledWire.closed);
+            };
+            chat.freeze();
+            var handoff = CompletableFuture.runAsync(
+                    () -> HumanGameServer.finishLobbyWrites(List.of(stalled, healthy), request("lobbyStart"), 500));
+            check("lobbyStart".equals(type(healthyWire.next())), "healthy seat gets terminal with slow seat listed first");
+            check(healthyBeforeRetire.get(), "healthy terminal written before the stalled socket deadline");
+            handoff.get(3, TimeUnit.SECONDS);
+            check(stalledWire.closed && !stalled.isOpen() && healthy.isOpen(), "timeout retires only the stalled original socket");
+            check(stalledWire.sent.isEmpty(), "stale incomplete ACK and terminal never escape the retired socket");
+
+            healthy.send(request("deckReport"));
+            check("deckReport".equals(type(healthyWire.next())), "regular game frames follow the healthy terminal");
+            healthy.queueLobbyUpdate(advertisement);
+            healthyWire.feed("{\"type\":\"lobbyChatOptIn\",\"version\":1}");
+            check(healthyWire.sent.poll(150, TimeUnit.MILLISECONDS) == null, "no stale snapshots or ACKs after clean terminal");
+
+            stalled.attach(rejoined, request("hello"));
+            check("hello".equals(type(rejoined.next())) && stalled.isOpen(), "legacy rejoin keeps the seat and new socket");
+            rejoined.feed("{\"type\":\"lobbyChatOptIn\",\"version\":1}");
+            check(rejoined.sent.poll(100, TimeUnit.MILLISECONDS) == null, "rejoined connection never inherits pregame chat");
+        }
+    }
+
+    private static void coalescedSnapshotAndPriorityTerminal() {
+        var box = new LobbyChat.Mailbox(() -> true, () -> 0);
+        var first = request("lobby");
+        first.addProperty("sequence", 1);
+        var second = request("lobby");
+        second.addProperty("sequence", 2);
+        box.snapshot(first);
+        box.snapshot(second);
+        var snapshot = box.poll();
+        check(snapshot != null && box.canWrite(snapshot) && snapshot.body().get("sequence").getAsInt() == 2,
+                "snapshot coalesces to latest before first write");
+        box.finish(snapshot, true);
+        check(box.poll() == null, "no stale lobby snapshot retained");
+        box.snapshot(first);
+        check(box.offer(new LobbyChat.Frame(request("lobbyChatAck"), LobbyChat.Kind.ACK, null)),
+                "pending ACK exists before transition");
+        var done = box.terminal(request("lobbyStart"));
+        var finalFrame = box.poll();
+        check(finalFrame != null && box.canWrite(finalFrame) && "lobbyStart".equals(type(finalFrame.body())),
+                "terminal wins over queued stale ad and ACK");
+        box.finish(finalFrame, true);
+        check(done.getNow(false) && box.poll() == null && box.pendingCount() == 0,
+                "terminal retains neither snapshot nor an old acknowledgment");
+    }
+
+    private static final class CountingReader extends Reader {
+        private final String text;
+        int observed;
+
+        CountingReader(String text) { this.text = text; }
+
+        @Override public int read(char[] into, int start, int count) {
+            if (observed == text.length()) return -1;
+            int result = Math.min(count, text.length() - observed);
+            text.getChars(observed, observed + result, into, start);
+            observed += result;
+            return result;
+        }
+
+        @Override public void close() { }
     }
 
     private static JsonObject request(String type) {
