@@ -1,5 +1,24 @@
 # MTG Fabric development handoff — 2026-12-15
 
+## 2026-12-16 UTC — M2.1d on claude/integration-m0-1, based on a4ad55e
+
+Use `.worktrees/m0-1` for this work. The original checkout described below is historical and remains untouched. GitHub backup checked at 2231923. No push.
+
+- `TableScreen.cs` measures seat and pile sizes before layout. Narrow seats share the header across both rows. Crowded support types share a lane. Paging preserves pooled cards, tracks whole columns, counts individual off-page cards, and points arrows to the appropriate edge. Minimum widths are 56/72 Unity reference units, scaled with the canvas.
+- `CardPool.cs` restores input and visibility when changing zones and snapshots the page edge for departing cards. No Forge, protocol or rules changes.
+- `VerticalSliceTest.cs` extends TableLookScreenshots. The initial geometry checks passed but screenshots showed a neighbouring card behind the button. Explicit visibility and raycast control fixed this. Checks now cover size, containment, visibility, input flags, every crowded opponent ID across pages and returning to the first page.
+- From the integration worktree with the installed Unity editor path in `$Unity`, run
+
+~~~powershell
+$env:MTGFABRIC_SCREENSHOTS="$PWD/build/M21"
+Start-Process -WindowStyle Hidden -FilePath $Unity -ArgumentList "-projectPath $PWD/unity -runTests -testPlatform PlayMode -testFilter TableLookScreenshots -testResults $PWD/build/M21Retry.xml -logFile $PWD/build/M21Retry.log" -PassThru | Select-Object Id
+git diff --check
+~~~
+
+Earlier runs used M21.xml and M21.log. One editor exit before tests produced no fresh result. Final retry 4/4 passed (normal and crowded four-seat boards at 1920×1080 and 1280×720). Diff check clean. No full suite. Temporary notifications still overlap the lower edge of the first opponent. Next validate a spell and combat across pages, including a departing target. Two- and three-seat layouts, multiple commanders, elimination and resize during play were not rechecked in this pass.
+
+## Earlier stabilization notes
+
 **Local stabilization work, unpublished.** Preserve the working tree. The older `docs/HANDOFF.md` covers machine setup and `DEVELOPMENT_STATUS.md` predates these changes.
 
 ## Working tree and release boundary

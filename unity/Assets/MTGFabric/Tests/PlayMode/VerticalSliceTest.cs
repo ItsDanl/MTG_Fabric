@@ -1097,6 +1097,53 @@ namespace MTGFabric.Tests
                 && Session.State.players.All(p => p.battlefield.Count >= 2), StartupTimeout, "four-seat board");
             yield return new WaitForSecondsRealtime(2f);
             yield return Screenshot(board + "-" + width);
+            if (board != "28-crowded-board") yield break;
+
+            var crowded = Session.State.players.Where(p => p.id != Me.id).OrderByDescending(p => p.battlefield.Count).First();
+            foreach (var widget in GameObject.Find("My Board").GetComponentsInChildren<CardWidget>())
+                if (widget.transform.parent.name == "Cards") Assert.That(widget.CardHeight / 1.4f, Is.AtLeast(71.99f));
+            var seat = GameObject.Find("Opponent " + crowded.id).transform.Find("Board");
+            var buttons = seat.GetComponentsInChildren<Button>().Where(b => b.name == "More cards").ToList();
+            Assert.That(buttons.Count, Is.Positive);
+            var seen = new System.Collections.Generic.HashSet<int>();
+            foreach (Transform band in seat)
+            {
+                var viewport = (RectTransform)band.Find("Viewport");
+                if (viewport == null) continue;
+                var cards = viewport.GetComponentsInChildren<CardWidget>();
+                var more = buttons.FirstOrDefault(b => b.transform.parent == band);
+                for (int page = 0; page <= cards.Length; page++)
+                {
+                    foreach (var card in cards)
+                    {
+                        Assert.That(card.CardHeight / 1.4f, Is.AtLeast(55.99f));
+                        Vector2 centre = viewport.InverseTransformPoint(card.transform.position);
+                        bool visible = viewport.rect.Contains(centre);
+                        var group = card.GetComponent<CanvasGroup>();
+                        Assert.AreEqual(visible, !group || group.blocksRaycasts);
+                        Assert.AreEqual(visible, !group || group.alpha > 0);
+                        if (!visible) continue;
+                        float half = card.CardHeight / 2 - 0.1f;
+                        Assert.That(viewport.rect.Contains(centre + Vector2.one * half) &&
+                            viewport.rect.Contains(centre - Vector2.one * half), Is.True, "Clipped " + card.CardId);
+                        seen.UnionWith(card.PileIds);
+                    }
+                    if (more == null || !more.interactable) break;
+                    more.onClick.Invoke();
+                    yield return null;
+                }
+                if (more == null) continue;
+                Assert.IsFalse(more.interactable);
+                var earlier = band.Find("Earlier cards").GetComponent<Button>();
+                for (int page = 0; earlier.interactable && page < cards.Length; page++)
+                    earlier.onClick.Invoke();
+                Assert.IsFalse(earlier.interactable);
+                Assert.IsTrue(more.interactable);
+                Assert.IsTrue(viewport.rect.Contains(viewport.InverseTransformPoint(cards[0].transform.position)));
+                Assert.IsTrue(cards[0].GetComponent<CanvasGroup>().blocksRaycasts);
+            }
+            CollectionAssert.AreEquivalent(crowded.battlefield.Select(c => c.id), seen);
+
         }
 
         static IEnumerator Screenshot(string name)

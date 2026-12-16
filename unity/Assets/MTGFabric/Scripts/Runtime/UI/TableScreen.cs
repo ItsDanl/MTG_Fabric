@@ -649,41 +649,146 @@ namespace MTGFabric.UI
             return bar;
         }
 
-        /// <summary>
-        /// The largest card scale (up to <paramref name="max"/>) at which <paramref name="count"/> square cells fit
-        /// the grid's area, so a board is as big as its space allows and shrinks only when it would overflow.
-        /// Sets the grid's cell size and returns the scale.
-        /// </summary>
         /// <summary>Identical lands in the same state as one pile (xN); see <see cref="BoardGroups"/> for what must match.</summary>
         List<List<CardState>> LandPiles(IEnumerable<CardState> lands) =>
             BoardGroups.Piles(lands, _ => true, c => session.HighlightFor(c.id).ToString(), AttachmentHosts());
 
-        static float FitScale(RectTransform grid, int count, float max)
-        {
-            var size = grid.rect.size;
-            float scale = max;
-            if (size.x > 1 && size.y > 1)
-                for (; scale > 0.4f; scale -= 0.04f)
-                {
-                    float cell = CardWidget.BaseHeight * scale + 2;
-                    if (Mathf.Floor(size.x / cell) * Mathf.Floor(size.y / cell) >= Mathf.Max(1, count)) break;
-                }
-            grid.GetComponent<GridLayoutGroup>().cellSize = new Vector2(CardWidget.BaseHeight * scale, CardWidget.BaseHeight * scale);
-            return scale;
-        }
+        // Keep every pooled widget live. Move whole columns behind a mask so paging never
+        // changes a Forge choice, splits a tapped card, or starts a new table animation.
+        const float BoardCardInset = 0.95f;
 
-        static RectTransform Grid(RectTransform parent, string name, float y0, float y1, float topPad, float scale)
+        sealed class BoardBand
         {
-            var rt = Ui.Rect(parent, name);
-            Ui.Anchor(rt, 0, y0, 1, y1);
-            rt.offsetMin = new Vector2(6, 2);
-            rt.offsetMax = new Vector2(-6, -topPad);
-            var g = rt.gameObject.AddComponent<GridLayoutGroup>();
-            g.cellSize = new Vector2(CardWidget.BaseHeight * scale, CardWidget.BaseHeight * scale);
-            g.spacing = new Vector2(2, 2);
-            g.childAlignment = TextAnchor.MiddleCenter;
-            rt.gameObject.AddComponent<RectMask2D>();
-            return rt;
+            const float Gap = 2, ButtonWidth = 42;
+            public readonly RectTransform Area, Content;
+            readonly RectTransform viewport;
+            readonly GridLayoutGroup grid;
+            readonly Button previous, next;
+            readonly System.Action redraw;
+            int first, columns, visible, rows;
+            float stride;
+            List<List<CardState>> piles;
+            GameSession session;
+            bool paging;
+
+            public BoardBand(RectTransform parent, string name, System.Action redraw)
+            {
+                this.redraw = redraw;
+                Area = Ui.Rect(parent, name);
+                viewport = Ui.Rect(Area, "Viewport");
+                viewport.gameObject.AddComponent<RectMask2D>();
+                Content = Ui.Rect(viewport, "Cards");
+                grid = Content.gameObject.AddComponent<GridLayoutGroup>();
+                grid.spacing = Vector2.one * Gap;
+                previous = MakeButton(0, "Earlier cards", -1);
+                next = MakeButton(1, "More cards", 1);
+            }
+
+            Button MakeButton(int edge, string name, int direction)
+            {
+                var button = Ui.Button(Area, "", () => { Move(first + direction * visible); UpdateVisibility(); redraw(); }, 16, name);
+                var rt = (RectTransform)button.transform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(edge, 0.5f);
+                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = new Vector2(ButtonWidth, 66);
+                return button;
+            }
+
+            public float Fit(List<List<CardState>> groups, float min, float max, TextAnchor alignment,
+                bool bottom, GameSession game)
+            {
+                piles = groups;
+                session = game;
+                float width = Area.rect.width, height = Area.rect.height;
+                float scale = Mathf.Max(min, Mathf.Min(max, height / CardWidget.BaseHeight));
+                while (true)
+                {
+                    stride = CardWidget.BaseHeight * scale + Gap;
+                    rows = Mathf.Max(1, Mathf.FloorToInt((height + Gap) / stride));
+                    columns = Mathf.CeilToInt((float)groups.Count / rows);
+                    if (columns * stride - Gap <= width || scale <= min) break;
+                    scale = Mathf.Max(min, scale - 0.025f);
+                }
+                grid.cellSize = Vector2.one * (stride - Gap);
+                paging = columns * stride - Gap > width && columns > 1;
+                previous.gameObject.SetActive(paging);
+                next.gameObject.SetActive(paging);
+                grid.constraint = paging ? GridLayoutGroup.Constraint.FixedRowCount : GridLayoutGroup.Constraint.Flexible;
+                grid.constraintCount = rows;
+                grid.startAxis = paging ? GridLayoutGroup.Axis.Vertical : GridLayoutGroup.Axis.Horizontal;
+                bool right = !paging && (alignment == TextAnchor.LowerRight || alignment == TextAnchor.UpperRight);
+                grid.startCorner = bottom
+                    ? (right ? GridLayoutGroup.Corner.LowerRight : GridLayoutGroup.Corner.LowerLeft)
+                    : (right ? GridLayoutGroup.Corner.UpperRight : GridLayoutGroup.Corner.UpperLeft);
+                grid.childAlignment = alignment;
+                Ui.Anchor(viewport, 0, 0, 1, 1);
+                Ui.Anchor(Content, 0, 0, 1, 1);
+                if (paging)
+                {
+                    visible = Mathf.Max(1, Mathf.FloorToInt((width - ButtonWidth * 2 + Gap) / stride));
+                    viewport.sizeDelta = new Vector2(visible * stride - Gap - width, 0);
+                    Move(first);
+                }
+                else first = 0;
+                return scale;
+            }
+
+            void Move(int start)
+            {
+                first = Mathf.Clamp(start, 0, columns - visible);
+                Content.offsetMin = new Vector2(-first * stride, 0);
+                Content.offsetMax = new Vector2((columns - visible - first) * stride, 0);
+                Label(previous, "<", 0, first * rows);
+                Label(next, ">", (first + visible) * rows, piles.Count);
+            }
+
+            void Label(Button button, string arrow, int start, int end)
+            {
+                button.interactable = end > start;
+                int count = 0, legal = 0;
+                bool marked = false;
+                for (int i = start; i < end; i++)
+                    foreach (var c in piles[i])
+                    {
+                        count++;
+                        var highlight = session.HighlightFor(c.id);
+                        if (highlight == CardHighlight.Selectable) legal++;
+                        else if (highlight != CardHighlight.None || session.CombatNote(c.id) != null) marked = true;
+                    }
+                var label = button.GetComponentInChildren<TMP_Text>();
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 11;
+                label.fontSizeMax = 16;
+                label.text = arrow + (count > 0 ? "\n" + count : "") +
+                    (legal > 0 ? "\n!" + legal : marked ? "\n!" : "");
+                label.color = legal > 0 ? Theme.Selectable : Theme.Text;
+            }
+
+            // The pool assigns grid siblings in pile order. Use those slots even before
+            // Unity's layout pass, including for attachments nested inside a host.
+            public RectTransform Edge(RectTransform slot, RectTransform card)
+            {
+                if (!paging) return card;
+                int column = slot.GetSiblingIndex() / rows;
+                if (column < first) return (RectTransform)previous.transform;
+                if (column >= first + visible) return (RectTransform)next.transform;
+                return card;
+            }
+
+            public void UpdateVisibility()
+            {
+                // A lifted or animated card can draw outside a RectMask2D. Disable the
+                // entire off-page widget, retaining its grid slot and event identity.
+                for (int i = 0; i < piles.Count; i++)
+                {
+                    var slot = (RectTransform)Content.GetChild(i);
+                    bool shown = Edge(slot, slot) == slot;
+                    if (shown && !slot.TryGetComponent<CanvasGroup>(out _)) continue;
+                    var group = Ui.GetOrAdd<CanvasGroup>(slot.gameObject);
+                    group.alpha = shown ? 1 : 0;
+                    group.blocksRaycasts = shown;
+                }
+            }
         }
 
         // ------------------------------------------------------------------
@@ -826,7 +931,7 @@ namespace MTGFabric.UI
                 drawnNow.Clear();
                 revealIndex = 0;
                 ArrivedOnBattlefield(int.MinValue); // remember which cards were on the battlefield before this state
-                pool.Begin();
+                pool.Begin(VisibleAnchor);
                 RefreshOpponents(s);
                 RefreshMe(s);
                 RefreshStack(s);
@@ -1291,13 +1396,25 @@ namespace MTGFabric.UI
             var others = session.Opponents.Concat(session.Allies).ToList();
             foreach (int id in panels.Keys.Where(id => others.All(p => p.id != id)).ToList())
             {
+                var rows = panels[id].Rows;
+                foreach (var band in new[] { rows.Front, rows.Lands, rows.Other, rows.Walkers })
+                    boardBands.Remove(band.Content);
                 Object.Destroy(panels[id].Root.gameObject);
                 panels.Remove(id);
             }
             bool viewDirty = false;
             foreach (var p in others)
+                if (!panels.ContainsKey(p.id)) { panels[p.id] = CreatePanel(p.id); viewDirty = true; }
+            string sides = string.Join(",", others.Select(x => (session.IsOpponent(x) ? "o" : "a") + x.id));
+            if (sides != lastSides) { lastSides = sides; viewDirty = true; }
+            if (viewDirty)
             {
-                if (!panels.TryGetValue(p.id, out var panel)) { panels[p.id] = panel = CreatePanel(p.id); viewDirty = true; }
+                ApplyView();
+                Canvas.ForceUpdateCanvases();
+            }
+            foreach (var p in others)
+            {
+                var panel = panels[p.id];
                 if (view != BoardView.Windows) panel.Root.transform.SetAsLastSibling();
                 bool targetable = !p.lost && session.Selection.selectablePlayerIds.Contains(p.id);
                 panel.Root.color = Color.white; // their own playmat (CreatePanel)
@@ -1308,19 +1425,15 @@ namespace MTGFabric.UI
                 Ui.Clear(panel.Info);
                 PlayerInfo(panel.Info, p, targetable);
                 if (p.lost) playerAnchors.Remove(p.id);
+                RefreshPiles(panel.Piles, p, OpponentPileScale);
                 PlaceBadge(panel);
                 // Arena's rows, mirrored: creatures in front (at the bottom of their mat, by the middle of the table);
                 // behind them lands on the left, other permanents on the right; planeswalkers at the right end.
                 // Allies sit beside you, so their rows run like yours (creatures on top).
                 bool ally = !session.IsOpponent(p) && view == BoardView.Focus;
                 FillRows(panel.Rows, p, false, ally, (others.Count == 1 ? 1.6f : 1.25f) * TableScale);
-                RefreshPiles(panel.Piles, p, OpponentPileScale);
                 RefreshHandBacks(panel, p);
             }
-            // Teams can arrive after the boards do (early states have no opponent list yet): re-seat when they change.
-            string sides = string.Join(",", others.Select(x => (session.IsOpponent(x) ? "o" : "a") + x.id));
-            if (sides != lastSides) { lastSides = sides; viewDirty = true; }
-            if (viewDirty) ApplyView();
         }
 
         // ------------------------------------------------------------------
@@ -1449,7 +1562,9 @@ namespace MTGFabric.UI
                 info.anchorMin = info.anchorMax = info.pivot = new Vector2(0.5f, 1);
                 info.anchoredPosition = new Vector2(0, -4);
                 panel.Board.offsetMin = Vector2.zero;
-                panel.Board.offsetMax = new Vector2(-(16 + panel.Piles.sizeDelta.x), -(HeroHeight * TableScale + 6)); // the piles sit top-right
+                // Narrow seats share a header. Below its lowest edge both rows have the full width.
+                float header = Mathf.Max(HeroHeight * TableScale, panel.Piles.sizeDelta.y - panel.Piles.anchoredPosition.y);
+                panel.Board.offsetMax = new Vector2(0, -header - 6);
             }
         }
 
@@ -1492,16 +1607,31 @@ namespace MTGFabric.UI
         /// <summary>A player's battlefield, in rows (see <see cref="FillRows"/>).</summary>
         sealed class BoardRows
         {
-            public RectTransform Front, Lands, Other, Walkers;
+            public BoardBand Front, Lands, Other, Walkers;
         }
 
-        static BoardRows CreateRows(RectTransform parent) => new BoardRows
+        readonly Dictionary<Transform, BoardBand> boardBands = new Dictionary<Transform, BoardBand>();
+
+        BoardRows CreateRows(RectTransform parent)
         {
-            Front = Grid(parent, "Battlefield", 0.42f, 1, 2, 1f),
-            Lands = Grid(parent, "Lands", 0, 0.42f, 0, 1f),
-            Other = Grid(parent, "Other Permanents", 0, 0.42f, 0, 1f),
-            Walkers = Grid(parent, "Planeswalkers", 0, 1, 0, 1f),
-        };
+            BoardBand Create(string name)
+            {
+                var band = new BoardBand(parent, name, () => RefreshArrows(session.State));
+                boardBands[band.Content] = band;
+                return band;
+            }
+            return new BoardRows { Front = Create("Battlefield"), Lands = Create("Lands"),
+                Other = Create("Other Permanents"), Walkers = Create("Planeswalkers") };
+        }
+
+        RectTransform VisibleAnchor(int id) => VisibleAnchor(Get(cardAnchors, id));
+
+        RectTransform VisibleAnchor(RectTransform card)
+        {
+            for (var t = card; t != null && t.parent != null; t = t.parent as RectTransform)
+                if (boardBands.TryGetValue(t.parent, out var band)) return band.Edge(t, card);
+            return card;
+        }
 
         static bool IsWalker(CardState c) => c.typeLine != null && c.typeLine.Contains("Planeswalker");
 
@@ -1522,35 +1652,50 @@ namespace MTGFabric.UI
             var other = Piles(cards.Where(c => !c.IsLand && !c.IsCreature && !IsWalker(c))).ToList();
             var lands = LandPiles(cards.Where(c => c.IsLand));
 
-            // Heights: the back row gets 42% (nearly all with no creatures, nearly none when it is empty).
-            int back = lands.Count + other.Count;
-            float backShare = front.Count == 0 ? 0.96f : back == 0 ? 0.04f : 0.36f;
-            float b0 = frontOnTop ? 0 : 1 - backShare, b1 = frontOnTop ? backShare : 1;
-            float f0 = frontOnTop ? backShare : 0, f1 = frontOnTop ? 1 : 1 - backShare;
-            // Widths: planeswalkers take a column at the right end; lands and the rest share the back row by count.
+            float minimum = (mine ? 72f : 56f) / (CardWidget.BaseWidth * BoardCardInset);
+            float cell = CardWidget.BaseHeight * minimum;
+            float width = ((RectTransform)r.Front.Area.parent).rect.width;
+            // Share the support lane when separate columns would strand space or clip a walker.
             float right = walkers.Count > 0 ? 0.84f : 1f;
-            float landW = other.Count == 0 ? right : lands.Count == 0 ? 0 : right * Mathf.Clamp((float)lands.Count / back, 0.45f, 0.75f);
-            Band(r.Front, 0, f0, right, f1, frontOnTop ? TextAnchor.MiddleCenter : TextAnchor.LowerCenter, !frontOnTop);
-            // A combat lane between the creatures and the phase strip: attackers and blockers step into it without
-            // ever covering the strip (or the other side's creatures).
-            if (frontOnTop) { r.Front.offsetMin = new Vector2(6, 2); r.Front.offsetMax = new Vector2(-6, -CombatLane); }
-            else { r.Front.offsetMin = new Vector2(6, CombatLane); r.Front.offsetMax = new Vector2(-6, 0); }
-            Band(r.Lands, 0, b0, landW, b1, frontOnTop ? TextAnchor.LowerLeft : TextAnchor.UpperLeft, frontOnTop);
-            Band(r.Other, landW, b0, right, b1, frontOnTop ? TextAnchor.LowerRight : TextAnchor.UpperRight, frontOnTop);
-            Band(r.Walkers, right, 0, 1, 1, TextAnchor.MiddleCenter, false);
-
-            float scale = FitScale(r.Front, front.Count, max);
-            foreach (var group in front)
+            if (walkers.Count > 1 || width * (1 - right) < cell + 12)
             {
-                var w = PlacePile(r.Front, group, scale, mine);
-                w.Lean = AttackLean(group[0].id, scale, mine);
+                other.AddRange(walkers);
+                walkers.Clear();
+                right = 1;
             }
-            float small = FitScale(r.Lands, lands.Count, max * 0.72f);
-            foreach (var group in lands) PlacePile(r.Lands, group, small, mine);
-            small = FitScale(r.Other, other.Count, max * 0.72f);
-            foreach (var group in other) PlacePile(r.Other, group, small, mine);
-            float walkerScale = FitScale(r.Walkers, walkers.Count, max * 0.85f);
-            foreach (var group in walkers) PlacePile(r.Walkers, group, walkerScale, mine);
+            int back = lands.Count + other.Count;
+            if (lands.Count > 0 && other.Count > 0 && width * right < back * (cell + 2) + 24)
+            {
+                lands.AddRange(other);
+                other.Clear();
+            }
+            float landW = other.Count == 0 ? right : right * lands.Count / back;
+            float share = front.Count == 0 ? 0.96f : back == 0 ? 0.04f : 0.36f;
+            float b0 = frontOnTop ? 0 : 1 - share, b1 = frontOnTop ? share : 1;
+            float f0 = frontOnTop ? share : 0, f1 = frontOnTop ? 1 : 1 - share;
+
+            void Fill(BoardBand band, List<List<CardState>> groups, float x0, float y0, float x1, float y1,
+                TextAnchor align, bool bottom, float limit)
+            {
+                var area = band.Area;
+                Ui.Anchor(area, x0, y0, x1, y1);
+                bool creatures = band == r.Front;
+                area.offsetMin = new Vector2(6, creatures && !frontOnTop ? CombatLane : 2);
+                area.offsetMax = new Vector2(-6, creatures && frontOnTop ? -CombatLane : 0);
+                float scale = band.Fit(groups, minimum, limit, align, bottom, session);
+                foreach (var group in groups)
+                {
+                    var w = PlacePile(band.Content, group, scale, mine);
+                    if (creatures) w.Lean = AttackLean(group[0].id, scale, mine);
+                }
+                // CardPool.Get has now put every live pile first, ahead of departing slots.
+                band.UpdateVisibility();
+            }
+
+            Fill(r.Front, front, 0, f0, right, f1, frontOnTop ? TextAnchor.MiddleCenter : TextAnchor.LowerCenter, !frontOnTop, max);
+            Fill(r.Lands, lands, 0, b0, landW, b1, frontOnTop ? TextAnchor.LowerLeft : TextAnchor.UpperLeft, frontOnTop, max * 0.72f);
+            Fill(r.Other, other, landW, b0, right, b1, frontOnTop ? TextAnchor.LowerRight : TextAnchor.UpperRight, frontOnTop, max * 0.72f);
+            Fill(r.Walkers, walkers, right, 0, 1, 1, TextAnchor.MiddleCenter, false, max * 0.85f);
         }
 
         /// <summary>One pile (a card, or identical cards as ×N) on the battlefield.</summary>
@@ -1566,23 +1711,10 @@ namespace MTGFabric.UI
             }
             else BattlefieldDrag.Detach(w);
             var lit = mine && id == pendingBlocker ? CardHighlight.Chosen : session.HighlightFor(id);
-            w.Bind(group[0], lit, scale * 0.95f, group.Count, session.CombatNote(group[0].id), battlefield: true);
+            w.Bind(group[0], lit, scale * BoardCardInset, group.Count, session.CombatNote(group[0].id), battlefield: true);
             w.Lean = Vector2.zero;
             Anchor(group, w);
             return w;
-        }
-
-        /// <summary>Puts a row on its part of the board (fractions of the board) and lines its cards up.</summary>
-        static void Band(RectTransform row, float x0, float y0, float x1, float y1, TextAnchor align, bool fromBottom)
-        {
-            row.anchorMin = new Vector2(x0, y0);
-            row.anchorMax = new Vector2(x1, y1);
-            var g = row.GetComponent<GridLayoutGroup>();
-            g.childAlignment = align;
-            bool fromRight = align == TextAnchor.LowerRight || align == TextAnchor.UpperRight || align == TextAnchor.MiddleRight;
-            g.startCorner = fromBottom
-                ? (fromRight ? GridLayoutGroup.Corner.LowerRight : GridLayoutGroup.Corner.LowerLeft)
-                : (fromRight ? GridLayoutGroup.Corner.UpperRight : GridLayoutGroup.Corner.UpperLeft);
         }
 
         /// <summary>A player's own playmat under their board (seat 0 is you; custom mats later).</summary>
@@ -2087,7 +2219,7 @@ namespace MTGFabric.UI
             var bolt = amount > 0 ? new Color(1f, 0.42f, 0.12f, 1f) : Color.HSVToRGB(hue, 0.75f, 1f);
             foreach (int id in top.targetCardIds)
             {
-                var to = Get(cardAnchors, id);
+                var to = VisibleAnchor(id);
                 if (to == null) continue;
                 var w = to.GetComponent<CardWidget>();
                 bool kills = amount > 0 && !alive.Contains(id);
@@ -2159,9 +2291,9 @@ namespace MTGFabric.UI
                     if (!a.defenderIsPlayer || before == null || afterP == null || afterP.life >= before.life) continue;
                 }
                 if (!strikes.Start(a, first, session.FindCard)) continue;
-                var attacker = Get(cardAnchors, a.attackerId);
-                RectTransform target = a.blockerIds.Count > 0 ? Get(cardAnchors, a.blockerIds[0])
-                    : a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : Get(cardAnchors, a.defenderId);
+                var attacker = VisibleAnchor(a.attackerId);
+                RectTransform target = a.blockerIds.Count > 0 ? VisibleAnchor(a.blockerIds[0])
+                    : a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : VisibleAnchor(a.defenderId);
                 if (attacker == null || target == null) continue;
                 float delay = i * gap;
                 bool atPlayer = a.blockerIds.Count == 0 && a.defenderIsPlayer;
@@ -2169,7 +2301,7 @@ namespace MTGFabric.UI
                 // One creature may block several attackers. Its second Strike used to
                 // replace the first one before the first collision even happened.
                 foreach (int b in a.blockerIds)
-                    if (lunging.Add(b)) Swing(Get(cardAnchors, b), attacker, 0.4f, delay);
+                    if (lunging.Add(b)) Swing(VisibleAnchor(b), attacker, 0.4f, delay);
                 if (atPlayer) hitsPlayer = true;
                 i++;
             }
@@ -3559,7 +3691,7 @@ namespace MTGFabric.UI
             foreach (var item in s.stack)
             {
                 stackAnchors.TryGetValue(item.id, out var from);
-                foreach (int id in item.targetCardIds) arrows.Draw(from, Get(cardAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(Settle(Get(cardAnchors, id)), Mathf.Max(0, spotlightArrives - Anim.Now)) + 0.05f);
+                foreach (int id in item.targetCardIds) arrows.Draw(from, VisibleAnchor(id), TargetArrow, 0.16f, false, Mathf.Max(Settle(VisibleAnchor(id)), Mathf.Max(0, spotlightArrives - Anim.Now)) + 0.05f);
                 foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
                 foreach (int id in item.targetStackIds) arrows.Draw(from, Get(stackAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
             }
@@ -3572,15 +3704,15 @@ namespace MTGFabric.UI
             // Attackers per attacked player, left to right on screen (for fanning their arrowheads).
             var atPlayer = new Dictionary<int, List<int>>();
             foreach (var g in s.combat.Where(c => c.defenderIsPlayer && c.blockerIds.Count == 0).GroupBy(c => c.defenderId))
-                atPlayer[g.Key] = g.Select(c => c.attackerId).OrderBy(id => { var r = Get(cardAnchors, id); return r != null ? r.position.x : 0f; }).ToList();
+                atPlayer[g.Key] = g.Select(c => c.attackerId).OrderBy(id => { var r = VisibleAnchor(id); return r != null ? r.position.x : 0f; }).ToList();
             foreach (var a in fought ? Enumerable.Empty<CombatEntry>() : s.combat)
             {
-                var attacker = Get(cardAnchors, a.attackerId);
+                var attacker = VisibleAnchor(a.attackerId);
                 // Stable across Forge snapshot order and bounded even for a large token attack.
                 float bend = (a.attackerId % 2 == 0 ? 1 : -1) * (0.08f + 0.02f * (a.attackerId % 4));
                 if (a.blockerIds.Count == 0)
                 {
-                    var defender = a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : Get(cardAnchors, a.defenderId);
+                    var defender = a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : VisibleAnchor(a.defenderId);
                     // Arrows at one player fan out across the portrait's width, in the attackers' left-to-right order.
                     Vector2 shift = Vector2.zero;
                     if (a.defenderIsPlayer && defender != null && atPlayer.TryGetValue(a.defenderId, out var group) && group.Count > 1)
@@ -3600,7 +3732,7 @@ namespace MTGFabric.UI
                     arrows.Draw(attacker, defender, attackColor, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))),
                         "atk" + a.attackerId + ">" + (a.defenderIsPlayer ? "p" : "c") + a.defenderId, shift);
                 }
-                foreach (int b in a.blockerIds) arrows.Draw(Get(cardAnchors, b), attacker, BlockArrow, -bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(Get(cardAnchors, b)))),
+                foreach (int b in a.blockerIds) arrows.Draw(VisibleAnchor(b), attacker, BlockArrow, -bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(VisibleAnchor(b)))),
                     "blk" + b + ">" + a.attackerId);
             }
             IncomingDamage(s);

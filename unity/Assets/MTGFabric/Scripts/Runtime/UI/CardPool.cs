@@ -40,7 +40,7 @@ namespace MTGFabric.UI
 
         readonly System.Collections.Generic.Dictionary<int, Vector3> beforeSlot = new System.Collections.Generic.Dictionary<int, Vector3>();
 
-        public void Begin()
+        public void Begin(Func<RectTransform, RectTransform> visibleAnchor = null)
         {
             before.Clear();
             seenAt.Clear();
@@ -51,8 +51,13 @@ namespace MTGFabric.UI
             foreach (var kv in live)
                 if (kv.Value != null)
                 {
-                    before[kv.Key] = kv.Value.FlightPosition;
-                    seenAt[kv.Key] = kv.Value.Motion.position; // where it is drawn (a card leaving starts from there)
+                    // Capture before rows change. A departing visual leaves the mask and
+                    // must start at the page control, never over another player's seat.
+                    var slot = (RectTransform)kv.Value.transform;
+                    var anchor = visibleAnchor?.Invoke(slot);
+                    bool paged = anchor != null && anchor != slot;
+                    before[kv.Key] = paged ? anchor.position : kv.Value.FlightPosition;
+                    seenAt[kv.Key] = paged ? anchor.position : kv.Value.Motion.position;
                     beforeSlot[kv.Key] = kv.Value.transform.position; // where its slot is (a flying card is elsewhere)
                     beforeHeight[kv.Key] = kv.Value.CardHeight * kv.Value.Motion.lossyScale.y;
                 }
@@ -64,7 +69,17 @@ namespace MTGFabric.UI
             used.Add(id);
             if (!live.TryGetValue(id, out var w) || w == null)
                 live[id] = w = CardWidget.CreateEmpty(parent, id, onHover, onClick);
-            if (w.transform.parent != parent) w.transform.SetParent(parent, false);
+            if (w.transform.parent != parent)
+            {
+                // Off-page battlefield cards must be visible again in their new zone.
+                if (w.transform.parent.TryGetComponent<UnityEngine.UI.GridLayoutGroup>(out _) &&
+                    w.TryGetComponent<CanvasGroup>(out var group))
+                {
+                    group.alpha = 1;
+                    group.blocksRaycasts = true;
+                }
+                w.transform.SetParent(parent, false);
+            }
             if (parent.TryGetComponent<UnityEngine.UI.GridLayoutGroup>(out _))
             {
                 nextGridSlot.TryGetValue(parent, out int slot);

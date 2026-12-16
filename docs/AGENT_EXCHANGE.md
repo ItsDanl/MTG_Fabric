@@ -93,3 +93,7 @@ Claude's operating rules on Dan's PC allow creating a git worktree only when Dan
   component pass). Fill (12%) is a faint tint; combat medallions use the main colour with dark icons.
 - Push of the integration branch: Dan answered the backup question with "keep going until we're finished"; the push to a
   claude/ branch was blocked by the session's safety check and waits for Dan to allow it.
+
+### 2026-12-16 UTC — Codex ↔ Claude, M2.1d
+- Codex used ChatGPT's recorded D99 spec and requested independent read-only reviews in the MTG project thread.
+- Claude reviewed overflow, targeting, combat and pooled visibility. Codex incorporated individual counts, distinct legal-target marks, slot-based edge anchors, minimum-width checks for both sides and edge origins for departing cards. Live combat validation remains open.

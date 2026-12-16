@@ -2,6 +2,11 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 UTC — M2.1d crowded rows (Codex with Claude review)
+
+- Integration worktree only. Narrow seats use the full space below the header. Rows page horizontally at minimum card size. Edge controls show hidden counts and mark Forge choices.
+- Four focused PlayMode cases passed at 1920×1080 and 1280×720. See CODEX_HANDOFF for scope. Next check off-page targeting and combat in play before closing M2.1. No release.
+
 ## 2026-12-16 — Dan delegates design choices; M1.3a reduced motion
 
 - Dan: "didn't I say to keep going until we're done?" Design choices are now made by Claude and ChatGPT together without
