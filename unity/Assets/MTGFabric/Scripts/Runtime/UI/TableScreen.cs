@@ -997,6 +997,7 @@ namespace MTGFabric.UI
             // so a quick second click (on an OK that is no longer there) doesn't land on the hand or board underneath.
             if (lastTopView != null && view == null) clicksBlockedUntil = Anim.Now + 0.45f;
             lastTopView = view;
+            RefreshRailInlay(view != null || anchor != null);
             if (responseHandCard != null)
             {
                 var card = responseHandCard;
@@ -1007,6 +1008,33 @@ namespace MTGFabric.UI
                 bool playHeld = card.TryGetComponent<HandCard>(out var hand) && hand.PlayHeld;
                 card.SetResponseEdge(CommanderHandResponse.CanShowEdge(available, PrintingPicker.IsOpen, HandCard.Held,
                     playHeld, Anim.Now, clicksBlockedUntil));
+            }
+        }
+
+        Image railInlay;
+
+        void RefreshRailInlay(bool covered)
+        {
+            // The stock stone already spans the whole screen. Don't paint over another
+            // backdrop, compete with a real stack, or add a second signal while waiting.
+            bool show = brushedPass && !covered && sharedStone && QuietCommanderActions &&
+                playmat.enabled && playmat.sprite != null && playmat.sprite == CommanderTableSurface.Stone &&
+                session.IsConnected && session.GameOver == null && session.PendingRequest == null &&
+                session.State?.stack.Count == 0 && !stackBox.gameObject.activeSelf && !spotlight.gameObject.activeSelf &&
+                !gearMenu.gameObject.activeSelf && !historyPanel.gameObject.activeSelf && endTurnAsk == null && !EscapeMenu.HasKeyboard &&
+                !CardDetails.IsOpen && !PrintingPicker.IsOpen && !HandCard.Held &&
+                !yieldPill.gameObject.activeSelf && !payLifeButton.gameObject.activeSelf &&
+                (eventFeed == null || eventFeed.childCount == 0) && okButton.IsInteractable() &&
+                okButton.GetComponent<ButtonJuice>()?.Waiting != true && cancelButton.GetComponent<ButtonJuice>()?.Waiting != true;
+            if (show && railInlay == null)
+            {
+                const float aboveKeys = 26 + (68 + 8 + TurnButtonHeight) * ActionScale + 18;
+                railInlay = CommanderRailInlay.Place(playmat, StackRail, SeamY, 24 + ActionWidth * ActionScale / 2, aboveKeys);
+            }
+            if (railInlay != null)
+            {
+                bool visible = show && railInlay.sprite != null && railInlay.sprite.texture != null;
+                if (railInlay.enabled != visible) railInlay.enabled = visible;
             }
         }
 
