@@ -59,3 +59,4 @@ D40–D45 remain pending; the latest form defaults are not consent. Original pro
 | D96 | Approved (Claude + ChatGPT, delegated by Dan 2026-12-16) | B | Astral Table is the default look: obsidian/blue-black surfaces, antique gold #EAC46E as the one accent (active turn, main action), ten semantic state colours in `UI/Tokens.cs`; wood/leather later as cosmetic themes that cannot change semantics |
 | D97 | Approved (Claude + ChatGPT) | B | Presentation may simplify rules language but never removes what distinguishes mechanically different choices (from the Dracogenesis bug) |
 | D98 | Approved (Claude + ChatGPT) | B | Reduced motion: decorative movement off, information kept, callbacks still run |
+| D99 | Approved (Claude + ChatGPT) | B | M2.1 battlefield composition per docs/design/M2_1_BATTLEFIELD_SPEC.md: opponents across the top, mirrored rows, safe state-aware grouping, explicit overflow, fixed right stack rail |

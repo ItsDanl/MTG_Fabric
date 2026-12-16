@@ -205,8 +205,12 @@ namespace MTGFabric.UI
             vignette.sprite = Theme.Vignette;
             Ui.Stretch(vignette.rectTransform);
 
-            var centre = Ui.Rect(root, "Centre");
-            Ui.Stretch(centre, 0, 0, 0, 0);
+            // The battlefields stop short of the right edge: that rail (M2.1) is kept for the stack and the actions, so
+            // a spell or a decision never covers a board. The hand row below still runs the full width.
+            var hand0 = Ui.Rect(root, "Centre");
+            Ui.Stretch(hand0, 0, 0, 0, 0);
+            var centre = Ui.Rect(hand0, "Battlefield");
+            Ui.Stretch(centre, 0, 0, StackRail, 0);
             centreArea = centre;
 
             // The seam between the two sides: a soft line of light with the phase strip on it.
@@ -248,7 +252,7 @@ namespace MTGFabric.UI
             viewTools.anchoredPosition = new Vector2(-70, -10);
             Ui.HRow(viewTools, 6, 0, TextAnchor.MiddleRight);
 
-            var hand = Ui.Panel(centre, "Hand", Color.clear).rectTransform;
+            var hand = Ui.Panel(hand0, "Hand", Color.clear).rectTransform;
             Ui.Anchor(hand, 0, 0, 1, HandTop, 2);
             // Your hero badge at the hand's left end, then the command zone: your commander on a pedestal.
             myInfoBar = Ui.Rect(hand, "Hero");
@@ -356,7 +360,7 @@ namespace MTGFabric.UI
             promptBanner = Ui.Round(Ui.Panel(root, "Prompt Banner", new Color(0.03f, 0.04f, 0.06f, 0.88f), false)).rectTransform;
             promptBanner.anchorMin = promptBanner.anchorMax = new Vector2(0.5f, SeamY);
             promptBanner.pivot = new Vector2(0.5f, 1);
-            promptBanner.anchoredPosition = new Vector2(0, -34);
+            promptBanner.anchoredPosition = new Vector2(-StackRail / 2, -34); // centred on the battlefields, not the screen
             bannerEdge = promptBanner.gameObject.AddComponent<Outline>();
             bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
             bannerEdge.effectDistance = new Vector2(1, -1);
@@ -500,6 +504,8 @@ namespace MTGFabric.UI
 
         // Layout fractions of the screen height: the hand below HandTop, the seam (phase strip) at SeamY.
         const float HandTop = 0.165f, SeamY = 0.555f, HeroWidth = 236, HeroHeight = 118, CombatLane = 52;
+        /// <summary>Width of the right rail kept free of boards for the stack (288) plus its gutter (24), M2.1.</summary>
+        const float StackRail = 312;
         /// <summary>
         /// Size of the table's own things (cards, badges, the main button) against their first design: 0.7 = 30%
         /// smaller, which leaves room for big boards. Popups and menus keep their size.
