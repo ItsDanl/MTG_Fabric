@@ -8,10 +8,15 @@ namespace MTGFabric.Game
     /// </summary>
     public static class Preferences
     {
+        internal const float DefaultVolume = 0.35f;
+        internal const bool DefaultFullscreen = true;
+        internal const int DefaultFrameLimit = 0;
+        internal const bool DefaultShowFps = false;
+
         /// <summary>Sound effects volume, 0..1.</summary>
         public static float Volume
         {
-            get => PlayerPrefs.GetFloat("volume", 0.35f);
+            get => PlayerPrefs.GetFloat("volume", DefaultVolume);
             set { PlayerPrefs.SetFloat("volume", Mathf.Clamp01(value)); UI.Sfx.Volume = Mathf.Clamp01(value); }
         }
 
@@ -65,7 +70,7 @@ namespace MTGFabric.Game
         /// <summary>Full screen (borderless, at the monitor's own resolution and shape: ultrawide included) or a window.</summary>
         public static bool Fullscreen
         {
-            get => PlayerPrefs.GetInt("fullscreen", 1) == 1;
+            get => PlayerPrefs.GetInt("fullscreen", DefaultFullscreen ? 1 : 0) == 1;
             set { PlayerPrefs.SetInt("fullscreen", value ? 1 : 0); ApplyWindow(); }
         }
 
@@ -84,7 +89,7 @@ namespace MTGFabric.Game
         /// <summary>Frame rate cap: index into <see cref="FrameLimitNames"/>.</summary>
         public static int FrameLimit
         {
-            get => PlayerPrefs.GetInt("frameLimit", 0);
+            get => PlayerPrefs.GetInt("frameLimit", DefaultFrameLimit);
             set { PlayerPrefs.SetInt("frameLimit", Mathf.Clamp(value, 0, FrameLimitNames.Length - 1)); ApplyFrameLimit(); }
         }
 
@@ -101,7 +106,7 @@ namespace MTGFabric.Game
         /// <summary>Show frames per second in the top right corner.</summary>
         public static bool ShowFps
         {
-            get => PlayerPrefs.GetInt("showFps", 0) == 1;
+            get => PlayerPrefs.GetInt("showFps", DefaultShowFps ? 1 : 0) == 1;
             set { PlayerPrefs.SetInt("showFps", value ? 1 : 0); UI.FpsCounter.Visible = value; }
         }
 
