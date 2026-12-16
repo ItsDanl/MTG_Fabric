@@ -10,6 +10,30 @@ namespace MTGFabric.UI
         readonly RectTransform layer, dragLayer, labels, pointer;
         readonly Dictionary<string, (ArrowGraphic glow, ArrowGraphic line)> ribbons = new Dictionary<string, (ArrowGraphic, ArrowGraphic)>();
 
+        // The table opts in per view. Repaint retained arrows too: a style switch is not a new attack.
+        bool useOrreryTracers;
+        public bool UseOrreryTracers
+        {
+            get => useOrreryTracers;
+            set
+            {
+                if (useOrreryTracers == value) return;
+                useOrreryTracers = value;
+                foreach (var pair in ribbons.Values)
+                {
+                    Paint(pair.glow, pair.line);
+                    pair.glow.SetVerticesDirty();
+                    pair.line.SetVerticesDirty();
+                }
+            }
+        }
+
+        void Paint(ArrowGraphic glow, ArrowGraphic line)
+        {
+            glow.Tracer = useOrreryTracers ? ArrowGraphic.TracerPass.Halo : ArrowGraphic.TracerPass.Off;
+            line.Tracer = useOrreryTracers ? ArrowGraphic.TracerPass.Core : ArrowGraphic.TracerPass.Off;
+        }
+
         public Arrows(RectTransform layer)
         {
             this.layer = Ui.Stretch(Ui.Rect(layer, "State"));
@@ -130,6 +154,7 @@ namespace MTGFabric.UI
             ribbons.TryGetValue(key, out var previous);
             var glow = Ribbon(previous.glow, layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), 18, 46, bend, false);
             var line = Ribbon(previous.line, layer, a, b, color, 6, 18, bend, flow);
+            Paint(glow, line);
             ribbons[key] = (glow, line);
             glow.Born = line.Born = pendingBorn;
         }
@@ -156,6 +181,8 @@ namespace MTGFabric.UI
     /// <summary>A curved arrow mesh: a bezier ribbon widening toward a big head, fading in from its source.</summary>
     public sealed class ArrowGraphic : MaskableGraphic
     {
+        internal enum TracerPass { Off, Halo, Core }
+        internal TracerPass Tracer;
         Vector2 from, to;
         float startWidth, endWidth, phase;
         /// <summary>How far the curve bows, as a share of its length (sign = side).</summary>
@@ -187,6 +214,11 @@ namespace MTGFabric.UI
             vh.Clear();
             float grown = Grown;
             if (grown <= 0.01f) return;
+            if (Tracer != TracerPass.Off)
+            {
+                OrreryTracer.Append(vh, from, Vector2.Lerp(from, to, grown), Bend, color, Tracer == TracerPass.Halo, Flow, phase);
+                return;
+            }
             Vector2 fullTo = to;
             to = Vector2.Lerp(from, fullTo, grown); // growing out toward the target
             Populate(vh);
@@ -231,5 +263,68 @@ namespace MTGFabric.UI
         Vector2 Point(float t, Vector2 c) => (1 - t) * (1 - t) * from + 2 * (1 - t) * t * c + t * t * to;
         Vector2 Tangent(float t, Vector2 c) => (2 * (1 - t) * (c - from) + 2 * t * (to - c)).normalized;
         static Vector2 Perp(Vector2 v) => new Vector2(-v.y, v.x);
+    }
+
+    /// <summary>
+    /// Paint only. Both passes share the same centreline and swept point; the halo falls away at its
+    /// outer edges instead of drawing another large, hard triangle. No textures or per-frame objects.
+    /// </summary>
+    public static class OrreryTracer
+    {
+        public static void Append(VertexHelper mesh, Vector2 from, Vector2 to, float bend,
+            Color color, bool halo, bool flow, float phase)
+        {
+            Vector2 d = to - from;
+            float length = d.magnitude;
+            if (length < 1f) return;
+            // Equivalent quadratic Bezier to the regular ribbon, with a common shoulder for both layers.
+            Vector2 bow = new Vector2(-d.y, d.x) * (2f * bend);
+            float head = Mathf.Min(36f, length * 0.35f);
+            float end = 1f - head / length;
+            Vector2 neck = from + d * end + bow * (end * (1f - end));
+            Vector2 dir = (to - neck).normalized;
+            Vector2 across = Vector2.zero;
+            float scale = Mathf.Min(1f, length / 72f); // avoid oversized fins during a short drag or growth
+            const int segments = 28;
+            for (int i = 0; i <= segments; i++)
+            {
+                float k = i / (float)segments, t = end * k;
+                Vector2 p = from + d * t + bow * (t * (1f - t));
+                Vector2 tangent = (d + bow * (1f - 2f * t)).normalized;
+                // Keep the last cross-section tangent to the curve, even on a very short, steep bend.
+                across = new Vector2(-tangent.y, tangent.x);
+                float half = Mathf.Lerp(3f, 6.5f, k) * scale * (halo ? 2.6f : 1f);
+                var c = color;
+                c.a *= Mathf.Lerp(0.25f, 1f, Mathf.SmoothStep(0, 1, k));
+                if (flow) c.a *= 0.62f + 0.38f * (0.5f + 0.5f * Mathf.Sin((k * 5f - phase) * Mathf.PI * 2));
+                var edge = c;
+                edge.a *= halo ? 0f : 0.76f;
+                int v = mesh.currentVertCount;
+                mesh.AddVert(p + across * half, edge, Vector2.zero);
+                mesh.AddVert(p, c, Vector2.zero);
+                mesh.AddVert(p - across * half, edge, Vector2.zero);
+                if (i == 0) continue;
+                for (int j = v; j < v + 2; j++)
+                {
+                    mesh.AddTriangle(j - 3, j - 2, j);
+                    mesh.AddTriangle(j - 2, j + 1, j);
+                }
+            }
+
+            // Reuse the three vertices at the neck. Only the very tip catches an ivory glint.
+            int h = mesh.currentVertCount;
+            Vector2 swept = neck - dir * (head * 0.2f);
+            float wing = Mathf.Min(20f, head * 0.58f) * (halo ? 1.45f : 1f);
+            var rim = color;
+            if (halo) rim.a = 0;
+            var tip = halo ? color : Color.Lerp(color, new Color(1f, 0.95f, 0.83f, color.a), 0.28f);
+            mesh.AddVert(swept + across * wing, rim, Vector2.zero);
+            mesh.AddVert(swept - across * wing, rim, Vector2.zero);
+            mesh.AddVert(to, tip, Vector2.zero);
+            mesh.AddTriangle(h, h - 3, h + 2);
+            mesh.AddTriangle(h - 3, h - 2, h + 2);
+            mesh.AddTriangle(h - 2, h - 1, h + 2);
+            mesh.AddTriangle(h - 1, h + 1, h + 2);
+        }
     }
 }
