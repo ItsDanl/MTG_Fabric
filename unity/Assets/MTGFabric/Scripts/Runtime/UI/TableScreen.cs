@@ -2523,6 +2523,7 @@ namespace MTGFabric.UI
             {
                 strikes.Clear();
                 swingingUntil = 0;
+                blows.Clear();
                 if (current.combat.Count == 0) return 0;
             }
             bool damage = IsDamageStep(next.phase) && current.phase != next.phase;
@@ -2550,6 +2551,8 @@ namespace MTGFabric.UI
                 float delay = i * gap;
                 bool atPlayer = a.blockerIds.Count == 0 && a.defenderIsPlayer;
                 Swing(attacker, target, 0.6f, delay, atPlayer, a.defenderId, atPlayer ? blowIndex++ : 0);
+                RememberBlow(a.attackerId, a.defenderIsPlayer ? a.defenderId : -1, a.blockerIds.Count > 0);
+                foreach (int b in a.blockerIds) RememberBlow(b, -1, true);
                 // One creature may block several attackers. Its second Strike used to
                 // replace the first one before the first collision even happened.
                 foreach (int b in a.blockerIds)
@@ -2564,6 +2567,7 @@ namespace MTGFabric.UI
             phaseOverrideFor = current;
             RefreshTopBar(current);
             swingingUntil = Anim.Now + CardWidget.StrikeLength + gap * (i - 1) + DamageHold;
+            blowsUntil = swingingUntil + 0.5f;
             Anim.Mark("combat-damage");
             // Power is not damage (prevention, infect, replacement effects, trample).
             // Only LifeChanges and DamageChanges report numbers, from actual Forge deltas.
@@ -2895,6 +2899,7 @@ namespace MTGFabric.UI
                     System.Action show = () =>
                     {
                         if (at == null) return;
+                        CombatEcho(id, at, life - before);
                         FloatingNumber.Spawn(fxLayer, LifeNumberAt(at), life - before, 92, top ? 10f : 40f);
                         if (lifeLabels.TryGetValue(id, out var label) && label != null) label.text = life.ToString();
                         // The life plate punches and flashes: red for damage, green for life gained.
@@ -2921,6 +2926,61 @@ namespace MTGFabric.UI
                     else show();
                 }
                 lastLife[p.id] = p.life;
+            }
+        }
+
+        /// <summary>A creature that swung in the last damage step, and what its keywords may show when a life total
+        /// actually changes (never predicted: the echo only plays on a confirmed life change).</summary>
+        struct Blow
+        {
+            public int card, controller, defender;
+            public bool blocked, lifelink, trample, commander;
+        }
+
+        readonly List<Blow> blows = new List<Blow>();
+        float blowsUntil;
+
+        void RememberBlow(int cardId, int defenderPlayer, bool blocked)
+        {
+            var c = session.FindCard(cardId);
+            if (c == null || blows.Any(b => b.card == cardId)) return;
+            blows.Add(new Blow
+            {
+                card = cardId, controller = c.controllerId, defender = defenderPlayer, blocked = blocked,
+                lifelink = c.HasKeyword("Lifelink"), trample = c.HasKeyword("Trample"), commander = c.commander
+            });
+        }
+
+        /// <summary>
+        /// Combat keywords, shown by what they did (GDD 4.3): a life total that just changed in the damage step is
+        /// traced back to the creatures that can explain it. Lifelink: a gold mote flies from the creature to its
+        /// controller as the life comes in. Trample: a blocked trampler's blow carries on past the blocker to the
+        /// player who lost life. Commander damage: a gold crown flare on the portrait. Decoration only: the number
+        /// and life total come from Forge, and nothing plays without a real change.
+        /// </summary>
+        void CombatEcho(int playerId, RectTransform portrait, int delta)
+        {
+            if (Anim.Reduced || fxLayer == null || Anim.Now > blowsUntil || delta == 0) return;
+            foreach (var b in blows)
+            {
+                var from = VisibleAnchor(b.card);
+                var w = from != null ? from.GetComponent<CardWidget>() : null;
+                Vector3 at = w != null ? w.Motion.position : from != null ? from.TransformPoint(from.rect.center) : Vector3.zero;
+                if (delta > 0 && b.lifelink && b.controller == playerId && from != null)
+                    ManaOrb.Spawn(fxLayer, at, portrait, new Color(1f, 0.84f, 0.36f), 0f, 34f,
+                        () => SpellPulse.Play(fxLayer, portrait.TransformPoint(portrait.rect.center), Theme.Hex("#FFD66B"), 70, SpellPulse.Style.Restore));
+                if (delta < 0 && b.defender == playerId && b.trample && b.blocked && from != null)
+                    Slash.Spawn(fxLayer, at, portrait, new Color(1f, 0.55f, 0.2f), () =>
+                    {
+                        if (portrait == null) return;
+                        Sparks.Burst(fxLayer, portrait.TransformPoint(portrait.rect.center), new Color(1f, 0.6f, 0.25f), 8, 40f, 30f, 12f);
+                    });
+                if (delta < 0 && b.defender == playerId && b.commander && !b.blocked)
+                {
+                    Vector3 p = portrait.TransformPoint(portrait.rect.center);
+                    SpellPulse.Play(fxLayer, p, Theme.Hex("#E2C275"), 120, SpellPulse.Style.Restore);
+                    Sparks.Burst(fxLayer, p, new Color(0.89f, 0.76f, 0.46f), 10, 50f, 50f, 12f);
+                }
             }
         }
 
@@ -4507,11 +4567,16 @@ namespace MTGFabric.UI
             arrows.Clear();
             if (s == null) return;
             Canvas.ForceUpdateCanvases(); // widgets were just rebuilt: lay them out before reading positions
+            // Contextual target arrows (GDD D82): the object that resolves next always shows its targets; a lower one
+            // only while you hover it, so a long stack never buries the board in lines. Everything shows while you
+            // hold Alt (manual reveal), while you are choosing a stack object, or when the stack is short anyway.
+            bool revealAll = revealArrows || session.Selection.selectableStackIds.Count > 0 || s.stack.Count <= 2;
+            RingStackTargets(s);
             foreach (var item in s.stack)
             {
-                if (hoveredStackId >= 0 && item.id != hoveredStackId && !awaitingMe &&
-                    session.Selection.selectableStackIds.Count == 0 && session.Selection.selectableCardIds.Count == 0 &&
-                    session.Selection.selectablePlayerIds.Count == 0) continue;
+                bool hoveringOther = hoveredStackId >= 0 && item.id != hoveredStackId;
+                bool shown = revealAll || item.id == hoveredStackId || (item == s.stack[0] && hoveredStackId < 0);
+                if (!shown || (hoveringOther && !revealAll)) continue;
                 var from = StackAnchor(item.id);
                 foreach (int id in item.targetCardIds) arrows.Draw(from, VisibleAnchor(id), TargetArrow, 0.16f, false, Mathf.Max(Settle(VisibleAnchor(id)), Mathf.Max(0, spotlightArrives - Anim.Now)) + 0.05f);
                 foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
@@ -4558,6 +4623,39 @@ namespace MTGFabric.UI
                     "blk" + b + ">" + a.attackerId);
             }
             IncomingDamage(s);
+        }
+
+        bool revealArrows;
+
+        /// <summary>Hold Alt: every stack object shows its target arrows (the manual reveal of GDD D82).</summary>
+        public void RevealArrows(bool on)
+        {
+            if (revealArrows == on) return;
+            revealArrows = on;
+            stackArrowsDirty = true;
+        }
+
+        readonly HashSet<int> ringedTargets = new HashSet<int>();
+
+        /// <summary>Hovering a stack entry rings the permanents it targets (the arrow says where; the ring says which
+        /// card, even in a crowded row). Cleared as soon as the hover ends.</summary>
+        void RingStackTargets(StateMessage s)
+        {
+            foreach (int id in ringedTargets)
+            {
+                var w = pool.Find(id);
+                if (w) w.TargetRing(false, default);
+            }
+            ringedTargets.Clear();
+            var item = hoveredStackId >= 0 ? s.stack.FirstOrDefault(x => x.id == hoveredStackId) : null;
+            if (item == null) return;
+            foreach (int id in item.targetCardIds)
+            {
+                var w = pool.Find(id);
+                if (!w) continue;
+                w.TargetRing(true, new Color(TargetArrow.r, TargetArrow.g, TargetArrow.b, 0.85f));
+                ringedTargets.Add(id);
+            }
         }
 
         /// <summary>

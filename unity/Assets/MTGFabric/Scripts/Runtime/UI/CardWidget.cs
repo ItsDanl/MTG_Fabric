@@ -564,9 +564,35 @@ namespace MTGFabric.UI
             blockTarget.enabled = true;
         }
 
+        Image targetRing;
+
+        /// <summary>A soft ring in the targeting colour: "the stack object you are looking at points here" (hovering
+        /// a stack entry). Purely visual, like <see cref="BlockTarget"/>, and independent of the view binding.</summary>
+        public void TargetRing(bool visible, Color color)
+        {
+            if (!visible)
+            {
+                if (targetRing) targetRing.enabled = false;
+                return;
+            }
+            if (!targetRing)
+            {
+                var frame = (RectTransform)turn.Find("Frame");
+                targetRing = Ui.Panel(turn, "Target ring", Color.white, false);
+                targetRing.sprite = Theme.Soft;
+                targetRing.type = Image.Type.Sliced;
+                targetRing.raycastTarget = false;
+                targetRing.rectTransform.sizeDelta = frame.sizeDelta + Vector2.one * 26;
+                targetRing.transform.SetSiblingIndex(frame.GetSiblingIndex());
+            }
+            targetRing.color = color;
+            targetRing.enabled = true;
+        }
+
         void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote, bool battlefield)
         {
             blockTarget = null;
+            targetRing = null;
             float w = BaseWidth * scale, h = BaseHeight * scale;
             Ui.Size((RectTransform)transform, h, h); // square cell: fits the card upright or tapped
             // The shadow stays below the card when it taps (light from above): its shape turns, its offset doesn't.

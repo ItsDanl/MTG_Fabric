@@ -474,6 +474,8 @@ namespace MTGFabric.App
         void HandleKeyboard()
         {
             if (table == null) return;
+            // Hold Alt: show every stack object's target arrows (normally only the next to resolve, or the hovered one).
+            table.RevealArrows(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt));
             if (EscapeMenu.HasKeyboard) return; // the Esc menu / online help is open (or closed by this frame's Esc)
             if (Input.GetKeyDown(KeyCode.F2)) table.ToggleDevTools(); // works while typing in its search box too
             if (PrintingPicker.IsOpen) return; // it handles Esc itself
