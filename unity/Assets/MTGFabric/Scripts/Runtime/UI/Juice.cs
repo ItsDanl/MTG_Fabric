@@ -172,7 +172,7 @@ namespace MTGFabric.UI
             if (age < 0) { group.alpha = 0; return; }
             float e = 1 - (1 - age) * (1 - age) * (1 - age); // ease out
             group.alpha = e;
-            float s = Mathf.Lerp(FromScale, 1, e);
+            float s = Anim.Reduced ? 1f : Mathf.Lerp(FromScale, 1, e); // Reduced Motion: a fade only, no growing
             transform.localScale = new Vector3(s, s, 1);
         }
     }

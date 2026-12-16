@@ -3429,6 +3429,11 @@ namespace MTGFabric.UI
             RefreshArrows(state);
         }
 
+        /// <summary>What makes two stack objects look and act the same in the pile (never their ids).</summary>
+        static string PileKey(StackItemState x) =>
+            x.controllerId + "|" + x.kind + "|" + x.copy + "|" + (x.source?.faceDown == true ? "?" : x.source?.name) + "|" + x.text
+            + "|" + string.Join(",", x.targetCardIds) + "|" + string.Join(",", x.targetPlayerIds) + "|" + string.Join(",", x.targetStackIds);
+
         /// <summary>The compact stack is a pile above the spotlight (see RefreshStack), not a list.</summary>
         bool stackPile;
         /// <summary>How many objects under the top one the pile shows (the rest: "+N deeper", Details lists all).</summary>
@@ -3502,6 +3507,8 @@ namespace MTGFabric.UI
             row.Detail = Line("Effect", 15, 49, 24);
             row.Detail.color = Theme.TextDim;
             Ui.Clickable(root.gameObject, () => SelectStackItem(id));
+            // Hover lifts it a little out of the pile (instant under Reduced Motion); its arrows show its targets.
+            Juice.HoverGrow(root.gameObject, 1.05f);
             Hover.Attach(root.gameObject, () =>
             {
                 var item = session.StackItem(id);
@@ -3571,7 +3578,25 @@ namespace MTGFabric.UI
             // A single object is the spotlight alone (no list repeating it). Details, or a stack object to pick
             // (a counterspell's target), opens the full ordered list at the top right.
             stackPile = !stackExpanded && choices == 0;
-            int hiddenDeeper = stackPile ? Mathf.Max(0, s.stack.Count - 1 - MaxPile) : 0;
+            // Long stacks (GDD D86): in the pile, consecutive equivalent objects (ten Soul Warden triggers) share one
+            // card marked "×10". Each stays its own object: Details lists and inspects every one.
+            var pileCount = new Dictionary<int, int>(); // first object of a run -> how many in the run
+            var pileShown = new HashSet<int>();
+            if (stackPile)
+            {
+                string lastKey = null;
+                int runStart = -1;
+                for (int i = 1; i < s.stack.Count; i++)
+                {
+                    string key = PileKey(s.stack[i]);
+                    if (key == lastKey && runStart >= 0) { pileCount[runStart]++; continue; }
+                    lastKey = key;
+                    runStart = s.stack[i].id;
+                    pileCount[runStart] = 1;
+                    if (pileShown.Count < MaxPile) pileShown.Add(runStart);
+                }
+            }
+            int hiddenDeeper = stackPile ? s.stack.Skip(1).Count() - pileShown.Sum(id => pileCount[id]) : 0;
             stackBox.gameObject.SetActive(s.stack.Count > (stackPile ? 1 : 0));
             stackTitle.text = stackPile
                 ? "STACK   " + s.stack.Count + (hiddenDeeper > 0 ? "   <color=#8A93A6>+" + hiddenDeeper + " deeper</color>" : "")
@@ -3609,7 +3634,7 @@ namespace MTGFabric.UI
                 var surface = row.Surface;
                 // In the pile the top object is the spotlight itself, and the deepest ones beyond MaxPile wait behind
                 // the "+N deeper" count (Details lists them all).
-                bool inList = !stackPile || (i >= 1 && i <= MaxPile);
+                bool inList = !stackPile || pileShown.Contains(id);
                 if (surface.gameObject.activeSelf != inList) surface.gameObject.SetActive(inList);
                 // The pile is drawn bottom-up: deepest first (behind), the next to resolve last (in front, nearest
                 // the spotlight). The list reads top-down in resolution order.
@@ -3630,7 +3655,8 @@ namespace MTGFabric.UI
                 // Keep gold for the active player and primary action. Dim deeper art only.
                 row.Frame.color = StackText.KindOf(item) == StackText.Kind.Spell ? Theme.Steel : Theme.TextDim;
                 row.Art.color = Color.Lerp(Color.white, new Color(0.72f, 0.74f, 0.78f), Mathf.Clamp01(i / 4f));
-                row.Status.text = order + "   " + (pick.Length == 0 ? StackText.TypeLabel(item) : pick) + "   /   " + player;
+                row.Status.text = order + "   " + (pick.Length == 0 ? StackText.TypeLabel(item) : pick) + "   /   " + player
+                    + (stackPile && pileCount.TryGetValue(id, out int same) && same > 1 ? "   ×" + same : "");
                 row.Name.text = item.source?.faceDown == true ? "Face-down card" : item.source?.name ?? FirstLine(StackText.Clean(item.text));
                 string targets = TargetNames(item);
                 string link = VisibleStackLink(item, s);

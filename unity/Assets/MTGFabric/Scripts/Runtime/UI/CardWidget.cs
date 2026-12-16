@@ -385,6 +385,16 @@ namespace MTGFabric.UI
             if (!Flying) { motionOffset = Vector2.zero; return; }
             float t = (Anim.Now - flyStart) / flyLength;
             if (t < 0) { motionOffset = flyFrom; scale = flyScaleFrom; flipWidth = FlipWidth(0); return; }
+            // Reduced Motion: no travel. The card is shown where it is going (a drawn card's reading spot, else its
+            // slot) for the same time, so everything timed on its arrival still happens.
+            if (Anim.Reduced && t < 1f)
+            {
+                EndFlip();
+                motionOffset = revealing ? revealAt : Vector2.zero;
+                scale = revealing ? revealScale : 1f;
+                tilt = 0;
+                return;
+            }
             if (revealing && t >= 1f)
             {
                 // Held big where it can be read, then a smooth settle into the slot.
@@ -392,7 +402,7 @@ namespace MTGFabric.UI
                 EndFlip();
                 if (after < revealHold) { motionOffset = revealAt; scale = revealScale; lean = tilt = Mathf.Lerp(tilt, 0, Anim.Smooth(20f)); return; }
                 float k = (after - revealHold) / revealSettle;
-                if (k < 1f)
+                if (k < 1f && !Anim.Reduced) // (Reduced Motion: straight into its slot)
                 {
                     float e2 = Anim.InOutCubic(k);
                     motionOffset = Vector2.Lerp(revealAt, Vector2.zero, e2);

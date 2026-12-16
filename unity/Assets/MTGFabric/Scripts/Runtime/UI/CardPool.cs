@@ -279,6 +279,13 @@ namespace MTGFabric.UI
                 }
             }
             if (Mode == Style.Exiled || Mode == Style.Warped || Mode == Style.Dies) { InPlaceStep(local); return; }
+            if (Anim.Reduced)
+            {
+                // Reduced Motion: it fades where it stood instead of flying away (its new zone's count says where).
+                group.alpha = 1f - Mathf.Clamp01(local / 0.25f);
+                if (local >= 0.25f) Destroy(gameObject);
+                return;
+            }
             float pre = Prelude;
             // The prelude: the card reacts where it is.
             if (local < pre)
@@ -293,7 +300,7 @@ namespace MTGFabric.UI
                         SetVeil(k < 0.27f
                             ? new Color(0.6f, 0.04f, 0.04f, 0.7f * (1 - 0.5f * k / 0.27f))
                             : Color.Lerp(new Color(0.6f, 0.04f, 0.04f, 0.35f), new Color(0.04f, 0.03f, 0.04f, 0.58f), Anim.OutCubic((k - 0.27f) / 0.73f)));
-                        transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
+                        transform.position = from + (Anim.Reduced ? Vector3.zero : new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x);
                         transform.localScale = Scaled(Vector3.one * (1f - 0.05f * Anim.OutCubic(k)));
                         break;
                     case Style.Exiled:
@@ -443,7 +450,7 @@ namespace MTGFabric.UI
             {
                 float k = local / Hit;
                 SetVeil(new Color(0.6f, 0.04f, 0.04f, 0.42f * (1 - 0.4f * k)));
-                transform.position = from + new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x;
+                transform.position = from + (Anim.Reduced ? Vector3.zero : new Vector3(Mathf.Sin(local * 80f) * 6f * (1 - k), 0, 0) * transform.lossyScale.x);
                 return;
             }
             float drain = Anim.OutCubic(Mathf.Clamp01((local - Hit) / Drain));
