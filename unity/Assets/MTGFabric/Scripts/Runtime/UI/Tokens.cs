@@ -7,8 +7,8 @@ namespace MTGFabric.UI
     public enum UiState { Playable, LegalTarget, Selected, Targeted, Priority, ActiveTurn, Attacking, Blocking, AutoTap, Unavailable }
 
     /// <summary>
-    /// How one state looks: <see cref="Main"/> for outlines, arrows and text, <see cref="Fill"/> for solid shapes
-    /// (medallions, badges), <see cref="Glow"/> for light on the table. Never colour alone: every state also has an
+    /// How one state looks: <see cref="Main"/> for outlines, arrows and text, <see cref="Fill"/> for a faint tint behind
+    /// something, <see cref="Glow"/> for light on the table. Never colour alone: every state also has an
     /// <see cref="Icon"/> and a <see cref="Label"/> (design system: pair every essential colour with text, icon or shape).
     /// </summary>
     public readonly struct StateStyle
@@ -23,34 +23,31 @@ namespace MTGFabric.UI
 
     /// <summary>
     /// The design tokens (M1.1): one place for the meaning of each gameplay colour, plus the spacing, radius, type
-    /// and motion scales. The values are the colours the table already used, gathered unchanged; a new palette (M1.2)
-    /// changes them here. Cosmetic themes must not change what a state means, only how it is drawn.
+    /// and motion scales. The values are the Astral Table palette (M1.2). Cosmetic themes must not change what a state means, only how it is drawn.
     /// </summary>
     public static class Tokens
     {
+        // Astral Table state colours (M1.2, agreed with ChatGPT 2026-12-16). Fill is the main colour at 12%, glow at 30%:
+        // supporting light only, never the sole sign of a state.
         static readonly Dictionary<UiState, StateStyle> States = new Dictionary<UiState, StateStyle>
         {
-            // Card border sky blue (was CardWidget.HighlightColor).
-            [UiState.Playable] = new StateStyle(Theme.Hex("#7FD8FF"), Theme.Hex("#7FD8FF"), new Color(0.5f, 0.85f, 1f, 0.6f), Icons.Sun, "Playable"),
-            // Rose: a valid pick or target (was Theme.Selectable).
-            [UiState.LegalTarget] = new StateStyle(Theme.Hex("#F43F5E"), Theme.Hex("#F43F5E"), new Color(0.96f, 0.25f, 0.37f, 0.6f), Icons.Target, "Can target"),
-            // Gold: already chosen (was CardWidget's Chosen border).
-            [UiState.Selected] = new StateStyle(Theme.Hex("#E8B85A"), Theme.Hex("#E8B85A"), new Color(0.91f, 0.72f, 0.35f, 0.6f), Icons.Target, "Chosen"),
-            // Amber: what a spell or ability on the stack targets (was TableScreen.TargetArrow).
-            [UiState.Targeted] = new StateStyle(new Color(0.96f, 0.62f, 0.04f, 0.9f), new Color(0.96f, 0.62f, 0.04f), new Color(0.96f, 0.62f, 0.04f, 0.35f), Icons.Target, "Targeted"),
-            // Sky blue: who may act now (was TableScreen.PriorityColor); not gold (whose turn) nor rose (targets).
-            [UiState.Priority] = new StateStyle(new Color(0.49f, 0.83f, 0.99f), new Color(0.49f, 0.83f, 0.99f), new Color(0.49f, 0.83f, 0.99f, 0.35f), Icons.Hourglass, "Priority"),
-            // Teal: your turn (was Theme.Accent on the turn badge and phase strip).
-            [UiState.ActiveTurn] = new StateStyle(Theme.Hex("#6DD9CB"), Theme.Hex("#6DD9CB"), new Color(0.43f, 0.85f, 0.8f, 0.35f), Icons.Crown, "Active turn"),
-            // Red-orange (arrow), deep red (medallion), orange light (was TableScreen.AttackArrow, CardWidget medal and glow).
-            [UiState.Attacking] = new StateStyle(new Color(1f, 0.42f, 0.24f, 0.95f), Theme.Hex("#B83A2E"), new Color(1f, 0.38f, 0.18f, 0.8f), Icons.Sword, "Attacking"),
-            // Steel blue (arrow), blue (medallion), blue light (was TableScreen.BlockArrow, CardWidget medal and glow).
-            [UiState.Blocking] = new StateStyle(new Color(0.45f, 0.68f, 1f, 0.95f), Theme.Hex("#2F6FB8"), new Color(0.3f, 0.6f, 1f, 0.75f), Icons.Shield, "Blocking"),
-            // Amber: Auto would tap it (was Theme.AutoTap).
-            [UiState.AutoTap] = new StateStyle(Theme.Hex("#F59E0B"), Theme.Hex("#F59E0B"), new Color(0.96f, 0.62f, 0.04f, 0.5f), Icons.Tap, "Auto-tap"),
-            // Grey steel: not available now (was Theme.Steel on idle pips).
-            [UiState.Unavailable] = new StateStyle(Theme.Hex("#3A4452"), Theme.Hex("#3A4452"), Color.clear, Icons.Hourglass, "Unavailable"),
+            [UiState.Playable] = Make("#65D9AD", Icons.Sun, "Playable"),          // mint: you can play or use it
+            [UiState.LegalTarget] = Make("#75B9F5", Icons.Target, "Can target"),   // sky blue: a valid pick or target
+            [UiState.Selected] = Make("#B39BEF", Icons.Target, "Chosen"),          // amethyst: already chosen
+            [UiState.Targeted] = Make("#F49BC2", Icons.Target, "Targeted"),       // rose: what a spell on the stack affects
+            [UiState.Priority] = Make("#78DCE8", Icons.Hourglass, "Priority"),     // cyan: who may act now
+            [UiState.ActiveTurn] = Make("#EAC46E", Icons.Crown, "Active turn"),    // gold: whose turn it is
+            [UiState.Attacking] = Make("#EC7970", Icons.Sword, "Attacking"),       // coral red
+            [UiState.Blocking] = Make("#A5B8FF", Icons.Shield, "Blocking"),        // periwinkle
+            [UiState.AutoTap] = Make("#F3A65A", Icons.Tap, "Auto-tap"),            // amber: Auto would tap it
+            [UiState.Unavailable] = Make("#9A9FA8", Icons.Hourglass, "Unavailable"),
         };
+
+        static StateStyle Make(string hex, string icon, string label)
+        {
+            var c = Theme.Hex(hex);
+            return new StateStyle(c, new Color(c.r, c.g, c.b, 0.12f), new Color(c.r, c.g, c.b, 0.30f), icon, label);
+        }
 
         public static StateStyle Of(UiState s) => States[s];
         public static Color Main(UiState s) => States[s].Main;

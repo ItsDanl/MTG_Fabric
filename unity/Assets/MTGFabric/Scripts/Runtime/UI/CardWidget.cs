@@ -629,7 +629,7 @@ namespace MTGFabric.UI
                 // A round medallion on the card's top edge: sword (attacking), shield (blocking), both (blocked).
                 bool attack = combatNote != "BLOCKING";
                 float d = Mathf.Max(22, 30 * scale);
-                var medal = Ui.Panel(motion, "Combat", Tokens.Of(attack ? UiState.Attacking : UiState.Blocking).Fill, false);
+                var medal = Ui.Panel(motion, "Combat", Tokens.Main(attack ? UiState.Attacking : UiState.Blocking), false);
                 combatMedal = medal.rectTransform;
                 medal.sprite = Theme.Circle;
                 medal.rectTransform.sizeDelta = new Vector2(d, d);
@@ -637,7 +637,7 @@ namespace MTGFabric.UI
                 var ring = medal.gameObject.AddComponent<Outline>();
                 ring.effectColor = new Color(0, 0, 0, 0.7f);
                 ring.effectDistance = new Vector2(1.5f, -1.5f);
-                var t = Ui.Text(medal.transform, CombatIcon(combatNote), d * 0.5f, Color.white, TextAlignmentOptions.Center);
+                var t = Ui.Text(medal.transform, CombatIcon(combatNote), d * 0.5f, Theme.OnGold, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);
                 t.textWrappingMode = TextWrappingModes.NoWrap;
             }

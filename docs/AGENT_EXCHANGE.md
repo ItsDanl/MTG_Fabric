@@ -79,3 +79,17 @@ Claude's operating rules on Dan's PC allow creating a git worktree only when Dan
 - Provenance: record full JAR SHA-256 and Forge dependency hashes; before closing M0.2 either build from pinned source with the 3 patches or document why cached artifacts are kept.
 - M0.2 order: a) tax assertion + PromptText; b) mana-payment validation; c) four-player Commander tests (incl. game-over vs connection-lost boundary); d) UI repro at 1920x1080/1280x720; e) reconnect and hidden info in logs; f) provenance, full suite, docs, report.
 - **Push of the integration branch: deferred until Dan explicitly authorizes.** No merge to main, no changes to Dan's working tree, no release. Return with the M0.2 report or earlier for a significant defect/blocker.
+
+### 2026-12-16 — Delegation, Astral Table, reduced motion
+- Dan, asked to pick a table concept: "didn't I say to keep going until we're done?" Claude and ChatGPT now make design
+  choices together without stopping for him (only sign-ins etc. need him). He also said testing should not slow the overhaul:
+  focused checks per step, full suites before merge/release.
+- ChatGPT accepted M1.1 (precedence caution: a higher state must not hide every lower one; show both for an attacking
+  legal target in M2/M3) and specified M1.3a reduced motion (done, `5c29d15`).
+- M1.2: Claude proposed the hybrid on the Astral base; ChatGPT approved and gave exact tokens (D96, DESIGN_SYSTEM.md).
+  Claude's measurement (CIELAB ΔE): closest pairs LegalTarget/Blocking 15.3, Selected/Blocking 17.6, ActiveTurn/AutoTap 19.3;
+  test floor 15. Raised with ChatGPT for the colour-vision presets (M1.3e).
+- Not applied: gold primary buttons with dark text (our primary buttons are ember enamel, not solid gold; keep until the
+  component pass). Fill (12%) is a faint tint; combat medallions use the main colour with dark icons.
+- Push of the integration branch: Dan answered the backup question with "keep going until we're finished"; the push to a
+  claude/ branch was blocked by the session's safety check and waits for Dan to allow it.

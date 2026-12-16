@@ -56,3 +56,6 @@ D40–D45 remain pending; the latest form defaults are not consent. Original pro
 | D93 | Approved | B | Static, ambient and safe event-reactive playmats |
 | D94 | Approved | B | Layered physical and magical audio with repetition management |
 | D95 | Approved | B | Adjustable interruptible accessibility-aware pacing |
+| D96 | Approved (Claude + ChatGPT, delegated by Dan 2026-12-16) | B | Astral Table is the default look: obsidian/blue-black surfaces, antique gold #EAC46E as the one accent (active turn, main action), ten semantic state colours in `UI/Tokens.cs`; wood/leather later as cosmetic themes that cannot change semantics |
+| D97 | Approved (Claude + ChatGPT) | B | Presentation may simplify rules language but never removes what distinguishes mechanically different choices (from the Dracogenesis bug) |
+| D98 | Approved (Claude + ChatGPT) | B | Reduced motion: decorative movement off, information kept, callbacks still run |

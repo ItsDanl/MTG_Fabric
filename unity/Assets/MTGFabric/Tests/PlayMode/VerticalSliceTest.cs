@@ -1077,6 +1077,28 @@ namespace MTGFabric.Tests
             }
         }
 
+        /// <summary>
+        /// Look check for visual passes: a four-seat Commander board at 1920x1080 and 1280x720, saved to
+        /// MTGFABRIC_SCREENSHOTS. Explicit only: needs a windowed (non-batch) run to capture.
+        /// </summary>
+        [UnityTest, Explicit, Timeout(240000)]
+        public IEnumerator TableLookScreenshots([Values(1920, 1280)] int width)
+        {
+            yield return SetGameViewSize(width, width * 9 / 16);
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            var setup = MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                new[] { deck("eldrazi-kozilek"), deck("eldrazi-kozilek"), deck("eldrazi-kozilek") });
+            setup.dev = true;
+            setup.board = Path.Combine(root, "content/devtests/26-four-player-inspector.txt");
+            FabricApp.Instance.StartGame(setup);
+            yield return WaitUntil(() => Me != null && Session.State.players.Count == 4
+                && Session.State.players.All(p => p.battlefield.Count >= 2), StartupTimeout, "four-seat board");
+            yield return new WaitForSecondsRealtime(2f);
+            yield return Screenshot("table-" + width);
+        }
+
         static IEnumerator Screenshot(string name)
         {
             string dir = Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS");

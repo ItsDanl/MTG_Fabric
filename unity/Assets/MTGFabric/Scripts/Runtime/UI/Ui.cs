@@ -9,14 +9,17 @@ namespace MTGFabric.UI
     /// <summary>Colours and sizes shared by every screen (one visual language, see docs/design/ui-ux-decisions.md).</summary>
     public static class Theme
     {
-        public static readonly Color Background = Hex("#08121D");
-        public static readonly Color Panel = Hex("#102030");
-        public static readonly Color PanelLight = Hex("#193044");
-        public static readonly Color PanelActive = Hex("#1C4252");
-        public static readonly Color AllyPanel = Hex("#16292A");
-        public static readonly Color Text = Hex("#F1F6FA");
-        public static readonly Color TextDim = Hex("#B0C1CF");
-        public static readonly Color Accent = Hex("#6DD9CB");
+        // Astral Table (M1.2, docs/design/DESIGN_SYSTEM.md): obsidian and blue-black surfaces, so card art carries the colour.
+        public static readonly Color Background = Hex("#0B111B");
+        public static readonly Color Panel = Hex("#141E2B");
+        public static readonly Color PanelLight = Hex("#202D40");   // raised: dialogs, inspectors
+        public static readonly Color PanelActive = Hex("#29384A");
+        public static readonly Color AllyPanel = Hex("#172633");
+        public static readonly Color Text = Hex("#F0F3F8");
+        public static readonly Color TextDim = Hex("#B0BDCE");
+        /// <summary>Antique gold: the one accent, for the active player and the main action. Dark text on it (<see cref="OnGold"/>).</summary>
+        public static readonly Color Accent = Hex("#EAC46E");
+        public static readonly Color OnGold = Hex("#0B111B");
 
         // Gameplay state colours live in Tokens (one meaning, one place); these two names stay for existing callers.
         public static Color AutoTap => Tokens.Main(UiState.AutoTap);
@@ -64,7 +67,7 @@ namespace MTGFabric.UI
         }
 
         // Warm metal for the main action and the active player (the one accent colour of the table).
-        public static readonly Color Gold = Hex("#E8B85A");
+        public static readonly Color Gold = Hex("#EAC46E");
         public static readonly Color GoldDeep = Hex("#8A5420");
         public static readonly Color Steel = Hex("#3A4452");
         public static readonly Color Glass = new Color(0.04f, 0.09f, 0.14f, 0.94f);
@@ -79,13 +82,13 @@ namespace MTGFabric.UI
 
         static Sprite tableSurface, rounded, soft, circle, seam;
 
-        /// <summary>The table: slate-teal centre falling off to near black, fine grain, generated once (no image files).</summary>
+        /// <summary>The table: blue-black centre falling off to near black, fine grain, generated once (no image files).</summary>
         public static Sprite TableSurface()
         {
             if (tableSurface != null) return tableSurface;
             const int w = 512, h = 288;
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false) { wrapMode = TextureWrapMode.Clamp };
-            Color centre = Hex("#253535"), mid = Hex("#16202A"), edge = Hex("#080A0E");
+            Color centre = Hex("#1D2A3C"), mid = Hex("#121B27"), edge = Hex("#06080D");
             var rng = new System.Random(7);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -121,7 +124,8 @@ namespace MTGFabric.UI
             if (playmat != null && playmatSize == new Vector2Int(w, h) && playmatZones == zones) return playmat;
             playmatZones = zones;
 
-            Color bgCentre = Hex("#12202A"), bgEdge = Hex("#04070A"), zoneEdge = Hex("#173036"), zoneCentre = Hex("#26474D");
+            // Astral Table: blue-black mat, zones a touch lighter toward their centre (was slate teal).
+            Color bgCentre = Hex("#111A27"), bgEdge = Hex("#05070B"), zoneEdge = Hex("#152133"), zoneCentre = Hex("#22324A");
             Color gold = Gold;
             float margin = w * 0.012f, radius = h * 0.045f;
             // Play areas in pixels (y up): x0, y0, x1, y1.
@@ -172,10 +176,10 @@ namespace MTGFabric.UI
                         if (ring2 > 0) c = Color.Lerp(c, gold, ring2 * 0.045f);
                     }
 
-                    // The seam: a soft teal glow and a thin gold line fading toward the sides.
+                    // The seam: a soft astral-blue glow and a thin gold line fading toward the sides.
                     float sd = Mathf.Abs(y - seamPx);
                     float glow = Mathf.Exp(-(sd / (h * 0.03f)) * (sd / (h * 0.03f)));
-                    c = Color.Lerp(c, Hex("#2E6A6A"), glow * 0.22f);
+                    c = Color.Lerp(c, Hex("#2E4A73"), glow * 0.22f);
                     float fade = Mathf.Pow(Mathf.Clamp01(1 - Mathf.Abs(dx)), 0.6f);
                     if (sd < 1.4f) c = Color.Lerp(c, gold, (1 - sd / 1.4f) * 0.5f * fade);
 
