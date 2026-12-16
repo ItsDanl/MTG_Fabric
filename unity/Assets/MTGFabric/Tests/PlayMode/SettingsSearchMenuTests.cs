@@ -61,6 +61,15 @@ namespace MTGFabric.Tests
                 Assert.IsFalse(Visible("Sound click"));
                 CollectionAssert.AreEqual(new[] { "SOUNDS" }, Headings());
 
+                input.text = "reset opponents";
+                Assert.IsTrue(Visible("Reset opponents settings"));
+                Assert.IsFalse(Visible("Reset passing settings"));
+                CollectionAssert.AreEqual(new[] { "OPPONENTS" }, Headings());
+                input.text = "passing reset";
+                Assert.IsTrue(Visible("Reset passing settings"));
+                Assert.IsFalse(Visible("Reset opponents settings"));
+                CollectionAssert.AreEqual(new[] { "PASSING" }, Headings());
+
                 input.text = "not-a-real-setting";
                 Assert.IsTrue(Visible("No matching settings"));
                 Assert.IsEmpty(Headings());
