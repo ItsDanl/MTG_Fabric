@@ -86,6 +86,28 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void ClipboardNameReplacementIsBoundedAndAllOrNothing()
+        {
+            const string old = "Blue AI";
+            Assert.IsTrue(StandardDeckPaste.TryPasteName(old, 4, 0, "New", out string name, out int caret));
+            Assert.AreEqual("New AI", name);
+            Assert.AreEqual(3, caret);
+            Assert.IsTrue(StandardDeckPaste.TryPasteName(old, 0, old.Length, "Full Name", out name, out caret));
+            Assert.AreEqual("Full Name", name);
+            Assert.AreEqual(name.Length, caret);
+            foreach (string bad in new[] { null, "", "bad\0name", "bad\nname", @"..\deck", "CON.txt",
+                new string('x', StandardDeckPaste.MaxName + 1),
+                new string('x', StandardDeckPaste.MaxCharacters + 1) })
+            {
+                Assert.IsFalse(StandardDeckPaste.TryPasteName(old, old.Length, 0, bad, out name, out caret));
+                Assert.AreEqual(old, name);
+                Assert.AreEqual(0, caret);
+            }
+            Assert.IsFalse(StandardDeckPaste.TryPasteName(new string('x', StandardDeckPaste.MaxName),
+                StandardDeckPaste.MaxName, StandardDeckPaste.MaxName, "x", out _, out _));
+        }
+
+        [Test]
         public void IncompleteUnicodeNeverTurnsIntoAReplacementCharacterOnDisk()
         {
             string broken = new string((char)0xd800, 1);
