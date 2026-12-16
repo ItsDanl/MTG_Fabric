@@ -2,6 +2,14 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 ~19:20 UTC — Layout fixes, long stack and counterspell
+
+- d96aa12: the combat medal now stands above the card's top edge, so the creature's name shows.
+- The card picker covering the spotlight text was the spotlight card still flying in, because the picker now opens at once. It is not a layout bug.
+- 5f3e3b6: new board `content/devtests/29-long-stack.txt` and explicit PlayMode test `LongStackAndCounterspell`. It counters your own Lightning Bolt (the opponent stays at 40, the bolt is marked COUNTERED in the pile), then makes a pile of Warden triggers. Quick runs of life gains or losses now count up on one number (`lifeRuns`, `FloatingNumber.Retext`).
+- eb30e50: a stack object targeted by the top object hides its own arrows unless hovered or Alt is held. When trigger follows trigger, the spotlight swaps in place (`chained`) instead of fading out and back in.
+- Your own triggers pass by themselves (default yield options), so a pile of triggers drains quickly.
+
 ## 2026-12-16 ~19:20 UTC — PC check of the cloud rounds; stack pile art
 
 The cloud rounds (up to 73c0036) now build in Unity 6000.3.2f1 on the PC, and the bridge jar was rebuilt.
