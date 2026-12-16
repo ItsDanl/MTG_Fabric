@@ -25,7 +25,10 @@ namespace MTGFabric.Engine
         /// <summary>Problems worth showing/logging (bad JSON, disconnect reason). Drained on the main thread.</summary>
         public readonly ConcurrentQueue<string> Diagnostics = new ConcurrentQueue<string>();
 
-        readonly BlockingCollection<string> outgoing = new BlockingCollection<string>();
+        const int PrivateLobbyQueueLimit = 16;
+        readonly BlockingCollection<(string line, bool privateLobby)> outgoing =
+            new BlockingCollection<(string line, bool privateLobby)>();
+        int queuedPrivateLobby, unreadLobbyChat;
         TcpClient client;
         Thread reader, writer;
         volatile ConnectionStatus status = ConnectionStatus.Idle;
@@ -129,7 +132,7 @@ namespace MTGFabric.Engine
             ReadProtocol();
         }
 
-        void ReadProtocol(NetworkStream stream = null, HelloMessage verifiedHello = null)
+        void ReadProtocol(Stream stream = null, HelloMessage verifiedHello = null)
         {
             // Disposal (including a cancelled launch) must not race this handoff back to Connected.
             lock (lifecycle)
@@ -148,7 +151,7 @@ namespace MTGFabric.Engine
                 writer = new Thread(() => WriteLoop(stream)) { IsBackground = true, Name = "forge-writer" };
                 writer.Start();
                 status = ConnectionStatus.Connected;
-                if (!IsLocalStandard && greeting != null) outgoing.Add(greeting);
+                if (!IsLocalStandard && greeting != null) outgoing.Add((greeting, false));
             }
 
             try
@@ -159,24 +162,34 @@ namespace MTGFabric.Engine
                     while ((line = sr.ReadLine()) != null)
                     {
                         if (line.Length == 0) continue;
-                        RawLog?.Invoke("< " + line);
-                        try
+                        ServerMessage parsed;
+                        try { parsed = ProtocolParser.Parse(line); }
+                        catch (Exception)
                         {
-                            var parsed = ProtocolParser.Parse(line);
-                            if (IsLocalStandard && (parsed is HelloMessage || parsed is LobbyMessage || parsed is PresenceMessage))
+                            // An unreadable frame can contain private text. Never log its raw line or token values.
+                            Diagnostics.Enqueue("Ignored an unreadable protocol message.");
+                            continue;
+                        }
+                        if (parsed == null) continue; // unrecognized private versions also stay out of diagnostics
+                        if (parsed is not PrivateLobbyChatMessage) RawLog?.Invoke("< " + line);
+                        if (IsLocalStandard && (parsed is HelloMessage || parsed is LobbyMessage || parsed is PresenceMessage))
+                        {
+                            Close("Unexpected online message in a local Standard game.");
+                            return;
+                        }
+                        if (parsed is LobbyChatMessage chat)
+                        {
+                            // A long Unity frame or paused editor must not build an unbounded private backlog.
+                            if (Interlocked.Increment(ref unreadLobbyChat) > PrivateLobbyQueueLimit)
                             {
-                                Close("Unexpected online message in a local Standard game.");
-                                return;
+                                Interlocked.Decrement(ref unreadLobbyChat);
+                                continue;
                             }
-                            if (parsed != null) parsed.ReceivedAt = MTGFabric.Game.Latency.Clock;
-                            if (parsed is StateMessage state) state.Line = line;
-                            Incoming.Enqueue(parsed);
+                            chat.CountedInTransport = true;
                         }
-                        catch (Exception e)
-                        {
-                            // One bad message must not kill the connection; report it and keep reading.
-                            Diagnostics.Enqueue("Ignored a message the client could not read: " + e.Message);
-                        }
+                        parsed.ReceivedAt = MTGFabric.Game.Latency.Clock;
+                        if (parsed is StateMessage state) state.Line = line;
+                        Incoming.Enqueue(parsed);
                     }
                 }
                 Close("The Forge server closed the connection.");
@@ -187,16 +200,29 @@ namespace MTGFabric.Engine
             }
         }
 
-        void WriteLoop(NetworkStream stream)
+        internal void ReleaseLobbyChatFrame(ServerMessage frame)
+        {
+            if (frame is LobbyChatMessage chat && chat.CountedInTransport)
+                Interlocked.Decrement(ref unreadLobbyChat);
+        }
+
+        void WriteLoop(Stream stream)
         {
             try
             {
-                foreach (string line in outgoing.GetConsumingEnumerable())
+                foreach (var frame in outgoing.GetConsumingEnumerable())
                 {
-                    byte[] bytes = Encoding.UTF8.GetBytes(line + "\n");
-                    stream.Write(bytes, 0, bytes.Length);
-                    stream.Flush();
-                    RawLog?.Invoke("> " + line);
+                    try
+                    {
+                        byte[] bytes = Encoding.UTF8.GetBytes(frame.line + "\n");
+                        stream.Write(bytes, 0, bytes.Length);
+                        stream.Flush();
+                        if (!frame.privateLobby) RawLog?.Invoke("> " + frame.line);
+                    }
+                    finally
+                    {
+                        if (frame.privateLobby) Interlocked.Decrement(ref queuedPrivateLobby);
+                    }
                 }
             }
             catch (Exception e) when (e is IOException || e is ObjectDisposedException || e is InvalidOperationException)
@@ -206,16 +232,27 @@ namespace MTGFabric.Engine
         }
 
         /// <summary>Queues one JSON line for sending. Returns false (and sends nothing) if not connected.</summary>
-        public bool Send(string jsonLine)
+        public bool Send(string jsonLine) => Queue(jsonLine, privateLobby: false);
+
+        internal bool SendPrivateLobbyChat(string jsonLine) =>
+            !IsLocalStandard && Queue(jsonLine, privateLobby: true);
+
+        bool Queue(string jsonLine, bool privateLobby)
         {
             if (status != ConnectionStatus.Connected) return false;
+            if (privateLobby && Interlocked.Increment(ref queuedPrivateLobby) > PrivateLobbyQueueLimit)
+            {
+                Interlocked.Decrement(ref queuedPrivateLobby);
+                return false;
+            }
             try
             {
-                outgoing.Add(jsonLine);
+                outgoing.Add((jsonLine, privateLobby));
                 return true;
             }
             catch (InvalidOperationException)
             {
+                if (privateLobby) Interlocked.Decrement(ref queuedPrivateLobby);
                 return false; // closed concurrently
             }
         }

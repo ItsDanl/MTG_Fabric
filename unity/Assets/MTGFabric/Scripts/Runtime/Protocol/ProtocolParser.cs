@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -13,6 +15,13 @@ namespace MTGFabric.Protocol
     {
         /// <summary>The bridge protocol version this client understands (HumanGameServer.PROTOCOL_VERSION).</summary>
         public const int SupportedProtocolVersion = 2;
+        public const int LobbyChatVersion = 1;
+        public const int LobbyChatTextLimit = 280;
+        public const int LobbyChatNameLimit = 24;
+        const int LobbyChatUtf8Limit = 1024;
+
+        internal static bool IsPrivateLobbyChatType(string type) =>
+            type != null && type.StartsWith("lobbyChat", StringComparison.OrdinalIgnoreCase);
 
         static readonly JsonSerializer Serializer = JsonSerializer.Create(new JsonSerializerSettings
         {
@@ -28,13 +37,13 @@ namespace MTGFabric.Protocol
             {
                 json = JObject.Parse(line);
             }
-            catch (JsonException e)
+            catch (JsonException)
             {
-                throw new FormatException("Not valid JSON: " + Shorten(line), e);
+                throw new FormatException("Not valid protocol JSON.");
             }
 
-            string type = (string)json["type"];
-            if (string.IsNullOrEmpty(type)) throw new FormatException("Message without \"type\": " + Shorten(line));
+            string type = json["type"]?.Type == JTokenType.String ? (string)json["type"] : null;
+            if (string.IsNullOrEmpty(type)) throw new FormatException("Protocol message has no type.");
 
             ServerMessage msg;
             switch (type)
@@ -52,7 +61,29 @@ namespace MTGFabric.Protocol
                 case "log": msg = json.ToObject<LogMessage>(Serializer); break;
                 case "emote": msg = json.ToObject<EmoteMessage>(Serializer); break;
                 case "fx": msg = json.ToObject<FxMessage>(Serializer); break;
-                case "lobby": msg = json.ToObject<LobbyMessage>(Serializer); break;
+                case "lobby":
+                    var lobby = json.ToObject<LobbyMessage>(Serializer);
+                    if (IsLobbyChatVersion(json["chatVersion"])) lobby.chatVersion = LobbyChatVersion;
+                    msg = lobby;
+                    break;
+                case "lobbyStart": msg = new LobbyStartedMessage(); break;
+                case "lobbyChatAck":
+                    if (!IsLobbyChatVersion(json["version"])) return null;
+                    msg = new LobbyChatAckMessage();
+                    break;
+                case "lobbyChat":
+                    if (json["seat"]?.Type != JTokenType.Integer ||
+                        !int.TryParse(json["seat"].ToString(Formatting.None), NumberStyles.None, CultureInfo.InvariantCulture, out int seat) ||
+                        seat <= 0 || !TryLobbyChatText(JsonString(json["text"]), LobbyChatTextLimit, out string text))
+                        return null;
+                    if (!TryLobbyChatText(JsonString(json["name"]), LobbyChatNameLimit, out string name)) name = "Player " + seat;
+                    msg = new LobbyChatMessage { seat = seat, name = name, text = text };
+                    break;
+                case "lobbyChatStatus":
+                    string reason = JsonString(json["reason"]);
+                    if (reason != "invalid" && reason != "rateLimited") return null;
+                    msg = new LobbyChatStatusMessage { reason = reason };
+                    break;
                 case "devBoard": msg = json.ToObject<DevBoardMessage>(Serializer); break;
                 case "presence": msg = json.ToObject<PresenceMessage>(Serializer); break;
                 case "message":
@@ -62,14 +93,42 @@ namespace MTGFabric.Protocol
                 case "afterGameEnd":
                 case "finishGame":
                     msg = json.ToObject<NoticeMessage>(Serializer); break;
-                default: msg = new UnknownMessage(); break;
+                default:
+                    if (IsPrivateLobbyChatType(type)) return null;
+                    msg = new UnknownMessage();
+                    break;
             }
             msg.type = type;
-            msg.Raw = json;
+            if (msg is not PrivateLobbyChatMessage) msg.Raw = json;
             return msg;
         }
 
-        static string Shorten(string s) => s == null ? "<null>" : (s.Length > 200 ? s.Substring(0, 200) + "..." : s);
+        static bool IsLobbyChatVersion(JToken value) => value?.Type == JTokenType.Integer &&
+            JToken.DeepEquals(value, new JValue(LobbyChatVersion));
+
+        static string JsonString(JToken value) => value?.Type == JTokenType.String ? (string)value : null;
+
+        /// <summary>Single logical line of printable Unicode. Reject escapes before TextMeshPro can expand them.</summary>
+        public static bool TryLobbyChatText(string value, int limit, out string text)
+        {
+            text = null;
+            if (string.IsNullOrEmpty(value) || value.Length > limit) return false;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (c == '\\' || char.IsLowSurrogate(c)) return false;
+                int width = char.IsHighSurrogate(c) ? 2 : 1;
+                if (width == 2 && (i + 1 == value.Length || !char.IsLowSurrogate(value[i + 1]))) return false;
+                var category = CharUnicodeInfo.GetUnicodeCategory(value, i);
+                if (category is UnicodeCategory.Control or UnicodeCategory.Format or
+                    UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) return false;
+                i += width - 1;
+            }
+            string trimmed = value.Trim(' ');
+            if (trimmed.Length == 0 || Encoding.UTF8.GetByteCount(trimmed) > LobbyChatUtf8Limit) return false;
+            text = trimmed;
+            return true;
+        }
 
         // ------------------------------------------------------------------
         //  Client → server
@@ -95,6 +154,12 @@ namespace MTGFabric.Protocol
         public static string LobbyDeck(string deckText, string deckName, string commander, int bracket = 0) =>
             new JObject { ["type"] = "lobbyDeck", ["deckText"] = deckText, ["deckName"] = deckName, ["commander"] = commander, ["bracket"] = bracket }
                 .ToString(Newtonsoft.Json.Formatting.None);
+
+        public static string LobbyChatOptIn() =>
+            new JObject { ["type"] = "lobbyChatOptIn", ["version"] = LobbyChatVersion }.ToString(Formatting.None);
+
+        public static string LobbyChatSend(string text) =>
+            new JObject { ["type"] = "lobbyChatSend", ["text"] = text }.ToString(Formatting.None);
 
         /// <summary>Lobby (host only): start with the players who are here.</summary>
         public static string LobbyStart() =>
