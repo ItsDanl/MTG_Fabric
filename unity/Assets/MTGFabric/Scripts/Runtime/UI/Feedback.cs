@@ -258,7 +258,7 @@ namespace MTGFabric.UI
         void Update()
         {
             var c = image.color;
-            c.a = baseAlpha * (0.65f + 0.35f * Mathf.Sin(Anim.Now * 2.2f + phase));
+            c.a = Anim.Reduced ? baseAlpha * 0.8f : baseAlpha * (0.65f + 0.35f * Mathf.Sin(Anim.Now * 2.2f + phase));
             image.color = c;
         }
     }

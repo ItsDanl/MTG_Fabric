@@ -156,6 +156,7 @@ namespace MTGFabric.UI
         Vector2[] speed;
         float[] phase, size;
         RectTransform area;
+        bool hidden;
 
         void Start()
         {
@@ -189,6 +190,12 @@ namespace MTGFabric.UI
         void Update()
         {
             if (motes == null) return;
+            if (hidden != Anim.Reduced)
+            {
+                hidden = Anim.Reduced;
+                foreach (var m in motes) m.gameObject.SetActive(!hidden);
+            }
+            if (hidden) return;
             float dt = Anim.Dt, t = Anim.Now;
             float top = area.rect.yMax + 10;
             for (int i = 0; i < motes.Length; i++)
@@ -211,7 +218,7 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            float t = Anim.Now;
+            float t = Anim.Reduced ? 0 : Anim.Now;
             float zoom = 1 - 0.08f * (0.5f + 0.5f * Mathf.Sin(t * 0.05f));
             var size = new Vector2(Base.width * zoom, Base.height * zoom);
             var centre = Base.center + new Vector2(Mathf.Sin(t * 0.031f), Mathf.Cos(t * 0.023f)) * 0.03f;
@@ -253,6 +260,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (img == null) img = GetComponent<UnityEngine.UI.Image>();
+            if (Anim.Reduced) { Destroy(gameObject); return; } // decorative: the card landing already says it
             age += Anim.Dt;
             // Quick and gone: it marks the moment, it never lingers into the next one.
             float k = (age - Delay) / 0.32f;
@@ -313,7 +321,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (done || Coin == null) return;
-            t += Anim.Dt;
+            t += Anim.Reduced ? Duration : Anim.Dt; // reduced motion: the result at once, Landed still runs
             float k = Mathf.Clamp01(t / Duration);
             float e = 1 - Mathf.Pow(1 - k, 3);                 // spins fast, then settles
             int halfTurns = LandOnA ? 10 : 11;                  // even: face A up at the end; odd: face B
@@ -675,7 +683,7 @@ namespace MTGFabric.UI
         /// </summary>
         public static void Burst(RectTransform layer, Vector3 at, Color color, int count, float spread, float rise, float size = 12f)
         {
-            if (layer == null) return;
+            if (layer == null || Anim.Reduced) return;
             float k = layer.lossyScale.x;
             for (int i = 0; i < count; i++)
             {
@@ -734,7 +742,7 @@ namespace MTGFabric.UI
 
         public static void Play(RectTransform table, float pixels)
         {
-            if (table == null) return;
+            if (table == null || Anim.Reduced) return;
             var s = Ui.GetOrAdd<ScreenShake>(table.gameObject);
             if (s.age < 0) { s.rt = table; s.home = table.anchoredPosition; }
             s.age = 0;
@@ -744,7 +752,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (age < 0) return;
-            age += Anim.Dt;
+            age += Anim.Reduced ? 1f : Anim.Dt; // switched on mid-shake: settle home now
             const float length = 0.2f;
             if (age >= length) { rt.anchoredPosition = home; age = -1; strength = 0; return; }
             float d = strength * (1f - age / length);

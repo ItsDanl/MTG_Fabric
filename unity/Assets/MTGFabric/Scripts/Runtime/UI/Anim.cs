@@ -45,6 +45,9 @@ namespace MTGFabric.UI
         public static void Busy(float seconds) => BusyUntil = Mathf.Max(BusyUntil, Now + seconds);
         public static float BusyLeft => Mathf.Max(0, BusyUntil - Now);
 
+        /// <summary>The player asked for less motion (Settings): decorative effects step aside, information stays.</summary>
+        public static bool Reduced => Game.Preferences.ReducedMotion;
+
         public static float Dt => Mathf.Min(capture ? Time.deltaTime : Time.unscaledDeltaTime, 0.1f);
 
         /// <summary>Waits <paramref name="seconds"/> on the animation clock (use instead of WaitForSecondsRealtime).</summary>

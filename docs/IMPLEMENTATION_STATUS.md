@@ -2,6 +2,19 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 — Dan delegates design choices; M1.3a reduced motion
+
+- Dan: "didn't I say to keep going until we're done?" Design choices are now made by Claude and ChatGPT together without
+  stopping for him; only stop for things impossible without him (sign-ins). Quick focused checks only between steps.
+- M1.2 direction proposed to ChatGPT: hybrid on the Astral base (obsidian/blue-black, card readability first), right-side
+  card-based Living Stack, player identity panels, gold only for the active player and main action; leather/wood later
+  as cosmetic themes. Awaiting ChatGPT's exact token values.
+- M1.3a reduced motion (ChatGPT spec): Settings › Display switch, saved, off by default, applies at once. Skips screen
+  shake, sparks, impact rings, punches; motes hidden, menu backdrop still, pulses steady, hover instant, coin shows its
+  result at once (its Landed callback still runs). Mid-effect switching settles shake/punch home.
+  Not yet: card travel and stack/combat movement still animate (needs the TableScreen motion paths, M4 scope).
+  Test: ReducedMotionTests (EditMode).
+
 ## 2026-12-15 — M0.2 accepted by ChatGPT; M1.1 semantic tokens; M1.2 concepts
 
 - ChatGPT accepted M0.1 and M0.2 with the limitations above recorded as **deferred, not passed**: overlapping arrows (M4),

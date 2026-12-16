@@ -59,6 +59,7 @@ namespace MTGFabric.UI
             Segments("Window", new[] { "Window", "Full screen" }, Preferences.Fullscreen ? 1 : 0,
                 i => Preferences.Fullscreen = i == 1);
             Segments("Frame rate limit", Preferences.FrameLimitNames, Preferences.FrameLimit, i => Preferences.FrameLimit = i);
+            Stage.Switch(list, "Reduced motion (no shaking, sparks or drifting effects)", Preferences.ReducedMotion, x => { Preferences.ReducedMotion = x; Redraw(); });
             Stage.Switch(list, "Show frames per second", Preferences.ShowFps, x => { Preferences.ShowFps = x; Redraw(); });
 
             Section("ONLINE");

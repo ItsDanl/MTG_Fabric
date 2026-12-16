@@ -15,6 +15,17 @@ namespace MTGFabric.Game
             set { PlayerPrefs.SetFloat("volume", Mathf.Clamp01(value)); UI.Sfx.Volume = Mathf.Clamp01(value); }
         }
 
+        /// <summary>
+        /// Reduced motion: decorative movement (shake, sparks, drifting motes, punches, pulses, the coin's spin) is
+        /// left out; everything that tells you what happened still shows. Off by default; applies at once.
+        /// </summary>
+        public static bool ReducedMotion
+        {
+            get => reducedMotion ?? (reducedMotion = PlayerPrefs.GetInt("reducedMotion", 0) == 1).Value;
+            set { reducedMotion = value; PlayerPrefs.SetInt("reducedMotion", value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+        static bool? reducedMotion;
+
         /// <summary>How long Forge pauses after each opponent action so you can follow it: 0 slow … 3 instant.</summary>
         public static int OpponentSpeed
         {
