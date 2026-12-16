@@ -51,6 +51,52 @@ namespace MTGFabric.Tests
                 Assert.That(2 + wide + 171.5f + (count - 1) * 105.35f, Is.LessThanOrEqualTo(minimum));
         }
 
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        [TestCase(5)]
+        [TestCase(7)]
+        [TestCase(8)]
+        [TestCase(10)]
+        [TestCase(24)]
+        [TestCase(100)]
+        public void RestingFanKeepsWholeFacesBetweenScreenAndBoard(int count)
+        {
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            MethodInfo pose = typeof(HandCard).GetMethod("RestPose", flags);
+            (float angle, float y) At(int i, bool playable, bool fit) =>
+                ((float, float))pose.Invoke(null, new object[] { i, count, playable, fit });
+            float Table(string field) => (float)typeof(TableScreen).GetField(field, flags).GetRawConstantValue();
+
+            // AspectScaler gives 720p and ultrawide at least 1080 logical units vertically.
+            // Hand and My Board are both inset by 2. Use even the unmasked square corners.
+            float halfH = Table("HandCell") / 2, halfW = CardWidget.BaseWidth * Table("HandScale") / 2;
+            float centre = 2 + halfH - Table("HandCell") * Table("HandHidden");
+            float board = 2 + 1080 * Table("HandTop");
+            for (int i = 0; i < count; i++)
+            {
+                var rest = At(i, false, true);
+                var ready = At(i, true, true);
+                var opposite = At(count - 1 - i, false, true);
+                Assert.That((opposite.angle, opposite.y), Is.EqualTo((-rest.angle, rest.y)));
+                Assert.That(ready.angle, Is.EqualTo(rest.angle));
+                Assert.That(ready.y - rest.y, Is.GreaterThanOrEqualTo(8f));
+                if (count > 1 && i == 0) Assert.That(rest.angle, Is.GreaterThan(0));
+                double radians = System.Math.Abs(rest.angle) * System.Math.PI / 180;
+                double extent = halfW * System.Math.Sin(radians) + halfH * System.Math.Cos(radians);
+                Assert.That(centre + rest.y - extent, Is.GreaterThanOrEqualTo(1), "bottom, card " + i);
+                Assert.That(centre + ready.y + extent, Is.LessThanOrEqualTo(board - 1), "top, card " + i);
+
+                // Reused widgets outside this mode must recover the original step, drop and lift.
+                float k = i - (count - 1) / 2f, max = Mathf.Max(1, (count - 1) / 2f);
+                float step = Mathf.Min(4f, 28f / count);
+                float drop = (k / max) * (k / max) * Mathf.Min(12f, max * max * step * .8f);
+                Assert.That(At(i, false, false), Is.EqualTo((-k * step, -drop)));
+                Assert.That(At(i, true, false), Is.EqualTo((-k * step, 16f - drop)));
+            }
+        }
+
         [TestCase(0, false, true, null)]
         [TestCase(1, false, true, TextAnchor.UpperCenter)]
         [TestCase(1, false, false, TextAnchor.UpperCenter)]
