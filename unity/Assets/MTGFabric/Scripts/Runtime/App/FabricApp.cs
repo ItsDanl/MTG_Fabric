@@ -79,8 +79,11 @@ namespace MTGFabric.App
             NetLog.Write("---- MTG Fabric started (" + Application.version + ")");
             EnsureCameraAndEventSystem();
             BuildCanvas();
-            menu = new MenuScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath), StartGame, JoinGame)
+            string menuRoot = ForgeServerSettings.FindRoot(Application.dataPath);
+            menu = new MenuScreen(canvas.transform, menuRoot, StartGame, JoinGame)
             {
+                StandardAvailable = () => LocalStandardChild.IsAvailable(menuRoot),
+                StartStandard = StartLocalStandard,
                 CampaignHost = HostCampaign,
                 CampaignSaves = () => Campaign.RunCatalog.Discover(CampaignSaveDirectory),
                 PrepareBoosters = () => SupplyBoosters(0, null),

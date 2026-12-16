@@ -30,6 +30,11 @@ namespace MTGFabric.UI
         RectTransform testPane, boardList;
         string board; // Test table: the chosen board file (null = an empty table)
         RectTransform tabRow, aiPane, onlinePane, hostModeRow, hostFriendsRow, hostAiRow, hostDifficultyRow;
+        RectTransform standardPage;
+        StandardQuickPlayPage standardQuickPlay;
+        Button standardEntry;
+        internal Func<bool> StandardAvailable;
+        internal Func<string, string, bool> StartStandard;
         TMP_InputField inviteField, nameField;
         TextMeshProUGUI joinStatus;
         List<string> decks = new List<string>();    // playable: legal (Forge-checked) or development test decks
@@ -193,7 +198,40 @@ namespace MTGFabric.UI
         internal bool CanStartLocalGame => root != null && root.gameObject.activeInHierarchy;
         internal void RestoreAfterLocalGame()
         {
-            if (root != null) root.gameObject.SetActive(true);
+            if (root == null) return;
+            root.gameObject.SetActive(true);
+            if (standardPage != null && standardPage.gameObject.activeSelf)
+                standardQuickPlay?.RestoreAfterLocalGame();
+        }
+
+        bool OffersStandard() => StartStandard != null && StandardAvailable?.Invoke() == true;
+
+        void OpenStandard()
+        {
+            if (!playPage.gameObject.activeInHierarchy) return;
+            if (!OffersStandard())
+            {
+                standardEntry.gameObject.SetActive(false);
+                return;
+            }
+            if (standardPage == null)
+            {
+                standardPage = Ui.Stretch(Ui.Rect(root, "Standard Play page"), 320, 0, 40, 0);
+                standardQuickPlay = new StandardQuickPlayPage(standardPage,
+                    () => StandardQuickPlayDeckFiles.Read(DeckLibrary.UserFolder),
+                    (human, ai) => standardPage.gameObject.activeInHierarchy &&
+                        OffersStandard() && StartStandard(human, ai),
+                    RecheckStandardBeforeRefresh);
+            }
+            ShowPage(standardPage);
+            standardQuickPlay.Show();
+        }
+
+        bool RecheckStandardBeforeRefresh()
+        {
+            if (OffersStandard()) return true;
+            ShowPage(playPage);
+            return false;
         }
 
         /// <summary>A chooser over the page (Esc closes it, not the app menu).</summary>
@@ -261,6 +299,11 @@ namespace MTGFabric.UI
             Ui.Anchor(instruction.rectTransform, 0, 0.16f, 1, 0.22f);
             var start = Ui.Primary(Ui.Button(aiPane, "PLAY", Start, 34, "Start game"));
             BigButton(start);
+            standardEntry = Ui.Button(aiPane, "Standard vs AI", OpenStandard, 20, "Open Standard vs AI");
+            var standardButton = standardEntry.GetComponent<RectTransform>();
+            standardButton.anchorMin = standardButton.anchorMax = standardButton.pivot = Vector2.zero;
+            standardButton.anchoredPosition = new Vector2(0, 40);
+            standardButton.sizeDelta = new Vector2(228, 52);
 
             // OVERLORD: the boss (always the Overlord deck), its difficulty, and your allies.
             overlordPane = Ui.Stretch(Ui.Rect(playPage, "Overlord"));
@@ -690,9 +733,11 @@ namespace MTGFabric.UI
             decksPage.gameObject.SetActive(page == decksPage);
             settingsPage.gameObject.SetActive(page == settingsPage);
             campaignPage.gameObject.SetActive(page == campaignPage);
+            if (standardPage != null) standardPage.gameObject.SetActive(page == standardPage);
+            if (page == playPage) standardEntry.gameObject.SetActive(OffersStandard());
             foreach (var kv in navButtons)
             {
-                bool on = (kv.Key == "Play" && page == playPage) || (kv.Key == "Decks" && page == decksPage)
+                bool on = (kv.Key == "Play" && (page == playPage || page == standardPage)) || (kv.Key == "Decks" && page == decksPage)
                           || (kv.Key == "Settings" && page == settingsPage) || (kv.Key == "Campaign" && page == campaignPage);
                 if (on) Metalwork.Apply(kv.Value, Metalwork.Finish.Jade);
                 else kv.Value.GetComponent<Image>().color = Color.clear;

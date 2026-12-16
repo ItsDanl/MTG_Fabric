@@ -86,26 +86,87 @@ namespace MTGFabric.UI
             finally { submitting = false; }
         }
 
-        static bool IsLocalTextPath(string path)
+        static bool IsLocalTextPath(string path) => TryNormalizeLocalPath(path, out string normalized) &&
+            string.Equals(path, normalized, StringComparison.Ordinal) &&
+            string.Equals(Path.GetExtension(normalized), ".txt", StringComparison.OrdinalIgnoreCase);
+
+        internal static bool TryNormalizeLocalPath(string path, out string normalized)
         {
-            if (string.IsNullOrWhiteSpace(path) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
-                path.StartsWith("//", StringComparison.Ordinal) || path.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0)
-                return false;
+            normalized = null;
+            if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0 ||
+                !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
+                path.StartsWith("//", StringComparison.Ordinal)) return false;
             try
             {
-                return Path.IsPathFullyQualified(path) && string.Equals(path, Path.GetFullPath(path), StringComparison.Ordinal) &&
-                    string.Equals(Path.GetExtension(path), ".txt", StringComparison.OrdinalIgnoreCase);
+                string full = Path.GetFullPath(path);
+                if (full.StartsWith(@"\\", StringComparison.Ordinal) || full.StartsWith("//", StringComparison.Ordinal))
+                    return false;
+                normalized = full;
+                return true;
             }
             catch (Exception error) when (error is ArgumentException || error is NotSupportedException || error is IOException)
             { return false; }
         }
     }
 
-    /// <summary>Standalone text-only Standard page. An external owner must explicitly supply deck rows and launch.</summary>
+    /// <summary>Names and paths of top-level saved decks only; never reads or parses deck contents.</summary>
+    public static class StandardQuickPlayDeckFiles
+    {
+        const FileAttributes NonLocal = FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device;
+
+        public static IReadOnlyList<Deck> Read(string directory) => Collect(directory,
+            root => new DriveInfo(root).DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Ram,
+            File.GetAttributes, folder => Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly));
+
+        // The metadata operations are explicit so path policy tests can use inert, non-filesystem fixtures.
+        static IReadOnlyList<Deck> Collect(string directory, Func<string, bool> localDrive,
+            Func<string, FileAttributes> attributes, Func<string, IEnumerable<string>> enumerate)
+        {
+            if (!StandardQuickPlaySelection.TryNormalizeLocalPath(directory, out string folder))
+                return Array.Empty<Deck>();
+            string root = Path.GetPathRoot(folder);
+            if (string.IsNullOrEmpty(root) || !localDrive(root)) return Array.Empty<Deck>();
+            if (folder.Length > root.Length) folder = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            var parents = new Stack<string>();
+            for (string current = folder; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+                parents.Push(current);
+            try
+            {
+                foreach (string parent in parents)
+                {
+                    // Refuse a linked or offline ancestor before inspecting any of its descendants.
+                    if ((attributes(parent) & (NonLocal | FileAttributes.Directory)) != FileAttributes.Directory)
+                        return Array.Empty<Deck>();
+                }
+            }
+            catch (Exception error) when (error is FileNotFoundException || error is DirectoryNotFoundException)
+            { return Array.Empty<Deck>(); }
+
+            var decks = new List<Deck>();
+            foreach (string path in enumerate(folder))
+            {
+                if (!StandardQuickPlaySelection.TryNormalizeLocalPath(path, out string normalized) ||
+                    !string.Equals(Path.GetDirectoryName(normalized), folder, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Path.GetExtension(normalized), ".txt", StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    if ((attributes(normalized) & (NonLocal | FileAttributes.Directory)) == 0)
+                        decks.Add(new Deck(Path.GetFileNameWithoutExtension(normalized), normalized));
+                }
+                catch (Exception error) when (error is FileNotFoundException || error is UnauthorizedAccessException)
+                { /* File disappeared or became unavailable during the listing; skip that row. */ }
+            }
+            return decks.AsReadOnly();
+        }
+    }
+
+    /// <summary>Text-only Standard page. Its owner supplies deck rows and the dedicated launch callback.</summary>
     public sealed class StandardQuickPlayPage
     {
         readonly Func<IEnumerable<Deck>> decks;
         readonly Func<string, string, bool> launch;
+        readonly Func<bool> canRefresh;
         readonly StandardQuickPlaySelection selection = new StandardQuickPlaySelection();
         readonly RectTransform rows;
         readonly TextMeshProUGUI choosing, status;
@@ -114,10 +175,12 @@ namespace MTGFabric.UI
 
         public RectTransform Root { get; }
 
-        public StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks, Func<string, string, bool> launch)
+        public StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks, Func<string, string, bool> launch,
+            Func<bool> canRefresh = null)
         {
             this.decks = decks ?? throw new ArgumentNullException(nameof(decks));
             this.launch = launch ?? throw new ArgumentNullException(nameof(launch));
+            this.canRefresh = canRefresh;
             Root = Ui.Stretch(Ui.Rect(parent, "Standard vs AI page"), 22, 18, 22, 18);
             Ui.VCol(Root, 10, 10);
             Ui.Size(Ui.Text(Root, "Standard vs AI", 30, Theme.Gold), -1, 40);
@@ -153,12 +216,18 @@ namespace MTGFabric.UI
             Root.gameObject.SetActive(false);
         }
 
-        /// <summary>Begin a new visit after the page was left; not an in-place redraw of an accepted launch.</summary>
+        /// <summary>Opens the page and loads its current rows; only the finished launch's restore unlocks play.</summary>
         public void Show()
         {
             Root.gameObject.SetActive(true);
-            selection.BeginVisit();
             Refresh();
+        }
+
+        internal void RestoreAfterLocalGame()
+        {
+            selection.BeginVisit();
+            status.text = "";
+            DrawChoices(); // use the same selections and cached rows; do not open the deck directory
         }
 
         public void Hide() => Root.gameObject.SetActive(false);
@@ -171,6 +240,7 @@ namespace MTGFabric.UI
 
         void Refresh()
         {
+            if (canRefresh?.Invoke() == false) return;
             try
             {
                 selection.Refresh(decks());
