@@ -25,6 +25,7 @@ namespace MTGFabric.Tests
         const string Ready = "{\"type\":\"ready\",\"ready\":true}";
         const string LobbyStart = "{\"type\":\"lobbyStart\"}";
         const string FirstState = "{\"type\":\"state\",\"turn\":1}";
+        const string HostLeft = "{\"type\":\"error\",\"title\":\"The host left\",\"message\":\"The host closed the lobby.\",\"lobbyClosed\":true}";
         const string Receipt = "{\"type\":\"lobbyChat\",\"seat\":2,\"name\":\"Ada\",\"text\":\"synthetic private text\"}";
 
         [Test]
@@ -54,6 +55,33 @@ namespace MTGFabric.Tests
             Assert.IsNull(ProtocolParser.Parse(Receipt.Replace("lobbyChat", "lobbyCHATFuture")));
             Assert.IsInstanceOf<LobbyChatStatusMessage>(ProtocolParser.Parse("{\"type\":\"lobbyChatStatus\",\"reason\":\"invalid\"}"));
             Assert.IsNull(ProtocolParser.Parse("{\"type\":\"lobbyChatStatus\",\"reason\":\"arbitrary text\"}"));
+        }
+
+        [Test]
+        public void DateLookingChatFieldsAndOrdinaryStringsStayLiteral()
+        {
+            const string iso = "2026-12-16T15:04:03.000+03:30";
+            const string isoName = "2025-01-02T03:04:05Z";
+            var chat = ProtocolParser.Parse(Receipt.Replace("synthetic private text", iso).Replace("Ada", isoName)) as LobbyChatMessage;
+            Assert.IsNotNull(chat);
+            Assert.AreEqual(iso, chat.text);
+            Assert.AreEqual(isoName, chat.name);
+            Assert.IsNull(chat.Raw);
+
+            var ordinary = (NoticeMessage)ProtocolParser.Parse("{\"type\":\"message\",\"title\":\"Ordinary string\",\"message\":\"" + iso + "\"}");
+            Assert.AreEqual("Ordinary string", ordinary.title);
+            Assert.AreEqual(iso, ordinary.message);
+            Assert.AreEqual(Newtonsoft.Json.Linq.JTokenType.String, ordinary.Raw["message"].Type);
+        }
+
+        [Test]
+        public void ParsingRequiresOneCompleteProtocolObject()
+        {
+            Assert.Throws<FormatException>(() => ProtocolParser.Parse("[" + Receipt + "]"));
+            Assert.Throws<FormatException>(() => ProtocolParser.Parse(Receipt + " " + FirstState));
+            Assert.Throws<FormatException>(() => ProtocolParser.Parse(Receipt + " trailing"));
+            Assert.IsInstanceOf<StateMessage>(ProtocolParser.Parse(FirstState + " "));
+            Assert.IsInstanceOf<StateMessage>(ProtocolParser.Parse(FirstState + " /* existing trailing-comment tolerance */"));
         }
 
         [Test]
@@ -107,6 +135,7 @@ namespace MTGFabric.Tests
 
         [TestCase(LobbyStart)]
         [TestCase(FirstState)]
+        [TestCase(HostLeft)]
         public void TerminalStopsRenderedLobbyAndQueuedTextBeforeMainThreadPump(string terminal)
         {
             using var connection = SimulatedConnection(ConnectionStatus.Connected);
@@ -133,6 +162,7 @@ namespace MTGFabric.Tests
 
         [TestCase(LobbyStart)]
         [TestCase(FirstState)]
+        [TestCase(HostLeft)]
         public void TerminalDropsAnUndrainedOptInButKeepsOrdinaryWrites(string terminal)
         {
             using var connection = SimulatedConnection(ConnectionStatus.Connected);
@@ -146,6 +176,67 @@ namespace MTGFabric.Tests
             WriteTo(connection, wire);
             Assert.AreEqual(Ready + "\n", Encoding.UTF8.GetString(wire.ToArray()));
             CollectionAssert.AreEqual(new[] { "> " + Ready }, raw);
+        }
+
+        [Test]
+        public void HostLeftRevokesAtReceiptBeforeNoticeLoggingOrEof()
+        {
+            using var connection = SimulatedConnection(ConnectionStatus.Connecting, awaitingAcknowledgement: true);
+            var raw = new List<string>();
+            string notTerminal = HostLeft.Replace(":true", ":\"true\"");
+            const string nextOrdinary = "{\"type\":\"message\",\"message\":\"synthetic ordinary notice\"}";
+            connection.RawLog = line =>
+            {
+                raw.Add(line);
+                if (line != "< " + HostLeft) return;
+                Assert.AreEqual(ConnectionStatus.Connected, connection.Status, "no EOF yet");
+                Assert.AreEqual(1, connection.Incoming.OfType<NoticeMessage>().Count(), "the terminal notice is not yet queued");
+                Assert.IsFalse(Admit(connection, ProtocolParser.Parse(Receipt)), "chat is already revoked before the log callback");
+            };
+            RunMemoryReader(connection, Acknowledgement + "\n" + notTerminal + "\n" + Receipt + "\n" +
+                HostLeft + "\n" + Receipt + "\n" + nextOrdinary + "\n");
+            CollectionAssert.AreEqual(new[] { "< " + notTerminal, "< " + HostLeft, "< " + nextOrdinary }, raw);
+            Assert.AreEqual(1, connection.Incoming.OfType<LobbyChatMessage>().Count(), "only the pre-terminal receipt survives");
+            Assert.AreEqual(3, connection.Incoming.OfType<NoticeMessage>().Count(), "ordinary notices are still delivered");
+        }
+
+        [Test]
+        public void OnlyAnExactHostLeftFlagEndsSessionChatAndTheErrorRemainsVisible()
+        {
+            using var connection = SimulatedConnection(ConnectionStatus.Connected);
+            var session = new GameSession(connection);
+            NoticeMessage displayed = null;
+            session.Notice += notice => displayed = notice;
+            Apply(session, Hello);
+            Apply(session, Advertisement);
+            ApplyTransportAck(connection, session);
+            Apply(session, Receipt);
+            Apply(session, RateLimited);
+            var roster = session.Lobby;
+            foreach (string ordinary in new[] {
+                HostLeft.Replace(",\"lobbyClosed\":true", ""),
+                HostLeft.Replace(":true", ":false"),
+                HostLeft.Replace(":true", ":\"true\""),
+                HostLeft.Replace(":true", ":1"),
+                HostLeft.Replace("lobbyClosed", "LobbyClosed"),
+                HostLeft.Replace("\"type\":\"error\"", "\"type\":\"message\"") })
+            {
+                Apply(session, ordinary);
+                Assert.IsTrue(session.LobbyChatReady, ordinary);
+                Assert.That(session.LobbyChat.Count, Is.EqualTo(1));
+                Assert.AreEqual("rateLimited", session.LobbyChatStatus);
+            }
+            int revision = session.LobbyChatRevision;
+            Apply(session, HostLeft);
+            Assert.IsFalse(session.LobbyChatAvailable);
+            Assert.IsEmpty(session.LobbyChat);
+            Assert.IsNull(session.LobbyChatStatus);
+            Assert.That(session.LobbyChatRevision, Is.GreaterThan(revision));
+            Assert.AreSame(roster, session.Lobby, "only chat ends; normal lobby and error handling keep their existing route");
+            Assert.IsNull(session.FatalError, "normal connection close handling stays separate");
+            Assert.AreSame(displayed, session.LastError);
+            Assert.AreEqual("The host left", displayed.title);
+            Assert.AreEqual("The host closed the lobby.", displayed.message);
         }
 
         [Test]

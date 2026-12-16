@@ -394,6 +394,8 @@ namespace MTGFabric.Protocol
     {
         public string message;
         public string title;
+        // Optional authoritative invite-lobby termination; set only by the strict parser.
+        [Newtonsoft.Json.JsonIgnore] internal bool lobbyClosed;
     }
 
     public sealed class GameOverMessage : ServerMessage

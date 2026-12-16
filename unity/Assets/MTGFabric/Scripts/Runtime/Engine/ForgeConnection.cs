@@ -217,6 +217,7 @@ namespace MTGFabric.Engine
                     return true;
                 case LobbyStartedMessage:
                 case StateMessage:
+                case NoticeMessage { lobbyClosed: true }:
                     // End chat on receipt, even if the main thread still displays the lobby. Serialize
                     // the transition with private enqueue; no socket operation holds this lock.
                     if (Volatile.Read(ref lobbyAckState) != LobbyChatEnded)
