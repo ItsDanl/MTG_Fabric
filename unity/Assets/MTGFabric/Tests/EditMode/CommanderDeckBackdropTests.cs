@@ -25,12 +25,17 @@ namespace MTGFabric.Tests
             key => prefs.TryGetValue(key, out var value) ? value : "",
             (key, value) => { if (value == null) prefs.Remove(key); else prefs[key] = value; });
 
+        // The production GameSession constructor reads unrelated native yield and auto-pass preferences.
+        // This fixture needs only its three inert fields: local choice, lobby identity, join payload.
+        static GameSession EmptySession() => (GameSession)System.Runtime.Serialization.FormatterServices
+            .GetUninitializedObject(typeof(GameSession));
+
         [SetUp]
         public void Setup()
         {
             prefs = new Dictionary<string, string>();
             slots = Open();
-            session = new GameSession(null);
+            session = EmptySession();
         }
 
         static GameSetup Solo(string file) => GameSetup.Commander(file, new[] { Other, Other });
@@ -142,7 +147,7 @@ namespace MTGFabric.Tests
             slots.BindLocal(session, setup);
             Assert.AreEqual(before, JsonConvert.SerializeObject(setup));
             Assert.AreEqual("astral", Resolve());
-            Assert.AreEqual("stone", CommanderDeckBackdrop.Resolve(new GameSession(null), "stone"));
+            Assert.AreEqual("stone", CommanderDeckBackdrop.Resolve(EmptySession(), "stone"));
             Assert.AreEqual("astral", CommanderDeckBackdrop.Resolve(null, "astral"));
             Assert.IsNull(session.JoinMessage);
         }
