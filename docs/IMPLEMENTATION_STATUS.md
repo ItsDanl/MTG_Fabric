@@ -9,6 +9,10 @@ Same branch and verification limits (Unity C# compiler + cloud rig; **not yet co
   returned from exile, flickered) now rises from that pile instead of flying out of its controller's portrait.
   A token made by what just resolved comes out of that spell/ability in the spotlight. Rig: Zombify (Hill Giant
   rises from the graveyard), Raise the Alarm (two Soldiers from the spotlight); no exceptions.
+- Counters that aren't P/T (loyalty, charge, lore, time...) pop "+1 loyalty" / "-3 loyalty" over the permanent
+  when Forge changes them (`NoteCounterChange`), like the P/T pop. +1/+1 and -1/-1 counters keep popping as P/T.
+  Not exercised in the rig (its autopilot never activates a planeswalker): check on the PC. The P/T pop timer now
+  uses `Anim.Now` like every other animation (it used `Time.unscaledTime`).
 
 ## 2026-12-16 ~09:30 UTC — Cloud session round 3: in-match GDD items (running summary)
 

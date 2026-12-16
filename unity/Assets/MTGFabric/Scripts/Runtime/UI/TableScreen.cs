@@ -867,17 +867,62 @@ namespace MTGFabric.UI
                 int dp = now.Item1 - was.p, dt = now.Item2 - was.t;
                 string Signed(int v) => (v >= 0 ? "+" : "") + v;
                 ptPops.RemoveAll(x => x.id == c.id); // one number per card: the latest change
-                ptPops.Add((c.id, Signed(dp) + "/" + Signed(dt), dp + dt < 0, Time.unscaledTime + 0.15f));
+                ptPops.Add((c.id, Signed(dp) + "/" + Signed(dt), dp + dt < 0, Anim.Now + 0.15f));
             }
             lastPt[c.id] = now;
         }
 
+        readonly Dictionary<int, Dictionary<string, int>> lastCounters = new Dictionary<int, Dictionary<string, int>>();
+        readonly List<(int id, string label, bool bad, float at)> counterPops = new List<(int, string, bool, float)>();
+
+        /// <summary>
+        /// Forge changed a permanent's counters that don't show as power/toughness (loyalty, charge, lore, time...):
+        /// queue "+1 loyalty" over it, like the P/T pop. +1/+1 and -1/-1 counters already pop as P/T.
+        /// </summary>
+        void NoteCounterChange(CardState c)
+        {
+            var now = c.counters ?? new Dictionary<string, int>();
+            if (lastCounters.TryGetValue(c.id, out var was))
+            {
+                var parts = new List<string>();
+                bool bad = false;
+                foreach (var key in now.Keys.Union(was.Keys))
+                {
+                    if (key == "P1P1" || key == "M1M1" || key == "+1/+1" || key == "-1/-1") continue; // shown as P/T
+                    now.TryGetValue(key, out int n);
+                    was.TryGetValue(key, out int b);
+                    if (n == b) continue;
+                    parts.Add((n > b ? "+" : "") + (n - b) + " " + key.ToLowerInvariant().Replace('_', ' '));
+                    bad |= n < b;
+                }
+                if (parts.Count > 0)
+                {
+                    counterPops.RemoveAll(x => x.id == c.id);
+                    counterPops.Add((c.id, string.Join("  ", parts), bad, Anim.Now + 0.15f));
+                }
+            }
+            lastCounters[c.id] = new Dictionary<string, int>(now);
+        }
+
         void ShowPtPops()
         {
+            for (int i = counterPops.Count - 1; i >= 0; i--)
+            {
+                var (id, label, bad, at) = counterPops[i];
+                if (Anim.Now < at) continue;
+                counterPops.RemoveAt(i);
+                var w = pool.Find(id);
+                if (w == null || !w.isActiveAndEnabled) continue;
+                var rt = (RectTransform)w.transform;
+                // A little lower than a P/T pop, so both can show at once.
+                Vector3 mid = rt.TransformPoint(new Vector3(0, -rt.rect.height * 0.05f, 0));
+                FloatingNumber.Spawn(noticeLayer, mid, label, bad, 24, Anim.Reduced ? 0 : 30).Lasting(1.4f);
+                Juice.Punch(w.transform, Anim.Reduced ? 0 : 0.06f);
+            }
             for (int i = ptPops.Count - 1; i >= 0; i--)
             {
                 var (id, label, bad, at) = ptPops[i];
-                if (Time.unscaledTime < at) continue;
+                if (Anim.Now < at) continue;
                 ptPops.RemoveAt(i);
                 var w = pool.Find(id);
                 if (w == null || !w.isActiveAndEnabled) continue;
@@ -1855,6 +1900,7 @@ namespace MTGFabric.UI
             HandCard.Detach(w);
             int id = group[0].id;
             NotePtChange(group[0]);
+            NoteCounterChange(group[0]);
             if (mine && group[0].IsCreature)
             {
                 if (!w.TryGetComponent<BattlefieldDrag>(out _))
