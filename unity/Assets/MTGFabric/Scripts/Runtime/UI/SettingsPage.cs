@@ -121,6 +121,12 @@ namespace MTGFabric.UI
             tabletop.gameObject.AddComponent<CommanderBackdropRow>().Bind(Preferences.BackdropProfile, scroll.viewport,
                 () => Live?.PendingRequest != null, () => { reset.Cancel(); RefreshResetRows(); });
 
+            var sleeve = Ui.Round(Ui.Panel(list, "Your library sleeve", Theme.Panel));
+            Ui.Size(sleeve, -1, 164);
+            index.Add(sleeve.gameObject, CommanderSleeveRow.Search);
+            CommanderSleeveRow.Bind(sleeve.rectTransform, Preferences.SleeveProfile,
+                () => { reset.Cancel(); RefreshResetRows(); });
+
             Section("SOUND");
             VolumeSlider("Sound effects");
             ResetRow(SettingsReset.Section.Sound, "sound",

@@ -968,6 +968,7 @@ namespace MTGFabric.UI
             RefreshGameOver();
             CheckBlock();
             UpdatePlaymat();
+            UpdateLibrarySleeve();
             awayBanner.Tick();
             UpdatePriorityMark();
             if (stackArrowsDirty)
@@ -2264,6 +2265,20 @@ namespace MTGFabric.UI
             return new CommanderTableSurface.Seat(mat, light, seat);
         }
 
+        // Keep the exact image reference: a same-frame pile rebuild can leave an
+        // inactive sibling waiting for Destroy. A sleeve never redraws the layout.
+        Image myLibraryBack;
+        int myLibraryOwner;
+
+        void UpdateLibrarySleeve()
+        {
+            if (myLibraryBack == null) return;
+            var id = CommanderSleeveChoice.Applies(session.Hello, session.State, session.MyPlayerIds, myLibraryOwner)
+                ? Preferences.SleeveProfile.Selected : CommanderSleeveChoice.Compass;
+            var next = CommanderSleeveArt.For(id);
+            if (myLibraryBack.sprite != next) myLibraryBack.sprite = next;
+        }
+
         static Vector2 PilesSize(float scale) =>
             new Vector2(CardWidget.BaseWidth * scale * 2 + PileGap, CardWidget.BaseHeight * scale + 12);
 
@@ -2340,6 +2355,13 @@ namespace MTGFabric.UI
                 crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
                 crt.anchoredPosition = Vector2.zero;
                 top.gameObject.SetActive(false);
+            }
+
+            if (piles == myPiles)
+            {
+                myLibraryBack = layers > 0 && revealed == null ? top : null;
+                myLibraryOwner = id;
+                UpdateLibrarySleeve();
             }
 
             // Graveyard: the top card, face up, with a thin stack under it.
