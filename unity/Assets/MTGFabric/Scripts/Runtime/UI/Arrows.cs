@@ -74,13 +74,20 @@ namespace MTGFabric.UI
         /// </summary>
         /// <paramref name="delay"/>: a new arrow waits this long before growing out (e.g. until the spell has
         /// arrived in the spotlight, so cause comes before effect).
-        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false, float delay = 0, string id = null, Vector2 headShift = default)
+        /// <paramref name="animateEntry"/>: false for a geometry-only reroute; preserves the age of any existing arrow.
+        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false,
+            float delay = 0, string id = null, Vector2 headShift = default, bool animateEntry = true)
         {
             if (from == null || to == null) return;
             // By what it means (attacker > defender) when the caller says so: widgets can be rebuilt between states.
             string key = (id ?? from.GetInstanceID() + ">" + to.GetInstanceID()) + ":" + ColorUtility.ToHtmlStringRGB(color);
             drawn.Add(key);
-            if (!born.TryGetValue(key, out float t)) { born[key] = t = Anim.Now + delay; lastDrawn[key] = Anim.Now; }
+            if (!born.TryGetValue(key, out float t))
+            {
+                float now = Anim.Now;
+                born[key] = t = animateEntry ? now + delay : -1f;
+                lastDrawn[key] = now;
+            }
             pendingBorn = t;
             pendingShift = headShift;
             Draw(from, to, color, layer, key, bend, flow);

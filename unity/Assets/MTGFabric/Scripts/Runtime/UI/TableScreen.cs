@@ -433,7 +433,7 @@ namespace MTGFabric.UI
             stackContent = Ui.ScrollList(stackBox, "Stack List", out stackScroll);
             Ui.Stretch((RectTransform)stackContent.parent, 4, 5, 4, 40);
             stackContent.GetComponent<VerticalLayoutGroup>().spacing = 5;
-            stackScroll.onValueChanged.AddListener(_ => { stackArrowsDirty = true; UpdateStackEdges(); });
+            stackScroll.onValueChanged.AddListener(_ => { stackArrowScrollDirty = true; UpdateStackEdges(); });
             stackAbove = StackBoundary(1);
             stackBelow = StackBoundary(0);
             stackMoreAbove = StackEdgeChip(true);
@@ -887,10 +887,10 @@ namespace MTGFabric.UI
 
         Vector2Int FocusSize => Vector2Int.RoundToInt(root.rect.size);
 
-        void RefitFocusAfterResize()
+        bool RefitFocusAfterResize()
         {
             if (view != BoardView.Focus || session.State is not StateMessage state || !focusResize.Settled(FocusSize))
-                return;
+                return false;
 
             // Refit the same snapshot after the outer seat sizes have settled. Don't replay the prompt,
             // reparent seats, or start the pool's entry/exit/reorder animations.
@@ -910,7 +910,7 @@ namespace MTGFabric.UI
             }
             PlaceAttachments(state);
             focusResize.Record(FocusSize);
-            stackArrowsDirty = true;
+            return true;
         }
 
         /// <summary>
@@ -997,7 +997,7 @@ namespace MTGFabric.UI
         public void Tick()
         {
             if (disposed) return;
-            RefitFocusAfterResize();
+            bool resizedFocus = RefitFocusAfterResize();
             flash.enabled = Time.time < flashUntil;
             ShowPtPops();
             AnimateYourMove();
@@ -1013,10 +1013,13 @@ namespace MTGFabric.UI
                 Canvas.ForceUpdateCanvases();
                 UpdateStackEdges(); // the list's height changed: recount what is out of view
             }
-            if (stackArrowsDirty)
+            if (stackArrowsDirty || stackArrowScrollDirty || resizedFocus)
             {
-                stackArrowsDirty = false;
-                RefreshArrows(session.State);
+                // A resized row can route an unchanged target to a different page button. That is
+                // not a new target. Explicit reveal, hover and navigation still get their normal cue.
+                bool animateNewStackArrows = !resizedFocus || stackArrowsDirty;
+                stackArrowsDirty = stackArrowScrollDirty = false;
+                RefreshArrows(session.State, animateNewStackArrows);
             }
             // The OK / Cancel buttons are off while a question is open. When it closes (answered, e.g. after an undo
             // asked "are you sure?") Forge may send nothing new, so nothing would turn them back on: Space still
@@ -1699,6 +1702,8 @@ namespace MTGFabric.UI
 
         void SetView(BoardView v)
         {
+            // Reparenting changes the seats' layout even when the viewport size is unchanged.
+            if (view != v) focusResize = default;
             view = v;
             ApplyView();
             Refresh();
@@ -3633,7 +3638,7 @@ namespace MTGFabric.UI
         RectTransform stackAbove, stackBelow;
         Button stackMoreAbove, stackMoreBelow;
         int lastStackChoice = -1;
-        bool stackArrowsDirty;
+        bool stackArrowsDirty, stackArrowScrollDirty;
         float stackHeight, lastRailHeight;
         int lastFeedCount;
 
@@ -4838,7 +4843,7 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Targets of everything on the stack, attackers to what they attack, blockers to what they block.</summary>
-        void RefreshArrows(StateMessage s)
+        void RefreshArrows(StateMessage s, bool animateNewStackArrows = true)
         {
             arrows.Clear();
             if (s == null) return;
@@ -4859,9 +4864,16 @@ namespace MTGFabric.UI
                 if (!shown || (hoveringOther && !revealAll)) continue;
                 if (answered.Contains(item.id) && item.id != hoveredStackId && !revealArrows) continue;
                 var from = StackAnchor(item.id);
-                foreach (int id in item.targetCardIds) arrows.Draw(from, VisibleAnchor(id), TargetArrow, 0.16f, false, Mathf.Max(Settle(VisibleAnchor(id)), Mathf.Max(0, spotlightArrives - Anim.Now)) + 0.05f);
-                foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
-                foreach (int id in item.targetStackIds) arrows.Draw(from, StackAnchor(id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
+                float Ready() => Mathf.Max(0, spotlightArrives - Anim.Now);
+                foreach (int id in item.targetCardIds)
+                {
+                    var to = VisibleAnchor(id);
+                    arrows.Draw(from, to, TargetArrow, delay: Mathf.Max(Settle(to), Ready()) + 0.05f, animateEntry: animateNewStackArrows);
+                }
+                foreach (int id in item.targetPlayerIds)
+                    arrows.Draw(from, Get(playerAnchors, id), TargetArrow, delay: Ready() + 0.05f, animateEntry: animateNewStackArrows);
+                foreach (int id in item.targetStackIds)
+                    arrows.Draw(from, StackAnchor(id), TargetArrow, delay: Ready() + 0.05f, animateEntry: animateNewStackArrows);
             }
             RefreshBlockTargets();
             // Attack arrows never play under the turn banner: they grow in once it has been read.

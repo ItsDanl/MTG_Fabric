@@ -89,6 +89,37 @@ namespace MTGFabric.Tests
                 Assert.That(board.rect.width, Is.EqualTo(seat.rect.width).Within(1f), "compact reference layout");
                 Assert.That(whileWaiting.x, Is.EqualTo(board.rect.width).Within(1f), "playable width before Forge sends anything");
                 Assert.That(whileWaiting.y, Is.EqualTo(board.rect.height).Within(1f), "playable height before Forge sends anything");
+
+                // A different view re-parents the same seats. Back in Focus, the last viewport size
+                // matches, but the wider non-Focus geometry must not be used for the compact badge.
+                foreach (var mode in new[] { BoardView.Table, BoardView.Windows })
+                {
+                    var compact = board.rect.size;
+                    SwitchView(mode);
+                    if (mode == BoardView.Windows)
+                        seat.Find("Window Controls/Maximize").GetComponent<Button>().onClick.Invoke();
+                    Canvas.ForceUpdateCanvases();
+                    Assert.That(seat.parent, Is.Not.SameAs(row), mode + " moved the existing seat");
+                    Assert.That(seat.rect.width, Is.GreaterThan(compact.x + 100f), mode + " supplies a wider starting seat");
+
+                    SwitchView(BoardView.Focus);
+                    Canvas.ForceUpdateCanvases();
+                    Assert.That(seat.parent, Is.SameAs(row));
+                    Assert.That(seat.GetSiblingIndex(), Is.EqualTo(2));
+                    Assert.That(board.rect.width, Is.EqualTo(compact.x).Within(1f), mode + " returns to compact Focus width");
+                    Assert.That(board.rect.height, Is.EqualTo(compact.y).Within(1f), mode + " returns to compact Focus height");
+                    Assert.That(session.State, Is.SameAs(state));
+                    Assert.That(session.QuestionVersion, Is.EqualTo(question));
+                    Assert.That(session.Selection, Is.SameAs(selection));
+                    Assert.That(banner.gameObject.activeInHierarchy && banner.text == prompt.message, Is.True);
+                    Assert.That(seat.GetComponent<Outline>().effectColor, Is.EqualTo(Theme.Selectable));
+                }
+
+                void SwitchView(BoardView mode)
+                {
+                    viewport.Find("Table/Settings").GetComponent<Button>().onClick.Invoke();
+                    viewport.Find("Table/Settings Menu/View " + mode).GetComponent<Button>().onClick.Invoke();
+                }
             }
             finally
             {
