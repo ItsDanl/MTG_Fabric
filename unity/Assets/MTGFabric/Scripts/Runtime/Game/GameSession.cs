@@ -50,6 +50,10 @@ namespace MTGFabric.Game
 
         /// <summary>Raised on the main thread after one or more messages were applied in a frame.</summary>
         public event Action Changed;
+
+        /// <summary>Counts what Forge says about its question (prompt, buttons, a request). An answer is only
+        /// "answered" once this moves: a state or highlight update alone doesn't say the old buttons are over.</summary>
+        public int QuestionVersion { get; private set; }
         /// <summary>Popups that should be shown to the player (message / error), main thread.</summary>
         public event Action<NoticeMessage> Notice;
         /// <summary>A player sent an emote (player id, emote key); not raised while emotes are muted.</summary>
@@ -247,15 +251,18 @@ namespace MTGFabric.Game
                     break;
                 case PromptMessage p:
                     Prompt = p;
+                    QuestionVersion++;
                     break;
                 case ButtonsMessage b:
                     Buttons = b;
+                    QuestionVersion++;
                     break;
                 case SelectionMessage sel:
                     Selection = sel;
                     break;
                 case RequestMessage r:
                     PendingRequest = r;
+                    QuestionVersion++;
                     break;
                 case GameOverMessage go:
                     GameOver = go;

@@ -13,6 +13,17 @@ Same branch and verification limits (Unity C# compiler + cloud rig; **not yet co
   lifelink sends a gold mote from the creature to its controller, a blocked trampler's blow carries on to the player
   who lost life, and commander damage flares gold on the portrait. Nothing plays without a real change from Forge;
   off under Reduced Motion. Rig: lifelink mote seen (Vampire Nighthawk); trample not seen yet (the AI did not block).
+- Combat fixes found in the rig (protocol logged through a small proxy):
+  - Blows waited for the step, not the damage: Forge enters the damage step, then asks a trample damage assignment,
+    then deals damage. The table swung first, then asked, then showed results. `CombatBefore` now swings at the state
+    that actually carries damage (`DamageDealt`: life, player counters, marked damage, counters, a permanent leaving).
+  - A pressed OK/Attack popped back up, live-looking, on any update (a highlight change) for ~300 ms until Forge
+    cleared its buttons. It now stays pressed until Forge says something about its question (`GameSession.
+    QuestionVersion`: prompt, buttons or request), and a second click while pressed is ignored (it could have
+    answered the next question unseen).
+  - A life change in the same hit as a death (delayed 0.5 s so the death reads first) was silently lost: the badge
+    had been rebuilt, the closure held the old portrait. Looked up by id now. Rig: "-2" shows, 7 -> 5.
+  - The "damage coming" badge stayed through the whole damage hold after the blows landed; hidden once they land.
 
 ## 2026-12-16 ~08:30 UTC — Cloud session round 2: stack spotlight finished, hand play feel
 

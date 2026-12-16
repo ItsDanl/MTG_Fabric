@@ -44,6 +44,9 @@ namespace MTGFabric.UI
             sentGroup.alpha = 0.78f;
         }
 
+        /// <summary>Sent and not answered yet: a second click now would answer Forge's next question unseen.</summary>
+        public bool Waiting => sentUntil > 0;
+
         /// <summary>Forge answered: the button comes back up.</summary>
         public void Answered()
         {

@@ -147,9 +147,13 @@ namespace MTGFabric.UI
             Build();
             awayBanner = new AwayBanner(root, session); // "Waiting for Ana to rejoin" (online games)
             session.Changed += Refresh;
-            session.Changed += () => // Forge answered: the main buttons come back up (see ButtonJuice.Sent)
+            session.Changed += () =>
             {
                 HandCard.Answered(); // a card played from the hand stops waiting where it was dropped
+                // The main buttons come back up only when Forge says something about its question (new buttons, a
+                // prompt, a request). A state or highlight update in between used to lift a pressed "Attack" back
+                // up, live-looking, for the moment until Forge cleared it (see ButtonJuice.Sent).
+                if (session.QuestionVersion == questionWhenSent) return;
                 if (okButton != null) okButton.GetComponent<ButtonJuice>()?.Answered();
                 if (cancelButton != null) cancelButton.GetComponent<ButtonJuice>()?.Answered();
             };
@@ -332,11 +336,12 @@ namespace MTGFabric.UI
             {
                 if (DeclaringBlocks) ClearBlocks(); // Forge's button is off while blocking: ours clears the blocks
                 else if (string.Equals(session.Buttons.cancel.label?.Trim(), "End Turn", System.StringComparison.OrdinalIgnoreCase)) AskEndTurn(); // easy to hit by mistake: ask first
-                else if (session.PressCancel()) cancelButton.GetComponent<ButtonJuice>()?.Sent();
+                else if (cancelButton.GetComponent<ButtonJuice>()?.Waiting == true) return; // a double click
+                else if (session.PressCancel()) { questionWhenSent = session.QuestionVersion; cancelButton.GetComponent<ButtonJuice>()?.Sent(); }
             }, 16, "Cancel");
             Ui.Size(cancelButton, -1, 40);
             Ui.TableAction(cancelButton, false);
-            okButton = Ui.TableAction(Ui.Button(actions, "OK", () => { if (session.PressOk()) okButton.GetComponent<ButtonJuice>()?.Sent(); }, 25, "OK"), true);
+            okButton = Ui.TableAction(Ui.Button(actions, "OK", () => { if (okButton.GetComponent<ButtonJuice>()?.Waiting == true) return; if (session.PressOk()) { questionWhenSent = session.QuestionVersion; okButton.GetComponent<ButtonJuice>()?.Sent(); } }, 25, "OK"), true);
             Ui.Size(okButton, -1, 68);
             var actionLabel = okButton.GetComponentInChildren<TextMeshProUGUI>();
             actionLabel.enableAutoSizing = true;
@@ -2526,7 +2531,10 @@ namespace MTGFabric.UI
                 blows.Clear();
                 if (current.combat.Count == 0) return 0;
             }
-            bool damage = IsDamageStep(next.phase) && current.phase != next.phase;
+            // The blows land with the damage, not with the step: Forge may enter the damage step first and only deal
+            // the damage after a question (a trampler's damage assignment, a replacement choice). Swinging at the
+            // bare step showed hits, then the question, then the results.
+            bool damage = IsDamageStep(next.phase) && DamageDealt(current, next);
             bool over = next.combat.Count == 0 && (next.turn != current.turn || PastCombat(next.phase));
             if (!damage && !over) return 0;
             bool first = next.phase == "COMBAT_FIRST_STRIKE_DAMAGE";
@@ -2573,6 +2581,29 @@ namespace MTGFabric.UI
             // Only LifeChanges and DamageChanges report numbers, from actual Forge deltas.
             return CardWidget.StrikeHit + gap * (i - 1) + (hitsPlayer ? 0.14f : 0f);
         }
+
+        /// <summary>Did anything combat damage changes happen between two states: a life total or player counter
+        /// (poison), marked damage, counters (infect, wither) or a permanent leaving the battlefield.</summary>
+        static bool DamageDealt(StateMessage current, StateMessage next)
+        {
+            foreach (var p in next.players)
+            {
+                var q = current.players.FirstOrDefault(x => x.id == p.id);
+                if (q == null) continue;
+                if (q.life != p.life || CounterKey(q.counters) != CounterKey(p.counters)) return true;
+            }
+            var before = current.players.SelectMany(p => p.battlefield).ToDictionary(c => c.id);
+            var after = next.players.SelectMany(p => p.battlefield).ToDictionary(c => c.id);
+            foreach (var kv in before)
+            {
+                if (!after.TryGetValue(kv.Key, out var c)) return true;
+                if (c.damage != kv.Value.damage || CounterKey(c.counters) != CounterKey(kv.Value.counters)) return true;
+            }
+            return false;
+        }
+
+        static string CounterKey(Dictionary<string, int> counters) =>
+            counters == null ? "" : string.Join(",", counters.OrderBy(kv => kv.Key).Select(kv => kv.Key + kv.Value));
 
         /// <summary>After a state: hold a moment when attackers were just declared (see them come in) and after
         /// combat damage (see the numbers and what died) before the game moves on.</summary>
@@ -2898,12 +2929,15 @@ namespace MTGFabric.UI
                     int id = p.id, life = p.life;
                     System.Action show = () =>
                     {
-                        if (at == null) return;
-                        CombatEcho(id, at, life - before);
-                        FloatingNumber.Spawn(fxLayer, LifeNumberAt(at), life - before, 92, top ? 10f : 40f);
+                        // Looked up again: a delayed change (below) outlives the badge it was seen on, which is
+                        // rebuilt as soon as its life differs. The old portrait made the number silently vanish.
+                        var portrait = Get(playerAnchors, id);
+                        if (portrait == null) return;
+                        CombatEcho(id, portrait, life - before);
+                        FloatingNumber.Spawn(fxLayer, LifeNumberAt(portrait), life - before, 92, top ? 10f : 40f);
                         if (lifeLabels.TryGetValue(id, out var label) && label != null) label.text = life.ToString();
                         // The life plate punches and flashes: red for damage, green for life gained.
-                        var plate = at.parent != null ? at.parent.Find("Life " + id) : null;
+                        var plate = portrait.parent != null ? portrait.parent.Find("Life " + id) : null;
                         if (plate != null)
                         {
                             Juice.Punch(plate, 0.35f);
@@ -2913,7 +2947,7 @@ namespace MTGFabric.UI
                             flashImg.gameObject.AddComponent<FadeOut>().Duration = 0.6f;
                         }
                         if (life < before) Sfx.Play("damage");
-                        else if (life > before) SpellPulse.Play(fxLayer, at.position, Theme.Hex("#5CE89C"), 76, SpellPulse.Style.Restore);
+                        else if (life > before) SpellPulse.Play(fxLayer, portrait.position, Theme.Hex("#5CE89C"), 76, SpellPulse.Style.Restore);
                     };
                     // A card leaving the battlefield in the same moment (Swords to Plowshares: exile, then gain life)
                     // plays first: the life changes as it goes, never before it has visibly happened.
@@ -4622,10 +4656,13 @@ namespace MTGFabric.UI
                 foreach (int b in a.blockerIds) arrows.Draw(VisibleAnchor(b), attacker, BlockArrow, -bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(VisibleAnchor(b)))),
                     "blk" + b + ">" + a.attackerId);
             }
-            IncomingDamage(s);
+            // Likewise the "damage coming" badge: once the blows landed it is old news (it stayed up, unchanged,
+            // through the whole damage hold).
+            if (!fought) IncomingDamage(s);
         }
 
         bool revealArrows;
+        int questionWhenSent = -1;
 
         /// <summary>Hold Alt: every stack object shows its target arrows (the manual reveal of GDD D82).</summary>
         public void RevealArrows(bool on)
