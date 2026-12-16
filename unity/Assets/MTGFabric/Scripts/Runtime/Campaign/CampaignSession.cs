@@ -74,6 +74,7 @@ namespace MTGFabric.Campaign
         FileStream saveLease;
         byte[] lastGeneration;
         bool disposed;
+        readonly Dictionary<string, LineLink> pendingWelcomes = new Dictionary<string, LineLink>();
         readonly List<LineLink> pending = new List<LineLink>();        // connected, no hello yet
         readonly Dictionary<string, LineLink> links = new Dictionary<string, LineLink>(); // hero id → link
 
@@ -215,6 +216,7 @@ namespace MTGFabric.Campaign
             }
             foreach (var kv in links.ToList())
             {
+                if (pendingWelcomes.ContainsKey(kv.Key)) continue; // a durable checkpoint will switch this connection
                 while (CanAdvance && kv.Value.Incoming.TryDequeue(out string line))
                 {
                     var m = Parse(line);
@@ -245,27 +247,39 @@ namespace MTGFabric.Campaign
         {
             if (!string.Equals((string)m["code"], joinCode, StringComparison.OrdinalIgnoreCase))
             {
-                Error(link, "Wrong invite code.");
-                link.Dispose();
+                link.CloseAfterSending(ErrorLine("Wrong invite code."));
                 return false;
             }
             string id = (string)m["heroId"];
             var hero = id != null ? Run.Hero(id) : null;
             if (hero == null)
             {
-                if (Run.status != RunState.Status.Lobby) { Error(link, "This run has already started."); link.Dispose(); return false; }
-                if (Run.heroes.Count(h => !h.ai) >= 4) { Error(link, "The team is full (4 heroes)."); link.Dispose(); return false; }
+                if (Run.status != RunState.Status.Lobby) { link.CloseAfterSending(ErrorLine("This run has already started.")); return false; }
+                if (Run.heroes.Count(h => !h.ai) >= 4) { link.CloseAfterSending(ErrorLine("The team is full (4 heroes).")); return false; }
                 string name = ((string)m["name"] ?? "").Trim();
                 hero = NewHero(name.Length > 0 ? name : "Hero " + (Run.heroes.Count + 1));
             }
-            if (links.TryGetValue(hero.id, out var old)) old.Dispose(); // a rejoin replaces the old connection
-            links[hero.id] = link;
-            link.Send(new JObject { ["type"] = "welcome", ["heroId"] = hero.id }.ToString(Newtonsoft.Json.Formatting.None));
+            // A new identity is not safe for the client to remember until it exists in the checkpoint. Do not
+            // accept commands from this connection or displace a previous one before that write succeeds.
+            if (pendingWelcomes.TryGetValue(hero.id, out var pendingRejoin)) pendingRejoin.Dispose();
+            pendingWelcomes[hero.id] = link;
             return true;
         }
 
-        static void Error(LineLink link, string message) =>
-            link.Send(new JObject { ["type"] = "error", ["message"] = message }.ToString(Newtonsoft.Json.Formatting.None));
+        void WelcomeSavedGuests()
+        {
+            foreach (var pair in pendingWelcomes)
+            {
+                if (!pair.Value.Open) continue;
+                if (links.TryGetValue(pair.Key, out var old)) old.Dispose();
+                links[pair.Key] = pair.Value;
+                pair.Value.Send(new JObject { ["type"] = "welcome", ["heroId"] = pair.Key }.ToString(Newtonsoft.Json.Formatting.None));
+            }
+            pendingWelcomes.Clear();
+        }
+
+        static string ErrorLine(string message) =>
+            new JObject { ["type"] = "error", ["message"] = message }.ToString(Newtonsoft.Json.Formatting.None);
 
         static JObject Parse(string line)
         {
@@ -442,6 +456,7 @@ namespace MTGFabric.Campaign
                 return;
             }
             string msg = new JObject { ["type"] = "run", ["run"] = JObject.Parse(RunStore.ToJson(Run)) }.ToString(Newtonsoft.Json.Formatting.None);
+            WelcomeSavedGuests(); // the per-link queue delivers welcome before this committed state
             foreach (var link in links.Values) link.Send(msg);
             Changed?.Invoke();
         }
@@ -457,11 +472,10 @@ namespace MTGFabric.Campaign
                 pending.Clear();
             }
             finally { ReleaseLease(); }
-            foreach (var link in links.Values)
-            {
-                try { Error(link, "The host paused the adventure because its checkpoint could not be saved. No new state was shared."); }
-                catch (InvalidOperationException) { } // this connection closed while queuing the notice
-            }
+            string error = ErrorLine("The host paused the adventure because its checkpoint could not be saved. No new state was shared.");
+            foreach (var link in pendingWelcomes.Values) link.CloseAfterSending(error);
+            pendingWelcomes.Clear();
+            foreach (var link in links.Values) link.Send(error);
             Changed?.Invoke();
         }
 
@@ -705,6 +719,7 @@ namespace MTGFabric.Campaign
             {
                 listener.Dispose();
                 foreach (var l in links.Values) l.Dispose();
+                foreach (var l in pendingWelcomes.Values) l.Dispose();
                 foreach (var l in pending) l.Dispose();
                 while (listener.NewLinks.TryDequeue(out var link)) link.Dispose();
             }
