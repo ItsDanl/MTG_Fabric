@@ -463,13 +463,31 @@ public class JsonGuiGame extends AbstractGuiGame {
     @Override
     public <T> OrderResult<T> order(String title, String top, int remainingObjectsMin, int remainingObjectsMax, List<T> sourceChoices,
                                     List<T> destChoices, CardView referenceCard, boolean sideboardingMode, boolean showRememberCheckbox) {
-        List<Integer> order = askChoose("order", title, sourceChoices.size(), sourceChoices.size(), sourceChoices, null);
+        // Forge's dual list: "source" = not placed yet, "dest" = already in order. Both count. When the same group of
+        // simultaneous triggers comes again, Forge passes them ALL in dest (its remembered order) and an empty source:
+        // reading source alone returned an empty order, and Forge then put none of the triggers on the stack
+        // (Intruder Alarm "sometimes" not untapping, cast/ETB triggers silently lost).
+        List<T> all = new ArrayList<>();
+        if (destChoices != null) all.addAll(destChoices);
+        if (sourceChoices != null) all.addAll(sourceChoices);
         List<T> result = new ArrayList<>();
-        if (order != null && order.size() == sourceChoices.size()) {
-            for (int i : order) result.add(sourceChoices.get(i));
-        } else {
-            result.addAll(sourceChoices); // keep the current order
+        if (all.isEmpty()) return new OrderResult<>(result, false);
+        if (remainingObjectsMax > 0) {
+            // Some may stay behind (exert, enlist: "which attackers?"): a pick, not an order. Before, every one was
+            // always taken (all attackers exerted).
+            int min = Math.max(0, all.size() - remainingObjectsMax), max = all.size() - Math.max(0, remainingObjectsMin);
+            List<Integer> picked = askChoose("choose", title, min, max, all, null);
+            if (picked == null) { for (int i = 0; i < min; i++) result.add(all.get(i)); return new OrderResult<>(result, false); }
+            for (int i : picked) if (i >= 0 && i < all.size() && !result.contains(all.get(i))) result.add(all.get(i));
+            return new OrderResult<>(result, false);
         }
+        if (all.size() == 1) return new OrderResult<>(all, false); // nothing to put in order
+        List<Integer> order = askChoose("order", title, all.size(), all.size(), all, null);
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        boolean valid = order != null && order.size() == all.size();
+        if (valid) for (int i : order) if (i < 0 || i >= all.size() || !seen.add(i)) { valid = false; break; }
+        if (valid) for (int i : order) result.add(all.get(i));
+        else result.addAll(all); // keep the current order: never fewer than Forge gave
         return new OrderResult<>(result, false);
     }
 
