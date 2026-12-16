@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -192,22 +193,123 @@ namespace MTGFabric.Tests
             public string Human => Path.Combine(Root, "private-file-A.txt");
             public string Ai => Path.Combine(Root, "private-file-B.txt");
 
+            public const string Entry = "mtgbridge/human/LocalStandardServer.class";
+            public string Jar => Path.Combine(Root, "bridge", "target", "mtg-bridge.jar");
+            public string Standard => Path.Combine(Root, "build", "forge-gui", "res", "formats", "Sanctioned", "Standard.txt");
+            // The reviewed Forge fixture, intentionally independent of the machine's real game installation.
+            public const string Catalog =
+                "[format]\n" +
+                "Name:Standard\n" +
+                "Order:101\n" +
+                "Subtype:Standard\n" +
+                "Type:Sanctioned\n" +
+                "Sets:WOE, LCI, MKM, OTJ, BIG, BLB, DSK, FDN, DFT, TDM, FIN, EOE, SPM, TLA, ECL, TMT, SOS, MSH, HOB, FRA, TRK\n" +
+                "Banned:Abuelo's Awakening; Badgermole Cub; Cori-Steel Cutter; Gran-Gran; Heartfire Hero; Hopeless Nightmare; Monstrous Rage; Proft's Eidetic Memory; Screaming Nemesis; Stormchaser's Talent; This Town Ain't Big Enough; Up the Beanstalk; Vivi Ornitier\n";
+
             public Fixture()
             {
                 foreach (string relative in new[] { ForgeServerSettings.PackageMarker, "runtime/bin/java.exe",
-                    "bridge/target/mtg-bridge.jar", "build/forge-gui/res/cardsfolder/cardsfolder.zip",
-                    "build/forge-gui/res/formats/Sanctioned/Standard.txt" })
+                    "bridge/target/lib/forge-core-test.jar", "bridge/target/lib/forge-ai-test.jar",
+                    "bridge/target/lib/forge-gui-test.jar", "bridge/target/lib/forge-game-test.jar",
+                    "build/forge-gui/res/cardsfolder/cardsfolder.zip", "build/forge-gui/res/formats/Sanctioned/Standard.txt" })
                 {
                     string file = Path.Combine(Root, relative);
                     Directory.CreateDirectory(Path.GetDirectoryName(file));
-                    File.WriteAllBytes(file, Array.Empty<byte>()); // inert placeholders, Prepare only
+                    File.WriteAllText(file, "inert fixture");
                 }
+                Bridge(Entry);
+                File.WriteAllText(Standard, Catalog);
                 File.WriteAllText(Human, "Deck\n60 Mountain\n");
                 File.WriteAllText(Ai, "Deck\n60 Plains\n");
             }
 
+            public void Bridge(params string[] entries)
+            {
+                using var file = File.Create(Jar);
+                using var archive = new ZipArchive(file, ZipArchiveMode.Create);
+                foreach (string entry in entries)
+                {
+                    using var output = archive.CreateEntry(entry).Open();
+                    byte[] header = { 0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 61 };
+                    output.Write(header, 0, header.Length);
+                }
+            }
+
             public void Dispose() => Directory.Delete(Root, true);
         }
+
+        static bool Available(string root) => (bool)Call(null, "IsAvailable", root);
+
+        [Test]
+        public void PassiveMarkerCheckNeedsNoPomOrDecksAndWritesNothing()
+        {
+            using var fixture = new Fixture();
+            File.Delete(fixture.Human);
+            File.Delete(fixture.Ai);
+            string[] Before() => Directory.GetFileSystemEntries(fixture.Root, "*", SearchOption.AllDirectories)
+                .OrderBy(p => p).ToArray();
+            var original = Before();
+            Assert.That(Available(fixture.Root), Is.True);
+            Assert.That(Before(), Is.EqualTo(original));
+            File.WriteAllText(fixture.Standard, Fixture.Catalog.Replace("\n", "\r\n"));
+            Assert.That(Available(fixture.Root), Is.True, "Java canonicalizes CRLF");
+            File.AppendAllText(fixture.Standard, "unexpected change");
+            Assert.That(Available(fixture.Root), Is.False, "an earlier verdict cannot mask an updated catalog");
+        }
+
+        [TestCase("bridge/target/mtg-bridge.jar")]
+        [TestCase("bridge/target/lib/forge-ai-test.jar")]
+        [TestCase("bridge/target/lib/forge-core-test.jar")]
+        [TestCase("bridge/target/lib/forge-gui-test.jar")]
+        [TestCase("bridge/target/lib/forge-game-test.jar")]
+        [TestCase("runtime/bin/java.exe")]
+        [TestCase("package.txt")]
+        [TestCase("build/forge-gui/res/cardsfolder/cardsfolder.zip")]
+        [TestCase("build/forge-gui/res/formats/Sanctioned/Standard.txt")]
+        public void MissingInstalledInputsFailBothChecksBeforeAnySnapshots(string relative)
+        {
+            using var fixture = new Fixture();
+            File.Delete(Path.Combine(fixture.Root, relative));
+            AssertUnavailable(fixture);
+        }
+
+        [TestCase("ordinary")]
+        [TestCase("different-case")]
+        [TestCase("duplicate")]
+        [TestCase("corrupt")]
+        [TestCase("oversize")]
+        [TestCase("oversize-catalog")]
+        [TestCase("different-catalog")]
+        public void RejectsStaleOrAmbiguousEngineMetadata(string scenario)
+        {
+            using var fixture = new Fixture();
+            switch (scenario)
+            {
+                case "ordinary": fixture.Bridge("mtgbridge/human/HumanGameServer.class"); break;
+                case "different-case": fixture.Bridge(Fixture.Entry.ToLowerInvariant()); break;
+                case "duplicate": fixture.Bridge(Fixture.Entry, Fixture.Entry); break;
+                case "corrupt": File.WriteAllText(fixture.Jar, "invalid ZIP"); break;
+                case "oversize":
+                    using (var file = File.OpenWrite(fixture.Jar)) file.SetLength(4 * 1024 * 1024 + 1);
+                    break;
+                case "oversize-catalog": File.WriteAllText(fixture.Standard, new string('X', 16385)); break;
+                case "different-catalog": File.WriteAllText(fixture.Standard, Fixture.Catalog.Replace("WOE,", "C21,")); break;
+            }
+            AssertUnavailable(fixture);
+        }
+
+        static void AssertUnavailable(Fixture fixture)
+        {
+            Assert.That(Available(fixture.Root), Is.False);
+            using var child = NewChild(fixture.Root, fixture.Human, fixture.Ai);
+            Assert.Catch<Exception>(() => Call(child, "Prepare"));
+            Assert.That(Child.GetField("scratch", Private).GetValue(child), Is.Null);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("relative/engine")]
+        public void InvalidRootCannotAdvertiseStandard(string root) => Assert.That(Available(root), Is.False);
 
         [Test]
         public void DedicatedLaunchUsesOnlyOwnedCopiesAndAnEmptyPrivateProfileThenCleansUp()
@@ -261,6 +363,7 @@ namespace MTGFabric.Tests
         {
             using var fixture = new Fixture();
             File.WriteAllText(Path.Combine(fixture.Root, "build", "forge-gui", "forge.profile.properties"), "override");
+            Assert.That(Available(fixture.Root), Is.False);
             using var child = NewChild(fixture.Root, fixture.Human, fixture.Ai);
             Assert.Throws<InvalidDataException>(() => Call(child, "Prepare"));
             Assert.That(Child.GetField("scratch", Private).GetValue(child), Is.Null);

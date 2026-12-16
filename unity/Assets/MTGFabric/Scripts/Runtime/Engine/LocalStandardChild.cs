@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -178,24 +180,96 @@ namespace MTGFabric.Engine
             return hello;
         }
 
+        /// <summary>
+        /// Passive installation hint for menu entry/refresh, not a per-frame check or a deck verdict.
+        /// No scratch, user data, or engine process. Recheck on launch; Java still owns legality.
+        /// </summary>
+        internal static bool IsAvailable(string root)
+        {
+            try { ResolveInstallation(root); return true; }
+            catch (Exception) { return false; } // missing, stale, malformed or inaccessible installation
+        }
+
+        static (string java, string jar, string assets) ResolveInstallation(string root)
+        {
+            string engine = LocalPath(root);
+            string jar = InstalledFile(Path.Combine(engine, "bridge", "target", "mtg-bridge.jar"));
+            string assets = LocalPath(Path.Combine(engine, "build", "forge-gui"));
+            string profile = Path.Combine(assets, "forge.profile.properties");
+            if (File.Exists(profile) || Directory.Exists(profile) || jar.Contains(Path.PathSeparator))
+                throw new InvalidDataException();
+
+            // A packaged game never falls back to a developer override or a PATH executable.
+            string marker = Path.Combine(engine, ForgeServerSettings.PackageMarker);
+            bool packaged = File.Exists(marker);
+            string descriptor = LocalPath(packaged ? marker : Path.Combine(engine, "bridge", "pom.xml"));
+            if (!File.Exists(descriptor)) throw new InvalidDataException();
+            string java = ResolveJava(engine, packaged);
+            string executable = Path.GetFileName(java);
+            if (!string.Equals(executable, "java.exe", StringComparison.OrdinalIgnoreCase) && executable != "java")
+                throw new InvalidDataException();
+
+            CheckBridge(jar);
+            string lib = LocalPath(Path.Combine(Path.GetDirectoryName(jar), "lib"));
+            foreach (string module in new[] { "ai", "core", "game", "gui" })
+                InstalledFile(Directory.EnumerateFiles(lib, "forge-" + module + "-*.jar").FirstOrDefault());
+            InstalledFile(Path.Combine(assets, "res", "cardsfolder", "cardsfolder.zip"));
+            CheckCatalog(InstalledFile(Path.Combine(assets, "res", "formats", "Sanctioned", "Standard.txt")));
+            return (java, jar, assets);
+        }
+
+        static string ResolveJava(string engine, bool packaged)
+        {
+            string bundled = Path.Combine(engine, "runtime", "bin", "java.exe");
+            if (packaged) return InstalledFile(bundled);
+            // Match the developer locations, but validate an override before any File.Exists probe
+            // could follow a network path or junction. Never silently fall back from an unsafe override.
+            string configured = Environment.GetEnvironmentVariable("MTGFABRIC_JAVA");
+            if (!string.IsNullOrEmpty(configured)) return InstalledFile(configured);
+            try { return InstalledFile(bundled); }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            string home = LocalPath(Environment.GetEnvironmentVariable("JAVA_HOME"));
+            return InstalledFile(Path.Combine(home, "bin", Path.DirectorySeparatorChar == '\\' ? "java.exe" : "java"));
+        }
+
+        static string InstalledFile(string path)
+        {
+            string local = LocalPath(path);
+            if (new FileInfo(local).Length == 0) throw new InvalidDataException();
+            return local;
+        }
+
+        static void CheckBridge(string jar)
+        {
+            // This small launcher JAR references separate libraries. Bound the central-directory read
+            // and inspect metadata only; never extract an entry or enumerate the card archive.
+            using var file = File.OpenRead(jar);
+            if (file.Length > 4 * 1024 * 1024) throw new InvalidDataException();
+            using var zip = new ZipArchive(file, ZipArchiveMode.Read);
+            const string child = "mtgbridge/human/LocalStandardServer.class";
+            var entry = zip.Entries.SingleOrDefault(e => e.FullName == child);
+            if (entry == null || entry.Length < 8 || entry.Length > 1024 * 1024 ||
+                entry.CompressedLength == 0 || entry.CompressedLength > file.Length) throw new InvalidDataException();
+        }
+
+        static void CheckCatalog(string path)
+        {
+            // Same 16 KiB budget, CRLF canonicalization and reviewed Forge pin as BundledStandardCatalog.readPinned.
+            const string pin = "9fedc0d18436fb8c5ab4bbcbdc6346ac41cde1549e7d0bc16eb358e7fb4f855f";
+            using var file = new BinaryReader(File.OpenRead(path));
+            byte[] bytes = file.ReadBytes(16385);
+            if (bytes.Length > 16384) throw new InvalidDataException();
+            string canonical = Encoding.UTF8.GetString(bytes).Replace("\r\n", "\n");
+            using var sha = SHA256.Create();
+            string digest = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(canonical))).Replace("-", "");
+            if (!string.Equals(digest, pin, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+        }
+
         ProcessStartInfo Prepare()
         {
             if (scratch != null) throw new InvalidOperationException();
-            string engine = LocalPath(root);
-            string jar = LocalPath(Path.Combine(engine, "bridge", "target", "mtg-bridge.jar"));
-            string assets = LocalPath(Path.Combine(engine, "build", "forge-gui"));
-            LocalPath(Path.Combine(assets, "res", "cardsfolder", "cardsfolder.zip"));
-            LocalPath(Path.Combine(assets, "res", "formats", "Sanctioned", "Standard.txt"));
-            if (File.Exists(Path.Combine(assets, "forge.profile.properties")) || jar.Contains(Path.PathSeparator))
-                throw new InvalidDataException();
-            // A packaged game never uses a PATH fallback or a developer Java override.
-            bool packaged = File.Exists(Path.Combine(engine, ForgeServerSettings.PackageMarker));
-            if (!packaged && !File.Exists(Path.Combine(engine, "bridge", "pom.xml"))) throw new InvalidDataException();
-            string java = LocalPath(packaged
-                ? Path.Combine(engine, "runtime", "bin", "java.exe")
-                : ForgeServerSettings.FindJava(engine));
-            if (!string.Equals(Path.GetFileNameWithoutExtension(java), "java", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException();
+            var (java, jar, assets) = ResolveInstallation(root);
 
             string path = Path.Combine(LocalPath(Path.GetTempPath()), "mtgfabric-standard-" + Guid.NewGuid().ToString("N"));
             if (Directory.Exists(path)) throw new IOException();
@@ -238,8 +312,11 @@ namespace MTGFabric.Engine
             string full = Path.GetFullPath(path);
             if (full.StartsWith(@"\\", StringComparison.Ordinal) ||
                 new DriveInfo(Path.GetPathRoot(full)).DriveType == DriveType.Network) throw new InvalidDataException();
+            var parts = new Stack<string>();
             for (string current = full; current != null; current = Path.GetDirectoryName(current))
-                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+                parts.Push(current);
+            foreach (string part in parts) // reject a link before inspecting any of its descendants
+                if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
             return full;
         }
 
