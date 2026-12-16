@@ -5412,7 +5412,7 @@ namespace MTGFabric.UI
             var t = Ui.Text(ribbon, text.ToUpperInvariant(), 60, color, TextAlignmentOptions.Center);
             if (Theme.Display != null) t.font = Theme.Display;
             t.fontStyle = FontStyles.Bold;
-            t.characterSpacing = 6;
+            t.characterSpacing = TurnBannerMotion.RestTracking;
             Ui.Stretch(t.rectTransform);
             var group = scrim.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
@@ -5428,7 +5428,7 @@ namespace MTGFabric.UI
             var motion = scrim.gameObject.AddComponent<TurnBannerMotion>();
             motion.Sweep = sweep;
             motion.Glow = tint;
-            motion.Init(scrim, ribbon, t, group, bannerDelay);
+            motion.Init(scrim, ribbon, t, group, bannerDelay, CommanderSeats);
             banner = scrim.rectTransform;
         }
 
@@ -6405,8 +6405,7 @@ namespace MTGFabric.UI
         }
     }
 
-    /// <summary>Draws a card above the rest of the table for a while (a swinging attacker crossing other cards).</summary>
-    /// <summary>The turn banner's timing: open 0.14 s, hold 0.42 s, close 0.16 s (see <see cref="Anim"/>).</summary>
+    /// <summary>One turn announcement; both presentations share the same clock and lifetime.</summary>
     public sealed class TurnBannerMotion : MonoBehaviour
     {
         Image scrim;
@@ -6416,10 +6415,14 @@ namespace MTGFabric.UI
         public Image Sweep, Glow;
         Color glowColor = Color.clear;
         float age;
+        bool commanderSeats;
         const float Open = 0.18f, Hold = 0.44f, Close = 0.2f;
+        internal const float RestTracking = 6f;
 
-        public void Init(Image scrim, RectTransform ribbon, TextMeshProUGUI text, CanvasGroup group, float delay = 0)
+        public void Init(Image scrim, RectTransform ribbon, TextMeshProUGUI text, CanvasGroup group, float delay = 0,
+            bool commanderSeats = false)
         {
+            this.commanderSeats = commanderSeats;
             age = -delay; // waits hidden until then
             if (delay <= 0) Anim.Mark("turn-banner");
             this.scrim = scrim;
@@ -6438,8 +6441,30 @@ namespace MTGFabric.UI
             if (age >= Open + Hold + Close) Destroy(gameObject);
         }
 
+        static float StillOpacity(float a)
+        {
+            float t = Mathf.Clamp01(Mathf.Min(a / Open, (Open + Hold + Close - a) / Close));
+            return t * t * (3f - 2f * t); // ease the whole ribbon together, not the lettering separately
+        }
+
         void Apply(float a)
         {
+            if (Glow != null && glowColor == Color.clear) glowColor = Glow.color;
+            // Check the live preference on every frame: a change mid-sweep must restore the entire resting pose.
+            if (commanderSeats && Anim.Reduced)
+            {
+                ribbon.localScale = Vector3.one;
+                scrim.color = new Color(0, 0, 0, 0.32f);
+                text.transform.localScale = Vector3.one;
+                text.rectTransform.anchoredPosition = Vector2.zero;
+                text.characterSpacing = RestTracking;
+                text.alpha = 1f;
+                if (Glow != null) Glow.color = glowColor;
+                if (Sweep != null) Sweep.color = Color.clear;
+                group.alpha = StillOpacity(a);
+                return;
+            }
+
             float open = Anim.OutCubic(a / Open);
             float close = a > Open + Hold ? Anim.InCubic((a - Open - Hold) / Close) : 0f;
             ribbon.localScale = new Vector3(open, 1f - 0.35f * close, 1);
@@ -6447,7 +6472,7 @@ namespace MTGFabric.UI
             // The words arrive spaced out and draw together as they settle (then drift a touch while held).
             float settle = Anim.OutCubic(Mathf.Clamp01((a - 0.02f) / 0.24f));
             text.transform.localScale = Vector3.one * Mathf.Lerp(1.08f, 1f, settle);
-            text.characterSpacing = Mathf.Lerp(28f, 6f, settle) + 2f * Mathf.Clamp01((a - Open) / Hold);
+            text.characterSpacing = Mathf.Lerp(28f, RestTracking, settle) + 2f * Mathf.Clamp01((a - Open) / Hold);
             // Never words without their band: they come in as it opens and are gone before it closes.
             float wordsOut = Mathf.Clamp01((a - (Open + Hold)) / Close); // words and band leave together
             text.alpha = settle * open * open * (1 - wordsOut) * (1 - wordsOut);
@@ -6456,7 +6481,6 @@ namespace MTGFabric.UI
             if (Glow != null)
             {
                 // The side's colour comes up as the band opens (at a sliver it read as a blocky plate).
-                if (glowColor == Color.clear) glowColor = Glow.color;
                 Glow.color = new Color(glowColor.r, glowColor.g, glowColor.b, glowColor.a * open * open * (1 - close));
             }
             if (Sweep != null)
@@ -6471,6 +6495,7 @@ namespace MTGFabric.UI
         }
     }
 
+    /// <summary>Draws a card above the rest of the table for a while (a swinging attacker crossing other cards).</summary>
     public sealed class DrawOnTop : MonoBehaviour
     {
         float until;
