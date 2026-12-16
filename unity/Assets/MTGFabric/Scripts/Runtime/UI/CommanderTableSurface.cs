@@ -20,6 +20,9 @@ namespace MTGFabric.UI
             {
                 if (lookedUpStone) return stone;
                 lookedUpStone = true;
+                var backdrop = Resources.Load<Texture2D>("Mats/Default");
+                if (backdrop != null && !HasBuiltInBackdropIdentity(
+                    backdrop.name, backdrop.width, backdrop.height, backdrop.isReadable)) return null;
                 var texture = Resources.Load<Texture2D>("Mats/CommanderStone");
                 if (texture != null)
                     stone = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.one * .5f);
@@ -38,20 +41,95 @@ namespace MTGFabric.UI
             {0x0B1A21,0x07141C,0x06151C,0x0A1B23,0x081921,0x091A22,0x081921,0x05141B,0x0C1D25},
         };
 
+        // Stock shared art has this fixed Resources key/name and non-readable import. There is no
+        // shared custom selector today; manually substituting the packaged file under the same
+        // identity is unsupported. Distinct/unrecognized resources keep the original background.
+        public static bool HasBuiltInBackdropIdentity(string name, int width, int height, bool readable) =>
+            name == "Default" && !readable &&
+            ((width == 1920 && height == 1080) || (width == 2048 && height == 1024));
+
+        // Box-averaged samples along all four sides, in addition to the interior fingerprint:
+        // a recolored decorative border is not a stock seat. Regions, not single texels, survive
+        // the desktop importer's NPOT resize/compression. Unknown or unreadable art stays intact.
+        static readonly float[] Along = { .08f, .23f, .37f, .50f, .63f, .77f, .92f };
+        static readonly int[,] StockBorder =
+        {
+            {0x03151B,0x000D13,0x07161A,0x071619,0x07171B,0x010D13,0x01191E,0x011017,0x041217,0x02171D,0x061517,0x04151A,0x040E12,0x010F14,0x213C3C,0x02141A,0x05161B,0x455449,0x05151A,0x01151B,0x011319,0x02151B,0x031217,0x01131A,0x061315,0x051A22,0x031115,0x051215},
+            {0x0D0C1C,0x120F25,0x151423,0x121025,0x1B192C,0x161028,0x0B0D1C,0x0B0C1C,0x181229,0x0C101F,0x131427,0x0A0D1C,0x17112B,0x1F1733,0x110D24,0x0B0C19,0x111221,0x57424B,0x121324,0x0E0E1E,0x110D24,0x0D0C1C,0x151126,0x0D0F1F,0x11132B,0x0B0D1D,0x120F26,0x19122E},
+            {0x100609,0x150A11,0x0B0A0E,0x5A4439,0x0E0C10,0x100910,0x10060C,0x3B1519,0x0F0A11,0x0B0A0F,0x0D0B0F,0x0C0B10,0x0C090E,0x1F0A0C,0x2A1416,0x140A0F,0x0D0F14,0x2A1F18,0x0B0E13,0x140F16,0x251516,0x260D10,0x0B080D,0x0A0B10,0x0B0A0E,0x0A0D12,0x0A090D,0x2B0D12},
+            {0x030F1C,0x050E18,0x060E17,0x11202C,0x050C15,0x050D17,0x041427,0x0D3358,0x051322,0x061019,0x151E26,0x0E151E,0x030E1A,0x072340,0x11273F,0x040C17,0x050F19,0x565951,0x030C16,0x040D18,0x041325,0x04172A,0x08131F,0x070F18,0x0D151E,0x0A1119,0x020A13,0x041528},
+            {0x010E11,0x061718,0x031218,0x162525,0x021015,0x0A1718,0x020F12,0x020D0F,0x01181A,0x040E14,0x061418,0x010B10,0x041A1C,0x010D0F,0x021316,0x031014,0x031218,0x3F5951,0x031016,0x031416,0x051518,0x020C0F,0x041B1E,0x071318,0x051215,0x010C11,0x011A1C,0x051214},
+
+        };
+
+        static int ColorError(int expected, Color32 actual) =>
+            Math.Abs((expected >> 16) - actual.r) + Math.Abs(((expected >> 8) & 255) - actual.g) +
+            Math.Abs((expected & 255) - actual.b);
+
         public static bool MatchesStockSamples(int seat, int width, int height, Func<int, Color32> sample)
         {
-            if (seat < 0 || seat >= StockSamples.GetLength(0) || sample == null ||
-                !((width == 1280 && height == 720) || (width == 1024 && height == 512))) return false;
+            bool dimensions = (width == 1280 && height == 720) || (width == 1024 && height == 512);
+            if (seat < 0 || seat >= StockSamples.GetLength(0) || sample == null || !dimensions) return false;
             int error = 0;
             for (int i = 0; i < 9; i++)
             {
-                int e = StockSamples[seat, i];
-                var c = sample(i);
-                int d = Math.Abs((e >> 16) - c.r) + Math.Abs(((e >> 8) & 255) - c.g) + Math.Abs((e & 255) - c.b);
+                int d = ColorError(StockSamples[seat, i], sample(i));
                 if (d > 29) return false;
                 error += d;
             }
             return error <= 135;
+        }
+
+        public static bool MatchesStockBorder(int seat, Func<int, Color32> patch)
+        {
+            if (seat < 0 || seat >= StockBorder.GetLength(0) || patch == null) return false;
+            int sum = 0;
+            for (int i = 0; i < StockBorder.GetLength(1); i++)
+            {
+                int error = ColorError(StockBorder[seat, i], patch(i));
+                if (error > 68) return false;
+                sum += error;
+            }
+            return sum <= 290;
+        }
+
+        internal static bool MatchesStockTexture(int seat, Texture2D texture)
+        {
+            if (texture == null || !texture.isReadable) return false;
+            try
+            {
+                return MatchesStockSamples(seat, texture.width, texture.height,
+                    i => (Color32)texture.GetPixelBilinear((i % 3 + 1) * .25f, (i / 3 + 1) * .25f)) &&
+                    MatchesStockBorder(seat, i =>
+                    {
+                        int side = i / Along.Length;
+                        float t = Along[i % Along.Length];
+                        float u = side == 1 ? .96f : side == 3 ? .04f : t;
+                        float v = side == 0 ? .04f : side == 2 ? .96f : t;
+                        int r = 0, g = 0, b = 0;
+                        for (int y = -1; y <= 1; y++)
+                        for (int x = -1; x <= 1; x++)
+                        {
+                            Color32 c = texture.GetPixelBilinear(u + x * .006f, v + y * .006f);
+                            r += c.r; g += c.g; b += c.b;
+                        }
+                        return new Color32((byte)((r + 4) / 9), (byte)((g + 4) / 9), (byte)((b + 4) / 9), 255);
+                    });
+            }
+            catch (UnityException) { return false; }
+        }
+
+        public readonly struct LayoutPin
+        {
+            public readonly float OriginalWidth, OriginalHeight, Width, Height;
+
+            public LayoutPin(float oldWidth, float oldHeight, float effectiveWidth, float effectiveHeight)
+            {
+                OriginalWidth = oldWidth;
+                OriginalHeight = oldHeight;
+                Width = oldWidth < 0 ? effectiveWidth : oldWidth;
+                Height = oldHeight < 0 ? effectiveHeight : oldHeight;
+            }
         }
 
         public static bool NeedsCuePerimeter(bool lost, bool hasOutline, bool selected) =>
@@ -105,6 +183,8 @@ namespace MTGFabric.UI
             readonly int number;
             Sprite applied;
             bool cue;
+            LayoutElement layout;
+            LayoutPin pin;
 
             internal Seat(Image paint, Image light, int number)
             {
@@ -129,11 +209,29 @@ namespace MTGFabric.UI
                 {
                     if (applied == null) return;
                     if (paint.sprite == applied) paint.sprite = original;
+                    if (layout != null)
+                    {
+                        if (pin.OriginalWidth < 0) layout.preferredWidth = pin.OriginalWidth;
+                        if (pin.OriginalHeight < 0) layout.preferredHeight = pin.OriginalHeight;
+                        layout = null;
+                    }
                     light.enabled = originalLighting;
                     applied = null;
                     return;
                 }
                 if (applied != null || paint.sprite != original || !TableArt.IsStockMat(number, original)) return;
+                // HRow's inherited preferred size comes from the original sliced Image. The new
+                // sprite's border is smaller, but is paint only: pin just the inherited dimensions.
+                layout = paint.GetComponent<LayoutElement>();
+                if (layout != null && !layout.ignoreLayout)
+                {
+                    var rect = paint.rectTransform;
+                    pin = new LayoutPin(layout.preferredWidth, layout.preferredHeight,
+                        LayoutUtility.GetPreferredWidth(rect), LayoutUtility.GetPreferredHeight(rect));
+                    if (pin.OriginalWidth < 0) layout.preferredWidth = pin.Width;
+                    if (pin.OriginalHeight < 0) layout.preferredHeight = pin.Height;
+                }
+                else layout = null;
                 paint.sprite = applied = Frame(number, cue);
                 light.enabled = false;
             }

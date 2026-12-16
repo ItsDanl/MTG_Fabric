@@ -28,14 +28,7 @@ namespace MTGFabric.UI
             seat = Mathf.Abs(seat) % MatColours.Length;
             if (!mats.TryGetValue(seat, out var stock) || candidate != stock ||
                 !matSources.TryGetValue(seat, out var source)) return false;
-            if (source == null) return true; // The code-generated built-in seat.
-            if (!source.isReadable) return false;
-            try
-            {
-                return CommanderTableSurface.MatchesStockSamples(seat, source.width, source.height,
-                    i => (Color32)source.GetPixelBilinear((i % 3 + 1) * .25f, (i / 3 + 1) * .25f));
-            }
-            catch (UnityException) { return false; } // Unknown compression/import: keep the original art.
+            return source == null || CommanderTableSurface.MatchesStockTexture(seat, source);
         }
 
         /// <summary>

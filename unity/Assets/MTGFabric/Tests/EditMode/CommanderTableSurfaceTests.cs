@@ -50,6 +50,36 @@ namespace MTGFabric.Tests
             Assert.That(CommanderTableSurface.NeedsCuePerimeter(lost, outlined, selected), Is.EqualTo(shown));
 
         [Test]
+        public void PaintKeepsInheritedAndExplicitMixedSeatPreferences()
+        {
+            var painted = new CommanderTableSurface.LayoutPin(-1, -1, 240, 102);
+            var generated = new CommanderTableSurface.LayoutPin(-1, -1, 92, 92);
+            var explicitCustom = new CommanderTableSurface.LayoutPin(215, 95, 240, 92);
+            Assert.That(new[] { painted.Width, generated.Width, explicitCustom.Width }, Is.EqualTo(new[] { 240f, 92f, 215f }));
+            Assert.That(new[] { painted.Height, generated.Height, explicitCustom.Height }, Is.EqualTo(new[] { 102f, 92f, 95f }));
+            Assert.That(painted.OriginalWidth, Is.EqualTo(-1));
+            Assert.That(painted.OriginalHeight, Is.EqualTo(-1));
+            Assert.That(explicitCustom.OriginalWidth, Is.EqualTo(215));
+            Assert.That(explicitCustom.OriginalHeight, Is.EqualTo(95));
+        }
+
+        [Test]
+        public void BorderOnlyOverridesAndUnrecognizedBackdropsStayDistinctFromStock()
+        {
+            int[] stock = {
+                0x03151B,0x000D13,0x07161A,0x071619,0x07171B,0x010D13,0x01191E,0x011017,0x041217,0x02171D,0x061517,0x04151A,0x040E12,0x010F14,0x213C3C,0x02141A,0x05161B,0x455449,0x05151A,0x01151B,0x011319,0x02151B,0x031217,0x01131A,0x061315,0x051A22,0x031115,0x051215
+            };
+            Color32 Decode(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+            Assert.That(CommanderTableSurface.MatchesStockBorder(0, i => Decode(stock[i])), Is.True);
+            Assert.That(CommanderTableSurface.MatchesStockBorder(0, i => Decode(i < 7 ? 0x623811 : stock[i])), Is.False);
+            Assert.That(CommanderTableSurface.HasBuiltInBackdropIdentity("Default", 2048, 1024, false), Is.True);
+            Assert.That(CommanderTableSurface.HasBuiltInBackdropIdentity("Default", 1920, 1080, false), Is.True);
+            Assert.That(CommanderTableSurface.HasBuiltInBackdropIdentity("Custom", 2048, 1024, false), Is.False);
+            Assert.That(CommanderTableSurface.HasBuiltInBackdropIdentity("Default", 1280, 720, false), Is.False);
+            Assert.That(CommanderTableSurface.HasBuiltInBackdropIdentity("Default", 2048, 1024, true), Is.False);
+        }
+
+        [Test]
         public void OnlyCompatibleStockArtIsRecognized()
         {
             var stock = new[] { 0x04151C,0x041B23,0x03161C,0x01141A,0x09262C,0x02151B,0x04171D,0x0D2A30,0x051920 };
