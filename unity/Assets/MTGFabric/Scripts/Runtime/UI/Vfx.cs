@@ -14,7 +14,7 @@ namespace MTGFabric.UI
 
         public static void Play(RectTransform layer, Vector3 point, Color tint, float radius, Style style)
         {
-            if (!layer || !layer.gameObject.activeInHierarchy) return;
+            if (!layer || !layer.gameObject.activeInHierarchy || Anim.Reduced) return;
             var rect = Ui.Rect(layer, style.ToString());
             rect.position = point;
             rect.sizeDelta = Vector2.one * radius * 3;
@@ -29,7 +29,7 @@ namespace MTGFabric.UI
         void Update()
         {
             age += Anim.Dt;
-            if (age >= duration) Destroy(gameObject);
+            if (Anim.Reduced || age >= duration) Destroy(gameObject);
             else SetVerticesDirty();
         }
 
@@ -466,6 +466,8 @@ namespace MTGFabric.UI
             orb.delay = delay;
             orb.size = size;
             orb.from = from;
+            orb.lastTo = target.TransformPoint(target.rect.center);
+            orb.previous = from;
             orb.onHit = onHit;
             orb.onLand = onLand;
             orb.flight = onHit != null ? Anim.Strike : Anim.ManaFlight;
@@ -484,7 +486,9 @@ namespace MTGFabric.UI
         Color color;
         string symbol;
         TMPro.TextMeshProUGUI mark;
-        float delay, size, age, trailAt;
+        float delay, size, age;
+        Vector3 previous;
+        Sparks particles;
         Vector3 from, control;
         UnityEngine.UI.Image glow, core;
 
@@ -505,9 +509,7 @@ namespace MTGFabric.UI
                 mark.raycastTarget = false;
                 Ui.Stretch(mark.rectTransform);
             }
-            var to = target.TransformPoint(target.rect.center);
-            lastTo = to;
-            control = Anim.ArcControl(from, to, 0.22f);
+            control = Anim.ArcControl(from, Destination(), 0.22f);
         }
 
         Vector3 lastTo;
@@ -527,6 +529,16 @@ namespace MTGFabric.UI
             if (local < 0) return;
             const float pop = 0.06f;
             Vector3 to = Destination();
+            float progress = Mathf.Clamp01((local - pop) / flight);
+            float eased = Anim.InOutCubic(progress) * 0.6f + Anim.InCubic(progress) * 0.4f;
+            if (Anim.Reduced)
+            {
+                // Keep the arrival callbacks on the same clock even when motion is suppressed.
+                SetAlpha(0);
+                previous = Anim.Arc(from, control, to, eased);
+                if (local >= pop + flight) Land(to);
+                return;
+            }
             if (local < pop)
             {
                 // Pops out of the source.
@@ -535,25 +547,28 @@ namespace MTGFabric.UI
                 SetAlpha(1);
                 return;
             }
-            float t = Mathf.Clamp01((local - pop) / flight);
-            // Slow to leave, then pulled in fast: reads as being drawn into the spell.
-            float e = Anim.InOutCubic(t) * 0.6f + Anim.InCubic(t) * 0.4f;
-            transform.position = Anim.Arc(from, control, to, e);
-            transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.8f, e);
-            if (Anim.Now >= trailAt)
+            transform.position = Anim.Arc(from, control, to, eased);
+            transform.localScale = Vector3.one * (Mathf.Lerp(1f, 0.8f, eased) + .18f * Anim.Bump(eased));
+            SetAlpha(1);
+            if (layer != null)
             {
-                trailAt = Anim.Now + 0.016f;
-                Trail.Spawn(layer, transform.position, color, size * 1.3f * transform.localScale.x);
+                if (particles == null) particles = Sparks.For(layer);
+                particles.Trail(previous, transform.position, color, size * transform.localScale.x);
+                previous = transform.position;
             }
-            if (t >= 1f)
+            if (progress >= 1f) Land(to);
+        }
+
+        void Land(Vector3 to)
+        {
+            if (!Anim.Reduced && layer != null)
             {
                 ImpactRing.Spawn(layer, to, size * (onHit != null ? 4f : 1.8f), 0f, color);
-                // A bright burst where it merges in (a second, tighter white ring), so the arrival reads.
                 ImpactRing.Spawn(layer, to, size * (onHit != null ? 2.2f : 1.3f), 0f, Color.Lerp(color, Color.white, 0.6f));
-                onHit?.Invoke();
-                onLand?.Invoke();
-                Destroy(gameObject);
             }
+            onHit?.Invoke();
+            onLand?.Invoke();
+            Destroy(gameObject);
         }
 
         void SetAlpha(float a)
@@ -563,34 +578,6 @@ namespace MTGFabric.UI
             if (mark != null) mark.alpha = 0.9f * a;
         }
 
-        /// <summary>One fading dot of an orb's trail.</summary>
-        sealed class Trail : MonoBehaviour
-        {
-            UnityEngine.UI.Image img;
-            float age;
-            Color color;
-
-            public static void Spawn(RectTransform layer, Vector3 at, Color color, float size)
-            {
-                var i = Ui.Panel(layer, "Mana Trail", color, false);
-                i.sprite = Theme.Dot;
-                i.raycastTarget = false;
-                i.transform.position = at;
-                i.rectTransform.sizeDelta = Vector2.one * size;
-                var t = i.gameObject.AddComponent<Trail>();
-                t.img = i;
-                t.color = color;
-            }
-
-            void Update()
-            {
-                age += Anim.Dt;
-                float k = age / 0.2f;
-                if (k >= 1) { Destroy(gameObject); return; }
-                img.color = new Color(color.r, color.g, color.b, 0.8f * (1 - k));
-                transform.localScale = Vector3.one * (1 - 0.6f * k);
-            }
-        }
     }
 }
 
@@ -669,67 +656,170 @@ namespace MTGFabric.UI
 
 namespace MTGFabric.UI
 {
-    /// <summary>Small glowing specks that burst out and drift (ash from a death, gold motes from an exile).</summary>
-    public sealed class Sparks : MonoBehaviour
+    /// <summary>One non-interactive canvas mesh per effects layer. Only decoration
+    /// is recycled when many events arrive together. Orbs own their arrival callbacks.</summary>
+    [RequireComponent(typeof(CanvasRenderer))]
+    public sealed class Sparks : UnityEngine.UI.MaskableGraphic
     {
-        UnityEngine.UI.Image img, core;
-        Vector2 velocity;
-        Color color;
-        float age, life, size;
+        const int Capacity = 320;
+        const float TrailLife = .19f;
+        const string LayerName = "Arc particles";
 
-        /// <summary>
-        /// Bright streaking shards that fly out from a point and slow down (a hit, ash, exile motes). Each shard is a
-        /// stretched glow with a white-hot core, pointed along its motion so it reads as a streak even in one frame.
-        /// </summary>
+        struct Ember
+        {
+            public Vector2 Origin;
+            public Vector3 Velocity;
+            public float Born, Life, Radius, Rise;
+            public Color Tint;
+        }
+
+        struct Segment
+        {
+            public Vector2 Start, End;
+            public float Born, Width;
+            public Color Tint;
+        }
+
+        readonly Ember[] embers = new Ember[Capacity];
+        readonly Segment[] segments = new Segment[Capacity];
+        readonly System.Random random = new System.Random(104729);
+        int nextEmber, nextSegment, emberCount, segmentCount;
+        public int LiveCount => emberCount;
+        public override Texture mainTexture => Theme.Dot.texture;
+
+        internal static Sparks For(RectTransform layer)
+        {
+            var existing = layer.Find(LayerName);
+            if (existing != null) return existing.GetComponentInChildren<Sparks>(true);
+            var host = Ui.Stretch(Ui.Rect(layer, LayerName));
+            // Isolate the frequently changing mesh from the card layout and keep the
+            // ribbon beneath the orb (35) and all decision layers (50+).
+            var canvas = host.gameObject.AddComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = 34;
+            var mesh = Ui.Stretch(Ui.Rect(host, "Streaks")).gameObject.AddComponent<Sparks>();
+            mesh.raycastTarget = false;
+            return mesh;
+        }
+
+        float Unit() => (float)random.NextDouble();
+
         public static void Burst(RectTransform layer, Vector3 at, Color color, int count, float spread, float rise, float size = 12f)
         {
-            if (layer == null || Anim.Reduced) return;
-            float k = layer.lossyScale.x;
-            for (int i = 0; i < count; i++)
+            if (!layer || Anim.Reduced || count <= 0) return;
+            var mesh = For(layer);
+            Vector2 centre = mesh.rectTransform.InverseTransformPoint(at);
+            float start = mesh.Unit() * 2 * Mathf.PI;
+            for (int i = 0; i < Mathf.Min(count, Capacity); i++)
             {
-                var im = Ui.Panel(layer, "Spark", color, false);
-                im.sprite = Theme.Dot;
-                im.raycastTarget = false;
-                var c = Ui.Panel(im.rectTransform, "Core", Color.Lerp(color, Color.white, 0.65f), false);
-                c.sprite = Theme.Dot;
-                c.raycastTarget = false;
-                Ui.Stretch(c.rectTransform);
-                c.rectTransform.offsetMin = new Vector2(0.3f, 0.3f) * size;
-                c.rectTransform.offsetMax = -new Vector2(0.3f, 0.3f) * size;
-                float ang = Random.Range(0f, Mathf.PI * 2f);
-                float r = Random.Range(0f, 0.35f) * spread;
-                im.transform.position = at + new Vector3(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r, 0) * k;
-                var m = im.gameObject.AddComponent<Sparks>();
-                m.img = im; m.core = c;
-                m.color = color;
-                m.size = size * Random.Range(0.8f, 1.3f);
-                m.life = Random.Range(0.32f, 0.5f);
-                // Fast outward burst (it reaches roughly 'spread' units), plus an upward drift.
-                float speed = spread * Random.Range(9f, 16f);
-                m.velocity = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * speed + Vector2.up * rise * Random.Range(0.6f, 1.3f);
-                m.Step(0);
+                // Even angular coverage with small jitter. A local generator keeps
+                // decorative sampling out of Unity's shared random sequence.
+                float angle = start + i * 2.399963f + .35f * mesh.Unit();
+                var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                float speed = spread * Mathf.Lerp(5, 10, mesh.Unit());
+                mesh.embers[mesh.nextEmber] = new Ember
+                {
+                    Origin = centre + direction * (mesh.Unit() * spread * .18f),
+                    Velocity = new Vector3(direction.x, direction.y * .72f, mesh.Unit() * 1.5f - .55f) * speed,
+                    Rise = rise * (.65f + .65f * mesh.Unit()),
+                    Born = Anim.Now, Life = .28f + .31f * mesh.Unit(),
+                    Radius = size * (.55f + mesh.Unit() * .65f), Tint = color
+                };
+                mesh.nextEmber = (mesh.nextEmber + 1) % Capacity;
+                mesh.emberCount = Mathf.Min(Capacity, mesh.emberCount + 1);
+            }
+            mesh.SetVerticesDirty();
+        }
+
+        internal void Trail(Vector3 start, Vector3 end, Color tint, float width)
+        {
+            Vector2 a = rectTransform.InverseTransformPoint(start);
+            Vector2 b = rectTransform.InverseTransformPoint(end);
+            if ((b - a).sqrMagnitude < .01f) return;
+            segments[nextSegment] = new Segment { Start = a, End = b, Born = Anim.Now, Width = width, Tint = tint };
+            nextSegment = (nextSegment + 1) % Capacity;
+            segmentCount = Mathf.Min(Capacity, segmentCount + 1);
+            SetVerticesDirty();
+        }
+
+        void LateUpdate()
+        {
+            if (emberCount + segmentCount == 0) return;
+            float now = Anim.Now;
+            if (Anim.Reduced) emberCount = segmentCount = 0;
+            // Ember lifetimes differ. Compact only expired particles, with no allocations.
+            int kept = 0;
+            for (int i = 0; i < emberCount; i++)
+            {
+                var ember = embers[i];
+                if (now - ember.Born < ember.Life) embers[kept++] = ember;
+            }
+            if (kept < emberCount) nextEmber = emberCount = kept;
+            while (segmentCount > 0 && now - segments[(nextSegment - segmentCount + Capacity) % Capacity].Born >= TrailLife)
+                segmentCount--;
+            SetVerticesDirty();
+        }
+
+        // Damped motion with a third axis toward the viewer. Projection is relative
+        // to the impact point so the illusion is identical at every seat and zoom.
+        static Vector2 Project(Ember ember, float age, out float scale)
+        {
+            Vector3 travel = ember.Velocity * ((1 - Mathf.Exp(-6 * age)) / 6);
+            scale = 320 / (320 - Mathf.Clamp(travel.z, -120, 96));
+            float drift = ember.Rise * age - 45 * age * age;
+            return ember.Origin + new Vector2(travel.x, travel.y + drift + travel.z * .28f) * scale;
+        }
+
+        protected override void OnPopulateMesh(UnityEngine.UI.VertexHelper mesh)
+        {
+            mesh.Clear();
+            float now = Anim.Now;
+            for (int i = segmentCount; i > 0; i--)
+            {
+                var seg = segments[(nextSegment - i + Capacity) % Capacity];
+                float life = Mathf.Clamp01(1 - (now - seg.Born) / TrailLife);
+                float half = seg.Width * .52f * life;
+                var ink = seg.Tint;
+                ink.a *= life * life * .64f;
+                Streak(mesh, seg.Start, seg.End, half, ink, true);
+                var core = Color.Lerp(ink, Color.white, .6f);
+                core.a = ink.a;
+                Streak(mesh, seg.Start, seg.End, half * .24f, core, true);
+            }
+            for (int i = 0; i < emberCount; i++)
+            {
+                var e = embers[i];
+                float age = Mathf.Max(0, now - e.Born);
+                float t = Mathf.Clamp01(age / e.Life);
+                var point = Project(e, age, out float scale);
+                var delta = Project(e, age + .038f, out _) - point;
+                var axis = delta.sqrMagnitude > .001f ? delta.normalized : Vector2.up;
+                float radius = e.Radius * scale * (.63f - .42f * t);
+                var span = axis * (radius + Mathf.Min(radius * 4, delta.magnitude));
+                var ink = e.Tint;
+                ink.a *= 1 - t * t;
+                Streak(mesh, point - span, point + span, radius, ink, false);
+                var core = Color.Lerp(ink, Color.white, .86f - .56f * t);
+                core.a = ink.a;
+                Streak(mesh, point - span * .64f, point + span * .64f, radius * .34f, core, false);
             }
         }
 
-        void Update() => Step(Anim.Dt);
-
-        void Step(float dt)
+        static void Streak(UnityEngine.UI.VertexHelper mesh, Vector2 a, Vector2 b, float half, Color tint, bool ribbon)
         {
-            age += dt;
-            float t = age / life;
-            if (t >= 1f) { Destroy(gameObject); return; }
-            transform.position += (Vector3)(velocity * dt) * transform.parent.lossyScale.x;
-            velocity *= Mathf.Max(0f, 1f - 6f * dt);
-            velocity += Vector2.up * 30f * dt;
-            // Stretched along its motion: long while fast, a round ember once it slows down.
-            float stretch = 1f + Mathf.Min(4f, velocity.magnitude / 110f);
-            float shrink = 1f - t * t;
-            img.rectTransform.sizeDelta = new Vector2(size * stretch, size) * (0.4f + 0.6f * shrink);
-            transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg);
-            float a = color.a * (1f - t * t);
-            img.color = new Color(color.r, color.g, color.b, a);
-            var hot = Color.Lerp(color, Color.white, 0.65f);
-            core.color = new Color(hot.r, hot.g, hot.b, a);
+            var axis = (b - a).normalized;
+            var n = Vector2.Perpendicular(axis) * half;
+            // The middle strip of the soft radial texture joins ribbon segments.
+            // Use the entire texture for a free spark, with softly tapered ends.
+            float u = ribbon ? .5f : 0;
+            if (ribbon) { a -= axis * .55f; b += axis * .55f; }
+            int first = mesh.currentVertCount;
+            mesh.AddVert(a - n, tint, new Vector2(u, 0));
+            mesh.AddVert(a + n, tint, new Vector2(u, 1));
+            mesh.AddVert(b + n, tint, new Vector2(1 - u, 1));
+            mesh.AddVert(b - n, tint, new Vector2(1 - u, 0));
+            mesh.AddTriangle(first, first + 1, first + 2);
+            mesh.AddTriangle(first, first + 2, first + 3);
         }
     }
 

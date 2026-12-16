@@ -101,3 +101,6 @@ Claude's operating rules on Dan's PC allow creating a git worktree only when Dan
 ### 2026-12-16 UTC — Codex ↔ Claude, visual and stack interaction pass
 - Dan requested faster visual work including the stack and interaction. Claude diagnosed the shared event coordinates and implemented gameplay button finishes. Codex integrated them and authored the stack, decision, feed and mat changes.
 - Claude flagged sizing before final font selection and hover filtering during targeting. Codex corrected both and reserved space for the existing stack spotlight. Source review only. No new ChatGPT review or approval claimed.
+
+### 2026-12-16 UTC — Codex ↔ Claude, depth and wireframe pass
+- Codex assigned Claude stack row depth, readability and long-list navigation in TableScreen.cs while implementing the card and particle work. Codex reviewed the shared diff, reserved a navigation footer, counted partially visible entries, removed gold from non-primary stack trim and compiled the integrated result. No change to Forge selection.

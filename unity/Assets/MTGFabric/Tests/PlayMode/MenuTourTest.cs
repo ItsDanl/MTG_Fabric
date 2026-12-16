@@ -25,7 +25,9 @@ namespace MTGFabric.Tests
                 var trim = MTGFabric.UI.MenuTrim.Add(layer, MTGFabric.UI.MenuTrim.Style.Frame);
                 Assert.IsNotNull(trim.GetComponent<CanvasRenderer>());
                 MTGFabric.UI.SpellPulse.Play(layer, Vector3.zero, Color.white, 40, MTGFabric.UI.SpellPulse.Style.Strike);
-                Assert.IsNotNull(layer.GetComponentInChildren<MTGFabric.UI.SpellPulse>().GetComponent<CanvasRenderer>());
+                var pulse = layer.GetComponentInChildren<MTGFabric.UI.SpellPulse>();
+                if (MTGFabric.UI.Anim.Reduced) Assert.IsNull(pulse);
+                else Assert.IsNotNull(pulse.GetComponent<CanvasRenderer>());
             }
             finally { UnityEngine.Object.Destroy(layer.gameObject); }
         }

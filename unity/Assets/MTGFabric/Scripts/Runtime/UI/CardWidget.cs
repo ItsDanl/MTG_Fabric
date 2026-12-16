@@ -40,6 +40,10 @@ namespace MTGFabric.UI
         /// glow is left upright behind a tapped card. The medallions stay upright on the shown card's edges.</summary>
         RectTransform turn, shadowLayer, combatMedal, pickMedal;
         Vector2 cardSize;
+        Image castShadow;
+        Vector2 restingShadow;
+        float restingAlpha, hoverHeight, lastHeight;
+        bool overCard, onBoard;
         float shakeAge = -1;
 
         /// <summary>Extra offset of the visuals (e.g. a hovered card rising out of a row).</summary>
@@ -436,8 +440,7 @@ namespace MTGFabric.UI
             FlightStep(out float flyScale, out float flyLean);
             Vector2 slam = SlamScale();
             HitStep();
-            motion.localScale = new Vector3(flyScale * slam.x * flipWidth, flyScale * slam.y, 1);
-            motion.localRotation = Quaternion.Euler(0, 0, flyLean);
+            ApplyDepth(flyScale, flyLean, slam);
             float shake = 0;
             if (shakeAge >= 0)
             {
@@ -470,6 +473,34 @@ namespace MTGFabric.UI
                 }
                 FitBadges();
             }
+        }
+
+        // Tilt only Motion. The grid slot, input surface, tap angle and arrow anchor
+        // stay on the table plane. A reveal is flat throughout its reading pause.
+        void ApplyDepth(float scale, float lean, Vector2 slam)
+        {
+            bool reduced = Anim.Reduced;
+            float want = !reduced && onBoard && overCard && !Flying ? 1 : 0;
+            hoverHeight = reduced ? 0 : Mathf.MoveTowards(hoverHeight, want, Anim.Dt * 9);
+            float flight = 0;
+            if (!reduced && LongFlight && flyLength > 0)
+            {
+                float t = Mathf.Clamp01((Anim.Now - flyStart) / flyLength);
+                flight = dropping ? Mathf.SmoothStep(0, 1, t * 3) * (1 - Mathf.InverseLerp(.7f, 1, t)) : Anim.Bump(t);
+            }
+            float swing = reduced || strikeAge < 0 ? 0 : Anim.Bump((strikeAge - strikeDelay) / StrikeLength);
+            float height = Mathf.Max(flight, Mathf.Max(.53f * swing, .4f * hoverHeight));
+            float pitch = 13 * flight + 6 * swing;
+            float yaw = Mathf.Clamp(lean * 1.8f, -15, 15) * flight;
+            scale *= 1 + .035f * hoverHeight;
+            motion.localScale = new Vector3(scale * slam.x * flipWidth, scale * slam.y, 1);
+            motion.localRotation = Quaternion.Euler(pitch, yaw, lean);
+            if (castShadow == null || Mathf.Approximately(height, lastHeight)) return;
+            lastHeight = height;
+            var shadow = castShadow.rectTransform;
+            shadow.anchoredPosition = restingShadow + new Vector2(10, -19) * (height * CardHeight / BaseHeight);
+            shadow.localScale = Vector3.one * (1 + .12f * height);
+            castShadow.color = new Color(0, 0, 0, restingAlpha * (1 - .42f * height));
         }
 
         Image blockTarget;
@@ -508,11 +539,17 @@ namespace MTGFabric.UI
             // Depth: a soft shadow under every card (deeper for flyers, which hover above the table).
             // Only on the battlefield: a flyer in the hand or a popup lies flat like any other card.
             bool flying = battlefield && card.HasKeyword("Flying") && !card.faceDown;
+            onBoard = battlefield;
+            hoverHeight = lastHeight = 0;
             var shadow = Ui.Panel(shadowHolder, "Shadow", new Color(0, 0, 0, flying ? 0.5f : 0.6f), false);
             shadow.sprite = Theme.Soft;
             shadow.type = Image.Type.Sliced;
             shadow.rectTransform.sizeDelta = new Vector2(w + 14 * scale, h + 14 * scale);
             shadow.rectTransform.anchoredPosition = flying ? new Vector2(9, -14) * scale : new Vector2(2, -5) * scale;
+
+            castShadow = shadow;
+            restingShadow = shadow.rectTransform.anchoredPosition;
+            restingAlpha = shadow.color.a;
 
             KeywordEffects(cell, card, w, h);
             CombatGlow(cell, combatNote, w, h);
@@ -525,6 +562,14 @@ namespace MTGFabric.UI
             border.enabled = highlight != CardHighlight.None;
             if (border.enabled) border.gameObject.AddComponent<Pulse>();
 
+            // A thin physical edge beneath the face, independent of the soft shadow.
+            if (battlefield)
+            {
+                var edge = Ui.Round(Ui.Panel(cell, "Card edge", Theme.Background, false));
+                edge.pixelsPerUnitMultiplier = Mathf.Max(.2f, 12f / Mathf.Max(1f, w * .045f));
+                edge.rectTransform.sizeDelta = new Vector2(w + 1, h + 1);
+                edge.rectTransform.anchoredPosition = new Vector2(.6f, -2.2f) * scale;
+            }
             var frame = Ui.Panel(cell, "Frame", FrameColor(card));
             Ui.Round(frame);
             // A printed card's corners: a radius of about 4.5% of its width (the rounded sprite's corner is 12 px).
@@ -666,11 +711,18 @@ namespace MTGFabric.UI
 
         public void OnPointerEnter(PointerEventData e)
         {
+            overCard = true;
             onHover?.Invoke(card);
             HoverStarted?.Invoke(this);
         }
 
-        public void OnPointerExit(PointerEventData e) => HoverEnded?.Invoke(this);
+        public void OnPointerExit(PointerEventData e)
+        {
+            overCard = false;
+            HoverEnded?.Invoke(this);
+        }
+
+        void OnDisable() => overCard = false;
         public void OnPointerClick(PointerEventData e)
         {
             // Unity still sends the click at the end of a drag; the drag handler decides that gesture.

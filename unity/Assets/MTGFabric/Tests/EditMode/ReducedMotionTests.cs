@@ -36,7 +36,13 @@ namespace MTGFabric.Tests
 
             Preferences.ReducedMotion = false;
             Sparks.Burst(layer, Vector3.zero, Color.red, 3, 40, 10);
-            Assert.AreEqual(3, layer.childCount, "standard mode keeps them");
+            var mesh = layer.GetComponentInChildren<Sparks>();
+            Assert.IsNotNull(mesh);
+            Assert.AreEqual(3, mesh.LiveCount);
+            Assert.IsFalse(mesh.raycastTarget);
+            Sparks.Burst(layer, Vector3.zero, Color.blue, 4, 20, 30);
+            Assert.AreEqual(7, mesh.LiveCount);
+            Assert.AreEqual(1, layer.GetComponentsInChildren<Sparks>().Length, "bursts share one mesh");
         }
     }
 }

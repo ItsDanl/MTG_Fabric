@@ -2,6 +2,11 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 UTC — Card depth, shared particles and stack navigation
+
+- Dan prioritized effects, depth and wireframe fidelity. Codex kept the screen-space table, added banking, responsive shadows, projected sparks and tapered trails. Claude polished stack rows and navigation. Codex moved paging into a separate footer so it cannot cover answers.
+- Unity 6000.3.2f1 headless compile passed. No gameplay tests, visual capture or frame-time measurement. Next check an expanded long stack and a busy combat with Reduced Motion on and off. Earlier off-page targeting checks remain pending.
+
 ## 2026-12-16 UTC — Astral gameplay controls and first interactive stack pass
 
 - Dan prioritized the visual overhaul, stack and interaction, allowing testing to be skipped. Claude implemented the two button finishes. Codex integrated gameplay choices, updated mats, seat and turn indicators, event feed and the stack rail.

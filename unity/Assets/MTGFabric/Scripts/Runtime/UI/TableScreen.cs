@@ -400,9 +400,11 @@ namespace MTGFabric.UI
             stackContent = Ui.ScrollList(stackBox, "Stack List", out stackScroll);
             Ui.Stretch((RectTransform)stackContent.parent, 4, 5, 4, 40);
             stackContent.GetComponent<VerticalLayoutGroup>().spacing = 5;
-            stackScroll.onValueChanged.AddListener(_ => stackArrowsDirty = true);
+            stackScroll.onValueChanged.AddListener(_ => { stackArrowsDirty = true; UpdateStackEdges(); });
             stackAbove = StackBoundary(1);
             stackBelow = StackBoundary(0);
+            stackMoreAbove = StackEdgeChip(true);
+            stackMoreBelow = StackEdgeChip(false);
             stackContent.parent.GetComponent<Image>().color = Color.clear;
             stackBox.gameObject.SetActive(false);
 
@@ -836,7 +838,12 @@ namespace MTGFabric.UI
                 RefreshArrows(session.State);
             }
             if (stackBox.gameObject.activeSelf && (lastFeedCount != (eventFeed == null ? 0 : eventFeed.childCount)
-                || lastRailHeight != root.rect.height)) LayoutStackRail();
+                || lastRailHeight != root.rect.height))
+            {
+                LayoutStackRail();
+                Canvas.ForceUpdateCanvases();
+                UpdateStackEdges(); // the list's height changed: recount what is out of view
+            }
             // The OK / Cancel buttons are off while a question is open. When it closes (answered, e.g. after an undo
             // asked "are you sure?") Forge may send nothing new, so nothing would turn them back on: Space still
             // passed, the button didn't. Redraw the buttons whenever a question opens or closes.
@@ -3037,10 +3044,25 @@ namespace MTGFabric.UI
 
         sealed class StackRow
         {
-            public Image Surface, Stripe;
+            public Image Surface, Stripe, Frame;
             public RawImage Art;
             public TextMeshProUGUI Status, Name, Detail;
             public string Printing;
+            public Shadow Drop;
+            public Outline Edge;
+            public Color Base, Accent;
+            public bool Marked; // a legal or picked choice keeps its outline
+        }
+
+        // Hover lifts the row (brighter face, deeper shadow, accent edge). Picked and legal rows keep a softer edge.
+        static void PaintStackRow(StackRow row, bool hovered)
+        {
+            if (row.Surface == null) return;
+            row.Surface.color = hovered ? Color.Lerp(row.Base, row.Accent, 0.1f) * 1.12f : row.Base;
+            row.Edge.effectColor = hovered ? new Color(row.Accent.r, row.Accent.g, row.Accent.b, 0.95f)
+                : row.Marked ? new Color(row.Accent.r, row.Accent.g, row.Accent.b, 0.6f) : Color.clear;
+            row.Drop.effectDistance = hovered ? new Vector2(0, -6) : new Vector2(0, -3);
+            row.Drop.effectColor = new Color(0, 0, 0, hovered ? 0.7f : 0.5f);
         }
 
         readonly Dictionary<int, StackRow> stackRows = new Dictionary<int, StackRow>();
@@ -3048,6 +3070,7 @@ namespace MTGFabric.UI
         TextMeshProUGUI stackTitle;
         Button stackToggle, stackJump;
         RectTransform stackAbove, stackBelow;
+        Button stackMoreAbove, stackMoreBelow;
         int lastStackChoice = -1;
         bool stackArrowsDirty;
         float stackHeight, lastRailHeight;
@@ -3060,6 +3083,68 @@ namespace MTGFabric.UI
             edge.sizeDelta = Vector2.zero;
             edge.anchoredPosition = Vector2.zero;
             return edge;
+        }
+
+        // The footer stays outside the scrolling surface so it cannot intercept a stack choice.
+        // Navigation only, like Find: it never chooses an entry.
+        Button StackEdgeChip(bool above)
+        {
+            var b = Ui.Button(stackBox, "", () => PageStack(above ? 1 : -1), 13, above ? "Stack above" : "Stack below");
+            var rt = (RectTransform)b.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(above ? 0 : 1, 0);
+            rt.anchoredPosition = new Vector2(above ? 8 : -8, 6);
+            rt.sizeDelta = new Vector2(132, 28);
+            b.GetComponent<Image>().color = Theme.PanelLight;
+            var shadow = b.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0, 0, 0, 0.6f);
+            shadow.effectDistance = new Vector2(0, above ? -3 : 3);
+            b.GetComponentInChildren<TextMeshProUGUI>().color = Theme.Text;
+            b.gameObject.SetActive(false);
+            return b;
+        }
+
+        void PageStack(int direction)
+        {
+            Canvas.ForceUpdateCanvases();
+            stackScroll.StopMovement();
+            float range = Mathf.Max(0, stackContent.rect.height - stackScroll.viewport.rect.height);
+            float step = Mathf.Max(1, stackScroll.viewport.rect.height - 24);
+            float y = Mathf.Clamp(stackContent.anchoredPosition.y - direction * step, 0, range);
+            stackContent.anchoredPosition = new Vector2(0, y);
+            stackArrowsDirty = true;
+            UpdateStackEdges();
+        }
+
+        void UpdateStackEdges()
+        {
+            if (stackMoreAbove == null) return;
+            int above = 0, below = 0;
+            bool targetAbove = false, targetBelow = false;
+            var viewport = stackScroll.viewport;
+            var choices = session.Selection.selectableStackIds;
+            foreach (var kv in stackRows)
+            {
+                var at = kv.Value.Surface == null ? null : kv.Value.Surface.rectTransform;
+                if (at == null || !at.gameObject.activeSelf) continue;
+                // A single expanded ability can span both edges. Use layout coordinates
+                // so the hover animation cannot change an entry's navigation state.
+                float top = stackContent.anchoredPosition.y + at.localPosition.y + at.rect.yMax;
+                if (top > .5f) { above++; targetAbove |= choices.Contains(kv.Key); }
+                if (top - at.rect.height < -viewport.rect.height - .5f)
+                {
+                    below++;
+                    targetBelow |= choices.Contains(kv.Key);
+                }
+            }
+            void Show(Button chip, int count, string where, bool target)
+            {
+                chip.gameObject.SetActive(count > 0);
+                if (count == 0) return;
+                Ui.SetLabel(chip, count + " " + where + (target ? "  ·  target" : ""));
+                chip.GetComponentInChildren<TextMeshProUGUI>().color = target ? Theme.Selectable : Theme.Text;
+            }
+            Show(stackMoreAbove, above, "above", targetAbove);
+            Show(stackMoreBelow, below, "below", targetBelow);
         }
 
         RectTransform StackAnchor(int id)
@@ -3118,16 +3203,27 @@ namespace MTGFabric.UI
         {
             var row = new StackRow { Surface = Ui.Round(Ui.Panel(stackContent, "Stack " + id, Theme.Panel)) };
             var root = row.Surface.rectTransform;
+            // Depth: a drop shadow under each row, a faint lit top edge, and an outline for hover and choices.
+            row.Drop = root.gameObject.AddComponent<Shadow>();
+            row.Edge = root.gameObject.AddComponent<Outline>();
+            row.Edge.effectDistance = new Vector2(1.5f, -1.5f);
+            row.Base = row.Accent = Theme.Panel;
+            var sheen = Ui.Panel(root, "Sheen", new Color(1, 1, 1, 0.07f), false);
+            Ui.Anchor(sheen.rectTransform, 0, 1, 1, 1);
+            sheen.rectTransform.offsetMin = new Vector2(8, -2);
+            sheen.rectTransform.offsetMax = new Vector2(-8, -1);
+            sheen.raycastTarget = false;
             row.Stripe = Ui.Panel(root, "State", Theme.Steel, false);
             Ui.Anchor(row.Stripe.rectTransform, 0, 0, 0, 1);
             row.Stripe.rectTransform.offsetMin = new Vector2(1, 6);
             row.Stripe.rectTransform.offsetMax = new Vector2(4, -6);
-            var frame = Ui.Round(Ui.Panel(root, "Source", Theme.Background, false));
+            var frame = row.Frame = Ui.Round(Ui.Panel(root, "Source", Theme.Background, false));
             Ui.Anchor(frame.rectTransform, 0, 1, 0, 1);
             frame.rectTransform.offsetMin = new Vector2(10, -72);
             frame.rectTransform.offsetMax = new Vector2(56, -8);
+            frame.raycastTarget = false;
             row.Art = Ui.Rect(frame.transform, "Printing").gameObject.AddComponent<RawImage>();
-            Ui.Stretch(row.Art.rectTransform, 1, 1, 1, 1);
+            Ui.Stretch(row.Art.rectTransform, 2, 2, 2, 2); // the frame's colour shows as a rim: spell or ability
             row.Art.raycastTarget = false;
             row.Art.enabled = false;
 
@@ -3138,10 +3234,13 @@ namespace MTGFabric.UI
                 text.rectTransform.offsetMin = new Vector2(66, -top - height);
                 text.rectTransform.offsetMax = new Vector2(-8, -top);
                 text.textWrappingMode = TextWrappingModes.NoWrap;
+                text.overflowMode = TextOverflowModes.Ellipsis;
                 text.richText = false;
+                text.raycastTarget = false;
                 return text;
             }
-            row.Status = Line("Order and controller", 13, 5, 20);
+            row.Status = Line("Order and controller", 14, 5, 20);
+            row.Status.characterSpacing = 1;
             row.Name = Line("Source name", 18, 25, 24);
             row.Name.fontStyle = FontStyles.Bold;
             row.Detail = Line("Effect", 15, 49, 24);
@@ -3152,11 +3251,14 @@ namespace MTGFabric.UI
                 var item = session.StackItem(id);
                 if (item == null) return;
                 hoveredStackId = id;
+                Sfx.Play("hover");
+                PaintStackRow(row, true);
                 if (item.source != null && !item.source.faceDown)
                     preview.ShowAtPointer(item.source, StackText.Clean(item.text) + "\n" + TargetNames(item));
                 stackArrowsDirty = true;
             }, () =>
             {
+                PaintStackRow(row, false);
                 if (hoveredStackId != id) return;
                 hoveredStackId = -1;
                 Inspect(null);
@@ -3219,6 +3321,8 @@ namespace MTGFabric.UI
                 stackScroll.StopMovement();
                 stackContent.anchoredPosition = Vector2.zero;
                 if (eventFeed != null) eventFeed.anchoredPosition = new Vector2(-16, FeedBottom);
+                stackMoreAbove.gameObject.SetActive(false);
+                stackMoreBelow.gameObject.SetActive(false);
                 return;
             }
             float total = 8;
@@ -3241,8 +3345,14 @@ namespace MTGFabric.UI
                 string order = item.resolving ? "RESOLVING" : i == 0 ? "NEXT" : "#" + (i + 1);
                 string pick = chosen ? "PICKED" : selectable ? "TARGET" : "";
                 Color accent = chosen ? Tokens.Main(UiState.Selected) : selectable ? Theme.Selectable : i == 0 ? PriorityColor : Theme.TextDim;
-                surface.color = chosen || selectable ? Color.Lerp(Theme.Panel, accent, 0.16f) : i == 0 ? Theme.PanelActive : Theme.Panel;
+                row.Base = chosen || selectable ? Color.Lerp(Theme.Panel, accent, 0.16f) : i == 0 ? Theme.PanelActive : Theme.Panel;
+                row.Accent = accent;
+                row.Marked = chosen || selectable;
+                PaintStackRow(row, hoveredStackId == id);
                 row.Stripe.color = row.Status.color = accent;
+                // Keep gold for the active player and primary action. Dim deeper art only.
+                row.Frame.color = StackText.KindOf(item) == StackText.Kind.Spell ? Theme.Steel : Theme.TextDim;
+                row.Art.color = Color.Lerp(Color.white, new Color(0.72f, 0.74f, 0.78f), Mathf.Clamp01(i / 4f));
                 row.Status.text = order + "   " + (pick.Length == 0 ? StackText.TypeLabel(item) : pick) + "   /   " + player;
                 row.Name.text = item.source?.faceDown == true ? "Face-down card" : item.source?.name ?? FirstLine(StackText.Clean(item.text));
                 string targets = TargetNames(item);
@@ -3278,6 +3388,8 @@ namespace MTGFabric.UI
             }
             stackHeight = total + 45;
             LayoutStackRail();
+            Canvas.ForceUpdateCanvases();
+            UpdateStackEdges();
         }
 
         // A target strip or optional-trigger controls can occupy the space below
@@ -3293,6 +3405,7 @@ namespace MTGFabric.UI
             float available = root.rect.height * (1 - SpotY) - spotlightHolder.sizeDelta.y * SpotScale / 2 - 116;
             float height = Mathf.Min(stackHeight, Mathf.Max(130, available - (tuck ? lines * 34 : 0)));
             stackBox.sizeDelta = new Vector2(StackRail - 24, height);
+            stackScroll.viewport.offsetMin = new Vector2(4, height < stackHeight ? 38 : 5);
             if (eventFeed != null)
                 eventFeed.anchoredPosition = new Vector2(-16, tuck ? root.rect.height - 72 - height - lines * 34 : FeedBottom);
         }

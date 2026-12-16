@@ -1,5 +1,24 @@
 # MTG Fabric development handoff — 2026-12-15
 
+## 2026-12-16 UTC — 2.5D presentation and interactive stack, based on bd70ffa
+
+Integration worktree only. Dan delegated depth and effects. Use the Claude display only if desktop interaction is needed. The saved GDD §§4 and 7, mockup guide, and docs/ui-mockups table artboards guided this pass.
+
+- `UI/CardWidget.cs` tilts the moving visual during long flights and swings, adds thickness and varies the cast shadow with height. Stationary layout and click slots remain in canvas space.
+- `UI/Vfx.cs` replaces each spark and trail dot object with a shared, non-interactive mesh in its own canvas per effects layer. Up to 320 sparks and 320 short ribbon segments. Decorative overflow recycles slots. Orbs keep arrival callbacks independently. Reduced Motion suppresses new animation and clears particles. No Forge or protocol change.
+- `UI/TableScreen.cs` adds depth and hover contrast to stack rows, target-aware paging and a footer outside the choices. `Tests/EditMode/ReducedMotionTests.cs` checks mesh sharing and `Tests/PlayMode/MenuTourTest.cs` accounts for suppressed pulses. Neither test was run.
+- Unity's [particle system comparison](https://docs.unity3d.com/6000.0/Documentation/Manual/ChoosingYourParticleSystem.html) distinguishes CPU scripting control and GPU-scale simulation. For this overlay, a bounded canvas mesh uses the existing UI texture, layering and clock. Trail width and opacity follow age, informed by [Unity's trail controls](https://docs.unity3d.com/6000.0/Documentation/Manual/PartSysTrailsModule.html). The separate canvas follows [Unity's UI optimization guidance](https://unity.com/how-to/unity-ui-optimization-tips). Profile batches, transparent overdraw and allocations before increasing density or adding a rendering package.
+
+From the worktree with `$Unity` set to the installed 6000.3.2f1 executable, the compile-only command ran twice, including after the paging fix. Both exited 0. No C# errors or warnings in the final compile log. Diff check passed with line-ending notices.
+
+~~~powershell
+$proc=Start-Process -WindowStyle Hidden -FilePath $Unity -ArgumentList "-batchmode -nographics -quit -projectPath $PWD/unity -logFile $PWD/build/AstralCompile.log" -PassThru -Wait
+$proc.ExitCode
+git diff --check
+~~~
+
+Next visual checks include a tall ability spanning both viewport edges, scrolling to a selectable trigger, a large burst during combat, hidden sources, input stability and mid-flight Reduced Motion. No visual verification, performance claim, push or release.
+
 ## 2026-12-16 UTC — Visual and stack interaction pass from 6a0b10f
 
 - Worktree `.worktrees/m0-1`, local branch `claude/integration-m0-1`. Dan requested visual, stack and interaction improvements with no test delay.
