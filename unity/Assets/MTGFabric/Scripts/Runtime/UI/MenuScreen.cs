@@ -34,7 +34,7 @@ namespace MTGFabric.UI
         StandardQuickPlayPage standardQuickPlay;
         Button standardEntry;
         internal Func<bool> StandardAvailable;
-        internal Func<string, string, bool> StartStandard;
+        internal Func<string, string, (bool accepted, string notice)> StartStandard;
         TMP_InputField inviteField, nameField;
         TextMeshProUGUI joinStatus;
         List<string> decks = new List<string>();    // playable: legal (Forge-checked) or development test decks
@@ -219,8 +219,9 @@ namespace MTGFabric.UI
                 standardPage = Ui.Stretch(Ui.Rect(root, "Standard Play page"), 320, 0, 40, 0);
                 standardQuickPlay = new StandardQuickPlayPage(standardPage,
                     () => StandardQuickPlayDeckFiles.Read(DeckLibrary.UserFolder),
-                    (human, ai) => standardPage.gameObject.activeInHierarchy &&
-                        OffersStandard() && StartStandard(human, ai),
+                    (human, ai) => standardPage.gameObject.activeInHierarchy && OffersStandard()
+                        ? StartStandard(human, ai)
+                        : (false, "The local Standard engine is not available."),
                     RecheckStandardBeforeRefresh);
             }
             ShowPage(standardPage);
