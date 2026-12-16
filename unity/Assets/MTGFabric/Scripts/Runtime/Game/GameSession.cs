@@ -133,7 +133,10 @@ namespace MTGFabric.Game
                 {
                     // One game state per frame: each one is drawn (and animated) before the next is applied. Applying
                     // a burst at once skipped states, e.g. your spell on the stack when the opponent passed at once.
-                    if (appliedState || now < holdUntil) break;
+                    // A hold keeps the next board change off the screen while a moment is read. A state that moves
+                    // nothing (only the phase, priority or highlights change, e.g. your main phase after the draw)
+                    // can't disturb that moment, so it isn't held: your next decision comes with it.
+                    if (appliedState || now < holdUntil && !(Pace != null && next is StateMessage calm && State != null && Pace.Quiet(State, calm))) break;
                     // The same board again (an older server sends the state before every question): nothing to show.
                     if (next is StateMessage same && State != null && same.Line != null && same.Line == State.Line)
                     {
@@ -157,7 +160,8 @@ namespace MTGFabric.Game
                 {
                     appliedState = true;
                     float hold = Pace != null ? Pace.After(before, applied) : 0;
-                    if (hold > 0) { holdUntil = now + hold; Latency.Hold += hold; Latency.HoldCount++; }
+                    // (Max: a quiet state applied during a hold must not cut that hold short.)
+                    if (hold > 0) { holdUntil = Math.Max(holdUntil, now + hold); Latency.Hold += hold; Latency.HoldCount++; }
                 }
                 else if (msg != null && Paced(msg)) break;
             }
@@ -592,5 +596,8 @@ namespace MTGFabric.Game
     {
         float Before(StateMessage current, StateMessage next);
         float After(StateMessage before, StateMessage now);
+        /// <summary>True when <paramref name="next"/> shows the same board as <paramref name="current"/> (only the
+        /// phase, priority or highlights differ): it may be applied during a hold.</summary>
+        bool Quiet(StateMessage current, StateMessage next);
     }
 }

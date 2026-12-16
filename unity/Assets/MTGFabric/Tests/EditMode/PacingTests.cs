@@ -16,9 +16,38 @@ namespace MTGFabric.Tests
         {
             public float Before(StateMessage current, StateMessage next) => 0;
             public float After(StateMessage before, StateMessage now) => 1000f;
+            public bool Quiet(StateMessage current, StateMessage next) => false;
+        }
+
+        /// <summary>Holds like LongHold, but states whose line starts with "quiet" move nothing on the board.</summary>
+        sealed class QuietAware : IPacing
+        {
+            public float Before(StateMessage current, StateMessage next) => 0;
+            public float After(StateMessage before, StateMessage now) => now.Line.StartsWith("quiet") ? 0 : 1000f;
+            public bool Quiet(StateMessage current, StateMessage next) => next.Line.StartsWith("quiet");
         }
 
         static StateMessage State(string line) => new StateMessage { Line = line };
+
+        [Test]
+        public void AStateThatMovesNothingIsNotHeldAndDoesNotEndTheHold()
+        {
+            var connection = new ForgeConnection();
+            var session = new GameSession(connection) { Pace = new QuietAware() };
+            var drawn = State("{\"draw\":1}");
+            var main = State("quiet {\"phase\":\"MAIN1\"}");
+            var cast = State("{\"stack\":1}");
+            connection.Incoming.Enqueue(drawn);
+            connection.Incoming.Enqueue(main);
+            connection.Incoming.Enqueue(cast);
+            session.Pump();
+            Assert.AreSame(drawn, session.State);
+            session.Pump();
+            Assert.AreSame(main, session.State, "only the phase changed: shown during the hold");
+            session.Pump();
+            Assert.AreSame(main, session.State, "a real board change still waits for the hold");
+            connection.Dispose();
+        }
 
         [Test]
         public void QuestionsAreShownDuringAHoldButTheNextStateWaits()

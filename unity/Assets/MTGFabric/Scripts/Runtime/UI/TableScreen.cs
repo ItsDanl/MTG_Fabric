@@ -2579,6 +2579,40 @@ namespace MTGFabric.UI
             return hold;
         }
 
+        public bool Quiet(StateMessage current, StateMessage next) =>
+            next.turn == current.turn && !next.gameOver && !current.gameOver && BoardKey(next) == BoardKey(current);
+
+        /// <summary>Everything a state shows that can move or animate: cards in every zone (and their tapped state,
+        /// numbers, counters, attachments), life, the stack and combat. Phase, priority and highlights are left out.</summary>
+        static string BoardKey(StateMessage s)
+        {
+            var sb = new StringBuilder();
+            foreach (var p in s.players)
+            {
+                sb.Append('P').Append(p.id).Append(':').Append(p.life).Append(',').Append(p.handCount).Append(',').Append(p.libraryCount)
+                  .Append(',').Append(p.lost);
+                if (p.counters != null) foreach (var kv in p.counters) sb.Append(kv.Key).Append(kv.Value);
+                foreach (var kv in p.manaPool) sb.Append('m').Append(kv.Key).Append(kv.Value);
+                foreach (var c in p.hand) sb.Append('h').Append(c.id);
+                foreach (var c in p.battlefield)
+                {
+                    sb.Append('b').Append(c.id).Append(c.tapped ? 't' : 'u').Append(c.power).Append('/').Append(c.toughness)
+                      .Append('d').Append(c.damage).Append('a').Append(c.attachedToId).Append(c.faceDown ? 'f' : 'o');
+                    if (c.counters != null) foreach (var kv in c.counters) sb.Append(kv.Key).Append(kv.Value);
+                }
+                foreach (var c in p.graveyard) sb.Append('g').Append(c.id);
+                foreach (var c in p.exile) sb.Append('x').Append(c.id);
+                foreach (var c in p.command) sb.Append('c').Append(c.id);
+            }
+            foreach (var item in s.stack) sb.Append('s').Append(item.id);
+            foreach (var a in s.combat)
+            {
+                sb.Append('k').Append(a.attackerId).Append('>').Append(a.defenderId);
+                foreach (int b in a.blockerIds) sb.Append('B').Append(b);
+            }
+            return sb.ToString();
+        }
+
         float AfterHold(StateMessage before, StateMessage now, out string why)
         {
             why = null;

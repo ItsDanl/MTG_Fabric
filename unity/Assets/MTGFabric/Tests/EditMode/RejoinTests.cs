@@ -17,6 +17,7 @@ namespace MTGFabric.Tests
         {
             public float Before(StateMessage current, StateMessage next) => 0;
             public float After(StateMessage before, StateMessage now) => 0;
+            public bool Quiet(StateMessage current, StateMessage next) => false;
         }
 
         [Test]

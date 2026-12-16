@@ -14,6 +14,10 @@ Same branch and verification limits as below (Unity C# compiler + cloud rig; **n
   there (`HandCard.PlayHeld`, `CardWidget.HeldOffset`); it used to slide back into the hand and fly out again.
   Refused plays (not playable, view just closed, dialog open) go straight back. The drag path is not exercised by the
   rig autopilot (it clicks): check by hand on the PC.
+- Quiet states: a state that moves nothing (only phase, priority or highlights differ, `TableScreen.Quiet`/`BoardKey`)
+  is applied during a hold, so e.g. your main phase and its prompt come during the draw reveal instead of after it.
+  Real board changes still wait; a quiet state never shortens a running hold (`holdUntil = Max`). New EditMode case
+  `AStateThatMovesNothingIsNotHeldAndDoesNotEndTheHold` (not yet run). Rig: 15 casts, no exceptions.
 
 ## 2026-12-16 ~08:00 UTC — Cloud session (Dan's PC off): feel fixes and the living stack
 
