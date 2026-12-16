@@ -7,6 +7,7 @@ using MTGFabric.Game;
 using MTGFabric.Protocol;
 using TMPro;
 using UnityEngine;
+using UnityEngine.TextCore;
 using UnityEngine.UI;
 
 namespace MTGFabric.UI
@@ -28,6 +29,8 @@ namespace MTGFabric.UI
         readonly string repoRoot;
         readonly Func<string> invite;   // the host's invite code ("" while it's being made); null for players who joined
         readonly Action leave;
+        readonly Dictionary<TextMeshProUGUI, List<OTL_FeatureTag>> originalTypeFeatures =
+            new Dictionary<TextMeshProUGUI, List<OTL_FeatureTag>>();
         GameSession session;
         LobbyMessage shown;
         string myDeck;
@@ -264,7 +267,10 @@ namespace MTGFabric.UI
             title.text = enabled ? "Lobby" : "LOBBY";
             title.color = enabled ? Theme.Text : Theme.Gold;
             title.fontSize = enabled ? 52 : 40;
-            title.characterSpacing = enabled ? 4 : 14;
+            title.characterSpacing = enabled ? 0 : 14;
+            SetCommanderKerning(title, enabled);
+            SetCommanderKerning(sub, enabled);
+            SetCommanderKerning(hint, enabled);
             Ui.Flourishes(title, enabled ? 152 : 220, enabled ? 18 : 22);
 
             actionRail.gameObject.SetActive(enabled);
@@ -284,9 +290,10 @@ namespace MTGFabric.UI
             if (enabled)
             {
                 TopSpan(inviteText.rectTransform, 22, 220, 32, 40);
-                Ui.Anchor(hint.rectTransform, 0, 0.03f, 1, 0.10f);
-                hint.rectTransform.offsetMin = new Vector2(236, 0);
-                hint.rectTransform.offsetMax = new Vector2(-680, 0);
+                // Center the text on the existing Start/Ready row (bottom 30, height 84).
+                Ui.Anchor(hint.rectTransform, 0, 0, 1, 0);
+                hint.rectTransform.offsetMin = new Vector2(236, 30);
+                hint.rectTransform.offsetMax = new Vector2(-680, 114);
                 PaintAction(copyButton, false);
                 PaintAction(readyButton, false);
                 PaintAction(startButton, false);
@@ -322,6 +329,26 @@ namespace MTGFabric.UI
             button.colors = colors;
         }
 
+        void SetCommanderKerning(TextMeshProUGUI label, bool enabled)
+        {
+            if (enabled && !label.fontFeatures.Contains(OTL_FeatureTag.kern))
+            {
+                originalTypeFeatures[label] = label.fontFeatures;
+                AddKerning(label);
+            }
+            else if (!enabled && originalTypeFeatures.TryGetValue(label, out var original))
+            {
+                label.fontFeatures = original;
+                originalTypeFeatures.Remove(label);
+            }
+        }
+
+        static void AddKerning(TextMeshProUGUI label)
+        {
+            if (!label.fontFeatures.Contains(OTL_FeatureTag.kern))
+                label.fontFeatures = new List<OTL_FeatureTag>(label.fontFeatures) { OTL_FeatureTag.kern };
+        }
+
         static TextMeshProUGUI LiteralText(Transform parent, string text, float size, Color color,
             TextAlignmentOptions alignment, string name)
         {
@@ -330,6 +357,7 @@ namespace MTGFabric.UI
             label.parseCtrlCharacters = false;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Ellipsis;
+            AddKerning(label);
             return label;
         }
 
@@ -391,10 +419,10 @@ namespace MTGFabric.UI
                 });
 
             string player = me ? "You" : CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat);
-            var name = LiteralText(plate, player, 24, Theme.Text, TextAlignmentOptions.Center, "Player name");
+            var name = LiteralText(plate, player, 24, Theme.Text, TextAlignmentOptions.MidlineLeft, "Player name");
             name.fontStyle = FontStyles.Bold;
             TopSpan(name.rectTransform, 13, 13, 191, 32);
-            var deck = LiteralText(plate, CommanderLobbyStyle.DisplayLabel(s.deckName), 18, Theme.TextDim, TextAlignmentOptions.Center, "Deck name");
+            var deck = LiteralText(plate, CommanderLobbyStyle.DisplayLabel(s.deckName), 18, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Deck name");
             TopSpan(deck.rectTransform, 13, 13, 224, 26);
 
             var rule = Ui.Panel(plate, "Inlay seam", Theme.Steel, false);
@@ -403,13 +431,14 @@ namespace MTGFabric.UI
                 Theme.Hex(seatReady ? CommanderLobbyStyle.ReadyInlay : CommanderLobbyStyle.QuietInlay), false));
             TopSpan(chip.rectTransform, 13, s.bracket > 0 ? 72 : 13, 267, 30);
             var status = LiteralText(chip.transform, CommanderLobbyStyle.StatusLabel(state), 18,
-                seatReady ? readyInk : Theme.Hex(CommanderLobbyStyle.QuietInk), TextAlignmentOptions.Center, "Readiness");
+                seatReady ? readyInk : Theme.Hex(CommanderLobbyStyle.QuietInk), TextAlignmentOptions.Baseline, "Readiness");
             status.fontStyle = FontStyles.Bold;
-            Ui.Stretch(status.rectTransform, 4, 0, 4, 0);
+            // Both labels sit four units below the chip midpoint, regardless of their point sizes.
+            Ui.Stretch(status.rectTransform, 4, -4, 4, 4);
             if (s.bracket > 0)
             {
-                var bracket = LiteralText(plate, $"Est. B{s.bracket}", 16, Theme.TextDim, TextAlignmentOptions.MidlineRight, "Bracket estimate");
-                TopSpan(bracket.rectTransform, 145, 13, 267, 30);
+                var bracket = LiteralText(plate, $"Est. B{s.bracket}", 16, Theme.TextDim, TextAlignmentOptions.BaselineRight, "Bracket estimate");
+                TopSpan(bracket.rectTransform, 145, 13, 271, 30);
             }
         }
 
