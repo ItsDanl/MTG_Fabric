@@ -22,6 +22,7 @@ namespace MTGFabric.UI
         readonly RectTransform root, seats, decks, inviteRow;
         readonly TextMeshProUGUI title, sub, hint, inviteText;
         readonly Button readyButton, copyButton, startButton;
+        readonly LobbyChatView chat;
         readonly string repoRoot;
         readonly Func<string> invite;   // the host's invite code ("" while it's being made); null for players who joined
         readonly Action leave;
@@ -128,6 +129,7 @@ namespace MTGFabric.UI
             startButton.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
             Tooltip.Attach(startButton.GetComponent<Image>(), "<b>Start with the players here</b>\n<color=#C9CED8>Empty seats are left out. Without it, the game starts by itself when every seat is taken and everyone is ready.</color>");
             startButton.gameObject.SetActive(false);
+            chat = new LobbyChatView(root);
             root.gameObject.SetActive(false);
         }
 
@@ -135,6 +137,7 @@ namespace MTGFabric.UI
         public void Tick(GameSession s)
         {
             bool want = s != null && s.Lobby != null && s.State == null && s.FatalError == null;
+            chat.Tick(want ? s : null);
             if (!want)
             {
                 if (Visible) root.gameObject.SetActive(false);
@@ -150,6 +153,142 @@ namespace MTGFabric.UI
             inviteText.text = string.IsNullOrEmpty(code) ? "<color=#8A93A6>Preparing the invite code...</color>" : code;
             copyButton.interactable = !string.IsNullOrEmpty(code);
             if (!ReferenceEquals(s.Lobby, shown)) { shown = s.Lobby; Redraw(); }
+        }
+
+        // A small optional drawer keeps the existing seat and readiness layout intact.
+        sealed class LobbyChatView
+        {
+            readonly Button toggle, send;
+            readonly RectTransform panel;
+            readonly TMP_InputField draft;
+            readonly TextMeshProUGUI transcript, status;
+            readonly ScrollRect scroll;
+            GameSession session;
+            int revision = -1;
+
+            public LobbyChatView(RectTransform parent)
+            {
+                toggle = Ui.Button(parent, "Chat", Toggle, 18, "Lobby chat toggle");
+                Ui.Anchor(toggle.GetComponent<RectTransform>(), 0.79f, 0.75f, 0.96f, 0.83f);
+
+                panel = Ui.Round(Ui.Panel(parent, "Lobby chat", new Color(0.04f, 0.055f, 0.08f, 0.98f))).rectTransform;
+                Ui.Anchor(panel, 0.62f, 0.15f, 0.96f, 0.73f);
+                var column = Ui.Rect(panel, "Chat column");
+                Ui.Stretch(column, 12, 10, 12, 10);
+                Ui.VCol(column, 7, 0);
+                Ui.Size(Ui.Text(column, "Lobby chat", 22, Theme.Gold), -1, 26);
+                var history = Ui.Rect(column, "Chat history");
+                Ui.Size(history, -1, 44, -1, 1);
+                var rows = Ui.ScrollList(history, "Chat messages", out scroll);
+                Ui.Stretch(scroll.GetComponent<RectTransform>());
+                transcript = Ui.Text(rows, "", 16, Theme.Text);
+                transcript.richText = false;
+                transcript.parseCtrlCharacters = false;
+                transcript.overflowMode = TextOverflowModes.Overflow;
+
+                status = Ui.Text(column, "", 14, Theme.TextDim);
+                status.richText = false;
+                Ui.Size(status, -1, 21);
+                var composer = Ui.Rect(column, "Chat composer");
+                Ui.HRow(composer, 7, 0);
+                Ui.Size(composer, -1, 44);
+                var input = TMP_DefaultControls.CreateInputField(new TMP_DefaultControls.Resources());
+                input.name = "Lobby chat draft";
+                input.transform.SetParent(composer, false);
+                input.GetComponent<Image>().color = new Color(0.15f, 0.21f, 0.28f, 1);
+                Ui.Size(input.GetComponent<RectTransform>(), 0, 42, 1);
+                draft = input.GetComponent<TMP_InputField>();
+                draft.lineType = TMP_InputField.LineType.SingleLine;
+                draft.characterLimit = ProtocolParser.LobbyChatTextLimit;
+                draft.richText = false;
+                draft.textComponent.richText = false;
+                draft.textComponent.parseCtrlCharacters = false;
+                draft.textComponent.color = Theme.Text;
+                if (Theme.Body != null)
+                {
+                    draft.textComponent.font = Theme.Body;
+                    if (draft.placeholder is TMP_Text placeholderFont) placeholderFont.font = Theme.Body;
+                }
+                if (draft.placeholder is TMP_Text placeholder)
+                {
+                    placeholder.text = "Say something…";
+                    placeholder.color = Theme.TextDim;
+                }
+                draft.onValidateInput = (_, _, c) => c == '\\' || char.IsControl(c) || c == '\u2028' || c == '\u2029' ? '\0' : c;
+                draft.onSubmit.AddListener(_ => Submit());
+                send = Ui.Primary(Ui.Button(composer, "Send", Submit, 16, "Send lobby chat"));
+                Ui.Size(send, 78, 42);
+                SetVisible(false);
+                toggle.gameObject.SetActive(false);
+            }
+
+            public void Tick(GameSession active)
+            {
+                var current = active?.LobbyChatAvailable == true ? active : null;
+                if (session != current)
+                {
+                    session = current;
+                    revision = -1;
+                    SetVisible(false);
+                    draft.SetTextWithoutNotify("");
+                    transcript.text = "";
+                    status.text = "";
+                    toggle.gameObject.SetActive(current != null);
+                }
+                if (session == null || !panel.gameObject.activeSelf || revision == session.LobbyChatRevision) return;
+                Draw(scroll.verticalNormalizedPosition <= 0.03f);
+            }
+
+            void Toggle()
+            {
+                if (session == null || !session.LobbyChatAvailable) return;
+                bool opening = !panel.gameObject.activeSelf;
+                SetVisible(opening);
+                if (opening) Draw(true);
+            }
+
+            void SetVisible(bool visible)
+            {
+                if (!visible && draft.isFocused) draft.DeactivateInputField();
+                panel.gameObject.SetActive(visible);
+                Ui.SetLabel(toggle, visible ? "Close chat" : "Chat");
+            }
+
+            void Draw(bool scrollToEnd)
+            {
+                revision = session.LobbyChatRevision;
+                transcript.text = string.Join("\n", session.LobbyChat.Select(line => $"{line.name} (seat {line.seat}): {line.text}"));
+                if (scrollToEnd)
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
+                    scroll.verticalNormalizedPosition = 0;
+                }
+                draft.interactable = send.interactable = session.LobbyChatReady;
+                status.text = !session.LobbyChatReady ? "Connecting to lobby chat…" : session.LobbyChatStatus switch
+                {
+                    "invalid" => "Use one line of plain text without backslashes.",
+                    "rateLimited" => "Wait a moment before sending again.",
+                    _ => "",
+                };
+            }
+
+            void Submit()
+            {
+                if (session?.LobbyChatReady != true || !panel.gameObject.activeSelf) return;
+                string value = draft.text;
+                if (string.IsNullOrWhiteSpace(value)) return;
+                if (!ProtocolParser.TryLobbyChatText(value, ProtocolParser.LobbyChatTextLimit, out string normalized))
+                {
+                    status.text = "Use one line of plain text without backslashes.";
+                    return;
+                }
+                if (session.SendLobbyChat(normalized))
+                {
+                    draft.SetTextWithoutNotify("");
+                    status.text = "";
+                }
+                else status.text = "Could not send. Try again in a moment.";
+            }
         }
 
         List<string> MyDecks() =>

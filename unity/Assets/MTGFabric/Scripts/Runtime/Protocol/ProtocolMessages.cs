@@ -347,6 +347,26 @@ namespace MTGFabric.Protocol
         public int you;
         /// <summary>The host may start now: everyone present is ready (more players can still join until then).</summary>
         public bool canStart;
+        [Newtonsoft.Json.JsonIgnore] public int chatVersion;
+    }
+
+    public sealed class LobbyStartedMessage : ServerMessage { }
+
+    /// <summary>Invite-lobby chat is neither part of the game log nor a replayable message.</summary>
+    public abstract class PrivateLobbyChatMessage : ServerMessage { }
+
+    public sealed class LobbyChatAckMessage : PrivateLobbyChatMessage { }
+
+    public sealed class LobbyChatMessage : PrivateLobbyChatMessage
+    {
+        public int seat;
+        public string name, text;
+        internal bool CountedInTransport;
+    }
+
+    public sealed class LobbyChatStatusMessage : PrivateLobbyChatMessage
+    {
+        public string reason;
     }
 
     public sealed class LobbySeat

@@ -18,6 +18,16 @@ namespace MTGFabric.Game
     public sealed class GameSession
     {
         ForgeConnection connection;
+        const int LobbyChatHistoryLimit = 40;
+        readonly List<LobbyChatMessage> lobbyChat = new List<LobbyChatMessage>();
+        bool lobbyChatOptedIn, lobbyChatAcked, lobbyChatEnded;
+
+        public IReadOnlyList<LobbyChatMessage> LobbyChat { get; }
+        public int LobbyChatRevision { get; private set; }
+        public string LobbyChatStatus { get; private set; }
+        public bool LobbyChatAvailable => !lobbyChatEnded && State == null && IsConnected &&
+            Lobby?.chatVersion == ProtocolParser.LobbyChatVersion;
+        public bool LobbyChatReady => LobbyChatAvailable && lobbyChatAcked;
 
         public HelloMessage Hello { get; private set; }
         /// <summary>Keyword → Forge's reminder text, for explaining keywords on hover.</summary>
@@ -75,6 +85,7 @@ namespace MTGFabric.Game
         public GameSession(ForgeConnection connection)
         {
             this.connection = connection;
+            LobbyChat = lobbyChat.AsReadOnly();
         }
 
         public bool IsConnected => connection.Status == ConnectionStatus.Connected && FatalError == null;
@@ -95,6 +106,7 @@ namespace MTGFabric.Game
         {
             connection.Dispose();
             connection = newConnection;
+            EndLobbyChat();
             FatalError = null;
             AddHistory("[connection] reconnected");
         }
@@ -156,8 +168,9 @@ namespace MTGFabric.Game
                     }
                 }
                 if (!connection.Incoming.TryDequeue(out ServerMessage msg)) break;
+                connection.ReleaseLobbyChatFrame(msg);
                 var before = State;
-                if (msg != null) Latency.Applied(msg);
+                if (msg != null && msg is not PrivateLobbyChatMessage) Latency.Applied(msg);
                 Apply(msg);
                 changed = true;
                 if (msg is StateMessage applied)
@@ -175,6 +188,7 @@ namespace MTGFabric.Game
             if (connection.Status == ConnectionStatus.Closed && FatalError == null && GameOver == null && !HasUnread)
             {
                 FatalError = connection.CloseReason ?? "Disconnected from the Forge server.";
+                EndLobbyChat();
                 PendingRequest = null;
                 changed = true;
             }
@@ -214,6 +228,7 @@ namespace MTGFabric.Game
                     SendStops(notify: false); // part of this batch's single Changed
                     break;
                 case StateMessage s:
+                    EndLobbyChat();
                     foreach (var item in s.stack)
                     {
                         if (recentStack.TryGetValue(item.id, out var earlier) && item.source == null)
@@ -300,6 +315,34 @@ namespace MTGFabric.Game
                     break;
                 case LobbyMessage lobby:
                     Lobby = lobby;
+                    if (LobbyChatAvailable && !lobbyChatOptedIn)
+                        lobbyChatOptedIn = connection.SendPrivateLobbyChat(ProtocolParser.LobbyChatOptIn());
+                    break;
+                case LobbyChatAckMessage:
+                    if (LobbyChatAvailable && lobbyChatOptedIn && !lobbyChatAcked)
+                    {
+                        lobbyChatAcked = true;
+                        LobbyChatRevision++;
+                    }
+                    break;
+                case LobbyChatMessage chat:
+                    if (LobbyChatReady)
+                    {
+                        lobbyChat.Add(chat);
+                        if (lobbyChat.Count > LobbyChatHistoryLimit) lobbyChat.RemoveAt(0);
+                        if (chat.seat == Lobby.you) LobbyChatStatus = null;
+                        LobbyChatRevision++;
+                    }
+                    break;
+                case LobbyChatStatusMessage chatStatus:
+                    if (LobbyChatReady)
+                    {
+                        LobbyChatStatus = chatStatus.reason;
+                        LobbyChatRevision++;
+                    }
+                    break;
+                case LobbyStartedMessage:
+                    EndLobbyChat();
                     break;
                 case PresenceMessage presence:
                     Presence = presence;
@@ -324,6 +367,15 @@ namespace MTGFabric.Game
                     Log?.Invoke("Unknown message type '" + u.type + "' (ignored): " + u.Raw);
                     break;
             }
+        }
+
+        void EndLobbyChat()
+        {
+            if (lobbyChatEnded) return;
+            lobbyChatEnded = true;
+            lobbyChat.Clear();
+            LobbyChatStatus = null;
+            LobbyChatRevision++;
         }
 
         void AddHistory(string line)
@@ -420,6 +472,11 @@ namespace MTGFabric.Game
         public bool SendLobbyDeck(string deckText, string deckName, string commander, int bracket = 0) => Send(ProtocolParser.LobbyDeck(deckText, deckName, commander, bracket));
         public bool SendReady(bool ready) => Send(ProtocolParser.Ready(ready));
         public bool SendLobbyStart() => Send(ProtocolParser.LobbyStart());
+
+        // Do not use Send(): its verbose action log must never include chat text.
+        public bool SendLobbyChat(string text) => LobbyChatReady &&
+            ProtocolParser.TryLobbyChatText(text, ProtocolParser.LobbyChatTextLimit, out string normalized) &&
+            connection.SendPrivateLobbyChat(ProtocolParser.LobbyChatSend(normalized));
 
         /// <summary>Who is at the table and who is away (null until the server says).</summary>
         public PresenceMessage Presence { get; private set; }
