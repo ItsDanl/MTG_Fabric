@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -41,7 +42,12 @@ namespace MTGFabric.Protocol
             JObject json;
             try
             {
-                json = JObject.Parse(line, UniqueProperties);
+                using var input = new StringReader(line);
+                using var reader = new JsonTextReader(input) { DateParseHandling = DateParseHandling.None };
+                json = JObject.Load(reader, UniqueProperties);
+                // Match JObject.Parse's full-document check and trailing-comment behavior.
+                // JsonTextReader rejects another root or any other trailing content.
+                while (reader.Read()) { }
             }
             catch (JsonException)
             {
@@ -95,8 +101,13 @@ namespace MTGFabric.Protocol
                     break;
                 case "devBoard": msg = json.ToObject<DevBoardMessage>(Serializer); break;
                 case "presence": msg = json.ToObject<PresenceMessage>(Serializer); break;
-                case "message":
                 case "error":
+                    var error = json.ToObject<NoticeMessage>(Serializer);
+                    // Never coerce a string, number, or differently cased field into a terminal marker.
+                    error.lobbyClosed = json["lobbyClosed"]?.Type == JTokenType.Boolean && (bool)json["lobbyClosed"];
+                    msg = error;
+                    break;
+                case "message":
                 case "alertUser":
                 case "flashIncorrectAction":
                 case "afterGameEnd":

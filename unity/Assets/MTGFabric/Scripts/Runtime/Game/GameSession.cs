@@ -293,7 +293,11 @@ namespace MTGFabric.Game
                         case "alertUser": AlertUser?.Invoke(); break;
                         case "message":
                         case "error":
-                            if (n.type == "error") LastError = n;
+                            if (n.type == "error")
+                            {
+                                if (n.lobbyClosed) EndLobbyChat();
+                                LastError = n;
+                            }
                             AddHistory((n.type == "error" ? "Error: " : "") + n.message);
                             Notice?.Invoke(n);
                             break;
