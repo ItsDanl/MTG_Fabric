@@ -353,7 +353,10 @@ namespace MTGFabric.Protocol
     public sealed class LobbyStartedMessage : ServerMessage { }
 
     /// <summary>Invite-lobby chat is neither part of the game log nor a replayable message.</summary>
-    public abstract class PrivateLobbyChatMessage : ServerMessage { }
+    public abstract class PrivateLobbyChatMessage : ServerMessage
+    {
+        internal bool CountedInTransport;
+    }
 
     public sealed class LobbyChatAckMessage : PrivateLobbyChatMessage { }
 
@@ -361,7 +364,6 @@ namespace MTGFabric.Protocol
     {
         public int seat;
         public string name, text;
-        internal bool CountedInTransport;
     }
 
     public sealed class LobbyChatStatusMessage : PrivateLobbyChatMessage

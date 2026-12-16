@@ -26,7 +26,9 @@ namespace MTGFabric.Game
         public int LobbyChatRevision { get; private set; }
         public string LobbyChatStatus { get; private set; }
         public bool LobbyChatAvailable => !lobbyChatEnded && State == null && IsConnected &&
-            Lobby?.chatVersion == ProtocolParser.LobbyChatVersion;
+            Hello?.protocolVersion == ProtocolParser.SupportedProtocolVersion &&
+            Lobby?.chatVersion == ProtocolParser.LobbyChatVersion && Lobby.you > 0 &&
+            Lobby.seats?.Any(seat => seat != null && seat.seat == Lobby.you && seat.connected && !seat.ai) == true;
         public bool LobbyChatReady => LobbyChatAvailable && lobbyChatAcked;
 
         public HelloMessage Hello { get; private set; }
@@ -218,6 +220,7 @@ namespace MTGFabric.Game
                     if (h.protocolVersion != ProtocolParser.SupportedProtocolVersion)
                         FatalError = "The Forge server speaks protocol version " + h.protocolVersion +
                                      ", but this client understands version " + ProtocolParser.SupportedProtocolVersion + ".";
+                    TryOptInToLobbyChat();
                     break;
                 case OpenViewMessage ov:
                     MyPlayerIds.Clear();
@@ -315,8 +318,8 @@ namespace MTGFabric.Game
                     break;
                 case LobbyMessage lobby:
                     Lobby = lobby;
-                    if (LobbyChatAvailable && !lobbyChatOptedIn)
-                        lobbyChatOptedIn = connection.SendPrivateLobbyChat(ProtocolParser.LobbyChatOptIn());
+                    if (lobbyChatOptedIn && !LobbyChatAvailable) EndLobbyChat();
+                    else TryOptInToLobbyChat();
                     break;
                 case LobbyChatAckMessage:
                     if (LobbyChatAvailable && lobbyChatOptedIn && !lobbyChatAcked)
@@ -367,6 +370,13 @@ namespace MTGFabric.Game
                     Log?.Invoke("Unknown message type '" + u.type + "' (ignored): " + u.Raw);
                     break;
             }
+        }
+
+        void TryOptInToLobbyChat()
+        {
+            // Require both frames, not a particular delivery order. The roster seat is not Hello's socket number.
+            if (!lobbyChatOptedIn && LobbyChatAvailable)
+                lobbyChatOptedIn = connection.SendLobbyChatOptIn();
         }
 
         void EndLobbyChat()

@@ -23,6 +23,12 @@ namespace MTGFabric.Protocol
         internal static bool IsPrivateLobbyChatType(string type) =>
             type != null && type.StartsWith("lobbyChat", StringComparison.OrdinalIgnoreCase);
 
+        // Reject ambiguity before classifying a frame as ordinary or eligible for raw logging.
+        static readonly JsonLoadSettings UniqueProperties = new JsonLoadSettings
+        {
+            DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error,
+        };
+
         static readonly JsonSerializer Serializer = JsonSerializer.Create(new JsonSerializerSettings
         {
             MissingMemberHandling = MissingMemberHandling.Ignore, // new fields from the server must not break old clients
@@ -35,13 +41,16 @@ namespace MTGFabric.Protocol
             JObject json;
             try
             {
-                json = JObject.Parse(line);
+                json = JObject.Parse(line, UniqueProperties);
             }
             catch (JsonException)
             {
                 throw new FormatException("Not valid protocol JSON.");
             }
 
+            foreach (var property in json.Properties())
+                if (property.Name != "type" && property.Name.Equals("type", StringComparison.OrdinalIgnoreCase))
+                    throw new FormatException("Protocol message has an ambiguous type.");
             string type = json["type"]?.Type == JTokenType.String ? (string)json["type"] : null;
             if (string.IsNullOrEmpty(type)) throw new FormatException("Protocol message has no type.");
 

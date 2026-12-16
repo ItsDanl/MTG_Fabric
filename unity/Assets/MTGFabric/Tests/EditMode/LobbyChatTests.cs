@@ -16,15 +16,18 @@ namespace MTGFabric.Tests
     public class LobbyChatTests
     {
         const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-        const string Advertisement = "{\"type\":\"lobby\",\"you\":1,\"chatVersion\":1,\"seats\":[]}";
+        const string Hello = "{\"type\":\"hello\",\"protocolVersion\":2,\"gameType\":\"Commander\",\"seat\":7}";
+        const string Advertisement = "{\"type\":\"lobby\",\"you\":1,\"chatVersion\":1,\"seats\":[{\"seat\":1,\"connected\":true}]}";
         const string Acknowledgement = "{\"type\":\"lobbyChatAck\",\"version\":1}";
+        const string Invalid = "{\"type\":\"lobbyChatStatus\",\"reason\":\"invalid\"}";
+        const string RateLimited = "{\"type\":\"lobbyChatStatus\",\"reason\":\"rateLimited\"}";
         const string Receipt = "{\"type\":\"lobbyChat\",\"seat\":2,\"name\":\"Ada\",\"text\":\"synthetic private text\"}";
 
         [Test]
         public void V2AdvertisementAndNegotiationRequireExactVersion()
         {
             Assert.AreEqual(1, ((LobbyMessage)ProtocolParser.Parse(Advertisement)).chatVersion);
-            Assert.AreEqual(0, ((LobbyMessage)ProtocolParser.Parse(Advertisement.Replace(":1,\"seats\"", ":\"1\",\"seats\""))).chatVersion);
+            Assert.AreEqual(0, ((LobbyMessage)ProtocolParser.Parse(Advertisement.Replace("\"chatVersion\":1", "\"chatVersion\":\"1\""))).chatVersion);
             Assert.IsInstanceOf<LobbyChatAckMessage>(ProtocolParser.Parse(Acknowledgement));
             Assert.IsNull(ProtocolParser.Parse(Acknowledgement.Replace(":1", ":2")));
             Assert.IsNull(ProtocolParser.Parse(Acknowledgement.Replace(":1", ":\"1\"")));
@@ -71,6 +74,7 @@ namespace MTGFabric.Tests
             var session = new GameSession(connection);
             var playerLog = new List<string>();
             session.Log += playerLog.Add;
+            Apply(session, Hello);
             Apply(session, Advertisement);
             Apply(session, Acknowledgement);
             Assert.IsTrue(session.SendLobbyChat("synthetic outgoing private text"));
@@ -88,11 +92,11 @@ namespace MTGFabric.Tests
         [Test]
         public void TransportDoesNotLogValidUnknownOrUnreadablePrivateIncomingPayloads()
         {
-            using var connection = SimulatedConnection(ConnectionStatus.Connecting);
+            using var connection = SimulatedConnection(ConnectionStatus.Connecting, awaitingAcknowledgement: true);
             var raw = new List<string>();
             connection.RawLog = raw.Add;
             const string ordinary = "{\"type\":\"state\",\"turn\":1}";
-            string frames = Receipt + "\n" +
+            string frames = Acknowledgement + "\n" + Receipt + "\n" +
                 "{\"type\":\"lobbyChatFuture\",\"text\":\"synthetic future private text\"}\n" +
                 "{\"type\":\"lobbyChat\",\"text\":\"synthetic malformed private text\" STOP}\n" + ordinary + "\n";
             using var wire = new MemoryStream(Encoding.UTF8.GetBytes(frames));
@@ -101,27 +105,60 @@ namespace MTGFabric.Tests
             Assert.IsTrue(writer.Join(2000));
             CollectionAssert.AreEqual(new[] { "< " + ordinary }, raw);
             var delivered = connection.Incoming.ToArray();
-            Assert.AreEqual(2, delivered.Length);
-            Assert.IsInstanceOf<LobbyChatMessage>(delivered[0]);
-            Assert.IsNull(delivered[0].Raw);
-            Assert.IsInstanceOf<StateMessage>(delivered[1]);
+            Assert.AreEqual(3, delivered.Length);
+            Assert.IsInstanceOf<LobbyChatAckMessage>(delivered[0]);
+            Assert.IsInstanceOf<LobbyChatMessage>(delivered[1]);
+            Assert.IsNull(delivered[1].Raw);
+            Assert.IsInstanceOf<StateMessage>(delivered[2]);
             StringAssert.DoesNotContain("private text", string.Join("\n", connection.Diagnostics));
             StringAssert.Contains("Ignored an unreadable protocol message.", string.Join("\n", connection.Diagnostics));
         }
 
         [Test]
-        public void UnreadPrivateReceiptsAreBoundedButOrdinaryIncomingFramesStillPass()
+        public void AmbiguousFramesNeverReachRawLoggingOrTheGame()
         {
             using var connection = SimulatedConnection(ConnectionStatus.Connecting);
-            byte[] bytes = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat(Receipt + "\n", 30)) +
+            var raw = new List<string>();
+            connection.RawLog = raw.Add;
+            const string ordinary = "{\"type\":\"state\",\"turn\":1}";
+            RunMemoryReader(connection,
+                "{\"type\":\"lobbyChat\",\"text\":\"synthetic ambiguous label\",\"type\":\"state\"}\n" +
+                "{\"Type\":\"lobbyChat\",\"text\":\"synthetic alternate label\",\"type\":\"state\"}\n" +
+                ordinary + "\n");
+            CollectionAssert.AreEqual(new[] { "< " + ordinary }, raw);
+            Assert.That(connection.Incoming.Count, Is.EqualTo(1));
+            Assert.IsInstanceOf<StateMessage>(connection.Incoming.Single());
+            Assert.That(connection.Diagnostics.Count(line => line == "Ignored an unreadable protocol message."), Is.EqualTo(2));
+            StringAssert.DoesNotContain("synthetic", string.Join("\n", connection.Diagnostics));
+        }
+
+        [Test]
+        public void UnreadBurstCannotDisplaceFirstExactAckOrOrdinaryIncomingFrames()
+        {
+            using var connection = SimulatedConnection(ConnectionStatus.Connecting, awaitingAcknowledgement: true);
+            RunMemoryReader(connection,
+                string.Concat(Enumerable.Repeat(Invalid + "\n" + Receipt + "\n", 24)) +
+                Acknowledgement.Replace(":1", ":2") + "\n" + Acknowledgement + "\n" + Invalid + "\n" +
+                string.Concat(Enumerable.Repeat(Acknowledgement + "\n" + RateLimited + "\n" + Receipt + "\n", 30)) +
+                "{\"type\":\"lobbyStart\"}\n" + Acknowledgement + "\n" + Invalid + "\n" + Receipt + "\n" +
                 "{\"type\":\"state\",\"turn\":1}\n");
-            using var wire = new MemoryStream(bytes);
-            typeof(ForgeConnection).GetMethod("ReadProtocol", PrivateInstance).Invoke(connection, new object[] { wire, null });
-            var writer = (Thread)typeof(ForgeConnection).GetField("writer", PrivateInstance).GetValue(connection);
-            Assert.IsTrue(writer.Join(2000));
             var delivered = connection.Incoming.ToArray();
+            Assert.IsInstanceOf<LobbyChatAckMessage>(delivered[0], "first exact admitted ACK owns an independent slot");
+            Assert.AreEqual(1, delivered.OfType<LobbyChatAckMessage>().Count());
+            Assert.AreEqual("invalid", delivered.OfType<LobbyChatStatusMessage>().Single().reason, "first unread status wins");
+            Assert.IsInstanceOf<LobbyChatStatusMessage>(delivered[1]);
             Assert.AreEqual(16, delivered.OfType<LobbyChatMessage>().Count());
+            Assert.IsInstanceOf<LobbyStartedMessage>(delivered[18]);
             Assert.IsInstanceOf<StateMessage>(delivered.Last());
+            Assert.That(delivered.Length, Is.EqualTo(20));
+        }
+
+        [Test]
+        public void UnsolicitedAckCannotMakeAnUnrequestedTransportReceiveChat()
+        {
+            using var connection = SimulatedConnection(ConnectionStatus.Connecting);
+            RunMemoryReader(connection, Acknowledgement + "\n" + Receipt + "\n" + Invalid + "\n");
+            Assert.IsEmpty(connection.Incoming);
         }
 
         [Test]
@@ -137,9 +174,12 @@ namespace MTGFabric.Tests
             Assert.That(Outgoing(connection).Count, Is.Zero);
             Assert.IsEmpty(session.LobbyChat);
             Apply(session, Advertisement);
+            Apply(session, Acknowledgement);
+            Assert.That(Outgoing(connection).Count, Is.Zero, "advertisement can precede Hello without opening chat");
+            Apply(session, Hello);
             Apply(session, Advertisement);
             Apply(session, Receipt);
-            Assert.That(Outgoing(connection).Count, Is.EqualTo(1), "only one opt-in");
+            Assert.That(Outgoing(connection).Count, Is.EqualTo(1), "one opt-in once both frames are valid");
             Assert.IsEmpty(session.LobbyChat);
             Assert.IsFalse(session.SendLobbyChat("not yet acknowledged"));
             Apply(session, Acknowledgement);
@@ -149,10 +189,33 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void RequiresV2HelloAndTheCurrentAdmittedHumanRosterSeat()
+        {
+            using var badVersionLink = SimulatedConnection(ConnectionStatus.Connected);
+            var badVersion = new GameSession(badVersionLink);
+            Apply(badVersion, Hello.Replace("protocolVersion\":2", "protocolVersion\":9"));
+            Apply(badVersion, Advertisement);
+            Assert.That(Outgoing(badVersionLink).Count, Is.Zero);
+            Assert.IsFalse(badVersion.LobbyChatAvailable);
+
+            using var waitingLink = SimulatedConnection(ConnectionStatus.Connected);
+            var waiting = new GameSession(waitingLink);
+            Apply(waiting, Hello);
+            Apply(waiting, Advertisement.Replace("\"connected\":true", "\"connected\":false"));
+            Apply(waiting, Advertisement.Replace("\"connected\":true", "\"connected\":true,\"ai\":true"));
+            Assert.That(Outgoing(waitingLink).Count, Is.Zero);
+            Assert.IsFalse(waiting.LobbyChatAvailable);
+            Apply(waiting, Advertisement);
+            Assert.That(Outgoing(waitingLink).Count, Is.EqualTo(1), "roster seat 1 need not match wire Hello's attempt identifier 7");
+            Assert.IsTrue(waiting.LobbyChatAvailable);
+        }
+
+        [Test]
         public void AcceptedHistoryIsBoundedAndLobbyStartDiscardsItPermanently()
         {
             using var connection = SimulatedConnection(ConnectionStatus.Connected);
             var session = new GameSession(connection);
+            Apply(session, Hello);
             Apply(session, Advertisement);
             Apply(session, Acknowledgement);
             for (int n = 0; n < 45; n++) Apply(session, Receipt.Replace("synthetic private text", "message " + n));
@@ -176,6 +239,7 @@ namespace MTGFabric.Tests
         {
             using var connection = SimulatedConnection(ConnectionStatus.Connected);
             var session = new GameSession(connection);
+            Apply(session, Hello);
             Apply(session, Advertisement);
             Apply(session, Acknowledgement);
             Assert.IsFalse(session.SendLobbyChat(@"literal\u0000"));
@@ -185,11 +249,21 @@ namespace MTGFabric.Tests
             Assert.That(Outgoing(connection).Count, Is.EqualTo(17));
         }
 
-        static ForgeConnection SimulatedConnection(ConnectionStatus state)
+        static ForgeConnection SimulatedConnection(ConnectionStatus state, bool awaitingAcknowledgement = false)
         {
             var connection = new ForgeConnection();
             typeof(ForgeConnection).GetField("status", PrivateInstance).SetValue(connection, state);
+            if (awaitingAcknowledgement)
+                typeof(ForgeConnection).GetField("lobbyAckState", PrivateInstance).SetValue(connection, 1);
             return connection;
+        }
+
+        static void RunMemoryReader(ForgeConnection connection, string frames)
+        {
+            using var wire = new MemoryStream(Encoding.UTF8.GetBytes(frames));
+            typeof(ForgeConnection).GetMethod("ReadProtocol", PrivateInstance).Invoke(connection, new object[] { wire, null });
+            var writer = (Thread)typeof(ForgeConnection).GetField("writer", PrivateInstance).GetValue(connection);
+            Assert.IsTrue(writer.Join(2000));
         }
 
         static BlockingCollection<(string line, bool privateLobby)> Outgoing(ForgeConnection connection) =>
