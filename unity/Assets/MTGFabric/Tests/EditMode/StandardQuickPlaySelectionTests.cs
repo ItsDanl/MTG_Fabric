@@ -64,6 +64,24 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void DisplayNamesCannotTurnLiteralEscapesIntoAdditionalLines()
+        {
+            var selection = new StandardQuickPlaySelection();
+            selection.Refresh(new[]
+            {
+                new Deck(@"First\nSecond", FakePath("literal-newline.txt")),
+                new Deck(@"First\u000ASecond", FakePath("literal-unicode.txt")),
+                new Deck("First\u2028Second", FakePath("line-separator.txt")),
+                new Deck("First\u2029Second", FakePath("paragraph-separator.txt")),
+                Forests,
+            });
+            CollectionAssert.AreEqual(new[] { "Forests" }, selection.Decks.Select(deck => deck.Name));
+            Assert.IsFalse(selection.Select(Seat.Human, FakePath("literal-newline.txt")));
+            Assert.IsFalse(selection.Select(Seat.Ai, FakePath("literal-unicode.txt")));
+            Assert.IsTrue(selection.Select(Seat.Human, Forests.Path));
+        }
+
+        [Test]
         public void RefreshRetainsCurrentRowsAndClearsOnlyTheSelectionThatWasRemoved()
         {
             var selection = Ready();
