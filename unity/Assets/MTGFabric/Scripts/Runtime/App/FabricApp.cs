@@ -481,6 +481,13 @@ namespace MTGFabric.App
             if (PrintingPicker.IsOpen || CardDetails.IsOpen) return; // they handle Esc themselves
             if (table.RequestOpen) return;
             if (Ui.Typing()) return;
+            // Settings or the auto-pass page is open: Enter or Space there (say, just after Enter left its search box,
+            // when no field has focus any more) must not pass priority or press OK behind it. Esc closes the page.
+            if (table.PageOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) table.Cancel();
+                return;
+            }
             // P over a card: choose the art you want to see for it (saved, used everywhere).
             if (Input.GetKeyDown(KeyCode.P) && table.HoveredCardName != null) { PrintingPicker.Show(canvas.transform, table.HoveredCardName); return; }
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);

@@ -172,6 +172,8 @@ namespace MTGFabric.UI
         }
 
         public bool RequestOpen => requestDialog.IsOpen;
+        /// <summary>A page over the table (Settings, auto-pass options): it owns the keyboard, only Esc and F1 reach the game.</summary>
+        public bool PageOpen => (gameSettings != null && gameSettings.IsOpen) || (yieldOptions != null && yieldOptions.IsOpen);
 
         /// <summary>Set by the app: opens the Esc menu (what Esc does when there's nothing to cancel or close).</summary>
         public System.Action OpenMenu;
