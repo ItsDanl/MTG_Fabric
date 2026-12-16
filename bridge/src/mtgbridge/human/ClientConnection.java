@@ -184,7 +184,7 @@ public class ClientConnection {
                 try {
                     msg = JsonParser.parseString(line).getAsJsonObject();
                 } catch (Exception e) {
-                    System.out.println("[" + label + "] ignoring bad JSON: " + line);
+                    System.out.println("[" + label + "] ignoring bad JSON"); // May contain a partial join or lobby deck.
                     continue;
                 }
                 String type = msg.has("type") ? msg.get("type").getAsString() : "";
