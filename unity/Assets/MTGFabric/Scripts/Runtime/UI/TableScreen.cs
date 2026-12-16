@@ -63,7 +63,7 @@ namespace MTGFabric.UI
         readonly Dictionary<int, CardState> portraits = new Dictionary<int, CardState>();
         TextMeshProUGUI promptText;
         Button okButton, cancelButton, resolveAllButton, payLifeButton;
-        TextMeshProUGUI primaryActionLabel;
+        TextMeshProUGUI primaryActionLabel, secondaryActionLabel;
         Image okGlow;
         RectTransform yieldPill;
         TextMeshProUGUI yieldPillText;
@@ -342,9 +342,10 @@ namespace MTGFabric.UI
                 else if (string.Equals(session.Buttons.cancel.label?.Trim(), "End Turn", System.StringComparison.OrdinalIgnoreCase)) AskEndTurn(); // easy to hit by mistake: ask first
                 else if (cancelButton.GetComponent<ButtonJuice>()?.Waiting == true) return; // a double click
                 else if (session.PressCancel()) { questionWhenSent = session.QuestionVersion; cancelButton.GetComponent<ButtonJuice>()?.Sent(); }
-            }, 16, "Cancel");
-            Ui.Size(cancelButton, -1, 40);
+            }, NormalTurnType, "Cancel");
+            Ui.Size(cancelButton, -1, TurnButtonHeight);
             Ui.TableAction(cancelButton, false);
+            secondaryActionLabel = cancelButton.GetComponentInChildren<TextMeshProUGUI>();
             okButton = Ui.TableAction(Ui.Button(actions, "OK", () => { if (okButton.GetComponent<ButtonJuice>()?.Waiting == true) return; if (session.PressOk()) { questionWhenSent = session.QuestionVersion; okButton.GetComponent<ButtonJuice>()?.Sent(); } }, 25, "OK"), true);
             Ui.Size(okButton, -1, 68);
             var actionLabel = primaryActionLabel = okButton.GetComponentInChildren<TextMeshProUGUI>();
@@ -1589,6 +1590,7 @@ namespace MTGFabric.UI
             var st = session.State;
             bool priority = (p?.message ?? "").StartsWith("Priority:") && b.ok.enabled;
             resolveAllButton.gameObject.SetActive(live && priority && st != null && st.stack.Count >= 2);
+            RefreshPriorityFinish(priority, gold, b.cancel.label);
             string y = st?.yield;
             yieldPill.gameObject.SetActive(live && y != null);
             if (y != null)
@@ -1597,6 +1599,59 @@ namespace MTGFabric.UI
                 yieldPillText.text = Icons.Game(Icons.Hourglass) + "  " + (y == "turn" ? (myTurn ? "Ending your turn" : "Passing this turn")
                     : y == "stack" ? "Passing priority on the stack" : "Passing to your stop") + "   <color=#8A93A6>×</color>";
             }
+        }
+
+        const float NormalTurnType = 16, LargerTurnType = 22, TurnButtonHeight = 40;
+        bool brushedPass;
+        string fittedTurnCopy;
+
+        // Only a live priority stop gets the pair. The smaller key is also Cancel, Undo, Mulligan,
+        // Clear blocks, etc.; only Forge's actual turn shortcut may borrow the larger setting.
+        static (bool brushed, bool turn) PriorityFinish(bool focus, bool priority, bool gold,
+            bool okEnabled, bool cancelEnabled, string command)
+        {
+            if (!focus || !priority || !okEnabled) return default;
+            return (!gold, cancelEnabled && string.Equals(command?.Trim(), "End Turn", System.StringComparison.OrdinalIgnoreCase));
+        }
+
+        void RefreshPriorityFinish(bool priority, bool gold, string command)
+        {
+            var (brushed, turn) = PriorityFinish(QuietCommanderActions, priority, gold,
+                okButton.IsInteractable(), cancelButton.IsInteractable(), command);
+            string copy = turn ? secondaryActionLabel.text : null;
+            if (brushedPass == brushed && fittedTurnCopy == copy) return;
+            brushedPass = brushed;
+            fittedTurnCopy = copy;
+            PaintPriorityPair(okButton.GetComponent<Image>(), secondaryActionLabel, brushed, turn);
+        }
+
+        static void PaintPriorityPair(Image primary, TextMeshProUGUI secondary, bool brushed, bool turn)
+        {
+            // A matte panel inside the routine Pass key, behind the lettering. Leave the decision
+            // gold, selected/disabled tints, hover, press feedback and both hit rectangles alone.
+            if (brushed)
+            {
+                var grain = CommanderUiMaterial.Apply(primary, inset: 9);
+                if (grain != null) grain.color = new Color(1, 1, 1, 0.10f);
+            }
+            else CommanderUiMaterial.Clear(primary);
+
+            if (turn)
+            {
+                // Alegreya Sans at natural pair spacing. Check the complete local or remote wording
+                // before using the wider insets; the fixed-height slot can be measured before layout.
+                secondary.fontSize = LargerTurnType;
+                secondary.characterSpacing = 0;
+                var ink = secondary.GetPreferredValues(secondary.text, 8192, 8192);
+                if (ink.x > 0 && ink.y > 0 && ink.x + 36 <= ActionWidth && ink.y + 12 <= TurnButtonHeight)
+                {
+                    Ui.Stretch(secondary.rectTransform, 14, 4, 14, 6);
+                    return;
+                }
+            }
+            secondary.fontSize = NormalTurnType;
+            secondary.characterSpacing = 1;
+            Ui.Stretch(secondary.rectTransform, 6, 2, 6, 2);
         }
 
         const float NormalActionType = 25, LargerActionType = 29;
