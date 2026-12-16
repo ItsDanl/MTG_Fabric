@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using Newtonsoft.Json.Linq;
 
 namespace MTGFabric.Campaign
@@ -79,7 +80,7 @@ namespace MTGFabric.Campaign
         readonly Dictionary<string, LineLink> links = new Dictionary<string, LineLink>(); // hero id → link
 
         CampaignHost(int port, string joinCode, string hostName, string contentRoot, string savePath, string catalogRoot,
-            RunState resume, string difficulty)
+            RunState resume, string difficulty, IPAddress bindAddress)
         {
             this.joinCode = joinCode;
             this.savePath = savePath;
@@ -87,7 +88,7 @@ namespace MTGFabric.Campaign
             this.catalogRoot = catalogRoot;
             Run = resume ?? new RunState { seed = Environment.TickCount, difficulty = difficulty };
             MyHeroId = Run.heroes.FirstOrDefault(h => !h.ai)?.id ?? NewHero(hostName).id;
-            listener = new LobbyListener(port);
+            listener = new LobbyListener(port, bindAddress);
         }
 
         /// <summary>
@@ -95,7 +96,7 @@ namespace MTGFabric.Campaign
         /// operation, so no other cooperating app instance can host it at the same time.
         /// </summary>
         public static CampaignHost OpenSlot(int port, string campaignDirectory, RunCheckpoint selected,
-            string newJoinCode, string hostName, string contentRoot, string difficulty = "Medium")
+            string newJoinCode, string hostName, string contentRoot, string difficulty = "Medium", IPAddress bindAddress = null)
         {
             string root = Path.GetFullPath(campaignDirectory);
             string path;
@@ -118,7 +119,7 @@ namespace MTGFabric.Campaign
                     || !string.Equals(confirmedPath, path, StringComparison.Ordinal))) throw ResumeChanged();
 
                 string code = string.IsNullOrEmpty(saved?.joinCode) ? newJoinCode : saved.joinCode;
-                host = new CampaignHost(port, code, hostName, contentRoot, path, root, saved, difficulty);
+                host = new CampaignHost(port, code, hostName, contentRoot, path, root, saved, difficulty, bindAddress);
                 host.saveLease = lease;
                 lease = null; // ownership moved to the host
                 host.Run.joinCode = code;

@@ -69,7 +69,7 @@ namespace MTGFabric.Tests
                     port = ((IPEndPoint)probe.LocalEndpoint).Port;
                 }
                 finally { probe.Stop(); }
-                try { return CampaignHost.OpenSlot(port, folder, selected, code, "Ana", folder); }
+                try { return CampaignHost.OpenSlot(port, folder, selected, code, "Ana", folder, bindAddress: IPAddress.Loopback); }
                 catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse) { last = e; }
             }
             throw new InvalidOperationException("Could not bind the test campaign host.", last);

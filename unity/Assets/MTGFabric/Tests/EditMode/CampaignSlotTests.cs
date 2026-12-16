@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using MTGFabric.Campaign;
 using NUnit.Framework;
@@ -32,7 +33,7 @@ namespace MTGFabric.Tests
         }
 
         CampaignHost Host(RunCheckpoint selected = null, string code = "new-code", string name = "New Host") =>
-            CampaignHost.OpenSlot(0, root, selected, code, name, null, "Hard");
+            CampaignHost.OpenSlot(0, root, selected, code, name, null, "Hard", bindAddress: IPAddress.Loopback);
 
         RunCheckpoint Read(string id) => RunCatalog.Discover(root).Checkpoints.Single(c => c.Id == id);
 
@@ -212,7 +213,7 @@ namespace MTGFabric.Tests
             var selected = Read(RunCatalog.LegacyId);
             Assert.Throws<ArgumentOutOfRangeException>(() =>
             {
-                using var refused = CampaignHost.OpenSlot(-1, root, selected, "unused", "Host", null);
+                using var refused = CampaignHost.OpenSlot(-1, root, selected, "unused", "Host", null, bindAddress: IPAddress.Loopback);
             });
             using var host = Host(selected);
             Assert.AreEqual("legacy-code", host.Run.joinCode);

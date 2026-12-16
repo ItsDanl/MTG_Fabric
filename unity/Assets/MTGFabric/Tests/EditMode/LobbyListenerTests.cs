@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Threading;
 using MTGFabric.Campaign;
 using NUnit.Framework;
@@ -12,15 +13,13 @@ namespace MTGFabric.Tests
         [Test, Timeout(10000)]
         public void ClosingTheHostClosesConnectionsNobodyTook()
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-
-            var host = new LobbyListener(port);
+            using var host = new LobbyListener(0, IPAddress.Loopback);
+            var socket = (TcpListener)typeof(LobbyListener).GetField("listener", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(host);
+            var endpoint = (IPEndPoint)socket.LocalEndpoint;
+            Assert.AreEqual(IPAddress.Loopback, endpoint.Address, "test listener must not bind other interfaces");
             using (var guest = new TcpClient())
             {
-                guest.Connect(IPAddress.Loopback, port);
+                guest.Connect(IPAddress.Loopback, endpoint.Port);
                 for (int i = 0; i < 100 && host.NewLinks.IsEmpty; i++) Thread.Sleep(20);
                 Assert.IsFalse(host.NewLinks.IsEmpty, "accepted");
                 host.Dispose();

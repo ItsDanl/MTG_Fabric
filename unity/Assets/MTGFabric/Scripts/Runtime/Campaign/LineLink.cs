@@ -122,9 +122,9 @@ namespace MTGFabric.Campaign
         readonly TcpListener listener;
         volatile bool running = true;
 
-        public LobbyListener(int port)
+        public LobbyListener(int port, IPAddress bindAddress = null)
         {
-            listener = new TcpListener(IPAddress.Any, port); // other computers too (the invite code says where)
+            listener = new TcpListener(bindAddress ?? IPAddress.Any, port); // default lets friends on other computers join
             listener.Start();
             new Thread(AcceptLoop) { IsBackground = true, Name = "lobby-accept" }.Start();
         }
