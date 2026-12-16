@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using MTGFabric.Engine;
 using MTGFabric.Protocol;
 using NUnit.Framework;
@@ -157,6 +160,30 @@ namespace MTGFabric.Tests
             Call(child, "Cancel", false);
             Assert.Throws<OperationCanceledException>(() => Call(child, "Open", new object[] { null }));
             Assert.That(Child.GetField("process", Private).GetValue(child), Is.Null);
+        }
+
+        [Test]
+        public void ShutdownWaitsForOwnedReaderSignalsWithoutAMainThreadContinuation()
+        {
+            var finishing = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var workers = new List<Task<bool>> { Task.FromResult(true), finishing.Task };
+            var reader = new Thread(() => finishing.SetResult(true)) { IsBackground = true };
+            reader.Start();
+            Assert.That(Call(null, "WaitForCleanup", workers, 2000), Is.True);
+            Assert.That(workers, Is.Empty);
+            Assert.That(Call(null, "WaitForCleanup", workers, 0), Is.True, "OnDestroy may follow OnApplicationQuit");
+        }
+
+        [Test]
+        public void ExpiredBudgetOrIncompleteDeletionIsNotReportedAsClean()
+        {
+            var stalled = new TaskCompletionSource<bool>();
+            var workers = new List<Task<bool>> { Task.FromResult(true), stalled.Task };
+            Assert.That(Call(null, "WaitForCleanup", workers, 0), Is.False);
+            Assert.That(workers, Is.Empty);
+            workers.Add(Task.FromResult(false));
+            Assert.That(Call(null, "WaitForCleanup", workers, 100), Is.False);
+            Assert.That(workers, Is.Empty);
         }
 
         sealed class Fixture : IDisposable

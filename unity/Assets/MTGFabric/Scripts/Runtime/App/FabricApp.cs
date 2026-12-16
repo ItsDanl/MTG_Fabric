@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading.Tasks;
 using MTGFabric.Engine;
 using MTGFabric.Game;
 using MTGFabric.UI;
@@ -29,6 +30,7 @@ namespace MTGFabric.App
         ForgeServerSettings settings;
         ForgeServerProcess server;
         ForgeConnection connection;
+        readonly List<Task<bool>> localStandardCleanup = new List<Task<bool>>();
         GameSession session;
         TableScreen table;
         Canvas canvas;
@@ -137,6 +139,8 @@ namespace MTGFabric.App
                 local.Dispose();
                 return false;
             }
+            localStandardCleanup.RemoveAll(task => task.IsCompleted && task.Result);
+            localStandardCleanup.Add(local.LocalStandardCleanup);
             connection = local;
             menu.Hide();
             ShowStatus("Checking both decks with the bundled Standard rules...");
@@ -1237,7 +1241,20 @@ namespace MTGFabric.App
             }
         }
 
-        void OnApplicationQuit() { CleanUp(); CloseCampaign(); }
-        void OnDestroy() { CleanUp(); CloseCampaign(); }
+        void OnApplicationQuit() => ShutDown();
+        void OnDestroy() => ShutDown();
+
+        void ShutDown()
+        {
+            try { CleanUp(); }
+            finally
+            {
+                // Ordinary cancellation stays nonblocking. At shutdown only, let the reader finish
+                // releasing its own Java process and deck snapshots before Unity tears down the runtime.
+                if (!LocalStandardChild.WaitForCleanup(localStandardCleanup, 3500))
+                    Debug.LogWarning("[MTG Fabric] Local Standard cleanup did not finish before shutdown.");
+                CloseCampaign();
+            }
+        }
     }
 }

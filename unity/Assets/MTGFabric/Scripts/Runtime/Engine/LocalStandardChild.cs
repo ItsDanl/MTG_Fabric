@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -6,6 +7,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using MTGFabric.Protocol;
 
 namespace MTGFabric.Engine
@@ -44,9 +46,17 @@ namespace MTGFabric.Engine
             using var deadline = new Timer(_ => Cancel(onlyIfPending: true), null, StartupMs, Timeout.Infinite);
             var start = Prepare();
             lock (gate)
-            {
                 if (cancelled) throw new OperationCanceledException();
-                process = Process.Start(start) ?? throw new IOException();
+            // Never make application shutdown wait on the OS starting Java while holding the cancellation lock.
+            var launched = Process.Start(start) ?? throw new IOException();
+            lock (gate)
+            {
+                process = launched;
+                if (cancelled)
+                {
+                    StopProcess();
+                    throw new OperationCanceledException();
+                }
                 owner = process.StandardInput.BaseStream;
             }
 
@@ -283,10 +293,28 @@ namespace MTGFabric.Engine
                 if (!exited) return;
             }
             if (scratch == null) return;
-            try { DeleteTree(LocalPath(scratch)); }
+            try
+            {
+                DeleteTree(LocalPath(scratch));
+                scratch = null;
+            }
             catch (IOException) { /* do not follow a changed path or force a locked file */ }
             catch (UnauthorizedAccessException) { }
-            scratch = null;
+        }
+
+        internal bool CleanedUp => process == null && scratch == null;
+
+        // Normal application exit, not a guarantee against forced process termination. The completion
+        // signals are set directly by the owned reader threads, never by a Unity/main-thread continuation.
+        // A single budget includes previously cancelled launches still releasing their private files.
+        internal static bool WaitForCleanup(List<Task<bool>> workers, int timeoutMilliseconds)
+        {
+            if (workers.Count == 0) return true;
+            try
+            {
+                return Task.WaitAll(workers.ToArray(), timeoutMilliseconds) && workers.TrueForAll(task => task.Result);
+            }
+            finally { workers.Clear(); }
         }
 
         static void DeleteTree(string directory)
