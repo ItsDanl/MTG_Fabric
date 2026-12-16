@@ -1003,10 +1003,10 @@ namespace MTGFabric.UI
         {
             var s = session.State;
             CardWidget.CounterStyles = session.CounterStyles;
-            RefreshTopBar(s);
-            RefreshHistory();
-            RefreshPicker(); // before the prompt: the banner hides under it
-            RefreshPrompt();
+            { var sw = MTGFabric.Game.Latency.Clock; RefreshTopBar(s); MTGFabric.Game.Latency.Section("RefreshTopBar", sw); }
+            { var sw = MTGFabric.Game.Latency.Clock; RefreshHistory(); MTGFabric.Game.Latency.Section("RefreshHistory", sw); }
+            { var sw = MTGFabric.Game.Latency.Clock; RefreshPicker(); MTGFabric.Game.Latency.Section("RefreshPicker", sw); } // before the prompt: the banner hides under it
+            { var sw = MTGFabric.Game.Latency.Clock; RefreshPrompt(); MTGFabric.Game.Latency.Section("RefreshPrompt", sw); }
             // Where each card was shown last state: a card that splits off a pile (one of two lands tapped) comes out
             // of that pile, not in from the player's portrait as if it had just been played.
             previousAnchors.Clear();
@@ -1025,25 +1025,25 @@ namespace MTGFabric.UI
                 drawnNow.Clear();
                 revealIndex = 0;
                 ArrivedOnBattlefield(int.MinValue); // remember which cards were on the battlefield before this state
-                pool.Begin(VisibleAnchor);
-                RefreshOpponents(s);
-                RefreshMe(s);
-                RefreshStack(s);
-                PlaceAttachments(s);
+                { var sw = MTGFabric.Game.Latency.Clock; pool.Begin(VisibleAnchor); MTGFabric.Game.Latency.Section("pool.Begin", sw); }
+                { var sw = MTGFabric.Game.Latency.Clock; RefreshOpponents(s); MTGFabric.Game.Latency.Section("RefreshOpponents", sw); }
+                { var sw = MTGFabric.Game.Latency.Clock; RefreshMe(s); MTGFabric.Game.Latency.Section("RefreshMe", sw); }
+                { var sw = MTGFabric.Game.Latency.Clock; RefreshStack(s); MTGFabric.Game.Latency.Section("RefreshStack", sw); }
+                { var sw = MTGFabric.Game.Latency.Clock; PlaceAttachments(s); MTGFabric.Game.Latency.Section("PlaceAttachments", sw); }
                 // What resolved leaves the spotlight first; then its effect plays on the table (one thing at a time).
                 pool.LeaveDelay = spotlightItemId != -1 && !s.stack.Any(i => i.id == spotlightItemId) ? 0.22f : 0f;
-                pool.End(ExitTarget, EntrySource, Moved, Entered, ExitStyle);
+                { var sw = MTGFabric.Game.Latency.Clock; pool.End(ExitTarget, EntrySource, Moved, Entered, ExitStyle); MTGFabric.Game.Latency.Section("pool.End", sw); }
                 pool.LeaveDelay = 0f;
-                LifeChanges(s);
-                DamageChanges(s);
-                MillChanges(s);
+                { var sw = MTGFabric.Game.Latency.Clock; LifeChanges(s); MTGFabric.Game.Latency.Section("LifeChanges", sw); }
+                { var sw = MTGFabric.Game.Latency.Clock; DamageChanges(s); MTGFabric.Game.Latency.Section("DamageChanges", sw); }
+                { var sw = MTGFabric.Game.Latency.Clock; MillChanges(s); MTGFabric.Game.Latency.Section("MillChanges", sw); }
             }
-            RefreshCasting(s);
+            { var sw = MTGFabric.Game.Latency.Clock; RefreshCasting(s); MTGFabric.Game.Latency.Section("RefreshCasting", sw); }
             if (s != null) ManaChanges(s); // before the spotlight: the spell waits for its mana to arrive
-            RefreshSpotlight(s);
-            RefreshMoments(s);
-            RefreshPreparing(s);
-            RefreshArrows(s);
+            { var sw = MTGFabric.Game.Latency.Clock; RefreshSpotlight(s); MTGFabric.Game.Latency.Section("RefreshSpotlight", sw); }
+            { var sw = MTGFabric.Game.Latency.Clock; RefreshMoments(s); MTGFabric.Game.Latency.Section("RefreshMoments", sw); }
+            { var sw = MTGFabric.Game.Latency.Clock; RefreshPreparing(s); MTGFabric.Game.Latency.Section("RefreshPreparing", sw); }
+            { var sw = MTGFabric.Game.Latency.Clock; RefreshArrows(s); MTGFabric.Game.Latency.Section("RefreshArrows", sw); }
             requestDialog.Refresh();
         }
 
@@ -1544,18 +1544,30 @@ namespace MTGFabric.UI
                 var playerGroup = Ui.GetOrAdd<CanvasGroup>(panel.Root.gameObject);
                 playerGroup.alpha = p.lost ? 0.35f : 1f;
                 playerGroup.blocksRaycasts = !p.lost;
-                Ui.Clear(panel.Info);
-                PlayerInfo(panel.Info, p, targetable);
+                var sw0 = MTGFabric.Game.Latency.Clock;
+                // Rebuilt only when something it shows has changed: rebuilding every opponent's badge for every
+                // message from Forge was most of a redraw, and the table fell seconds behind the game.
+                if (!Unchanged(panel.Info, InfoKey(p, targetable)))
+                {
+                    Ui.Clear(panel.Info);
+                    PlayerInfo(panel.Info, p, targetable);
+                }
+                else Reanchor(panel.Info, p.id);
+                MTGFabric.Game.Latency.Section("  opp.PlayerInfo", sw0); sw0 = MTGFabric.Game.Latency.Clock;
                 if (p.lost) playerAnchors.Remove(p.id);
                 RefreshPiles(panel.Piles, p, OpponentPileScale);
+                MTGFabric.Game.Latency.Section("  opp.Piles", sw0); sw0 = MTGFabric.Game.Latency.Clock;
                 PlaceBadge(panel);
+                MTGFabric.Game.Latency.Section("  opp.Badge", sw0); sw0 = MTGFabric.Game.Latency.Clock;
                 // Arena's rows, mirrored: creatures in front (at the bottom of their mat, by the middle of the table);
                 // behind them lands on the left, other permanents on the right; planeswalkers at the right end.
                 // Allies sit beside you, so their rows run like yours (creatures on top).
                 bool ally = !session.IsOpponent(p) && view == BoardView.Focus;
                 // Opponents' cards as large as their mat allows (height-limited): readable without hovering.
                 FillRows(panel.Rows, p, false, ally, (others.Count == 1 ? 2.2f : 1.9f) * TableScale);
+                MTGFabric.Game.Latency.Section("  opp.FillRows", sw0); sw0 = MTGFabric.Game.Latency.Clock;
                 RefreshHandBacks(panel, p);
+                MTGFabric.Game.Latency.Section("  opp.HandBacks", sw0);
             }
         }
 
@@ -1871,6 +1883,15 @@ namespace MTGFabric.UI
         /// </summary>
         void RefreshPiles(RectTransform piles, PlayerState p, float scale)
         {
+            // Only when the piles would look different (see Unchanged): a redraw used to rebuild every pile.
+            if (Unchanged(piles, PilesKey(p, scale)))
+            {
+                var keptLibrary = piles.Find("Library/Back");
+                if (keptLibrary != null) libraryAnchors[p.id] = (RectTransform)keptLibrary;
+                var keptGrave = piles.Find("Graveyard");
+                if (keptGrave != null) zoneAnchors[(p.id, "graveyard")] = (RectTransform)keptGrave;
+                return;
+            }
             Ui.Clear(piles);
             piles.sizeDelta = PilesSize(scale);
             float w = CardWidget.BaseWidth * scale, h = CardWidget.BaseHeight * scale;
@@ -1993,6 +2014,71 @@ namespace MTGFabric.UI
             bool holding = topCard != null && graveHold.TryGetValue(topCard.id, out float holdEnd) && holdEnd > Anim.Now;
             PileCount(gy, p.graveyard.Count - (holding ? 1 : 0), w);
             zoneAnchors[(id, "graveyard")] = gy;
+        }
+
+        readonly Dictionary<Transform, string> builtKeys = new Dictionary<Transform, string>();
+
+        /// <summary>
+        /// True when <paramref name="part"/> was last built from the same inputs (<paramref name="key"/>) and still
+        /// has its contents: the caller can keep it. Otherwise records the key; the caller rebuilds.
+        /// </summary>
+        bool Unchanged(Transform part, string key)
+        {
+            if (builtKeys.TryGetValue(part, out var was) && was == key && part.childCount > 0) return true;
+            builtKeys[part] = key;
+            return false;
+        }
+
+        /// <summary>Everything an opponent's badge (<see cref="PlayerInfo"/>) shows, as one string.</summary>
+        string InfoKey(PlayerState p, bool targetable)
+        {
+            var sb = new StringBuilder();
+            var st = session.State;
+            sb.Append(p.id).Append('|').Append(session.Me?.id).Append('|').Append(st?.activePlayerId == p.id).Append(targetable)
+              .Append(session.Selection.chosenPlayerIds.Contains(p.id)).Append(session.IsOpponent(p)).Append('|')
+              .Append(shownLife.TryGetValue(p.id, out int shown) ? shown : p.life).Append('|').Append(p.life).Append('|').Append(p.name)
+              .Append('|').Append(p.handCount).Append('|').Append(p.libraryCount).Append('|').Append(p.handLimit).Append(p.landsPlayed)
+              .Append(p.landLimit).Append(p.drawnThisTurn).Append('|').Append(p.graveyard.Count).Append('|').Append(p.exile.Count)
+              .Append('|').Append(p.hand.Count).Append('|').Append(Portrait(p)?.name);
+            foreach (var kv in p.counters) sb.Append('|').Append(kv.Key).Append(kv.Value);
+            foreach (var kv in p.commanderCasts) sb.Append("|c").Append(kv.Key).Append(kv.Value);
+            foreach (var cd in p.commanderDamageTaken) sb.Append("|d").Append(cd.commanderId).Append(':').Append(cd.damage);
+            foreach (var c in p.command) sb.Append("|m").Append(c.id).Append(session.HighlightFor(c.id));
+            sb.Append(p.graveyard.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable))
+              .Append(p.exile.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable));
+            return sb.ToString();
+        }
+
+        /// <summary>A kept badge's portrait and zone buttons are still where cards fly to and from.</summary>
+        void Reanchor(Transform info, int id)
+        {
+            if (info.Find("Ring " + id) is RectTransform ring) playerAnchors[id] = ring;
+            foreach (var (zone, label) in new[] { ("graveyard", "Graveyard"), ("exile", "Exile") })
+                if (info.Find("Zones/" + label + " " + id) is RectTransform b) zoneAnchors[(id, zone)] = b;
+        }
+
+        /// <summary>Everything a player's piles (<see cref="RefreshPiles"/>) show, as one string.</summary>
+        string PilesKey(PlayerState p, float scale)
+        {
+            var sb = new StringBuilder();
+            sb.Append(scale).Append('|').Append(session.Me?.id).Append('|').Append(p.libraryCount).Append('|').Append(p.libraryTopId);
+            if (p.libraryTopId.HasValue) sb.Append(session.HighlightFor(p.libraryTopId.Value));
+            var top = p.graveyard.Count > 0 ? p.graveyard[p.graveyard.Count - 1] : null;
+            sb.Append('|').Append(p.graveyard.Count).Append('|').Append(top?.id).Append('|')
+              .Append(p.graveyard.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable));
+            // A death still crumbling hides the pile's top for a moment (graveHold): always rebuilt meanwhile.
+            if (top != null && (graveHold.ContainsKey(top.id) ? graveHold[top.id] > Anim.Now : battlefieldBefore.Contains(top.id) && !battlefieldNow.Contains(top.id)))
+                sb.Append("|hold").Append(Anim.Now);
+            foreach (int cid in p.commanderIds)
+            {
+                var c = session.FindCard(cid);
+                if (c == null) continue;
+                p.commanderCasts.TryGetValue(c.id.ToString(), out int casts);
+                sb.Append("|c").Append(c.id).Append(c.Face().name).Append(c.faceDown).Append(p.command.Any(x => x.id == c.id))
+                  .Append(session.HighlightFor(c.id)).Append(casts)
+                  .Append(session.Me?.commanderDamageTaken.FirstOrDefault(d => d.commanderId == c.id)?.damage ?? 0);
+            }
+            return sb.ToString();
         }
 
         /// <summary>

@@ -1089,6 +1089,46 @@ namespace MTGFabric.Tests
         }
 
         /// <summary>
+        /// Feel check: a four-seat Commander game played by pressing the real buttons for a few turns. Logs how long
+        /// each click takes to show a change, how long Forge's messages wait in the client, and the game's pace.
+        /// Explicit: a measurement, not a pass/fail check.
+        /// </summary>
+        [UnityTest, Explicit, Timeout(300000)]
+        public IEnumerator FeelTimings()
+        {
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
+            FabricApp.Instance.StartGame(MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
+                new[] { deck("eldrazi-kozilek"), deck("eldrazi-kozilek"), deck("eldrazi-kozilek") }));
+            yield return WaitUntil(() => Me != null && Session.State.players.Count == 4, StartupTimeout, "four-seat game");
+            MTGFabric.Game.Latency.Reset();
+            var acks = new System.Collections.Generic.List<float>();
+            float start = Time.realtimeSinceStartup, deadline = start + 200;
+            int startTurn = Session.State.turn;
+            while (Time.realtimeSinceStartup < deadline && Session.GameOver == null && Session.State.turn < startTurn + 8)
+            {
+                Assert.IsNull(Session.FatalError, "fatal: " + Session.FatalError);
+                var before = Session.State;
+                var prompt = Session.Prompt;
+                float clicked = Time.realtimeSinceStartup;
+                if (!Proceed()) { yield return null; continue; }
+                // A click is answered when anything Forge sends changes the screen: a new state or a new question.
+                while (ReferenceEquals(Session.State, before) && ReferenceEquals(Session.Prompt, prompt)
+                       && Time.realtimeSinceStartup - clicked < 10) yield return null;
+                acks.Add(Time.realtimeSinceStartup - clicked);
+                yield return new WaitForSecondsRealtime(0.05f);
+            }
+            acks.Sort();
+            float elapsed = Time.realtimeSinceStartup - start;
+            int turns = Session.State.turn - startTurn;
+            Debug.Log($"[feel] {turns} turns in {elapsed:0.0}s ({(turns == 0 ? 0 : elapsed / turns):0.0}s per turn); " +
+                      $"{acks.Count} clicks, median ack {(acks.Count == 0 ? 0 : acks[acks.Count / 2] * 1000):0} ms, " +
+                      $"p90 {(acks.Count == 0 ? 0 : acks[acks.Count * 9 / 10] * 1000):0} ms, max {(acks.Count == 0 ? 0 : acks[acks.Count - 1] * 1000):0} ms");
+            Debug.Log("[feel] client holds: " + MTGFabric.Game.Latency.Summary()); Debug.Log("[feel] redraw parts: " + MTGFabric.Game.Latency.Sections());
+        }
+
+        /// <summary>
         /// Look check for visual passes: a four-seat Commander board at 1920x1080 and 1280x720, saved to
         /// MTGFABRIC_SCREENSHOTS. Explicit only: needs a windowed (non-batch) run to capture.
         /// </summary>

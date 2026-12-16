@@ -127,16 +127,17 @@ namespace MTGFabric.Game
                 {
                     float lead = Pace.Before(State, upcoming);
                     leadPlayedFor = next;
-                    if (lead > 0) { holdUntil = now + lead; break; } // the screen plays its wind-up first
+                    if (lead > 0) { holdUntil = now + lead; Latency.Lead += lead; Latency.LeadCount++; break; } // the screen plays its wind-up first
                 }
                 if (!connection.Incoming.TryDequeue(out ServerMessage msg)) break;
                 var before = State;
+                if (msg != null) Latency.Applied(msg);
                 Apply(msg);
                 changed = true;
                 if (msg is StateMessage applied && Pace != null)
                 {
                     float hold = Pace.After(before, applied);
-                    if (hold > 0) { holdUntil = now + hold; break; }
+                    if (hold > 0) { holdUntil = now + hold; Latency.Hold += hold; Latency.HoldCount++; break; }
                     // One game state per frame: each one is drawn (and animated) before the next is applied. Applying
                     // a burst at once skipped states, e.g. your spell on the stack when the opponent passed at once.
                     break;
@@ -151,7 +152,12 @@ namespace MTGFabric.Game
                 PendingRequest = null;
                 changed = true;
             }
-            if (changed) Changed?.Invoke();
+            if (changed)
+            {
+                double t0 = Latency.Clock;
+                Changed?.Invoke();
+                Latency.Redraw(Latency.Clock - t0);
+            }
         }
 
         void Apply(ServerMessage msg)

@@ -106,7 +106,9 @@ namespace MTGFabric.Engine
                         RawLog?.Invoke("< " + line);
                         try
                         {
-                            Incoming.Enqueue(ProtocolParser.Parse(line));
+                            var parsed = ProtocolParser.Parse(line);
+                            if (parsed != null) parsed.ReceivedAt = MTGFabric.Game.Latency.Clock;
+                            Incoming.Enqueue(parsed);
                         }
                         catch (Exception e)
                         {

@@ -11,6 +11,8 @@ namespace MTGFabric.Protocol
     {
         public string type;
         [Newtonsoft.Json.JsonIgnore] public JObject Raw;
+        /// <summary>When the network thread received it (Stopwatch seconds): how long the table held it back.</summary>
+        [Newtonsoft.Json.JsonIgnore] public double ReceivedAt;
     }
 
     public sealed class HelloMessage : ServerMessage

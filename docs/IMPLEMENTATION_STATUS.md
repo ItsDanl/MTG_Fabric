@@ -2,6 +2,26 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 06:05 UTC — Claude takeover: table overhaul rounds 1–4, feel work in progress (Dan's PC turned off)
+
+Branch `claude/integration-m0-1` in the `.worktrees/m0-1` worktree. Pushed. No release, nothing on main.
+
+**Done and pushed**
+- d68c2ba round 1: larger opponent boards, lit mats (`TableArt.MatLight`), name plates on battlefield cards (`CardWidget.NamePlate`), decision plate on the seam with the source's art (`RefreshPrompt`), crisp legal-target rings, bigger life totals and hand, art in trigger-order rows.
+- a1b8e25 round 2: a creature's power/toughness change floats over it, e.g. "+2/+2" (`NotePtChange`/`ShowPtPops`; `FloatingNumber.Spawn` takes a label).
+- 4bb8656 + 2f1191a rounds 3–4: painted playmats `Resources/Mats/Seat0-4.jpg` and tabletop `Default.jpg`. Original art from Dan's ChatGPT studio (see `Resources/Mats/LICENSES.md`). Mats are 9-sliced with rounded bevelled edges (`TableArt.Rounded`, needs isReadable). Dan calls them **placeholders**. Sounds are also bad but for later.
+- Screenshots hide the mouse's card preview (`Screenshot` in VerticalSliceTest).
+
+**Feel work in progress (this WIP commit).** Dan's top priority is feel and responsiveness. Then the stack per the GDD, finishing the stack spotlight.
+- New explicit PlayMode test `FeelTimings`: 8 four-seat turns by pressing the real buttons. It logs `[feel]` lines: click-to-change times, how long Forge's messages wait in the client (`Game/Latency.cs`, stamped in `ForgeConnection` and applied in `GameSession.Pump`), hold/lead totals, and redraw cost per part. `TableScreen.Refresh` is temporarily wrapped in `Latency.Section(...)` timers; remove them when done.
+- Baseline (feel1): messages waited **2.4 s** on average (max 6.9 s) because every message redraws the whole table at about 42 ms. The opponents' piles and badges were most of that.
+- Fix in this commit: opponents' badges (`InfoKey`/`Reanchor`) and all piles (`PilesKey`) are rebuilt only when their inputs change (`Unchanged`). Result (feel4): mean wait **0.70 s** (max 3.1 s) and redraw **13 ms**. The FeelTimings run passed. No other tests were run.
+- Next:
+  1. Remaining redraw cost: `pool.End` (its `Canvas.ForceUpdateCanvases`), `RefreshMe` (rebuilds my badge every time) and `RefreshHandBacks`.
+  2. The remaining wait is mostly pacing holds (about 8.6 s over 8 turns: banner, damage, attack holds; see `TableScreen.After`/`Before`). Consider shortening them when the queue is backed up.
+  3. Instant click feedback: punch the hand card on click; punch or press the OK button.
+  4. Then the stack per the GDD (§4/§5): readable top object, overlapping lower objects, expand, contextual arrows, hover lift. Also finish the stack spotlight.
+
 ## 2026-12-16 UTC — Windows update live
 
 [2026.12.16.035548](https://github.com/ItsDanl/MTG_Fabric/releases/tag/game-2026.12.16.035548) from 91f9c0e. Verified public feed and downloads. Existing December 14 clients on the same engine need the game ZIP only. Release checks passed (172 editor, 4 gameplay). See CODEX_HANDOFF.md.
