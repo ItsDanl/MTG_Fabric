@@ -87,6 +87,107 @@ namespace MTGFabric.Game
 
         internal bool IsLocalSlot(string file) => Key(file) != null;
 
+        /// <summary>Local, in-memory byte identity. Never put the hash or deck text in the preference store.</summary>
+        public sealed class FileRevision
+        {
+            readonly byte[] digest;
+            public string Name { get; }
+            public string Text { get; }
+
+            FileRevision(string name, string text, byte[] digest)
+            {
+                Name = name;
+                Text = text;
+                this.digest = digest;
+            }
+
+            public static FileRevision Read(string file)
+            {
+                var bytes = File.ReadAllBytes(file);
+                using var stream = new MemoryStream(bytes, writable: false);
+                using var input = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                using var sha = SHA256.Create();
+                return new FileRevision(Path.GetFileNameWithoutExtension(file), input.ReadToEnd(), sha.ComputeHash(bytes));
+            }
+
+            public bool SameBytes(FileRevision other) => other != null && digest.SequenceEqual(other.digest);
+
+            public bool ReuseEditor(FileRevision next, string path, string nextPath, string baseline, string edited,
+                out string restoredName)
+            {
+                bool reuse = next != null && nextPath != null && string.Equals(path, nextPath, StringComparison.Ordinal) &&
+                    SameBytes(next) && string.Equals(baseline, edited, StringComparison.Ordinal);
+                restoredName = reuse ? next.Name : null; // never carry an abandoned text-box rename on reopen
+                return reuse;
+            }
+
+            internal bool Matches(Stream stream)
+            {
+                using var sha = SHA256.Create();
+                return sha.ComputeHash(stream).SequenceEqual(digest);
+            }
+
+            public bool IsCurrent(string file)
+            {
+                try
+                {
+                    using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    return Matches(stream);
+                }
+                catch (Exception error) when (Unreadable(error)) { return false; }
+            }
+        }
+
+        static bool Unreadable(Exception error) => error is IOException || error is UnauthorizedAccessException ||
+            error is ArgumentException || error is NotSupportedException || error is System.Security.SecurityException;
+
+        public enum PreferenceSave { Saved, Changed, Unavailable, WriteFailed }
+
+        /// <summary>
+        /// Write only the cosmetic key, never the deck. On Windows, keep a shared-read handle open
+        /// to block ordinary writes and replacement of this exact local file until the commit finishes.
+        /// </summary>
+        public PreferenceSave SaveOnly(string file, FileRevision expected, Mat? edit, Retirements pending = null)
+        {
+            if (Key(file) == null || expected == null) return PreferenceSave.Unavailable;
+            try
+            {
+                if ((File.GetAttributes(file) & (FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device)) != 0)
+                    return PreferenceSave.Unavailable;
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (!expected.Matches(stream)) return PreferenceSave.Changed;
+                if (!Set(file, edit)) return PreferenceSave.WriteFailed;
+                pending?.AfterWrite(this, file);
+                return PreferenceSave.Saved;
+            }
+            catch (Exception error) when (Unreadable(error)) { return PreferenceSave.Unavailable; }
+        }
+
+        /// <summary>Retry cleanup only after the destination choice is durable; never clear a reused filename.</summary>
+        public sealed class Retirements
+        {
+            readonly Dictionary<string, string> paths = new Dictionary<string, string>();
+            internal void Hold(string key, string file) => paths[key] = file;
+            public void Clear() => paths.Clear();
+
+            internal void AfterWrite(CommanderDeckBackdrop store, string current)
+            {
+                string activeKey = store.Key(current);
+                foreach (var item in paths.ToArray())
+                {
+                    if (item.Key == activeKey) { paths.Remove(item.Key); continue; }
+                    try
+                    {
+                        File.GetAttributes(item.Value); // regenerated/another deck now owns this slot
+                        paths.Remove(item.Key);
+                    }
+                    catch (FileNotFoundException) { if (store.Set(item.Value, null)) paths.Remove(item.Key); }
+                    catch (DirectoryNotFoundException) { if (store.Set(item.Value, null)) paths.Remove(item.Key); }
+                    catch (Exception error) when (Unreadable(error)) { /* unsafe to infer a deletion */ }
+                }
+            }
+        }
+
         /// <summary>Staged with the deck editor's other unsaved changes, not recorded by a tile click.</summary>
         public sealed class EditChoice
         {
@@ -138,16 +239,18 @@ namespace MTGFabric.Game
         // Called only after the editor has saved successfully. A same-slot edit keeps its choice.
         // Duplicating, importing or overwriting an occupied destination inherits unless explicitly equipped.
         public bool Saved(string previous, string target, bool existed, bool renamed,
-            bool hasEdit = false, Mat? edit = null)
+            bool hasEdit = false, Mat? edit = null, Retirements pending = null)
         {
             string to = Key(target);
             if (to == null) return !hasEdit;
             string from = Key(previous);
             if (existed && from == to && !hasEdit) return true;
             bool moved = renamed && from != null && from != to;
+            if (moved) pending?.Hold(from, previous);
             if (!Set(target, hasEdit ? edit : moved && !existed ? Read(previous) : null))
-                return false; // do not erase the old key when writing the replacement failed
-            if (moved) Set(previous, null);
+                return false; // keep old preferences pending when writing the replacement failed
+            if (pending != null) pending.AfterWrite(this, target);
+            else if (moved) Set(previous, null);
             return true;
         }
 

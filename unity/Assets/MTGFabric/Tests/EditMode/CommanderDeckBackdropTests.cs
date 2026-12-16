@@ -352,5 +352,134 @@ namespace MTGFabric.Tests
             ApplyLobby(session, Lobby(6, "Copper Finch"));
             Assert.AreEqual("stone", Resolve());
         }
+
+        static void SyntheticDecks(Action<string, string, string> test)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "MTGFabric Deck Playmat " + Guid.NewGuid().ToString("N"));
+            string a = Path.Combine(root, "Original.txt"), b = Path.Combine(root, "Renamed.txt");
+            Directory.CreateDirectory(root);
+            try { test(root, a, b); }
+            finally
+            {
+                if (File.Exists(a)) File.Delete(a);
+                if (File.Exists(b)) File.Delete(b);
+                Directory.Delete(root);
+            }
+        }
+
+        static CommanderDeckBackdrop MemorySlots(string root, Dictionary<string, string> store) =>
+            new CommanderDeckBackdrop(root, key => store.TryGetValue(key, out var value) ? value : null,
+                (key, value) => { if (value == null) store.Remove(key); else store[key] = value; });
+
+        [Test]
+        public void CosmeticSaveAndResetKeepImportedBytesAndLegalityFingerprint()
+        {
+            SyntheticDecks((root, deck, _) =>
+            {
+                const string text = "// import comment\r\nCommander\r\n1 Sample Commander (TEST) 1 *F*\r\n\r\n" +
+                    "Deck\r\n2  Forest (TST) 2\r\nthis source-only notation is not round tripped";
+                File.WriteAllText(deck, text, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+                byte[] before = File.ReadAllBytes(deck);
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                byte[] digest = sha.ComputeHash(before);
+                var local = MemorySlots(root, new Dictionary<string, string>());
+                var snapshot = CommanderDeckBackdrop.FileRevision.Read(deck);
+                Assert.AreEqual(text, snapshot.Text);
+                Assert.AreEqual(CommanderDeckBackdrop.PreferenceSave.Saved, local.SaveOnly(deck, snapshot, Mat.Astral));
+                Assert.AreEqual(Mat.Astral, local.Read(deck));
+                Assert.AreEqual(CommanderDeckBackdrop.PreferenceSave.Saved, local.SaveOnly(deck, snapshot, null));
+                Assert.IsNull(local.Read(deck));
+                CollectionAssert.AreEqual(before, File.ReadAllBytes(deck));
+                CollectionAssert.AreEqual(digest, sha.ComputeHash(File.ReadAllBytes(deck)));
+            });
+        }
+
+        [Test]
+        public void ExternallyChangedRawContentsAreNeverOverwrittenOrRebound()
+        {
+            SyntheticDecks((root, deck, _) =>
+            {
+                File.WriteAllText(deck, "// first import\nDeck\n1 Forest");
+                var snapshot = CommanderDeckBackdrop.FileRevision.Read(deck);
+                var local = MemorySlots(root, new Dictionary<string, string>());
+                local.Set(deck, Mat.Stone);
+                var draft = new CommanderDeckBackdrop.EditChoice();
+                draft.Open(true, local.Read(deck));
+                draft.Select(Mat.Astral);
+                const string replacement = "// external edit with the same parsed cards\nDeck\n1 Forest";
+                File.WriteAllText(deck, replacement);
+                var bytes = File.ReadAllBytes(deck);
+                Assert.IsFalse(snapshot.IsCurrent(deck));
+                Assert.AreEqual(CommanderDeckBackdrop.PreferenceSave.Changed, local.SaveOnly(deck, snapshot, draft.Selected));
+                Assert.IsTrue(draft.Dirty);
+                Assert.AreEqual(Mat.Astral, draft.Selected);
+                Assert.AreEqual(Mat.Stone, local.Read(deck));
+                CollectionAssert.AreEqual(bytes, File.ReadAllBytes(deck));
+            });
+        }
+
+        [Test]
+        public void MissingDeckAndUnavailableReadCannotWriteASelection()
+        {
+            SyntheticDecks((root, deck, wrongSlot) =>
+            {
+                File.WriteAllText(deck, "Deck\n1 Forest");
+                var local = MemorySlots(root, new Dictionary<string, string>());
+                var before = CommanderDeckBackdrop.FileRevision.Read(deck);
+                using (new FileStream(deck, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    Assert.AreEqual(CommanderDeckBackdrop.PreferenceSave.Unavailable, local.SaveOnly(deck, before, Mat.Astral));
+                File.Delete(deck);
+                Assert.AreEqual(CommanderDeckBackdrop.PreferenceSave.Unavailable, local.SaveOnly(deck, before, Mat.Astral));
+                Assert.AreEqual(CommanderDeckBackdrop.PreferenceSave.Unavailable, local.SaveOnly(wrongSlot, null, Mat.Astral));
+                Assert.IsNull(local.Read(deck));
+            });
+        }
+
+        [Test]
+        public void ReopenRestoresActualFilenameInsteadOfARejectedRenameDraft()
+        {
+            SyntheticDecks((root, deck, destination) =>
+            {
+                File.WriteAllText(deck, "Deck\n1 Forest");
+                var original = CommanderDeckBackdrop.FileRevision.Read(deck);
+                string discardedName = "Mistaken rename";
+                Assert.IsTrue(original.ReuseEditor(CommanderDeckBackdrop.FileRevision.Read(deck), deck, deck,
+                    "Deck\n1 Forest", "Deck\n1 Forest", out string restoredName));
+                Assert.AreEqual("Original", restoredName);
+                Assert.AreNotEqual(discardedName, restoredName);
+                Assert.IsFalse(original.ReuseEditor(original, deck, destination, "model", "model", out _));
+                Assert.IsFalse(original.ReuseEditor(original, deck, deck, "model", "changed cards", out _));
+                File.AppendAllText(deck, "\n// edited outside, same parsed deck");
+                Assert.IsFalse(original.ReuseEditor(CommanderDeckBackdrop.FileRevision.Read(deck), deck, deck, "model", "model", out _));
+            });
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RetiredRenameKeyIsCleanedOnlyAfterRetryAndOnlyIfTheOldPathStaysEmpty(bool reused)
+        {
+            SyntheticDecks((root, oldFile, newFile) =>
+            {
+                File.WriteAllText(oldFile, "Deck\n1 Forest");
+                var store = new Dictionary<string, string>();
+                var local = MemorySlots(root, store);
+                local.Set(oldFile, Mat.Stone);
+                var pending = new CommanderDeckBackdrop.Retirements();
+                File.Move(oldFile, newFile); // the existing file-save flow completed, its preference write did not
+                var failing = new CommanderDeckBackdrop(root,
+                    key => store.TryGetValue(key, out var id) ? id : null, (_, __) =>
+                        throw new UnityEngine.PlayerPrefsException("synthetic failing store"));
+                Assert.IsFalse(failing.Saved(oldFile, newFile, false, true, true, Mat.Astral, pending));
+                Assert.AreEqual(Mat.Stone, local.Read(oldFile));
+                Assert.IsNull(local.Read(newFile));
+                if (reused) File.WriteAllText(oldFile, "// reused slot\nDeck\n1 Island");
+                var stable = CommanderDeckBackdrop.FileRevision.Read(newFile);
+                Assert.AreEqual(CommanderDeckBackdrop.PreferenceSave.Saved, local.SaveOnly(newFile, stable, Mat.Astral, pending));
+                Assert.AreEqual(Mat.Astral, local.Read(newFile));
+                Assert.AreEqual(reused ? Mat.Stone : (Mat?)null, local.Read(oldFile));
+                Assert.IsTrue(stable.IsCurrent(newFile));
+            });
+        }
+
     }
 }

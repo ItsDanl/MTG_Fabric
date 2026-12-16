@@ -32,7 +32,9 @@ namespace MTGFabric.UI
         readonly Func<ForgeServerSettings> settings;
         readonly Action onClose;
         DeckModel deck;
-        string path, savedText, baseline, shownQuery; // savedText: the file; baseline: the deck as loaded or saved
+        string path, baseline, shownQuery; // baseline: parsed deck as loaded or saved
+        CommanderDeckBackdrop.FileRevision savedDeck;
+        readonly CommanderDeckBackdrop.Retirements retiredPlaymats = new CommanderDeckBackdrop.Retirements();
         bool checking;
         RectTransform list, results;
         TMP_InputField nameInput, searchInput;
@@ -93,22 +95,25 @@ namespace MTGFabric.UI
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
             this.note = note;
-            string text = file != null && File.Exists(file) ? Normalize(File.ReadAllText(file)) : null;
-            // The same deck, unchanged since it was shown: everything on screen is still right.
-            if (file != null && file == path && text == savedText && deck != null && deck.ToText() == baseline)
+            var snapshot = file != null && File.Exists(file) ? CommanderDeckBackdrop.FileRevision.Read(file) : null;
+            retiredPlaymats.Clear(); // opening a deck discards the old editor draft, including any failed migration
+            if (deck != null && savedDeck != null &&
+                savedDeck.ReuseEditor(snapshot, path, file, baseline, deck.ToText(), out string restoredName))
             {
-                LoadDeckPlaymat(file, text != null);
+                deck.Name = restoredName;
+                nameInput.text = restoredName;
+                LoadDeckPlaymat(file, true);
                 Status("");
                 UpdateValidate();
                 if (check) Validate();
                 return;
             }
             path = file;
-            deck = text != null ? DeckModel.Load(file) : new DeckModel { Name = "New deck" };
-            savedText = text;
+            savedDeck = snapshot;
+            deck = snapshot != null ? DeckModel.Parse(snapshot.Name, snapshot.Text) : new DeckModel { Name = "New deck" };
             baseline = deck.ToText();
             nameInput.text = deck.Name;
-            LoadDeckPlaymat(file, text != null);
+            LoadDeckPlaymat(file, snapshot != null);
             Status("");
             ParkToolbar();
             Ui.Clear(list);
@@ -132,8 +137,6 @@ namespace MTGFabric.UI
                 busyText.text = $"Looking up {total} cards on Scryfall…\n<size=16><color=#8A93A6>{done} / {total}</color></size>";
             });
         }
-
-        static string Normalize(string text) => text.Replace("\r\n", "\n");
 
         void Status(string text) =>
             statusText.text = string.IsNullOrEmpty(note) ? text : note + (text.Length > 0 ? "  ·  " + text : "");
@@ -1426,9 +1429,18 @@ namespace MTGFabric.UI
         /// <summary>Saves to your decks folder (a repo test deck is saved as your own copy).</summary>
         string Save()
         {
-            deck.Name = nameInput.text.Trim().Length > 0 ? nameInput.text.Trim() : "New deck";
+            if (savedDeck != null && !DeckFileEdited)
+            {
+                if (playmatEdit.Dirty) return SavePlaymatOnly();
+                if (!savedDeck.IsCurrent(path)) return DeckChangedExternally();
+                Status("Already saved.");
+                return path;
+            }
+            if (savedDeck != null && !savedDeck.IsCurrent(path)) return DeckChangedExternally();
+
+            string name = nameInput.text.Trim().Length > 0 ? nameInput.text.Trim() : "New deck";
             string text = deck.ToText();
-            string target = DeckLibrary.Save(deck.Name, text, out string error, out bool existed);
+            string target = DeckLibrary.Save(name, text, out string error, out bool existed);
             if (target == null) { Status("<color=#F87171>" + error + "</color>"); return null; }
             var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             bool renamed = path != null && !string.Equals(path, target, comparison) &&
@@ -1438,9 +1450,11 @@ namespace MTGFabric.UI
             DeckMat? intended = hasPlaymatEdit ? playmatEdit.Selected
                 : renamed && !existed ? playmatEdit.Saved : null;
             bool savedPlaymat = CommanderDeckBackdrop.Local.Saved(path, target, existed, renamed,
-                hasPlaymatEdit, playmatEdit.Selected);
+                hasPlaymatEdit, playmatEdit.Selected, retiredPlaymats);
             path = target;
-            savedText = Normalize(File.ReadAllText(target));
+            savedDeck = CommanderDeckBackdrop.FileRevision.Read(target);
+            deck.Name = savedDeck.Name;
+            nameInput.text = deck.Name;
             baseline = deck.ToText();
             if (!savedPlaymat)
             {
@@ -1456,9 +1470,39 @@ namespace MTGFabric.UI
             return target;
         }
 
-        /// <summary>Cards or name changed since the deck was opened or last saved.</summary>
-        bool Unsaved => deck != null && (playmatEdit.Dirty || deck.ToText() != baseline ||
+        string SavePlaymatOnly()
+        {
+            var result = CommanderDeckBackdrop.Local.SaveOnly(path, savedDeck, playmatEdit.Selected, retiredPlaymats);
+            switch (result)
+            {
+                case CommanderDeckBackdrop.PreferenceSave.Saved:
+                    LoadDeckPlaymat(path, true);
+                    Status("Playmat saved. Deck file unchanged.");
+                    return path;
+                case CommanderDeckBackdrop.PreferenceSave.Changed:
+                    return DeckChangedExternally();
+                case CommanderDeckBackdrop.PreferenceSave.WriteFailed:
+                    playmatEdit.RetainAfterFailure(playmatEdit.Selected);
+                    RefreshDeckPlaymat();
+                    Status("Playmat not saved. Press Save to retry.");
+                    return null;
+                default:
+                    Status("Deck file unavailable. Reopen it or retry; playmat not saved.");
+                    return null;
+            }
+        }
+
+        string DeckChangedExternally()
+        {
+            Status("Deck changed outside Fabric. Reopen it; your edits were not saved.");
+            return null;
+        }
+
+        bool DeckFileEdited => deck != null && (deck.ToText() != baseline ||
             nameInput.text.Trim() != (deck.Name ?? "").Trim());
+
+        /// <summary>Cards, name or local playmat changed since opening or saving.</summary>
+        bool Unsaved => deck != null && (playmatEdit.Dirty || DeckFileEdited);
 
         RectTransform leavePopup;
 
@@ -1482,7 +1526,9 @@ namespace MTGFabric.UI
             title.rectTransform.offsetMin = new Vector2(26, -64);
             title.rectTransform.offsetMax = new Vector2(-26, -22);
             string name = nameInput.text.Trim().Length > 0 ? nameInput.text.Trim() : "this deck";
-            var msg = Ui.Text(box, "You changed <b>" + name + "</b> since it was last saved.", 16, Theme.TextDim, TextAlignmentOptions.TopLeft, "Message");
+            string change = playmatEdit.Dirty && !DeckFileEdited ? "You changed this deck's local playmat."
+                : "You changed <b>" + name + "</b> since it was last saved.";
+            var msg = Ui.Text(box, change, 16, Theme.TextDim, TextAlignmentOptions.TopLeft, "Message");
             Ui.Anchor(msg.rectTransform, 0, 1, 1, 1);
             msg.rectTransform.offsetMin = new Vector2(26, -110);
             msg.rectTransform.offsetMax = new Vector2(-26, -70);
