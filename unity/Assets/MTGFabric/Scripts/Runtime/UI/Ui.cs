@@ -442,6 +442,31 @@ namespace MTGFabric.UI
             return b;
         }
 
+        /// <summary>
+        /// The table's action buttons (Astral Table): <paramref name="primary"/> = the main action, brushed antique gold
+        /// with dark type (<see cref="Theme.OnGold"/>); otherwise blue-black steel with light type. Only the look
+        /// changes: the label's text (rich text included), its size and the button's callbacks stay as they are.
+        /// </summary>
+        public static Button TableAction(Button b, bool primary)
+        {
+            Metalwork.Apply(b, primary ? Metalwork.Finish.Gold : Metalwork.Finish.Steel);
+            var t = b.GetComponentInChildren<TextMeshProUGUI>();
+            if (t != null)
+            {
+                t.color = primary ? Theme.OnGold : Theme.Text;
+                t.fontStyle = primary ? FontStyles.Bold : FontStyles.Normal;
+                if (primary && Theme.Display != null) t.font = Theme.Display;
+                t.characterSpacing = primary ? 3 : 1;
+                // Engraved: dark type gets a faint light edge below it; light type a soft dark one.
+                var m = t.fontMaterial;
+                m.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+                m.SetColor(ShaderUtilities.ID_UnderlayColor, primary ? new Color(1f, 0.95f, 0.8f, 0.45f) : new Color(0, 0, 0, 0.7f));
+                m.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.5f);
+                m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, primary ? 0.15f : 0.35f);
+            }
+            return b;
+        }
+
         /// <summary>A soft shadow (black) or glow (colour) behind <paramref name="target"/>, as its previous sibling.</summary>
         /// <summary>
         /// A gold ornamental frame (knotted corners) just outside a panel's edge. Draws over the panel's edge, never

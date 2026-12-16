@@ -151,8 +151,9 @@ namespace MTGFabric.UI
             {
                 int index = o.index;
                 var b = Ui.Button(row, Icons.Symbols(o.label), () => session.Reply(ProtocolParser.ReplyIndex(r.requestId, index)), 22);
-                Ui.Size(b, -1, Mathf.Max(54, b.GetComponentInChildren<TextMeshProUGUI>().GetPreferredValues(o.label, 620, 0).y + 18), 1, 0);
-                if (index == r.@default || r.options.Count == 1) Ui.Primary(b); else Theme.Ghost(b);
+                Ui.TableAction(b, index == r.@default || r.options.Count == 1);
+                var label = b.GetComponentInChildren<TextMeshProUGUI>();
+                Ui.Size(b, -1, Mathf.Max(54, label.GetPreferredValues(label.text, 620, 0).y + 18), 1, 0);
             }
         }
 

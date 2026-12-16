@@ -1,5 +1,13 @@
 # MTG Fabric development handoff — 2026-12-15
 
+## 2026-12-16 UTC — Visual and stack interaction pass from 6a0b10f
+
+- Worktree `.worktrees/m0-1`, local branch `claude/integration-m0-1`. Dan requested visual, stack and interaction improvements with no test delay.
+- UI files under `unity/Assets/MTGFabric/Scripts/Runtime/UI` include `Metalwork.cs` and `Ui.cs` for Claude's gold and steel finishes, `TableArt.cs` for generated seat mats, `Stage.cs` and `RequestDialog.cs` for answers, and `TableScreen.cs` for the stack, action area, turn, priorities and named public event feed. Existing custom mats still load first.
+- Per-player event feeds previously shared the same coordinates. The combined lane respects spotlight targets and trigger options. Stack entries use existing CardImages and reject stale artwork. The main spotlight remains. Scrolling, Find and Details never submit a choice. The shared click handler rechecks Forge's selectable stack IDs.
+- Source review with Claude. `git -c core.whitespace=cr-at-eol diff --check` clean, preserving the tracked CRLF in TableArt.cs. No compile or Unity tests for these changes. No push or release.
+- Next visual check should include long trigger text, countering a lower entry, auto-yield controls, notifications with several targets, hidden sources and the crowded combat scenario at 720p and 1080p. Earlier off-page combat validation remains pending.
+
 ## 2026-12-16 UTC — M2.1d on claude/integration-m0-1, based on a4ad55e
 
 Use `.worktrees/m0-1` for this work. The original checkout described below is historical and remains untouched. GitHub backup checked at 2231923. No push.

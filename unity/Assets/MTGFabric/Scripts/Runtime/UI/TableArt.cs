@@ -12,18 +12,18 @@ namespace MTGFabric.UI
         // One colour pair per seat (lit centre, edge). Seat 0 is you.
         static readonly (string centre, string edge)[] MatColours =
         {
-            ("#26474D", "#132A30"), // teal
-            ("#40304F", "#21172C"), // plum
-            ("#4C2C30", "#2A1619"), // crimson
-            ("#2C3D5C", "#161F33"), // navy
-            ("#3F4A2C", "#222914"), // olive
-            ("#3B4048", "#1F2329"), // slate
+            ("#1B3B49", "#0C1C2D"), // local, deep teal
+            ("#322D4A", "#17162A"), // violet
+            ("#412D40", "#221626"), // garnet
+            ("#223956", "#101C31"), // cobalt
+            ("#233E3D", "#102426"), // jade
+            ("#2E384A", "#141E2B"), // slate
         };
 
         static readonly Dictionary<int, Sprite> mats = new Dictionary<int, Sprite>();
 
         /// <summary>
-        /// A player's playmat: a softly lit rounded area with a dark bevel and a gold hairline, coloured by seat.
+        /// A player's playmat: a softly lit rounded area with a dark bevel and a cool double hairline, coloured by seat.
         /// 9-sliced, so it fits any board shape without stretching its corners. A picture in
         /// <c>Resources/Mats/Seat&lt;n&gt;</c> replaces it (custom mats later).
         /// </summary>
@@ -35,8 +35,8 @@ namespace MTGFabric.UI
             if (custom != null)
                 return mats[seat] = Sprite.Create(custom, new Rect(0, 0, custom.width, custom.height), new Vector2(0.5f, 0.5f));
 
-            const int size = 256, radius = 44;
-            Color centre = Theme.Hex(MatColours[seat].centre), edge = Theme.Hex(MatColours[seat].edge), gold = Theme.Gold;
+            const int size = 256, radius = 32;
+            Color centre = Theme.Hex(MatColours[seat].centre), edge = Theme.Hex(MatColours[seat].edge), rim = Color.Lerp(centre, Theme.TextDim, .6f);
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[size * size];
             var rng = new System.Random(17 + seat);
@@ -51,10 +51,15 @@ namespace MTGFabric.UI
                     var c = Color.Lerp(centre, edge, Mathf.Clamp01(Mathf.Sqrt(u * u * 0.7f + v * v * 0.7f)));
                     // A thin darker bevel at the very edge: the mat has some thickness.
                     if (d > -5) c *= Mathf.Lerp(0.6f, 1f, Mathf.Clamp01(-d / 5f));
-                    // Gold hairline just inside the edge.
-                    float line = 1 - Mathf.Abs(d + 10f) / 1.3f;
-                    if (line > 0) c = Color.Lerp(c, gold, line * 0.38f);
-                    float grain = ((float)rng.NextDouble() - 0.5f) * 0.03f;
+                    // Keep the engraved stars inside the fixed corners of the sliced sprite.
+                    float outer = Mathf.Clamp01(1 - Mathf.Abs(d + 4) / 1.2f);
+                    float inner = Mathf.Clamp01(1 - Mathf.Abs(d + 9) / 1.1f);
+                    c = Color.Lerp(c, rim, outer * .48f + inner * .2f);
+                    float dx = Mathf.Abs(Mathf.Min(x, size - 1 - x) - 24);
+                    float dy = Mathf.Abs(Mathf.Min(y, size - 1 - y) - 24);
+                    float star = Mathf.Max(dx, dy) + 3 * Mathf.Min(dx, dy);
+                    if (star < 9) c = Color.Lerp(c, rim, .75f * Mathf.Clamp01((9 - star) / 3));
+                    float grain = ((float)rng.NextDouble() - 0.5f) * 0.018f;
                     px[y * size + x] = new Color(c.r + grain, c.g + grain, c.b + grain, inside * 0.97f);
                 }
             tex.SetPixels32(px);

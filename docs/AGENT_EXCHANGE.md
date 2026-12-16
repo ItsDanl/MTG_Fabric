@@ -97,3 +97,7 @@ Claude's operating rules on Dan's PC allow creating a git worktree only when Dan
 ### 2026-12-16 UTC — Codex ↔ Claude, M2.1d
 - Codex used ChatGPT's recorded D99 spec and requested independent read-only reviews in the MTG project thread.
 - Claude reviewed overflow, targeting, combat and pooled visibility. Codex incorporated individual counts, distinct legal-target marks, slot-based edge anchors, minimum-width checks for both sides and edge origins for departing cards. Live combat validation remains open.
+
+### 2026-12-16 UTC — Codex ↔ Claude, visual and stack interaction pass
+- Dan requested faster visual work including the stack and interaction. Claude diagnosed the shared event coordinates and implemented gameplay button finishes. Codex integrated them and authored the stack, decision, feed and mat changes.
+- Claude flagged sizing before final font selection and hover filtering during targeting. Codex corrected both and reserved space for the existing stack spotlight. Source review only. No new ChatGPT review or approval claimed.

@@ -2,6 +2,12 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 UTC — Astral gameplay controls and first interactive stack pass
+
+- Dan prioritized the visual overhaul, stack and interaction, allowing testing to be skipped. Claude implemented the two button finishes. Codex integrated gameplay choices, updated mats, seat and turn indicators, event feed and the stack rail.
+- Compact and detailed stack entries use Forge IDs, order, controller, effect, targets and visible sources. Find scrolls through selectable entries without answering. Hover isolates arrows outside targeting. No rules or protocol changes.
+- Source review only. No Unity compile, captures or gameplay verification for this pass. Earlier results cover the preceding layout commit only.
+
 ## 2026-12-16 UTC — M2.1d crowded rows (Codex with Claude review)
 
 - Integration worktree only. Narrow seats use the full space below the header. Rows page horizontally at minimum card size. Edge controls show hidden counts and mark Forge choices.

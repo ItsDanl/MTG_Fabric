@@ -40,7 +40,7 @@ namespace MTGFabric.UI
         public static RectTransform Question(RectTransform root, string title, string detail)
         {
             root.GetComponent<Image>().color = Color.clear;
-            var panel = Ui.Round(Ui.Panel(root, "Question", Theme.Hex("#101E2C"))).rectTransform;
+            var panel = Ui.Round(Ui.Panel(root, "Question", Theme.Panel)).rectTransform;
             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
             float width = Mathf.Min(690, root.rect.width * 0.60f);
             var body = Ui.ScrollList(panel, "Question text", out var scroll);
@@ -65,7 +65,7 @@ namespace MTGFabric.UI
                 Track(1);
                 scroll.onValueChanged.AddListener(v => Track(v.y));
             }
-            var line = Ui.Panel(panel, "Accent", Theme.Hex("#69DFCD"), false).rectTransform;
+            var line = Ui.Panel(panel, "Accent", Tokens.Main(UiState.Priority), false).rectTransform;
             Ui.Anchor(line, 0.34f, 1, 0.66f, 1);
             line.sizeDelta = new Vector2(0, 3);
             var row = Ui.Rect(panel, "Choices");
@@ -78,7 +78,7 @@ namespace MTGFabric.UI
 
         public static void Answer(Button button, bool primary)
         {
-            if (primary) Ui.Primary(button); else Theme.Ghost(button);
+            Ui.TableAction(button, primary);
             Ui.Size(button, 0, 52, 1, 0);
             var label = button.GetComponentInChildren<TextMeshProUGUI>();
             label.enableAutoSizing = true;
@@ -265,7 +265,7 @@ namespace MTGFabric.UI
         /// <summary>The gold answer (one per view).</summary>
         public static Button Primary(Transform row, string label, Action onClick)
         {
-            var b = Ui.Primary(Ui.Button(row, label, () => onClick(), 24));
+            var b = Ui.TableAction(Ui.Button(row, label, () => onClick(), 24), true);
             Ui.Size(b, 280);
             return b;
         }
@@ -275,7 +275,7 @@ namespace MTGFabric.UI
         {
             var b = Ui.Button(row, label, () => onClick(), 20);
             Ui.Size(b, 240);
-            Theme.Ghost(b);
+            Ui.TableAction(b, false);
             b.transform.SetAsFirstSibling();
             return b;
         }
