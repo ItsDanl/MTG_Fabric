@@ -62,6 +62,28 @@ namespace MTGFabric.Tests
             Assert.IsNull(Cue(), "duplicate means AutoTap, not Playable");
         }
 
+        [TestCase(false, false, false, true)]
+        [TestCase(true, false, false, false)]
+        [TestCase(false, true, false, false)]
+        [TestCase(false, false, true, false)]
+        public void PreventsPaintOverPrintingPickerOrEitherHandHold(
+            bool printingPicker, bool pointerHeld, bool playHeld, bool expected)
+        {
+            Assert.AreEqual(expected, CommanderHandResponse.CanShowEdge(
+                true, printingPicker, pointerHeld, playHeld, 2f, 0f));
+        }
+
+        [Test]
+        public void HidesOnDialogCloseAndResumesOnlyAfterTheExistingClickGuard()
+        {
+            const float closedAt = 3f, blockedUntil = 3.45f;
+            Assert.IsFalse(CommanderHandResponse.CanShowEdge(false, false, false, false, 2.8f, 0f));
+            Assert.IsFalse(CommanderHandResponse.CanShowEdge(true, false, false, false, closedAt, blockedUntil));
+            Assert.IsFalse(CommanderHandResponse.CanShowEdge(true, false, false, false, 3.449f, blockedUntil));
+            Assert.IsTrue(CommanderHandResponse.CanShowEdge(true, false, false, false, blockedUntil, blockedUntil));
+            Assert.IsTrue(CommanderHandResponse.CanShowEdge(true, false, false, false, 4f, blockedUntil));
+        }
+
         [TestCase("nonCommanderFocus")]
         [TestCase("noEnabledPassOrOpenRequest")]
         [TestCase("opponentPriority")]

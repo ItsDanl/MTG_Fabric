@@ -987,18 +987,23 @@ namespace MTGFabric.UI
             // Every frame (a question opens after the table's redraw): a view over a card being previewed drops the
             // preview, which belongs to the table underneath. A preview placed at the pointer (dialog rows) stays.
             var view = TopView();
-            if (responseHandCard != null)
-                responseHandCard.SetResponseEdge(QuietCommanderActions && view == null && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard
-                    && endTurnAsk == null && !gearMenu.gameObject.activeSelf && session.IsConnected && okButton.interactable
-                    && okButton.GetComponent<ButtonJuice>()?.Waiting != true
-                    && responseHandCard.gameObject.activeInHierarchy && responseHandCard.transform.parent == myHand
-                    && !responseHandCard.Flying);
             var anchor = preview.Anchor;
             if (view != null && anchor != null && anchor != preview.transform.parent && !anchor.IsChildOf(view)) preview.Hide();
             // A centre-stage view just closed (e.g. a pick that answered on click): ignore table clicks for a moment,
             // so a quick second click (on an OK that is no longer there) doesn't land on the hand or board underneath.
             if (lastTopView != null && view == null) clicksBlockedUntil = Anim.Now + 0.45f;
             lastTopView = view;
+            if (responseHandCard != null)
+            {
+                var card = responseHandCard;
+                bool available = QuietCommanderActions && view == null && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard
+                    && endTurnAsk == null && !gearMenu.gameObject.activeSelf && session.IsConnected && okButton.interactable
+                    && okButton.GetComponent<ButtonJuice>()?.Waiting != true
+                    && card.gameObject.activeInHierarchy && card.transform.parent == myHand && !card.Flying;
+                bool playHeld = card.TryGetComponent<HandCard>(out var hand) && hand.PlayHeld;
+                card.SetResponseEdge(CommanderHandResponse.CanShowEdge(available, PrintingPicker.IsOpen, HandCard.Held,
+                    playHeld, Anim.Now, clicksBlockedUntil));
+            }
         }
 
         Image priorityGlow;
