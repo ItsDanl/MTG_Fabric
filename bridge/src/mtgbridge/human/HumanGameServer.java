@@ -158,6 +158,11 @@ public class HumanGameServer {
     }
 
     public static void main(String[] args) throws Exception {
+        if (java.util.Arrays.stream(args).anyMatch(arg -> arg.equals(OfflineStandardLoopback.FLAG)
+                || arg.startsWith(OfflineStandardLoopback.FLAG + "="))) {
+            System.exit(OfflineStandardLoopback.run(args));
+            return;
+        }
         String assets = null, config = null, bind = null, code = null;
         int port = 7777, humans = 1;
         List<String> deckFiles = new ArrayList<>();
