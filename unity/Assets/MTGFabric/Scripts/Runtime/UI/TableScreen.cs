@@ -719,8 +719,8 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Identical lands in the same state as one pile (xN); see <see cref="BoardGroups"/> for what must match.</summary>
-        List<List<CardState>> LandPiles(IEnumerable<CardState> lands) =>
-            BoardGroups.Piles(lands, _ => true, c => session.HighlightFor(c.id).ToString(), AttachmentHosts());
+        List<List<CardState>> LandPiles(IEnumerable<CardState> lands, HashSet<int> hosts) =>
+            BoardGroups.Piles(lands, _ => true, c => session.HighlightFor(c.id).ToString(), hosts);
 
         // Keep every pooled widget live. Move whole columns behind a mask so paging never
         // changes a Forge choice, splits a tapped card, or starts a new table animation.
@@ -728,7 +728,8 @@ namespace MTGFabric.UI
 
         sealed class BoardBand
         {
-            const float Gap = 2, ButtonWidth = 42;
+            public const float Gap = 2;
+            const float ButtonWidth = 42;
             public readonly RectTransform Area, Content;
             readonly RectTransform viewport;
             readonly GridLayoutGroup grid;
@@ -2075,11 +2076,13 @@ namespace MTGFabric.UI
             var front = Piles(cards.Where(c => !c.IsLand && c.IsCreature)).ToList();
             var walkers = Piles(cards.Where(c => !c.IsLand && !c.IsCreature && IsWalker(c))).ToList();
             var other = Piles(cards.Where(c => !c.IsLand && !c.IsCreature && !IsWalker(c))).ToList();
-            var lands = LandPiles(cards.Where(c => c.IsLand));
+            var hosts = AttachmentHosts();
+            var lands = LandPiles(cards.Where(c => c.IsLand), hosts);
 
             float minimum = (mine ? 72f : 56f) / (CardWidget.BaseWidth * BoardCardInset);
             float cell = CardWidget.BaseHeight * minimum;
-            float width = ((RectTransform)r.Front.Area.parent).rect.width;
+            var board = (RectTransform)r.Front.Area.parent;
+            float width = board.rect.width;
             // Share the support lane when separate columns would strand space or clip a walker.
             float right = walkers.Count > 0 ? 0.84f : 1f;
             if (walkers.Count > 1 || width * (1 - right) < cell + 12)
@@ -2100,6 +2103,15 @@ namespace MTGFabric.UI
             int sparseSupport = !mine && !frontOnTop && right == 1f && view == BoardView.Focus && CommanderSeats
                 ? lands.Sum(group => group.Count) + other.Sum(group => group.Count) : 0;
             bool splitSupport = lands.Count != 0 && other.Count != 0;
+            float supportMax = max * 0.85f;
+            // Gather only the local stock mat. Tucked art can extend beyond its cell;
+            // never pull an attachment host up against a different mask edge.
+            bool gather = mine && frontOnTop && view == BoardView.Focus && CommanderSeats &&
+                back > 0 && back <= 4 && CommanderTableSurface.Stone != null && mySeatSurface.HasStockMat &&
+                (hosts.Count == 0 || (!lands.Any(g => hosts.Contains(g[0].id)) && !other.Any(g => hosts.Contains(g[0].id)))) &&
+                CanGatherSupport(lands.Sum(g => g.Count), other.Sum(g => g.Count), width,
+                    board.anchorMax.x - board.anchorMin.x, right, supportMax);
+            if (gather && splitSupport) landW = right * 0.5f;
             float share = front.Count == 0 ? 0.96f : back == 0 ? 0.04f : 0.36f;
             float b0 = frontOnTop ? 0 : 1 - share, b1 = frontOnTop ? share : 1;
             float f0 = frontOnTop ? share : 0, f1 = frontOnTop ? 1 : 1 - share;
@@ -2112,8 +2124,11 @@ namespace MTGFabric.UI
                 bool creatures = band == r.Front;
                 area.offsetMin = new Vector2(6, creatures && !frontOnTop ? CombatLane : 2);
                 area.offsetMax = new Vector2(-6, creatures && frontOnTop ? -CombatLane : 0);
-                var supportAlignment = groups.Count > 0 && (band == r.Lands || band == r.Other)
-                    ? SparseSupportAlignment(sparseSupport, splitSupport, band == r.Lands) : null;
+                TextAnchor? supportAlignment = null;
+                if (groups.Count > 0 && (band == r.Lands || band == r.Other))
+                    supportAlignment = gather
+                        ? LocalSupportAlignment(splitSupport, band == r.Lands)
+                        : SparseSupportAlignment(sparseSupport, splitSupport, band == r.Lands);
                 float scale = band.Fit(groups, minimum, limit, align, bottom, session, supportAlignment);
                 foreach (var group in groups)
                 {
@@ -2125,12 +2140,29 @@ namespace MTGFabric.UI
             }
 
             Fill(r.Front, front, 0, f0, right, f1, frontOnTop ? TextAnchor.MiddleCenter : TextAnchor.LowerCenter, !frontOnTop, max);
-            Fill(r.Lands, lands, 0, b0, landW, b1, frontOnTop ? TextAnchor.LowerLeft : TextAnchor.UpperLeft, frontOnTop, max * 0.85f);
-            Fill(r.Other, other, landW, b0, right, b1, frontOnTop ? TextAnchor.LowerRight : TextAnchor.UpperRight, frontOnTop, max * 0.85f);
-            Fill(r.Walkers, walkers, right, 0, 1, 1, TextAnchor.MiddleCenter, false, max * 0.85f);
+            Fill(r.Lands, lands, 0, b0, landW, b1, frontOnTop ? TextAnchor.LowerLeft : TextAnchor.UpperLeft, frontOnTop, supportMax);
+            Fill(r.Other, other, landW, b0, right, b1, frontOnTop ? TextAnchor.LowerRight : TextAnchor.UpperRight, frontOnTop, supportMax);
+            Fill(r.Walkers, walkers, right, 0, 1, 1, TextAnchor.MiddleCenter, false, supportMax);
         }
 
-        // Keep each support lane's bounds and traversal order. The two single-card
+        // Reserve every real card at full scale, even while identical cards are piled.
+        // With this headroom an untap, target or ultrawide-to-narrow resize cannot
+        // change the gathering axis, shrink the grid, or induce paging before a redraw.
+        static bool CanGatherSupport(int lands, int other, float width, float share, float right, float max)
+        {
+            if (lands + other < 1 || lands + other > 4) return false;
+            const float narrowest = 1080f * (16f / 9f - 0.01f) - StackRail;
+            float lane = Mathf.Min(width, narrowest * share - 4) * right;
+            if (lands > 0 && other > 0) lane *= 0.5f;
+            int count = Mathf.Max(lands, other);
+            return lane - 12 >= count * CardWidget.BaseHeight * max + (count - 1) * BoardBand.Gap;
+        }
+
+        // Keep the grid's original start corner and ordering. Align only the fitted block.
+        static TextAnchor LocalSupportAlignment(bool split, bool lands) =>
+            !split ? TextAnchor.LowerCenter : lands ? TextAnchor.LowerRight : TextAnchor.LowerLeft;
+
+        // Keep each opposing support lane's bounds and traversal order. The two single-card
         // halves meet at the portrait axis instead of gathering on opposite edges.
         static TextAnchor? SparseSupportAlignment(int count, bool split, bool lands)
         {

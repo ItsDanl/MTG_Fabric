@@ -195,6 +195,12 @@ namespace MTGFabric.UI
                 this.number = number;
             }
 
+            // A state redraw can precede the first paint Tick. Recognize the original once;
+            // a replaced sprite must not inherit the stock mat's local support layout.
+            bool? stock;
+            internal bool HasStockMat => applied != null ? paint.sprite == applied :
+                paint.sprite == original && (stock ??= TableArt.IsStockMat(number, original));
+
             internal void ShowCuePerimeter(bool show)
             {
                 if (cue == show) return;
