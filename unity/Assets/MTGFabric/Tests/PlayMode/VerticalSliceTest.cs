@@ -529,6 +529,71 @@ namespace MTGFabric.Tests
             yield return new WaitForSecondsRealtime(1.4f);
         }
 
+        /// <summary>
+        /// Stack look check (explicit, windowed): twelve Warden triggers in the compact pile ("+N deeper", ×N), then a
+        /// Lightning Bolt countered by your own Counterspell (its target in the pile, the COUNTERED verdict).
+        /// </summary>
+        [UnityTest, Explicit, Timeout(240000)]
+        public IEnumerator LongStackAndCounterspell()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                yield return SetGameViewSize(1920, 1080);
+            yield return LoadScenario("29-long-stack");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            var opponent = Session.Opponents.First();
+            Session.SetPassAfterCast(false); // keep priority after casting: the Counterspell answers our own bolt
+
+            // Casts a card from the hand: picks its target with pick(), pays with OK, until it is on the stack and the
+            // priority question is back.
+            IEnumerator Cast(string name, System.Func<bool> pick)
+            {
+                var card = Me.hand.First(c => c.name == name);
+                ClickCardWidget(card.id);
+                float until = Time.realtimeSinceStartup + 12;
+                while (Time.realtimeSinceStartup < until)
+                {
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    bool onStack = Session.State.stack.Any(i => i.sourceCardId == card.id);
+                    if (onStack && Session.Prompt?.message.StartsWith("Priority:") == true) yield break;
+                    var sel = Session.Selection;
+                    Debug.Log($"[slice] cast {name}: onStack={onStack} prompt='{Session.Prompt?.message}' ok='{Session.Buttons.ok.label}' players={sel.selectablePlayerIds.Count} stack={sel.selectableStackIds.Count}");
+                    if ((sel.selectablePlayerIds.Count > 0 || sel.selectableStackIds.Count > 0) && pick()) continue;
+                    if (AnswerOpenDialog()) continue;
+                    string ok = Session.Buttons.ok.label ?? "";
+                    if (!onStack && Session.Buttons.ok.enabled && Session.PendingRequest == null && !ok.StartsWith("OK") && ok.Length > 0) Session.PressOk(); // pay
+                }
+                Assert.Fail(name + " never reached the stack");
+            }
+
+            yield return Cast("Lightning Bolt", () => Session.ClickPlayer(opponent.id));
+            int bolt = Session.State.stack[0].id;
+            yield return Cast("Counterspell", () => Session.ClickStackItem(bolt));
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return Screenshot("29-counterspell-target");
+            Session.PressOk(); // pass: Counterspell resolves
+            yield return WaitUntil(() => Session.State.stack.All(i => i.id != bolt) || Session.Outcome(bolt) != null, 10, "bolt countered");
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return Screenshot("29-countered");
+            Assert.AreEqual(40, Session.FindPlayer(opponent.id).life, "the countered bolt dealt no damage");
+            yield return WaitUntil(() => Session.State.stack.Count == 0 && Session.Prompt?.message.StartsWith("Priority:") == true, 10, "Priority after the counter");
+            // Raise the Alarm: two Soldiers enter, six Wardens trigger twice each. Your own triggers pass on their
+            // own (the default yield options), so the pile is caught while it is still tall.
+            var alarm = Me.hand.First(c => c.name == "Raise the Alarm");
+            ClickCardWidget(alarm.id);
+            float deadline = Time.realtimeSinceStartup + 20;
+            int tallest = 0;
+            while (Time.realtimeSinceStartup < deadline && Session.State.stack.Count < 6)
+            {
+                if (!AnswerOpenDialog() && Session.Buttons.ok.enabled && Session.PendingRequest == null) Session.PressOk(); // pay, pass
+                yield return null;
+            }
+            tallest = Session.State.stack.Count;
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Screenshot("29-long-stack");
+            Assert.GreaterOrEqual(tallest, 6, "the Warden triggers");
+
+        }
+
         [UnityTest, Timeout(150000)]
         public IEnumerator SagittarsCanBlockTwice()
         {

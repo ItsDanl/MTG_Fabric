@@ -3007,6 +3007,8 @@ namespace MTGFabric.UI
             return m != null && m.Success ? m.Groups[1].Value[0] : 'C';
         }
 
+        readonly Dictionary<int, (FloatingNumber number, int total, float at)> lifeRuns = new Dictionary<int, (FloatingNumber, int, float)>();
+
         void LifeChanges(StateMessage s)
         {
             foreach (var p in s.players)
@@ -3024,7 +3026,18 @@ namespace MTGFabric.UI
                         var portrait = Get(playerAnchors, id);
                         if (portrait == null) return;
                         CombatEcho(id, portrait, life - before);
-                        FloatingNumber.Spawn(fxLayer, LifeNumberAt(portrait), life - before, 92, top ? 10f : 40f);
+                        // A quick run of gains or losses (twelve Soul Warden triggers) counts up on one number,
+                        // +1, +2, +3..., instead of a pile of numbers over each other.
+                        int delta = life - before;
+                        if (lifeRuns.TryGetValue(id, out var run) && run.number != null && Anim.Now - run.at < 1.0f
+                            && System.Math.Sign(run.total) == System.Math.Sign(delta))
+                        {
+                            run.total += delta;
+                            run.number.Retext((run.total > 0 ? "+" : "") + run.total);
+                            run.at = Anim.Now;
+                            lifeRuns[id] = run;
+                        }
+                        else lifeRuns[id] = (FloatingNumber.Spawn(fxLayer, LifeNumberAt(portrait), delta, 92, top ? 10f : 40f), delta, Anim.Now);
                         if (lifeLabels.TryGetValue(id, out var label) && label != null) label.text = life.ToString();
                         // The life plate punches and flashes: red for damage, green for life gained.
                         var plate = portrait.parent != null ? portrait.parent.Find("Life " + id) : null;

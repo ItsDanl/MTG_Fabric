@@ -374,6 +374,17 @@ namespace MTGFabric.UI
 
         public FloatingNumber Lasting(float seconds) { Life = Mathf.Max(0.3f, seconds); return this; }
 
+        /// <summary>The number changes in place (a run of gains or losses counting up: +1, +2, +3...) and pops
+        /// again from where it is now, instead of a new number piling over the old one.</summary>
+        public void Retext(string label)
+        {
+            if (this == null) return;
+            text.text = label;
+            if (rims != null) foreach (var rr in rims) if (rr != null) rr.text = label;
+            start = transform.position - Vector3.up * risePixels * 0.25f * transform.lossyScale.y;
+            age = 0;
+        }
+
         /// <summary>Goes at once (quick shrink and fade): a newer number takes its place.</summary>
         public void Dismiss() { if (this != null) Destroy(gameObject); } // a hard cut: two numbers never overlap
 
