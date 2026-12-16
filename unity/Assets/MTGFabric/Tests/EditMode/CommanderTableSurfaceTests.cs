@@ -24,7 +24,7 @@ namespace MTGFabric.Tests
         }
 
         [Test]
-        public void IdleSeatsLeaveOnlyOneShortOwnershipCatch()
+        public void LocalIdleSeatKeepsOnlyItsShortOwnershipCatch()
         {
             const int n = CommanderTableSurface.FrameSize;
             var idle = CommanderTableSurface.PaintFrame(0, false);
@@ -38,6 +38,39 @@ namespace MTGFabric.Tests
                 shown++;
             }
             Assert.That(shown, Is.InRange(1, 84));
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        [TestCase(5)]
+        public void RemoteIdleCutJoinsTheHeaderAndStopsBesideThePiles(int seat)
+        {
+            const int n = CommanderTableSurface.FrameSize;
+            var idle = CommanderTableSurface.PaintFrame(seat, false);
+            var cue = CommanderTableSurface.PaintFrame(seat, true);
+            var tint = cue[(n - 4) * n + 22];
+            for (int x = 18; x < n - 18; x++)
+            {
+                var c = idle[(n - 4) * n + x];
+                Assert.That(c.a, Is.GreaterThan(0), "Interrupted header at " + x);
+                Assert.That((c.r, c.g, c.b), Is.EqualTo((tint.r, tint.g, tint.b)));
+                if (x > 27) Assert.That(c.a, Is.InRange(90, 127));
+            }
+            // Returns flank the pile row, never a closed panel or an interior wash.
+            for (int top = 18; top < 40; top++)
+            {
+                int row = (n - 1 - top) * n;
+                Assert.That(idle[row + 3].a, Is.InRange(90, 127));
+                Assert.That(idle[row + n - 4].a, Is.InRange(90, 127));
+            }
+            for (int i = 0; i < idle.Length; i++)
+            {
+                if (idle[i].a == 0) continue;
+                Assert.That(i / n, Is.GreaterThanOrEqualTo(n - 40));
+                Assert.That(cue[i].a, Is.EqualTo(255), "Paint crossed the existing rim");
+            }
         }
 
         [TestCase(false, false, false, false)]
