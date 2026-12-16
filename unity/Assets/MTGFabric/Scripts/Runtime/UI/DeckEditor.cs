@@ -1429,7 +1429,9 @@ namespace MTGFabric.UI
         /// <summary>Saves to your decks folder (a repo test deck is saved as your own copy).</summary>
         string Save()
         {
-            if (savedDeck != null && !DeckFileEdited)
+            var slots = CommanderDeckBackdrop.Local;
+            bool local = slots.IsLocalSlot(path);
+            if (local && savedDeck != null && !DeckFileEdited)
             {
                 if (playmatEdit.Dirty) return SavePlaymatOnly();
                 if (!savedDeck.IsCurrent(path)) return DeckChangedExternally();
@@ -1439,8 +1441,9 @@ namespace MTGFabric.UI
             if (savedDeck != null && !savedDeck.IsCurrent(path)) return DeckChangedExternally();
 
             string name = nameInput.text.Trim().Length > 0 ? nameInput.text.Trim() : "New deck";
-            string text = deck.ToText();
-            string target = DeckLibrary.Save(name, text, out string error, out bool existed);
+            bool copy = savedDeck != null && !local;
+            string text = copy && !DeckFileEdited ? savedDeck.Text : deck.ToText();
+            string target = DeckLibrary.Save(name, text, out string error, out bool existed, copyOnly: copy);
             if (target == null) { Status("<color=#F87171>" + error + "</color>"); return null; }
             var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             bool renamed = path != null && !string.Equals(path, target, comparison) &&
@@ -1449,7 +1452,7 @@ namespace MTGFabric.UI
             bool hasPlaymatEdit = playmatEdit.Dirty;
             DeckMat? intended = hasPlaymatEdit ? playmatEdit.Selected
                 : renamed && !existed ? playmatEdit.Saved : null;
-            bool savedPlaymat = CommanderDeckBackdrop.Local.Saved(path, target, existed, renamed,
+            bool savedPlaymat = slots.Saved(path, target, existed, renamed,
                 hasPlaymatEdit, playmatEdit.Selected, retiredPlaymats);
             path = target;
             savedDeck = CommanderDeckBackdrop.FileRevision.Read(target);
