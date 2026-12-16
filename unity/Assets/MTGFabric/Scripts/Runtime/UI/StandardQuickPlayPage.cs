@@ -178,11 +178,14 @@ namespace MTGFabric.UI
         readonly Func<bool> canRefresh;
         readonly StandardQuickPlaySelection selection = new StandardQuickPlaySelection();
         readonly RectTransform list, rows, pasteForm;
-        readonly TextMeshProUGUI choosing, status;
-        readonly Button human, ai, refresh, play, paste, cancel, save;
-        readonly TMP_InputField pasteName, pasteText;
+        readonly TextMeshProUGUI choosing, status, pastePreview;
+        readonly Button human, ai, refresh, play, paste, clipboardPaste, cancel, save;
+        readonly TMP_InputField pasteName;
         readonly string pasteDirectory;
-        bool saving, previewQueued;
+        readonly Func<string> readClipboard;
+        StandardDeckPaste draft;
+        string pasteError;
+        bool saving, readingClipboard;
         string previousNotice;
         bool Pasting => pasteForm != null && pasteForm.gameObject.activeSelf;
         Seat editing = Seat.Human;
@@ -190,13 +193,15 @@ namespace MTGFabric.UI
         public RectTransform Root { get; }
 
         public StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks, Func<string, string, bool> launch,
-            Func<bool> canRefresh = null, string pasteDirectory = null)
-            : this(parent, decks, WithNotice(launch), canRefresh, pasteDirectory) { }
+            Func<bool> canRefresh = null, string pasteDirectory = null, Func<string> readClipboard = null)
+            : this(parent, decks, WithNotice(launch), canRefresh, pasteDirectory, readClipboard) { }
 
         internal StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks,
-            Func<string, string, (bool accepted, string notice)> launch, Func<bool> canRefresh, string pasteDirectory)
+            Func<string, string, (bool accepted, string notice)> launch, Func<bool> canRefresh, string pasteDirectory,
+            Func<string> readClipboard = null)
         {
             this.pasteDirectory = pasteDirectory;
+            this.readClipboard = readClipboard ?? (() => GUIUtility.systemCopyBuffer);
             this.decks = decks ?? throw new ArgumentNullException(nameof(decks));
             this.launch = launch ?? throw new ArgumentNullException(nameof(launch));
             this.canRefresh = canRefresh;
@@ -226,10 +231,16 @@ namespace MTGFabric.UI
             {
                 pasteForm = Ui.Rect(Root, "Standard paste form");
                 Ui.VCol(pasteForm, 8, 0);
-                Ui.Size(pasteForm, -1, 140, -1, 1);
-                pasteName = PasteField("Standard deck name", "New deck name (without .txt)", false, StandardDeckPaste.MaxName);
-                pasteText = PasteField("Standard deck text", "Paste a list here, e.g. 24 Mountain. Use a Sideboard header for reserves.",
-                    true, StandardDeckPaste.MaxCharacters);
+                Ui.Size(pasteForm, -1, 170, -1, 1);
+                Ui.Size(Ui.Text(pasteForm, "Copy a plain-text list, e.g. 24 Mountain. Use a Sideboard header for sideboard cards.",
+                    16, Theme.TextDim), -1, 30);
+                clipboardPaste = Ui.Button(pasteForm, "Paste from Clipboard", CaptureList, 18, "Paste Standard deck from clipboard");
+                Ui.Size(clipboardPaste, -1, 45);
+                pastePreview = Ui.Text(pasteForm, "", 18, Theme.Text, name: "Standard paste preview");
+                Ui.Size(pastePreview, -1, 30);
+                pasteName = StandardDeckNameInput.Create(pasteForm);
+                Ui.Size(pasteName, -1, 42);
+                pasteName.onValueChanged.AddListener(_ => DrawPaste());
                 pasteForm.gameObject.SetActive(false);
             }
 
@@ -257,19 +268,6 @@ namespace MTGFabric.UI
             Root.gameObject.SetActive(false);
         }
 
-        TMP_InputField PasteField(string name, string hint, bool multiline, int limit)
-        {
-            var field = MenuScreen.Input(pasteForm, hint, multiline);
-            field.name = name;
-            field.richText = field.textComponent.richText = false;
-            field.textComponent.parseCtrlCharacters = false;
-            // Keep an extra character so an oversize paste cannot be accepted as a valid truncated list.
-            field.characterLimit = limit + 1;
-            Ui.Size(field, -1, multiline ? 90 : 42, -1, multiline ? 1 : 0);
-            field.onValueChanged.AddListener(_ => QueuePreview());
-            return field;
-        }
-
         void SetPasteMode(bool open)
         {
             pasteForm.gameObject.SetActive(open);
@@ -288,50 +286,60 @@ namespace MTGFabric.UI
             previousNotice = status.text;
             SetPasteMode(true);
             choosing.text = (editing == Seat.Human ? "Paste your deck." : "Paste the AI deck.") + " Forge checks legality on Play.";
-            PreviewPaste();
+            DrawPaste();
+            clipboardPaste.Select();
         }
 
-        // TMP raises one change per character during a paste. Reparse once per frame,
-        // not once per prefix of a large list. Save always checks the current fields again.
-        void QueuePreview()
+        void CaptureList()
         {
-            if (previewQueued || !Pasting || saving) return;
-            previewQueued = true;
+            if (!Pasting || saving || readingClipboard || !Root.gameObject.activeInHierarchy) return;
+            readingClipboard = true;
             save.interactable = false;
-            MainThread.Post(() =>
+            try
             {
-                previewQueued = false;
-                if (Root != null && Root.gameObject.activeInHierarchy) PreviewPaste();
-            });
+                // Read once, on this deliberate action only. No list enters an editable TMP field.
+                StandardDeckPaste.TryPreview(readClipboard(), out draft, out pasteError);
+            }
+            catch (Exception e) when (e is UnityException || e is InvalidOperationException || e is NotSupportedException ||
+                e is System.Runtime.InteropServices.ExternalException)
+            {
+                draft = null;
+                pasteError = "Couldn't read the clipboard. Copy the list and try again.";
+            }
+            finally
+            {
+                readingClipboard = false;
+                DrawPaste();
+            }
         }
 
-        void PreviewPaste()
+        void DrawPaste()
         {
-            if (!Pasting || saving) return;
-            bool valid = StandardDeckPaste.TryPreview(pasteText.text, out var draft, out string error);
+            if (!Pasting || saving || readingClipboard) return;
             string nameError = StandardDeckPaste.NameError(pasteName.text);
-            save.interactable = valid && nameError == null;
-            status.text = valid
-                ? $"{draft.Main} main / {draft.Sideboard} sideboard. " + (nameError ?? "Save a new .txt file in Decks.")
-                : error;
+            save.interactable = draft != null && nameError == null;
+            pastePreview.text = draft == null ? "No list ready to save" : $"{draft.Main} main / {draft.Sideboard} sideboard";
+            status.text = pasteError ?? (draft == null ? "Paste from Clipboard to preview the card counts."
+                : nameError ?? "Save a new .txt file in Decks.");
         }
 
         void CancelPaste()
         {
-            if (!Pasting || saving) return;
-            SetPasteMode(false); // keep unsaved text if the player returns
+            if (!Pasting || saving || readingClipboard) return;
+            SetPasteMode(false); // keep an unsaved draft and name if the player returns
             status.text = previousNotice;
             DrawChoices();
+            paste.Select();
         }
 
         void SavePaste()
         {
-            if (!Pasting || saving || !save.IsInteractable() || !selection.CanEdit || !Root.gameObject.activeInHierarchy) return;
+            if (!Pasting || draft == null || !save.IsInteractable() || saving || readingClipboard ||
+                !selection.CanEdit || !Root.gameObject.activeInHierarchy) return;
             saving = true;
             try
             {
-                if (!StandardDeckPaste.TryPreview(pasteText.text, out var draft, out string error)
-                    || !draft.TrySave(pasteDirectory, pasteName.text, out var saved, out error))
+                if (!draft.TrySave(pasteDirectory, pasteName.text, out var saved, out string error))
                 {
                     status.text = error;
                     return;
@@ -340,9 +348,11 @@ namespace MTGFabric.UI
                 bool selected = selection.Select(editing, saved.Path);
                 SetPasteMode(false);
                 pasteName.SetTextWithoutNotify("");
-                pasteText.SetTextWithoutNotify("");
+                draft = null;
+                pasteError = null;
                 status.text = selected ? "Saved and selected. Forge checks legality on Play." : "Saved to Decks. Refresh to select it.";
                 DrawChoices();
+                paste.Select();
             }
             finally { saving = false; }
         }

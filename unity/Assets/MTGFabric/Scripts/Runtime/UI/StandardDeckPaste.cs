@@ -114,6 +114,23 @@ namespace MTGFabric.UI
             return null;
         }
 
+        /// <summary>Replace a selection with a complete, valid filename or leave the field unchanged.</summary>
+        public static bool TryPasteName(string current, int anchor, int focus, string input, out string name, out int cursor)
+        {
+            name = current;
+            cursor = focus;
+            if (current == null || string.IsNullOrEmpty(input) || input.Length > MaxName) return false;
+            anchor = Math.Clamp(anchor, 0, current.Length);
+            focus = Math.Clamp(focus, 0, current.Length);
+            int start = Math.Min(anchor, focus), length = Math.Abs(anchor - focus);
+            if (current.Length - length > MaxName - input.Length) return false;
+            string candidate = current.Remove(start, length).Insert(start, input);
+            if (NameError(candidate) != null) return false;
+            name = candidate;
+            cursor = start + input.Length;
+            return true;
+        }
+
         /// <summary>Called only by Save &amp; select. The folder is supplied by the page, never the text fields.</summary>
         public bool TrySave(string directory, string name, out Deck saved, out string error)
         {
