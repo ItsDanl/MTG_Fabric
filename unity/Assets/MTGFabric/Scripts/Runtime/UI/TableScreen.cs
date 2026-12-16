@@ -4258,6 +4258,17 @@ namespace MTGFabric.UI
         // the spotlight. In that case reserve room for the feed under the stack list.
         /// <summary>How far the compact pile rises above the spotlight (its "waiting for" line goes above it).</summary>
         float pileLift;
+        Vector2 WaitingPosition => new Vector2(0, 6 + pileLift / SpotScale);
+
+        void SetPileLift(float lift)
+        {
+            if (pileLift == lift) return;
+            pileLift = lift;
+            // Details/Compact and resize can reflow the rail without a Forge redraw.
+            // Move only the existing label; the session still owns its wording.
+            if (CommanderSeats && spotlight.Find("Waiting") is RectTransform line)
+                line.anchoredPosition = WaitingPosition;
+        }
 
         void LayoutStackRail()
         {
@@ -4271,7 +4282,7 @@ namespace MTGFabric.UI
                 stackBox.anchoredPosition = new Vector2(-12, spotHalf - 4);
                 float room = root.rect.height * (1 - SpotY) - spotHalf - 40 - 66;
                 float pileHeight = Mathf.Min(stackHeight, Mathf.Max(120, room));
-                pileLift = stackBox.gameObject.activeSelf ? pileHeight - 4 : 0;
+                SetPileLift(stackBox.gameObject.activeSelf ? pileHeight - 4 : 0);
                 stackBox.sizeDelta = new Vector2(StackRail - 24, pileHeight);
                 stackScroll.viewport.offsetMin = new Vector2(4, 5);
                 stackScroll.StopMovement();
@@ -4286,7 +4297,7 @@ namespace MTGFabric.UI
                     eventFeed.anchoredPosition = new Vector2(-16, tucked ? root.rect.height * SpotY + spotHalf + pileLift + 48 : FeedBottom);
                 return;
             }
-            pileLift = 0;
+            SetPileLift(0);
             stackBox.anchorMin = stackBox.anchorMax = stackBox.pivot = new Vector2(1, 1);
             stackBox.anchoredPosition = new Vector2(-12, -66);
             var top = session.State?.stack.FirstOrDefault();
@@ -4743,13 +4754,12 @@ namespace MTGFabric.UI
                 t.enableAutoSizing = true;
                 t.fontSizeMin = 12;
                 t.fontSizeMax = 17;
-                line.anchoredPosition = new Vector2(0, 6);
                 line.localScale = Vector3.one / SpotScale; // readable size over the shrunken spotlight
                 t.richText = true;
                 t.raycastTarget = false;
             }
             else t = line.GetComponent<TextMeshProUGUI>();
-            line.anchoredPosition = new Vector2(0, 6 + pileLift / SpotScale);
+            line.anchoredPosition = WaitingPosition;
             int id = s?.priorityPlayerId ?? -1;
             var who = id >= 0 ? session.FindPlayer(id) : null;
             if (s.stack[0].resolving) t.text = "Resolving  /  " + (s.stack[0].source?.faceDown == true ? "Face-down card" : s.stack[0].source?.name ?? "Effect");
