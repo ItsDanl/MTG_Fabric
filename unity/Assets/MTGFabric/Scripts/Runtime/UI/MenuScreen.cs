@@ -38,6 +38,12 @@ namespace MTGFabric.UI
         readonly List<string> aiDecks = new List<string>();
         RectTransform settingsPage;
         SettingsPage settings;
+        TMP_InputField deckSearch;
+        TextMeshProUGUI deckCount, emptyDecks;
+        Button clearDeckSearch;
+        ScrollRect deckScroll;
+        readonly List<(GameObject tile, DeckLibrarySearch index)> deckTiles = new List<(GameObject, DeckLibrarySearch)>();
+        Action cancelDeckDelete;
 
         /// <summary>Every frame: lets pages finish background checks (the Settings page's firewall check).</summary>
         public void Tick()
@@ -350,13 +356,28 @@ namespace MTGFabric.UI
             if (Theme.Display != null) decksTitle.font = Theme.Display;
             decksTitle.characterSpacing = 10;
             decksTitle.fontStyle = FontStyles.Bold;
-            Ui.Size(decksTitle, -1, -1, 1);
+            Ui.Size(decksTitle, 150);
+            deckSearch = Input(head, "Search by deck, commander or card name", false);
+            deckSearch.name = "Deck library search";
+            deckSearch.characterLimit = 256;
+            deckSearch.richText = false;
+            deckSearch.textComponent.fontSize = 18;
+            ((TextMeshProUGUI)deckSearch.placeholder).fontSize = 18;
+            Ui.Size(deckSearch, 320, -1, 1);
+            deckSearch.onValueChanged.AddListener(_ => FilterDeckTiles(true));
+            clearDeckSearch = Ui.Button(head, "Clear", () => deckSearch.text = "", 18, "Clear deck search");
+            Theme.Ghost(clearDeckSearch);
+            Ui.Size(clearDeckSearch, 90);
+            deckCount = Ui.Text(head, "", 18, Theme.TextDim, TextAlignmentOptions.Center, "Deck count");
+            Ui.Size(deckCount, 120);
             var importDeck = Ui.Button(head, "Import Deck", () => { importPopup.gameObject.SetActive(true); importPopup.SetAsLastSibling(); }, 18);
             Theme.Ghost(importDeck);
             Ui.Size(importDeck, 230);
             var newDeck = Ui.Primary(Ui.Button(head, "New deck", () => editor.Open(null), 18));
             Ui.Size(newDeck, 160);
-            tiles = Ui.ScrollList(decksPage, "Tiles", out _);
+            emptyDecks = Ui.Text(decksPage, "", 22, Theme.TextDim, TextAlignmentOptions.Center, "Empty deck library");
+            Ui.Stretch(emptyDecks.rectTransform, 16, 16, 16, 84);
+            tiles = Ui.ScrollList(decksPage, "Tiles", out deckScroll);
             Ui.Stretch((RectTransform)tiles.parent, 16, 16, 16, 84);
             tiles.parent.GetComponent<Image>().color = Color.clear;
             UnityEngine.Object.DestroyImmediate(tiles.GetComponent<VerticalLayoutGroup>()); // one layout group per object
@@ -665,11 +686,14 @@ namespace MTGFabric.UI
         /// <summary>One tile per deck: commander art, name, card count. Click to edit.</summary>
         void RedrawTiles()
         {
+            cancelDeckDelete = null;
+            deckTiles.Clear();
             Ui.Clear(tiles);
             foreach (string file in allDecks.Where(d => Preferences.DevMode || !DeckLegality.IsDevDeck(d, repoRoot))) // test decks: developer mode only
             {
                 string f = file;
                 var tile = DeckTile(tiles, f, false, () => editor.Open(f), "Tile " + DeckLibrary.DisplayName(f));
+                deckTiles.Add((tile.gameObject, new DeckLibrarySearch(Model(f))));
                 if (f.StartsWith(DeckLibrary.UserFolder))
                 {
                     var del = Ui.Button(tile, "", null, 14, "Delete");
@@ -686,13 +710,49 @@ namespace MTGFabric.UI
                     {
                         // Two clicks: the first arms the button, the second deletes the file.
                         var t = del.GetComponentInChildren<TextMeshProUGUI>();
-                        if (t.text != "Delete?") { t.text = "Delete?"; bin.enabled = false; rt.sizeDelta = new Vector2(80, 30); return; }
+                        if (t.text != "Delete?")
+                        {
+                            cancelDeckDelete?.Invoke();
+                            t.text = "Delete?";
+                            bin.enabled = false;
+                            rt.sizeDelta = new Vector2(80, 30);
+                            cancelDeckDelete = () => { t.text = ""; bin.enabled = true; rt.sizeDelta = new Vector2(30, 30); };
+                            return;
+                        }
                         System.IO.File.Delete(f);
                         Reload();
                         RedrawTiles();
                     });
                 }
             }
+            FilterDeckTiles(false); // keep the query and scroll position on return from the editor
+        }
+
+        void FilterDeckTiles(bool changed)
+        {
+            // Reuse the existing tiles; typing must not repeat file hashes, art requests or Forge checks.
+            var matches = DeckLibrarySearch.Compile(deckSearch.text);
+            int shown = 0;
+            if (changed)
+            {
+                cancelDeckDelete?.Invoke(); // a hidden/revealed tile must not still be armed
+                cancelDeckDelete = null;
+                deckScroll.StopMovement();
+                tiles.anchoredPosition = Vector2.zero;
+            }
+            foreach (var (tile, index) in deckTiles)
+            {
+                bool visible = matches(index);
+                if (tile.activeSelf != visible) tile.SetActive(visible);
+                if (visible) shown++;
+            }
+            clearDeckSearch.interactable = deckSearch.text.Length != 0;
+            deckCount.text = string.IsNullOrWhiteSpace(deckSearch.text)
+                ? shown + (shown == 1 ? " deck" : " decks") : shown + " of " + deckTiles.Count;
+            emptyDecks.gameObject.SetActive(shown == 0);
+            if (shown == 0) emptyDecks.text = deckTiles.Count == 0
+                ? "No decks yet. Import a deck or create a new one."
+                : "No matching decks. Try another name or clear the search.";
         }
 
         void BuildImportPopup()
