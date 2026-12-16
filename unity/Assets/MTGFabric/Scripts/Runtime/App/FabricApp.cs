@@ -80,6 +80,7 @@ namespace MTGFabric.App
             menu = new MenuScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath), StartGame, JoinGame)
             {
                 CampaignHost = HostCampaign,
+                CampaignSaves = () => Campaign.RunCatalog.Discover(CampaignSaveDirectory),
                 PrepareBoosters = () => SupplyBoosters(0, null),
                 CampaignJoin = JoinCampaign,
                 SavedGame = LoadSavedGame,
@@ -743,6 +744,7 @@ namespace MTGFabric.App
         const int LobbyPort = ForgeServerSettings.HostPort;
 
         static string ContentRoot => Path.Combine(ForgeServerSettings.FindRoot(Application.dataPath), "content");
+        static string CampaignSaveDirectory => Path.GetDirectoryName(Campaign.RunStore.DefaultPath);
 
         // Start on the Campaign page. Host creation joins that in-flight batch.
         // Only unassigned packs are shared across runs, always on the Unity thread.
@@ -796,24 +798,34 @@ namespace MTGFabric.App
             }));
         }
 
-        void HostCampaign(bool resume)
+        void HostCampaign(Campaign.RunCheckpoint selected)
         {
             CloseCampaign();
-            var saved = resume ? Campaign.RunStore.Load(Campaign.RunStore.DefaultPath) : null;
-            campaignCode = saved?.joinCode ?? InviteCode.NewJoinCode();
             string name = PlayerPrefs.GetString("PlayerName", "");
             Campaign.CampaignHost host;
             try
             {
-                host = new Campaign.CampaignHost(LobbyPort, campaignCode, name.Length > 0 ? name : "Host", ContentRoot,
-                    Campaign.RunStore.DefaultPath, saved, PlayerPrefs.GetString("CampaignDifficulty", "Medium"));
+                host = Campaign.CampaignHost.OpenSlot(LobbyPort, CampaignSaveDirectory, selected, InviteCode.NewJoinCode(),
+                    string.IsNullOrWhiteSpace(name) ? "Host" : name, ContentRoot, PlayerPrefs.GetString("CampaignDifficulty", "Medium"));
             }
-            catch (SocketException e)
+            catch (SocketException)
             {
-                ShowError("Can't host the run", "Port " + LobbyPort + " is in use (" + e.Message + "). Close other games and try again.");
+                menu.CampaignHostProblem("Could not open the host port. Close other games and try again.");
                 return;
             }
-            host.Run.joinCode = campaignCode;
+            catch (InvalidDataException)
+            {
+                menu.CampaignHostProblem("This adventure changed or can no longer be resumed. Choose an available save.");
+                return;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                menu.CampaignHostProblem(selected == null
+                    ? "Could not create an adventure save. No existing save was replaced."
+                    : "Could not read the selected adventure save.");
+                return;
+            }
+            campaignCode = host.Run.joinCode;
             // Reward choices come from Scryfall (Standard cards); names only, the run stores names.
             host.FindCards = (query, done) => Cards.CardData.Instance.Search(query, found => done(found.Select(c => (Cards.CardData.Front(c.name), c.rarity)).ToList()));
             host.MakePacks = (count, done) => SupplyBoosters(count, packs =>
