@@ -791,6 +791,7 @@ namespace MTGFabric.UI
                             return;
                         }
                         System.IO.File.Delete(f);
+                        CommanderDeckBackdrop.Local.Set(f, null);
                         Reload();
                         RedrawTiles();
                     });
@@ -1159,6 +1160,7 @@ namespace MTGFabric.UI
             if (guessed) parsed.MakeCommander(parsed.Main[0]); // plain-text exports put the commander first, without a header
             string path = error == null ? DeckLibrary.Save(importName.text, parsed.ToText(), out error) : null;
             if (path == null) { importStatus.text = "<color=#F87171>" + error + "</color>"; return; }
+            CommanderDeckBackdrop.Local.Set(path, null); // a replacement import is a new deck, not a rename
             importStatus.text = "";
             myDeck = path;
             importText.text = "";

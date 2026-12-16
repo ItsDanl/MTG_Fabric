@@ -28,14 +28,18 @@ namespace MTGFabric.Cards
         public static string DisplayName(string file) => Path.GetFileNameWithoutExtension(file);
 
         /// <summary>Saves pasted deck text. Returns the file path, or null with an explanation in <paramref name="error"/>.</summary>
-        public static string Save(string name, string text, out string error)
+        public static string Save(string name, string text, out string error) => Save(name, text, out error, out _);
+
+        internal static string Save(string name, string text, out string error, out bool existed)
         {
+            existed = false;
             error = null;
             name = (name ?? "").Trim();
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             if (name.Length == 0) { error = "Give the deck a name."; return null; }
             Directory.CreateDirectory(UserFolder);
             string path = Path.Combine(UserFolder, name + ".txt");
+            existed = File.Exists(path);
             File.WriteAllText(path, text.Replace("\r\n", "\n"));
             return path;
         }

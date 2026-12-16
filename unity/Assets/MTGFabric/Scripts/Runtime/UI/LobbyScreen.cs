@@ -189,7 +189,10 @@ namespace MTGFabric.UI
 
             // My decks (the first time: the deck you last played is sent, so READY is one click away).
             var list = MyDecks();
-            if (myDeck == null || !list.Contains(myDeck))
+            bool selected = myDeck != null && list.Contains(myDeck);
+            if (!selected || !commanderPaint || mine == null || !mine.connected || mine.ai)
+                session.LocalDeckBackdrop = null;
+            if (!selected)
             {
                 string last = PlayerPrefs.GetString("MyDeck", null);
                 myDeck = list.Contains(last) ? last : list.FirstOrDefault();
@@ -230,10 +233,14 @@ namespace MTGFabric.UI
 
         void SendDeck(string file)
         {
+            if (session != null) session.LocalDeckBackdrop = null;
             try
             {
                 var model = DeckModel.Load(file);
-                session?.SendLobbyDeck(File.ReadAllText(file), model.Name, model.Commanders.FirstOrDefault()?.Name, CommanderBracket.Estimate(model).level);
+                bool sent = session?.SendLobbyDeck(File.ReadAllText(file), model.Name,
+                    model.Commanders.FirstOrDefault()?.Name, CommanderBracket.Estimate(model).level) == true;
+                if (commanderPaint)
+                    CommanderDeckBackdrop.Local.BindLobby(session, shown, file, sent);
             }
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
         }

@@ -524,6 +524,8 @@ namespace MTGFabric.App
             OpenProtocolLog();
             connection = new ForgeConnection { RawLog = WriteProtocolLog };
             session = new GameSession(connection) { JoinMessage = joinMessage };
+            if (greeting == null && lastSetup?.mode == "Commander")
+                CommanderDeckBackdrop.Local.BindLocal(session, lastSetup);
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
             table = new TableScreen(canvas.transform, session, ShowMenu, () => StartGame(lastSetup));
             autopilot = Showcase.Enabled ? new Autopilot(session) : null;
