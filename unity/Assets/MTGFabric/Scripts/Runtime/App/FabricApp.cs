@@ -576,7 +576,8 @@ namespace MTGFabric.App
             if (statusScreen.gameObject.activeSelf) items.Add(new EscapeMenu.Item("Main menu", ShowMenu));
             if (campaignScreen != null && campaignScreen.Visible)
                 items.Add(new EscapeMenu.Item("Leave run", LeaveCampaign, EscapeMenu.Kind.Normal,
-                    campaign is Campaign.CampaignHost ? "Close the run for everyone? It's saved." : "Leave the run?"));
+                    campaign is Campaign.CampaignHost ? (campaign.Problem == null ? "Close the run for everyone? It's saved."
+                          : "Close the paused run? The last changes were not confirmed saved.") : "Leave the run?"));
             items.Add(new EscapeMenu.Item("Playing online", () => OnlineHelp.Show(canvas.transform)));
             bool inSomething = campaign != null || session != null || statusScreen.gameObject.activeSelf;
             items.Add(new EscapeMenu.Item("Quit MTG Fabric", Quit, EscapeMenu.Kind.Danger, inSomething ? "Quit MTG Fabric?" : null));
@@ -808,6 +809,11 @@ namespace MTGFabric.App
                 host = Campaign.CampaignHost.OpenSlot(LobbyPort, CampaignSaveDirectory, selected, InviteCode.NewJoinCode(),
                     string.IsNullOrWhiteSpace(name) ? "Host" : name, ContentRoot, PlayerPrefs.GetString("CampaignDifficulty", "Medium"));
             }
+            catch (Campaign.CampaignSlotInUseException)
+            {
+                menu.CampaignHostProblem("Couldn't lock this adventure. Close any other host and check that the save folder is writable, then refresh.");
+                return;
+            }
             catch (SocketException)
             {
                 menu.CampaignHostProblem("Could not open the host port. Close other games and try again.");
@@ -912,7 +918,7 @@ namespace MTGFabric.App
             }
             campaign.Pump();
             campaignScreen?.Tick();
-            if (campaign is Campaign.CampaignHost host) HostFights(host);
+            if (campaign is Campaign.CampaignHost host && host.Problem == null) HostFights(host);
         }
 
         int fightNode = -1;          // the node whose fight the host started
