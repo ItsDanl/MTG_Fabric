@@ -506,7 +506,10 @@ public class JsonGuiGame extends AbstractGuiGame {
             if (c.getController() != p || !c.getName().equals(name)) continue;
             forge.card.mana.ManaCost cost = c.getManaCost();
             if (cost == null || cost.countX() == 0) continue;
-            int available = forge.ai.ComputerUtilMana.getAvailableManaEstimate(p, false);
+            // checkPlayable = true: only sources that can make mana now. With false, lands already tapped (often the
+            // very lands that filled the pool) counted again, so X was offered far above what could be paid: X=300
+            // offered with 274 mana floating, and then the payment could never finish.
+            int available = forge.ai.ComputerUtilMana.getAvailableManaEstimate(p, true);
             return Math.max(0, (available - cost.getCMC()) / cost.countX());
         }
         return -1;
