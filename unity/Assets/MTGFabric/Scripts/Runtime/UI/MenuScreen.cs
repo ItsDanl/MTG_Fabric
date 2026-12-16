@@ -300,7 +300,7 @@ namespace MTGFabric.UI
             var test = Ui.Primary(Ui.Button(testPane, "TEST", () => ChooseDeck("TEST", StartTest), 34, "Start test table"));
             BigButton(test);
 
-            // Campaign page: host a run (new, or resume the saved one) or join a friend's with the invite code.
+            // Campaign page: selecting a save is separate from creating or joining a friend's adventure.
             campaignPage = Ui.Rect(root, "Campaign page");
             Juice.Appear(campaignPage.gameObject, 0.985f);
             Ui.Stretch(campaignPage, 320, 0, 40, 0);
@@ -309,20 +309,39 @@ namespace MTGFabric.UI
             campaignTitle.characterSpacing = 10;
             Ui.Anchor(campaignTitle.rectTransform, 0, 0.86f, 1, 0.96f);
             Ui.Flourishes(campaignTitle, 200);
-            var hostRun = Card(campaignPage, "Host", 0, 0.485f);
-            CardText(hostRun, "HOST A RUN",
-                "Play solo or invite up to three friends. Share the invite code after starting your run.");
-            campaignDifficultyRow = CardRow(hostRun, 136);
+
+            var library = Card(campaignPage, "Adventure saves", 0, 0.54f);
+            Ui.Anchor(library, 0, 0.06f, 0.54f, 0.80f);
+            CardText(library, "ADVENTURE SAVES", null);
+            var refreshSaves = Ui.Button(library, "Refresh", DrawCampaignSaves, 16, "Refresh adventure saves");
+            Theme.Ghost(refreshSaves);
+            var refreshRect = (RectTransform)refreshSaves.transform;
+            Ui.Anchor(refreshRect, 1, 1, 1, 1);
+            refreshRect.offsetMin = new Vector2(-138, -54);
+            refreshRect.offsetMax = new Vector2(-20, -16);
+            campaignSaveList = Ui.ScrollList(library, "Saved adventures", out var savedScroll);
+            Ui.Stretch(savedScroll.viewport, 20, 65, 20, 64);
+            campaignSaveList.GetComponent<VerticalLayoutGroup>().spacing = 8;
+            campaignLibraryNotice = Ui.Text(library, "", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Save library status");
+            campaignLibraryNotice.richText = false;
+            Ui.Anchor(campaignLibraryNotice.rectTransform, 0, 0, 1, 0);
+            campaignLibraryNotice.rectTransform.offsetMin = new Vector2(24, 12);
+            campaignLibraryNotice.rectTransform.offsetMax = new Vector2(-24, 58);
+
+            var hostRun = Card(campaignPage, "Host", 0.565f, 1);
+            Ui.Anchor(hostRun, 0.565f, 0.48f, 1, 0.80f);
+            CardText(hostRun, "NEW ADVENTURE",
+                "Play solo or invite up to three friends. A new save is created without replacing another adventure.");
+            campaignDifficultyRow = CardRow(hostRun, 134);
             FillCampaignDifficulty();
-            resumeRun = Ui.Button(hostRun, "RESUME", () => CampaignHost?.Invoke(true), 22, "Resume run");
-            Theme.Ghost(resumeRun);
-            var rrt = (RectTransform)resumeRun.transform;
-            rrt.anchorMin = rrt.anchorMax = rrt.pivot = new Vector2(0, 0);
-            rrt.sizeDelta = new Vector2(200, 64);
-            rrt.anchoredPosition = new Vector2(24, 24);
-            var newRun = Ui.Primary(Ui.Button(hostRun, "NEW RUN", () => CampaignHost?.Invoke(false), 24, "New run"));
+            newRun = Ui.Primary(Ui.Button(hostRun, "CREATE RUN", () =>
+            {
+                if (newRun.interactable) CampaignHost?.Invoke(null);
+            }, 23, "New run"));
             CardButton(newRun);
-            var joinRun = Card(campaignPage, "Join", 0.515f, 1);
+
+            var joinRun = Card(campaignPage, "Join", 0.565f, 1);
+            Ui.Anchor(joinRun, 0.565f, 0.06f, 1, 0.42f);
             CardText(joinRun, "JOIN A FRIEND", null);
             campaignInvite = Input(joinRun, "Invite code from your friend", false);
             Field(campaignInvite, 60);
@@ -335,7 +354,7 @@ namespace MTGFabric.UI
             campaignStatus.rectTransform.offsetMax = new Vector2(-24, -164);
             var joinRunB = Ui.Primary(Ui.Button(joinRun, "JOIN", JoinCampaign, 24, "Join run"));
             CardButton(joinRunB);
-            HowToConnect(campaignPage);
+            HowToConnect(campaignPage, 0.42f);
 
             // Decks page: tiles + import + new, and the editor
             decksPage = Ui.Rect(root, "Decks page");
@@ -656,9 +675,7 @@ namespace MTGFabric.UI
             if (page == campaignPage)
             {
                 PrepareBoosters?.Invoke();
-                var saved = MTGFabric.Campaign.RunStore.Load(MTGFabric.Campaign.RunStore.DefaultPath);
-                bool canResume = saved != null && saved.status != MTGFabric.Campaign.RunState.Status.Won && saved.status != MTGFabric.Campaign.RunState.Status.Lost;
-                resumeRun.gameObject.SetActive(canResume);
+                DrawCampaignSaves();
             }
         }
 
@@ -1058,15 +1075,110 @@ namespace MTGFabric.UI
             }
         }
 
-        /// <summary>Campaign: host a run (true = resume the saved one). Set by the app.</summary>
-        public Action<bool> CampaignHost;
+        /// <summary>Host the exact selected checkpoint; null is an explicit request to create a separate run.</summary>
+        public Action<Campaign.RunCheckpoint> CampaignHost;
+        /// <summary>Read-only local save library supplied by the app.</summary>
+        public Func<Campaign.RunCatalog> CampaignSaves;
         public Action PrepareBoosters;
         /// <summary>Campaign: join a friend's run (hosts, port, join code, name). Set by the app.</summary>
         public Action<string, int, string, string> CampaignJoin;
-        RectTransform campaignPage;
-        Button resumeRun;
+        RectTransform campaignPage, campaignSaveList;
+        Button newRun;
         TMP_InputField campaignInvite, campaignName;
-        TextMeshProUGUI campaignStatus;
+        TextMeshProUGUI campaignStatus, campaignLibraryNotice;
+
+        void DrawCampaignSaves()
+        {
+            Ui.Clear(campaignSaveList);
+            campaignLibraryNotice.text = "";
+            campaignLibraryNotice.color = Theme.TextDim;
+            Campaign.RunCatalog catalog = null;
+            try { catalog = CampaignSaves?.Invoke(); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            newRun.interactable = catalog != null && !catalog.SlotsDirectoryUnavailable;
+            if (catalog == null)
+            {
+                campaignLibraryNotice.text = "The adventure save library is unavailable.";
+                return;
+            }
+            if (catalog.SlotsDirectoryUnavailable)
+                campaignLibraryNotice.text = "Some save slots are unavailable. Refresh to check again.";
+            if (catalog.Checkpoints.Count == 0 && !catalog.SlotsDirectoryUnavailable)
+                campaignLibraryNotice.text = "No saved adventures yet. Create a run to get started.";
+            foreach (var checkpoint in catalog.Checkpoints) DrawCheckpoint(checkpoint);
+        }
+
+        /// <summary>Stay in the campaign library on a failed create or resume; never start a different run automatically.</summary>
+        public void CampaignHostProblem(string message)
+        {
+            DrawCampaignSaves();
+            campaignLibraryNotice.text = message;
+            campaignLibraryNotice.color = Theme.Hex("#F87171");
+        }
+
+        void DrawCheckpoint(Campaign.RunCheckpoint checkpoint)
+        {
+            bool resumable = checkpoint.Availability == Campaign.RunCheckpointAvailability.Resumable;
+            string title = checkpoint.IsLegacy ? "Legacy adventure" : $"Adventure {checkpoint.Id.Substring(0, 8).ToUpperInvariant()}";
+            var row = Ui.Round(Ui.Panel(campaignSaveList, "Adventure " + checkpoint.Id, Theme.Panel)).rectTransform;
+            Ui.Size(row, -1, 126);
+            SaveLine(row, title, 21, Theme.Gold, 0.72f, 0.95f);
+            string detail = checkpoint.Availability == Campaign.RunCheckpointAvailability.Unavailable
+                ? CheckpointProblem(checkpoint.Problem)
+                : $"Act {checkpoint.Act} · {checkpoint.Floor} cleared · {checkpoint.Difficulty ?? "Original difficulty"} · {CheckpointStage(checkpoint)}";
+            SaveLine(row, detail, 16, Theme.Text, 0.44f, 0.71f);
+            if (checkpoint.Party.Count > 0)
+                SaveLine(row, string.Join(", ", checkpoint.Party.Select(hero => hero.Name + (hero.IsAi ? " (AI)" : ""))),
+                    16, Theme.TextDim, 0.25f, 0.45f);
+            if (checkpoint.LastWriteUtc.HasValue)
+                SaveLine(row, $"Last saved {checkpoint.LastWriteUtc.Value.ToLocalTime():g}", 14, Theme.TextDim, 0.05f, 0.25f);
+
+            string action = resumable ? "Resume" : checkpoint.Availability == Campaign.RunCheckpointAvailability.Completed ? "Completed" : "Unavailable";
+            var button = Ui.Button(row, action, () =>
+            {
+                if (resumable) CampaignHost?.Invoke(checkpoint);
+            }, 17, "Resume adventure " + checkpoint.Id);
+            Theme.Ghost(button);
+            button.interactable = resumable;
+            Ui.Anchor((RectTransform)button.transform, 0.76f, 0.27f, 0.97f, 0.73f);
+        }
+
+        static void SaveLine(RectTransform row, string line, float size, Color color, float y0, float y1)
+        {
+            var label = Ui.Text(row, line, size, color, TextAlignmentOptions.MidlineLeft);
+            label.richText = false; // names are user-controlled save data, not styling
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            Ui.Anchor(label.rectTransform, 0.025f, y0, 0.74f, y1);
+        }
+
+        static string CheckpointStage(Campaign.RunCheckpoint checkpoint)
+        {
+            switch (checkpoint.Status)
+            {
+                case Campaign.RunState.Status.Lobby: return "Party setup";
+                case Campaign.RunState.Status.Map: return "Adventure map";
+                case Campaign.RunState.Status.Fight: return checkpoint.EncounterEnemy ?? "Fight";
+                case Campaign.RunState.Status.Reward: return "Rewards";
+                case Campaign.RunState.Status.Room: return checkpoint.Room == Campaign.Encounter.Kinds.Shop ? "Merchant"
+                    : checkpoint.Room == Campaign.Encounter.Kinds.Campfire ? "Campfire" : "Encounter";
+                case Campaign.RunState.Status.Won: return "Victory";
+                case Campaign.RunState.Status.Lost: return "Defeat";
+                default: return "Checkpoint";
+            }
+        }
+
+        static string CheckpointProblem(Campaign.RunCheckpointProblem problem)
+        {
+            switch (problem)
+            {
+                case Campaign.RunCheckpointProblem.Unreadable: return "The save could not be read.";
+                case Campaign.RunCheckpointProblem.InvalidSave: return "The save is incomplete or invalid.";
+                case Campaign.RunCheckpointProblem.UnsupportedVersion: return "This save requires a newer version.";
+                case Campaign.RunCheckpointProblem.UnsafeLocation: return "The save location cannot be used.";
+                default: return "This save cannot be resumed.";
+            }
+        }
+
 
         void JoinCampaign()
         {
