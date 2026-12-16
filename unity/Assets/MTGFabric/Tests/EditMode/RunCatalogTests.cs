@@ -45,7 +45,7 @@ namespace MTGFabric.Tests
             },
         };
 
-        string Slot(string id) => RunCatalog.SlotsFolder + "/" + id + ".json";
+        string Slot(string id) => Path.Combine(RunCatalog.SlotsFolder, id + ".json");
 
         [Test]
         public void DiscoveringAnEmptyLibraryDoesNotCreateIt()
@@ -202,14 +202,73 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void SelectedLegacyRunLoadsAndUpgradesInMemoryWithoutWritingIt()
+        {
+            const string old = "{\"version\":2,\"gold\":80,\"joinCode\":\"party-code\",\"heroes\":[{\"id\":\"ana\"}]}";
+            string original = Write("run.json", old, Then);
+            var selection = RunCatalog.Discover(root).Checkpoints.Single();
+
+            Assert.IsTrue(RunCatalog.TryReadResumable(root, selection, out var run, out string path));
+
+            Assert.AreEqual(original, path);
+            Assert.AreEqual(3, run.version);
+            Assert.AreEqual(80, run.Hero("ana").gold);
+            Assert.AreEqual("party-code", run.joinCode, "the normal host resume payload still has its invite identity");
+            Assert.AreEqual(old, File.ReadAllText(original));
+            Assert.AreEqual(Then, File.GetLastWriteTimeUtc(original));
+            Assert.IsFalse(Directory.Exists(Path.Combine(root, RunCatalog.SlotsFolder)));
+        }
+
+        [Test]
+        public void ReplacedSlotRequiresAReselectionEvenIfItsTimestampDidNotChange()
+        {
+            string original = Write(Slot(FirstId), RunStore.ToJson(Active("Ana")), Then);
+            var selected = RunCatalog.Discover(root).Checkpoints.Single();
+            Write(Slot(FirstId), RunStore.ToJson(Active("Ben")), Then);
+
+            Assert.IsFalse(RunCatalog.TryReadResumable(root, selected, out var staleRun, out string stalePath));
+            Assert.IsNull(staleRun);
+            Assert.IsNull(stalePath);
+
+            var refreshed = RunCatalog.Discover(root).Checkpoints.Single();
+            Assert.AreEqual(selected.Id, refreshed.Id);
+            Assert.AreEqual(selected.LastWriteUtc, refreshed.LastWriteUtc);
+            Assert.IsTrue(RunCatalog.TryReadResumable(root, refreshed, out var run, out string path));
+            Assert.AreEqual(original, path);
+            Assert.AreEqual("Ben", run.Hero("ana").name);
+        }
+
+        [Test]
+        public void DeletedOrFinishedCheckpointCannotResolveAsANewRun()
+        {
+            var finished = Active();
+            finished.status = RunState.Status.Lost;
+            Write(Slot(FirstId), RunStore.ToJson(finished), Then);
+            string missing = Write(Slot(SecondId), RunStore.ToJson(Active()), Then);
+            var rows = RunCatalog.Discover(root).Checkpoints;
+            File.Delete(missing);
+
+            foreach (var row in rows)
+            {
+                Assert.IsFalse(RunCatalog.TryReadResumable(root, row, out var run, out string path));
+                Assert.IsNull(run);
+                Assert.IsNull(path);
+            }
+            Assert.IsFalse(File.Exists(missing));
+            Assert.IsFalse(File.Exists(Path.Combine(root, "run.json")), "no fallback writes or runs");
+        }
+
+        [Test]
         public void ASaveLockedOnWindowsIsUnavailableUntilTheNextScan()
         {
             if (Path.DirectorySeparatorChar != '\\') Assert.Ignore("Windows exclusive file sharing case.");
             string file = Write(Slot(FirstId), RunStore.ToJson(Active()));
             Write(Slot(SecondId), RunStore.ToJson(Active("Ben")));
+            var selected = RunCatalog.Discover(root).Checkpoints.Single(c => c.Id == FirstId);
 
             using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
             {
+                Assert.IsFalse(RunCatalog.TryReadResumable(root, selected, out _, out _));
                 var entries = RunCatalog.Discover(root).Checkpoints;
                 Assert.AreEqual(RunCheckpointProblem.Unreadable, entries.Single(c => c.Id == FirstId).Problem);
                 Assert.AreEqual(RunCheckpointAvailability.Resumable, entries.Single(c => c.Id == SecondId).Availability);
