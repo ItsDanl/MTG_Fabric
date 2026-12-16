@@ -1125,7 +1125,7 @@ namespace MTGFabric.Tests
             Debug.Log($"[feel] {turns} turns in {elapsed:0.0}s ({(turns == 0 ? 0 : elapsed / turns):0.0}s per turn); " +
                       $"{acks.Count} clicks, median ack {(acks.Count == 0 ? 0 : acks[acks.Count / 2] * 1000):0} ms, " +
                       $"p90 {(acks.Count == 0 ? 0 : acks[acks.Count * 9 / 10] * 1000):0} ms, max {(acks.Count == 0 ? 0 : acks[acks.Count - 1] * 1000):0} ms");
-            Debug.Log("[feel] client holds: " + MTGFabric.Game.Latency.Summary()); Debug.Log("[feel] redraw parts: " + MTGFabric.Game.Latency.Sections());
+            Debug.Log("[feel] client holds: " + MTGFabric.Game.Latency.Summary()); Debug.Log("[feel] redraw parts: " + MTGFabric.Game.Latency.Sections()); Debug.Log("[feel] hold reasons: " + MTGFabric.Game.Latency.Reasons());
         }
 
         /// <summary>

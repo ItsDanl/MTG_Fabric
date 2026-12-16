@@ -2,6 +2,16 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 ~19:20 UTC — PC check of the cloud rounds; stack pile art
+
+The cloud rounds (up to 73c0036) now build in Unity 6000.3.2f1 on the PC, and the bridge jar was rebuilt.
+- EditMode `PacingTests` and `PromptTextTests` pass (10/10). One test expected a skipped duplicate state to cost a frame; the code was right, so the test was fixed.
+- PlayMode passed: TableLookScreenshots (4), landfall order, land/spell, attacks/blocks, library search, FeelTimings.
+- FeelTimings (four seats, 8 turns): median click to screen 29 ms; messages wait 0.47 s on average (2.4 s this morning); redraw 9 ms. The remaining holds are the draw flight (`after:draw-reveal`) and the turn banner. The p90 click time (~0.65 s) is Forge's AI thinking after a pass.
+- 7d57362: pile cards show their art edge-on (`Theme.FadeRight` shade, `PileShape`), rest on the spotlight's top edge, and the "Waiting for" line sits above the pile (`pileLift`).
+- Seen but not fixed: while a card picker is open, the dimmed spotlight's text runs under its card. A blocker's shield badge covers the blocker's name.
+- Next: a long-stack check (10+ triggers, "+N deeper", ×N piles) and a counterspell in the running game.
+
 ## 2026-12-16 ~10:45 UTC — Cloud session round 5: inspection and source highlighting
 
 Same branch and verification limits (Unity C# compiler + cloud rig; **not yet compiled/tested in the Unity editor**).
