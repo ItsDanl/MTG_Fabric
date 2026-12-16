@@ -9,11 +9,16 @@ import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.item.IPaperCard;
+import mtgbridge.BundledStandardCatalog;
+import mtgbridge.DeckText;
 
 import java.io.File;
 import java.io.FileReader;
 import java.io.Reader;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -127,7 +132,41 @@ public final class GameSetup {
     }
 
     /**
-     * An in-process proof only: no path from network/JSON setup to these two registrations.
+     * Strict two-seat child entry, with the bundled pin and copies of the two owned deck snapshots.
+     * The ordinary Commander/Campaign argument and JSON routes cannot call this factory.
+     */
+    static OfflineStandard prepareLocalStandard(Path res, Path humanSnapshot, Path aiSnapshot,
+                                                Runnable initializeForge) throws Exception {
+        var human = readBoundedSnapshot(humanSnapshot);
+        var ai = readBoundedSnapshot(aiSnapshot);
+        GameFormat catalog = BundledStandardCatalog.readPinned(res, initializeForge);
+        return prepareOfflineStandard(catalog, parseLocalStandardDeck(human, "Local Standard player"),
+                parseLocalStandardDeck(ai, "Local Standard AI"));
+    }
+
+    private static List<String> readBoundedSnapshot(Path snapshot) throws Exception {
+        final int maxBytes = LocalStandardDeckBounds.MAX_SNAPSHOT_BYTES;
+        try (var input = Files.newInputStream(snapshot)) {
+            byte[] bytes = input.readNBytes(maxBytes + 1);
+            if (bytes.length == 0 || bytes.length > maxBytes)
+                throw new LocalStandardDeckBounds.Rejected("Each local Standard deck snapshot must be nonempty and at most 256 KiB.");
+            String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+            List<String> lines = text.lines().toList();
+            LocalStandardDeckBounds.countWithinLimit(lines);
+            return lines;
+        }
+    }
+
+    private static Deck parseLocalStandardDeck(List<String> lines, String safeName) {
+        var problems = new ArrayList<String>();
+        var deck = DeckText.read(safeName, lines, problems, false);
+        if (deck == null || !problems.isEmpty())
+            throw new IllegalArgumentException(safeName + " deck has invalid card entries.");
+        return deck;
+    }
+
+    /**
+     * The isolated Standard entry only: ordinary network/JSON setup never uses these two registrations.
      * Validate the exact Forge-registered Deck objects that will go into the match.
      */
     static OfflineStandard prepareOfflineStandard(GameFormat catalog, Deck first, Deck second) {
