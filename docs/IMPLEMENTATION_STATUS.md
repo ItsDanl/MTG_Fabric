@@ -2,6 +2,17 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 ~19:50 UTC — Stack feel, Dot's waves merged
+
+- d3c3a4f: a hand card you can't play shakes and says why above it when the rules make it plain (land already played, main phase with an empty stack, your turn only). Lands are judged even when nothing is playable.
+- b8a928d: the same trigger again (same source, controller and text) swaps into the spotlight with a short beat. A 12-trigger pile drains in 3.7 s instead of 7 s. `LongStackAndCounterspell` logs its timings.
+- b3439cd: in Details mode, the next object of a run of the same trigger no longer sits tilted behind the spotlight card over its text. Only an object it answers does.
+- 5c5322e: while in-match Settings or the auto-pass page is open, game keys don't reach the table. Esc closes the page.
+- fe9bf1e: pin a card to compare (D70, Dot's `CardComparison` model) in card details.
+- P/T pops stay on the art. With a target strip under the spotlight, the event feed moves above the pile.
+- Merged Dot's tested branches: dot/astra-staging f5f7b6e (d22f858) and dot/astra-wave3 b9c3691 (1a127d4). Logic tests 29/29 and 49/49. Real-game checks pass: seats, settings search, merchant, deck search.
+- New explicit checks: `TriggerPileAndAnOpponentsAnswer`, `PinACardToCompare`.
+
 ## 2026-12-16 ~19:20 UTC — Layout fixes, long stack and counterspell
 
 - d96aa12: the combat medal now stands above the card's top edge, so the creature's name shows.
