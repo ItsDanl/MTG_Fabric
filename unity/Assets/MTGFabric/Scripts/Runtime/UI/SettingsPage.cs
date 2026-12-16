@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using MTGFabric.Game;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace MTGFabric.UI
@@ -100,8 +101,17 @@ namespace MTGFabric.UI
             Draw();
         }
 
+        SettingsFocus FocusKey(Selectable control) =>
+            control != null && control.isActiveAndEnabled && control.IsInteractable()
+                ? SettingsFocus.Capture<Transform>(list, control.transform, t => t.parent, t => t.name)
+                : default;
+
         void Draw()
         {
+            // Preference changes and asynchronous status refreshes both replace the rows.
+            var events = EventSystem.current;
+            var previous = events != null ? events.currentSelectedGameObject : null;
+            var focus = previous != null ? FocusKey(previous.GetComponent<Selectable>()) : default;
             index.Clear();
             resetRows.Clear();
             Ui.Clear(list);
@@ -169,6 +179,20 @@ namespace MTGFabric.UI
             noMatches = empty.gameObject;
             RefreshResetRows();
             ApplySearch();
+
+            // Resolve synchronously after filtering, before the old controls are destroyed. Never
+            // queue a selection that could steal focus from a newer page, overlay or text edit.
+            if (!focus.Captured || !list.gameObject.activeInHierarchy || events == null ||
+                events != EventSystem.current || events.alreadySelecting || events.currentSelectedGameObject != previous)
+                return;
+            var target = focus.Resolve(list.GetComponentsInChildren<Selectable>(), FocusKey, search);
+            if (target != search) { target.Select(); return; }
+            if (!search.isActiveAndEnabled || !search.IsInteractable()) return;
+
+            // A removed action (e.g. completed reset) returns to search without starting an edit.
+            bool activate = search.shouldActivateOnSelect;
+            try { search.shouldActivateOnSelect = false; search.Select(); }
+            finally { search.shouldActivateOnSelect = activate; }
         }
 
         void RefreshResetRows()
