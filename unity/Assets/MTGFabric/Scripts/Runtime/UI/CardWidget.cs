@@ -186,20 +186,23 @@ namespace MTGFabric.UI
         /// <summary>Shows this card state; rebuilds the visuals only if something visible changed.</summary>
         /// <param name="battlefield">True only for permanents on the battlefield: keyword effects that lift the card
         /// (flying) show there, never in the hand, command zone or popups.</param>
-        public void Bind(CardState c, CardHighlight highlight, float scale, int stackCount = 1, string combatNote = null, bool battlefield = false)
+        /// <param name="commanderSeats">The table's multiplayer Commander presentation gate.</param>
+        public void Bind(CardState c, CardHighlight highlight, float scale, int stackCount = 1, string combatNote = null,
+            bool battlefield = false, bool commanderSeats = false)
         {
             card = c;
             name = "Card " + c.id;
             string key = string.Join("|", c.name, c.setCode, Cards.PreferredPrintings.Version, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
                 c.keywords == null ? "" : string.Join(",", c.keywords),
-                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, battlefield, highlight == CardHighlight.Selectable || highlight == CardHighlight.Playable ? SelectableIcon : null);
+                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, battlefield, commanderSeats,
+                highlight == CardHighlight.Selectable || highlight == CardHighlight.Playable ? SelectableIcon : null);
             bool wasTapped = tapAngle != 0;
             tapAngle = c.tapped ? -90 : 0;
             if (boundKey != null && c.tapped && !wasTapped) Sfx.Play("tap");
             if (key == boundKey) return;
             boundKey = key;
             Ui.Clear(motion);
-            Build(c, highlight, scale, stackCount, combatNote, battlefield);
+            Build(c, highlight, scale, stackCount, combatNote, battlefield, commanderSeats);
         }
 
         // ------------------------------------------------------------------
@@ -589,7 +592,15 @@ namespace MTGFabric.UI
             targetRing.enabled = true;
         }
 
-        void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote, bool battlefield)
+        // The plate survives art swaps. Do not draw a second, wrapping title under its translucent band.
+        static (bool plate, bool inner) TitleLayers(bool battlefield, bool faceDown, float width, bool commanderSeats)
+        {
+            bool plate = battlefield && !faceDown && width < 160;
+            return (plate, !plate || !commanderSeats);
+        }
+
+        void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote,
+            bool battlefield, bool commanderSeats)
         {
             blockTarget = null;
             targetRing = null;
@@ -663,9 +674,13 @@ namespace MTGFabric.UI
             Ui.Stretch(inner.rectTransform, 4 * scale, 4 * scale, 4 * scale, 4 * scale);
 
             float fs = Mathf.Max(9, 12 * scale);
-            var name = Ui.Text(inner.transform, card.faceDown ? "Face-down" : card.name, fs, Theme.Text, TextAlignmentOptions.TopLeft, "Name");
-            Ui.Stretch(name.rectTransform, 4, 0, 4, 3);
-            name.fontStyle = FontStyles.Bold;
+            var titles = TitleLayers(battlefield, card.faceDown, w, commanderSeats);
+            if (titles.inner)
+            {
+                var name = Ui.Text(inner.transform, card.faceDown ? "Face-down" : card.name, fs, Theme.Text, TextAlignmentOptions.TopLeft, "Name");
+                Ui.Stretch(name.rectTransform, 4, 0, 4, 3);
+                name.fontStyle = FontStyles.Bold;
+            }
 
             if (!card.faceDown)
             {
@@ -729,7 +744,7 @@ namespace MTGFabric.UI
             if (card.token && !card.faceDown) TokenSash(frame.rectTransform, w, h);
 
             // On the battlefield a printed title is a few pixels tall: lay a readable name plate over it.
-            float plate = battlefield && !card.faceDown && w < 160 ? NamePlate(frame.rectTransform, card, w, h) : 0;
+            float plate = titles.plate ? NamePlate(frame.rectTransform, card, w, h) : 0;
 
             if (stackCount > 1)
             {

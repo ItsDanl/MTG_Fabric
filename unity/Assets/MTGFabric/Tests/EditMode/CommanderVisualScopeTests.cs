@@ -25,6 +25,24 @@ namespace MTGFabric.Tests
             Assert.That(scope.Invoke(null, new object[] { view, mode, seats }), Is.EqualTo(expected));
         }
 
+        [TestCase(true, true, false, 56f, true, false)]      // dense opponents
+        [TestCase(true, true, false, 72f, true, false)]      // dense local
+        [TestCase(true, true, false, 139.65f, true, false)]  // largest local
+        [TestCase(true, true, false, 159.99f, true, false)]
+        [TestCase(true, true, false, 160f, false, true)]
+        [TestCase(true, true, true, 72f, false, true)]       // existing hidden placeholder, not the name
+        [TestCase(true, false, false, 72f, false, true)]     // hand/stack/popup
+        [TestCase(false, true, false, 72f, true, true)]      // legacy presentation
+        [TestCase(false, false, false, 72f, false, true)]
+        public void OnlyPlatedMultiplayerCommanderCardsOmitTheFallbackTitle(bool commanderSeats, bool battlefield,
+            bool faceDown, float width, bool plate, bool inner)
+        {
+            MethodInfo layers = typeof(CardWidget).GetMethod("TitleLayers", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(layers, Is.Not.Null);
+            Assert.That(layers.Invoke(null, new object[] { battlefield, faceDown, width, commanderSeats }),
+                Is.EqualTo((plate, inner)));
+        }
+
         [TestCase(0, 2)]
         [TestCase(1, 171)]
         [TestCase(7, 171)]

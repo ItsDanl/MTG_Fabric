@@ -2153,7 +2153,8 @@ namespace MTGFabric.UI
             }
             else BattlefieldDrag.Detach(w);
             var lit = mine && id == pendingBlocker ? CardHighlight.Chosen : session.HighlightFor(id);
-            w.Bind(group[0], lit, scale * BoardCardInset, group.Count, session.CombatNote(group[0].id), battlefield: true);
+            w.Bind(group[0], lit, scale * BoardCardInset, group.Count, session.CombatNote(group[0].id),
+                battlefield: true, commanderSeats: CommanderSeats);
             w.Lean = Vector2.zero;
             Anchor(group, w);
             return w;
@@ -4956,7 +4957,8 @@ namespace MTGFabric.UI
                     var w = pool.Get(attached[k].id, hostCell);
                     HandCard.Detach(w);
                     BattlefieldDrag.Detach(w);
-                    w.Bind(attached[k], session.HighlightFor(attached[k].id), scale, battlefield: true);
+                    w.Bind(attached[k], session.HighlightFor(attached[k].id), scale,
+                        battlefield: true, commanderSeats: CommanderSeats);
                     var rt = (RectTransform)w.transform;
                     rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                     rt.sizeDelta = hostCell.sizeDelta;
