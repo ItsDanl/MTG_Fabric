@@ -5543,14 +5543,20 @@ namespace MTGFabric.UI
             if (BlockClick(c)) { held?.ReleasePlay(); return; }
             // A card in hand you can't play right now: Forge would start a payment you can't finish. As in Arena,
             // nothing happens but a "no" (playable cards glow).
-            if ((zone == "hand" || zone == "command") && (session.Prompt?.message ?? "").StartsWith("Priority:")
-                && session.Selection.actionableCardIds.Count > 0 // (empty = not known yet: let Forge decide)
-                && !session.Selection.actionableCardIds.Contains(c.id))
+            // An empty list can also mean nothing is playable: a land is then still judged here, as its timing and
+            // the land count Forge sends (extra land drops included) settle it.
+            bool priority = (session.Prompt?.message ?? "").StartsWith("Priority:");
+            bool landNo = zone == "hand" && c.IsLand && priority && session.Selection.actionableCardIds.Count == 0 && WhyNotNow(c) != null;
+            if ((zone == "hand" || zone == "command") && priority
+                && (session.Selection.actionableCardIds.Count > 0 // (empty = not known yet: let Forge decide)
+                && !session.Selection.actionableCardIds.Contains(c.id) || landNo))
             {
                 casting = null;
                 held?.ReleasePlay();
                 Sfx.Play("error");
-                pool.Find(c.id)?.Shake();
+                var no = pool.Find(c.id);
+                no?.Shake();
+                if (no != null) NotNowHint(no, WhyNotNow(c));
                 return;
             }
             if (zone != "hand" && zone != "command") Sfx.Play("select"); // a target, attacker, blocker, ability...
@@ -5562,6 +5568,55 @@ namespace MTGFabric.UI
                 clicked.HitFlash(new Color(1f, 0.86f, 0.5f));
                 Juice.Punch(clicked.transform, zone == "hand" || zone == "command" ? 0.1f : 0.06f);
             }
+        }
+
+        /// <summary>
+        /// Why a card in hand isn't playable now, when the rules make it plain (GDD D14: an invalid action returns
+        /// with a reason where one is known). Forge alone decides; this only explains its "no". Null when unsure
+        /// (most often mana or a missing target), then the card just shakes.
+        /// </summary>
+        string WhyNotNow(CardState c)
+        {
+            var s = session.State;
+            var me = session.Me;
+            if (s == null || me == null) return null;
+            bool myTurn = s.activePlayerId == me.id;
+            bool sorcerySpeed = myTurn && s.phase.StartsWith("MAIN") && s.stack.Count == 0;
+            if (c.IsLand)
+            {
+                if (!myTurn) return "Lands only on your turn";
+                if (int.TryParse(me.landLimit, out int limit) && me.landsPlayed >= limit) return "You've played your land this turn";
+                if (!sorcerySpeed) return "Lands only in a main phase, with the stack empty";
+                return null;
+            }
+            bool instantSpeed = (c.typeLine ?? "").Contains("Instant") || System.Text.RegularExpressions.Regex.IsMatch(c.text ?? "", @"(^|\n)Flash\b");
+            if (!instantSpeed && !sorcerySpeed) return myTurn ? "Only in a main phase, with the stack empty" : "Only on your turn";
+            return null;
+        }
+
+        GameObject notNow;
+
+        /// <summary>A short line over the card that said no, fading out: one at a time.</summary>
+        void NotNowHint(CardWidget w, string why)
+        {
+            if (notNow != null) Object.Destroy(notNow);
+            if (string.IsNullOrEmpty(why) || noticeLayer == null) return;
+            var plate = Ui.Round(Ui.Panel(noticeLayer, "Not Now", new Color(0.06f, 0.07f, 0.1f, 0.94f), false));
+            notNow = plate.gameObject;
+            var t = Ui.Text(plate.transform, why, 18, Theme.Text, TextAlignmentOptions.Center);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.raycastTarget = false;
+            Ui.Stretch(t.rectTransform);
+            plate.rectTransform.sizeDelta = new Vector2(t.GetPreferredValues(why).x + 28, 34);
+            var edge = plate.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(Theme.Danger.r, Theme.Danger.g, Theme.Danger.b, 0.8f);
+            edge.effectDistance = new Vector2(1.5f, -1.5f);
+            // Just above the card as drawn (its top edge, wherever the hand has lifted it).
+            var corners = new Vector3[4];
+            w.Motion.GetWorldCorners(corners);
+            plate.transform.position = new Vector3((corners[1].x + corners[2].x) / 2, Mathf.Max(corners[1].y, corners[2].y), 0)
+                + Vector3.up * 26f * plate.transform.lossyScale.y;
+            plate.gameObject.AddComponent<FadeOut>().Duration = 1.6f;
         }
 
         int pendingBlocker = -1;      // Arena-style blocking: the creature you clicked, waiting for an attacker

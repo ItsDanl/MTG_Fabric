@@ -739,10 +739,19 @@ namespace MTGFabric.Tests
             CollectionAssert.AreEqual(request.options.Select(o => o.cardId.Value),
                 Session.State.stack.Select(s => s.sourceCardId));
             yield return Screenshot("landfall-stack");
+            // A land can't be played while the stack has the triggers: it shakes, and a line over it says why.
+            var forest = Me.hand.Single(c => c.name == "Forest");
+            yield return new WaitForSecondsRealtime(0.5f); // clicks just after a dialog closes are ignored (see TableScreen.Tick)
+            ClickCardWidget(forest.id);
+            yield return new WaitForSecondsRealtime(0.25f);
+            yield return Screenshot("not-now");
+            Assert.IsNotNull(GameObject.Find("Not Now"), "the reason shows over the card");
+            Assert.IsTrue(Me.hand.Any(c => c.id == forest.id), "nothing was played");
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS"))) yield break;
             // Let the first trigger resolve: its creature's +2/+2 shows over it.
-            int pumped = Session.State.stack[0].sourceCardId;
-            Session.PressOk();
+            // (Your own triggers may already have resolved on their own.)
+            int pumped = Session.State.stack.Count > 0 ? Session.State.stack[0].sourceCardId : Me.battlefield.First(c => c.name == "Steppe Lynx").id;
+            if (Session.State.stack.Count > 0) Session.PressOk();
             yield return WaitUntil(() => Me.battlefield.Any(c => c.id == pumped && c.power >= 2 && c.toughness >= 3), 10, "pump");
             yield return new WaitForSecondsRealtime(0.45f);
             yield return Screenshot("landfall-pump");
