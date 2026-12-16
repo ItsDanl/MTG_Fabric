@@ -147,6 +147,11 @@ namespace MTGFabric.UI
             Build();
             awayBanner = new AwayBanner(root, session); // "Waiting for Ana to rejoin" (online games)
             session.Changed += Refresh;
+            session.Changed += () => // Forge answered: the main buttons come back up (see ButtonJuice.Sent)
+            {
+                if (okButton != null) okButton.GetComponent<ButtonJuice>()?.Answered();
+                if (cancelButton != null) cancelButton.GetComponent<ButtonJuice>()?.Answered();
+            };
             session.Pace = this; // combat reads: swings play before damage lands, and the board holds a moment after
             session.Notice += ShowNotice;
             session.Emote += ShowEmote;
@@ -326,11 +331,11 @@ namespace MTGFabric.UI
             {
                 if (DeclaringBlocks) ClearBlocks(); // Forge's button is off while blocking: ours clears the blocks
                 else if (string.Equals(session.Buttons.cancel.label?.Trim(), "End Turn", System.StringComparison.OrdinalIgnoreCase)) AskEndTurn(); // easy to hit by mistake: ask first
-                else session.PressCancel();
+                else if (session.PressCancel()) cancelButton.GetComponent<ButtonJuice>()?.Sent();
             }, 16, "Cancel");
             Ui.Size(cancelButton, -1, 40);
             Ui.TableAction(cancelButton, false);
-            okButton = Ui.TableAction(Ui.Button(actions, "OK", () => session.PressOk(), 25, "OK"), true);
+            okButton = Ui.TableAction(Ui.Button(actions, "OK", () => { if (session.PressOk()) okButton.GetComponent<ButtonJuice>()?.Sent(); }, 25, "OK"), true);
             Ui.Size(okButton, -1, 68);
             var actionLabel = okButton.GetComponentInChildren<TextMeshProUGUI>();
             actionLabel.enableAutoSizing = true;
@@ -2397,7 +2402,7 @@ namespace MTGFabric.UI
             float read = topLeaves ? Mathf.Max(0f, spotlightReadable - Anim.Now) : 0f;
             // Not even drawn yet (its state and its resolution arrived back to back): give it its full showcase.
             if (topLeaves && spotlightItemId != current.stack[0].id)
-                read = Anim.Flight + 0.55f + 0.05f;
+                read = Anim.Flight + (session.MyPlayerIds.Contains(current.stack[0].controllerId) ? 0.12f : 0.55f + 0.05f);
             float resolve = Mathf.Max(read, ResolveStrike(current, next, read));
             float combat = CombatBefore(current, next);
             // A new turn waits until cards still leaving (a warp exile at end of turn, a death) have landed,
@@ -2960,8 +2965,15 @@ namespace MTGFabric.UI
         {
             var me = session.Me;
             if (me == null) return;
-            Ui.Clear(myInfoBar);
             bool targetable = session.Selection.selectablePlayerIds.Contains(me.id);
+            // Rebuilt only when something it shows changed (like the opponents' badges): your badge and mana pool
+            // were rebuilt for every message from Forge.
+            bool paying = session.Prompt?.payingMana == true;
+            string myKey = InfoKey(me, targetable) + "|pool" + paying + string.Join(",", me.manaPool.Select(kv => kv.Key + kv.Value));
+            if (Unchanged(myInfoBar, myKey)) Reanchor(myInfoBar, me.id);
+            else
+            {
+            Ui.Clear(myInfoBar);
             PlayerInfo(myInfoBar, me, targetable);
             if (me.manaPool.Count > 0)
             {
@@ -2975,7 +2987,6 @@ namespace MTGFabric.UI
                     string color = kv.Key;
                     var b = Ui.Button(pool, kv.Value + " " + Icons.ManaCost("{" + color + "}"), () => session.UseMana(color), 16, "Spend " + color);
                     Ui.Size(b, 48, 30, 0, 0);
-                    bool paying = session.Prompt?.payingMana == true;
                     b.interactable = paying;
                     if (paying)
                     {
@@ -2986,6 +2997,7 @@ namespace MTGFabric.UI
                         ? "Spend one mana. Source restrictions still apply."
                         : "Choose a spell or ability first. Spend this mana when paying its cost.");
                 }
+            }
             }
 
             FillRows(myRows, me, true, true, 2.1f * TableScale);
@@ -3736,7 +3748,10 @@ namespace MTGFabric.UI
                 Anim.Busy(shown);
                 spotlightArrives = Anim.Now + wait + Anim.Flight; // its target arrows grow out as it arrives
                 // Nobody resolves it before you have had time to read it (an opponent passing instantly included).
-                spotlightReadable = Anim.Now + shown + (s.stack.Count > 3 ? 0.12f : 0.42f);
+                // Your own spell or ability needs no reading time (you chose it): it lands, then may resolve, so your
+                // next decision isn't held back by a pause meant for news.
+                bool mine = session.MyPlayerIds.Contains(top.controllerId);
+                spotlightReadable = Anim.Now + shown + (mine || s.stack.Count > 3 ? 0.12f : 0.42f);
                 var rt = (RectTransform)w.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(CardWidget.BaseHeight * 2.4f, CardWidget.BaseHeight * 2.4f);
@@ -5003,7 +5018,13 @@ namespace MTGFabric.UI
                 return;
             }
             if (zone != "hand" && zone != "command") Sfx.Play("select"); // a target, attacker, blocker, ability...
-            session.ClickCard(c.id);
+            // Instant feedback: the card answers the click this very frame (a gold flash and a small kick), before
+            // Forge's reply moves it. It only says the click was taken; Forge's state decides what happens.
+            if (session.ClickCard(c.id) && pool.Find(c.id) is CardWidget clicked && clicked != null)
+            {
+                clicked.HitFlash(new Color(1f, 0.86f, 0.5f));
+                Juice.Punch(clicked.transform, zone == "hand" || zone == "command" ? 0.1f : 0.06f);
+            }
         }
 
         int pendingBlocker = -1;      // Arena-style blocking: the creature you clicked, waiting for an attacker
