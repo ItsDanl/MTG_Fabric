@@ -63,6 +63,7 @@ namespace MTGFabric.UI
         readonly Dictionary<int, CardState> portraits = new Dictionary<int, CardState>();
         TextMeshProUGUI promptText;
         Button okButton, cancelButton, resolveAllButton, payLifeButton;
+        TextMeshProUGUI primaryActionLabel;
         Image okGlow;
         RectTransform yieldPill;
         TextMeshProUGUI yieldPillText;
@@ -346,10 +347,10 @@ namespace MTGFabric.UI
             Ui.TableAction(cancelButton, false);
             okButton = Ui.TableAction(Ui.Button(actions, "OK", () => { if (okButton.GetComponent<ButtonJuice>()?.Waiting == true) return; if (session.PressOk()) { questionWhenSent = session.QuestionVersion; okButton.GetComponent<ButtonJuice>()?.Sent(); } }, 25, "OK"), true);
             Ui.Size(okButton, -1, 68);
-            var actionLabel = okButton.GetComponentInChildren<TextMeshProUGUI>();
+            var actionLabel = primaryActionLabel = okButton.GetComponentInChildren<TextMeshProUGUI>();
             actionLabel.enableAutoSizing = true;
             actionLabel.fontSizeMin = 16;
-            actionLabel.fontSizeMax = 25;
+            actionLabel.fontSizeMax = NormalActionType;
             Ui.Stretch(actionLabel.rectTransform, 14, 5, 14, 5);
             // Its drop shadow follows it (the layout places the button after this line runs).
             var okShadow = Ui.Glow((RectTransform)okButton.transform, new Color(0, 0, 0, 0.6f), 12, new Vector2(0, -4)).gameObject.AddComponent<FollowRect>();
@@ -1545,6 +1546,7 @@ namespace MTGFabric.UI
                     okButton.colors = colors;
                 }
             }
+            FitPrimaryActionLabel();
             okGlow.enabled = gold; // Leave the existing activation and Pulse timing alone.
             okGlow.gameObject.SetActive(okButton.interactable);
             okGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
@@ -1577,6 +1579,39 @@ namespace MTGFabric.UI
                 yieldPillText.text = Icons.Game(Icons.Hourglass) + "  " + (y == "turn" ? (myTurn ? "Ending your turn" : "Passing this turn")
                     : y == "stack" ? "Passing priority on the stack" : "Passing to your stop") + "   <color=#8A93A6>×</color>";
             }
+        }
+
+        const float NormalActionType = 25, LargerActionType = 29;
+        static readonly char[] ActionLabelBreaks = { '\r', '\n', '\t', '\v', '\f', '\u0085', '\u2028', '\u2029', '\\' };
+        Vector2 fittedActionBounds;
+        string fittedActionCopy;
+        FontStyles fittedActionStyle;
+
+        void FitPrimaryActionLabel()
+        {
+            var label = primaryActionLabel;
+            if (!QuietCommanderActions || !okButton.IsInteractable())
+            {
+                label.fontSizeMax = NormalActionType;
+                fittedActionCopy = null;
+                return;
+            }
+
+            string copy = label.text;
+            Vector2 bounds = label.rectTransform.rect.size; // already inset on both axes
+            if (copy == fittedActionCopy && bounds == fittedActionBounds && label.fontStyle == fittedActionStyle) return;
+            fittedActionCopy = copy;
+            fittedActionBounds = bounds;
+            fittedActionStyle = label.fontStyle;
+
+            // Measure the original copy, unwrapped at the candidate size, with the face actually in use.
+            label.fontSizeMax = NormalActionType;
+            if (string.IsNullOrEmpty(copy) || copy.IndexOfAny(ActionLabelBreaks) >= 0 ||
+                copy.IndexOf("<br", System.StringComparison.OrdinalIgnoreCase) >= 0) return;
+            label.fontSizeMax = LargerActionType;
+            var ink = label.GetPreferredValues(copy, 8192, 8192);
+            if (!(ink.x > 0 && ink.y > 0 && ink.x + 8 <= bounds.x && ink.y + 4 <= bounds.y))
+                label.fontSizeMax = NormalActionType;
         }
 
         float TargetStripTop => -phaseStrip.rect.height * 0.5f - 5;
