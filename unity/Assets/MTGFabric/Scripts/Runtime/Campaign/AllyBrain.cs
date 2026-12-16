@@ -88,7 +88,7 @@ namespace MTGFabric.Campaign
         /// <summary>
         /// The ally's shopping, from its own purse, once per shop visit (the host calls it when the shop opens):
         /// 1. Below half health: the healer, until above half (or out of gold).
-        /// 2. One piece of equipment: the most max HP it can afford, for an empty slot or better than what it wears.
+        /// 2. Wear its best owned gear, then buy one piece: the most max HP it can afford for an empty slot or an upgrade.
         ///    Bought "from the back room" (any item it doesn't own that isn't on the shelf), so it never takes an item a
         ///    human wanted. Bags are skipped (an ally's deck stays at 40 cards).
         /// 3. The rest is saved for later shops. Returns what it did, for the log (empty = nothing).
@@ -104,6 +104,9 @@ namespace MTGFabric.Campaign
                 heals++;
             }
             if (heals > 0) did.Add("healed " + heals + "×");
+
+            // Compare purchases to what the ally can wear now, not to an older loadout or an empty slot.
+            bool equipped = EquipBestGear(ally, contentRoot) > 0;
 
             var owned = new HashSet<string>(ally.items.Concat(ally.gear));
             var onShelf = new HashSet<string>(run.shopItems.Select(n => n.StartsWith(Rooms.SoldPrefix) ? n.Substring(Rooms.SoldPrefix.Length) : n));
@@ -121,8 +124,9 @@ namespace MTGFabric.Campaign
                 run.stats.itemsBought++;
                 run.stats.Of(ally.id).itemsBought++;
                 did.Add("bought " + pick.name);
+                if (EquipBestGear(ally, contentRoot) > 0) equipped = true;
             }
-            if (EquipBestGear(ally, contentRoot) > 0) did.Add("equipped gear");
+            if (equipped) did.Add("equipped gear");
             return string.Join(", ", did);
         }
 
