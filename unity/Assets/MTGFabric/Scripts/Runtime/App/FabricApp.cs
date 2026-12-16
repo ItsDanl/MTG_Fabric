@@ -83,7 +83,11 @@ namespace MTGFabric.App
             menu = new MenuScreen(canvas.transform, menuRoot, StartGame, JoinGame)
             {
                 StandardAvailable = () => LocalStandardChild.IsAvailable(menuRoot),
-                StartStandard = StartLocalStandard,
+                StartStandard = (human, ai) =>
+                {
+                    bool accepted = TryStartLocalStandard(human, ai, out string notice);
+                    return (accepted, notice);
+                },
                 CampaignHost = HostCampaign,
                 CampaignSaves = () => Campaign.RunCatalog.Discover(CampaignSaveDirectory),
                 PrepareBoosters = () => SupplyBoosters(0, null),
@@ -125,12 +129,20 @@ namespace MTGFabric.App
         /// Internal only: no menu or environment switch. Accepts two local deck files from an idle menu;
         /// rejection leaves the current game untouched. A retained online engine/seat belongs to another game.
         /// </summary>
-        internal bool StartLocalStandard(string humanDeck, string aiDeck)
+        internal bool StartLocalStandard(string humanDeck, string aiDeck) => TryStartLocalStandard(humanDeck, aiDeck, out _);
+
+        bool TryStartLocalStandard(string humanDeck, string aiDeck, out string notice)
         {
+            notice = null;
             if (!IsReady || !menu.CanStartLocalGame || menu.OverlayOpen || statusScreen.gameObject.activeSelf || escMenu.IsOpen ||
                 session != null || connection != null || table != null || server != null || campaign != null ||
                 hosting || hostNet != null || rejoining || ticketSaved || reconnectUntil != 0 ||
                 string.IsNullOrEmpty(humanDeck) || string.IsNullOrEmpty(aiDeck)) return false;
+
+            // Returning to the page cancels the child immediately, but its reader still owns cleanup.
+            // Never allocate or start a replacement until that worker confirms it released everything.
+            notice = LocalStandardRetryNotice(localStandardCleanup);
+            if (notice != null) return false;
 
             var local = new ForgeConnection();
             try
@@ -142,7 +154,6 @@ namespace MTGFabric.App
                 local.Dispose();
                 return false;
             }
-            localStandardCleanup.RemoveAll(task => task.IsCompleted && task.Result);
             localStandardCleanup.Add(local.LocalStandardCleanup);
             connection = local;
             menu.Hide();
@@ -151,6 +162,16 @@ namespace MTGFabric.App
             closedShown = false;
             autopilot = null;
             return true;
+        }
+
+        static string LocalStandardRetryNotice(List<Task<bool>> cleanups)
+        {
+            // Read Result only after successful task completion. A running cleanup never blocks the UI.
+            cleanups.RemoveAll(task => task.Status == TaskStatus.RanToCompletion && task.Result);
+            if (cleanups.Any(task => task.IsCanceled || task.IsFaulted ||
+                (task.Status == TaskStatus.RanToCompletion && !task.Result)))
+                return "The previous Standard game could not finish cleanup. Restart MTG Fabric before trying again.";
+            return cleanups.Count == 0 ? null : "Finishing the previous game; try again.";
         }
 
         // Never pass through the lobby, ordinary Connect, protocol log, rejoin logic or retry/Commander path.

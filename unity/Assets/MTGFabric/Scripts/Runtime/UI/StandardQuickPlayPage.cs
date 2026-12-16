@@ -165,7 +165,7 @@ namespace MTGFabric.UI
     public sealed class StandardQuickPlayPage
     {
         readonly Func<IEnumerable<Deck>> decks;
-        readonly Func<string, string, bool> launch;
+        readonly Func<string, string, (bool accepted, string notice)> launch;
         readonly Func<bool> canRefresh;
         readonly StandardQuickPlaySelection selection = new StandardQuickPlaySelection();
         readonly RectTransform rows;
@@ -176,7 +176,10 @@ namespace MTGFabric.UI
         public RectTransform Root { get; }
 
         public StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks, Func<string, string, bool> launch,
-            Func<bool> canRefresh = null)
+            Func<bool> canRefresh = null) : this(parent, decks, WithNotice(launch), canRefresh) { }
+
+        internal StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks,
+            Func<string, string, (bool accepted, string notice)> launch, Func<bool> canRefresh)
         {
             this.decks = decks ?? throw new ArgumentNullException(nameof(decks));
             this.launch = launch ?? throw new ArgumentNullException(nameof(launch));
@@ -277,12 +280,25 @@ namespace MTGFabric.UI
             play.interactable = selection.CanLaunch;
         }
 
+        static Func<string, string, (bool accepted, string notice)> WithNotice(Func<string, string, bool> launch)
+        {
+            if (launch == null) throw new ArgumentNullException(nameof(launch));
+            return (human, ai) => (launch(human, ai), null);
+        }
+
         void Play()
         {
             if (!selection.CanLaunch) return;
-            status.text = selection.TryLaunch(launch)
+            string notice = null;
+            bool accepted = selection.TryLaunch((human, ai) =>
+            {
+                var result = launch(human, ai);
+                notice = result.notice;
+                return result.accepted;
+            });
+            status.text = accepted
                 ? "Starting Standard with Forge…"
-                : "Could not start. Both deck choices are still selected.";
+                : notice ?? "Could not start. Both deck choices are still selected.";
             DrawChoices();
         }
 

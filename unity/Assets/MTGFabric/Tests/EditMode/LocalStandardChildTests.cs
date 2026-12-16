@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using MTGFabric.App;
 using MTGFabric.Engine;
 using MTGFabric.Protocol;
 using NUnit.Framework;
@@ -185,6 +186,45 @@ namespace MTGFabric.Tests
             workers.Add(Task.FromResult(false));
             Assert.That(Call(null, "WaitForCleanup", workers, 100), Is.False);
             Assert.That(workers, Is.Empty);
+        }
+
+        static string RetryNotice(List<Task<bool>> owned) => (string)typeof(FabricApp)
+            .GetMethod("LocalStandardRetryNotice", BindingFlags.NonPublic | BindingFlags.Static)
+            .Invoke(null, new object[] { owned });
+
+        [Test]
+        public void ImmediateRetryDoesNotWaitForThePreviousOwnedReader()
+        {
+            // Never complete on a worker or within the guard: it must return while the owned
+            // cleanup is still pending. Only a later click after completion may prune the task.
+            var delayed = new TaskCompletionSource<bool>();
+            var owned = new List<Task<bool>> { delayed.Task };
+            Assert.That(RetryNotice(owned), Is.EqualTo("Finishing the previous game; try again."));
+            Assert.That(owned, Is.EqualTo(new[] { delayed.Task }));
+            Assert.That(delayed.Task.IsCompleted, Is.False);
+            delayed.SetResult(true);
+            Assert.That(RetryNotice(owned), Is.Null);
+            Assert.That(owned, Is.Empty);
+            Assert.That(RetryNotice(owned), Is.Null);
+        }
+
+        [TestCase("false")]
+        [TestCase("faulted")]
+        [TestCase("canceled")]
+        public void FailedCleanupRefusesReplacementWithAnExplicitRestartNotice(string failure)
+        {
+            var delayed = new TaskCompletionSource<bool>();
+            var owned = new List<Task<bool>> { delayed.Task };
+            switch (failure)
+            {
+                case "false": delayed.SetResult(false); break;
+                case "faulted": delayed.SetException(new IOException("private path must not escape")); break;
+                case "canceled": delayed.SetCanceled(); break;
+            }
+            Assert.That(RetryNotice(owned), Is.EqualTo(
+                "The previous Standard game could not finish cleanup. Restart MTG Fabric before trying again."));
+            Assert.That(owned, Is.EqualTo(new[] { delayed.Task }));
+            _ = delayed.Task.Exception; // observe synthetic fault without surfacing details
         }
 
         sealed class Fixture : IDisposable
