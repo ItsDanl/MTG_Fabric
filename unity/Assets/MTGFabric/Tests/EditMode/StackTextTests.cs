@@ -49,7 +49,9 @@ namespace MTGFabric.Tests
                     pipe.Incoming.Enqueue(new StateMessage { stack = { new StackItemState { id = 23, kind = "trigger", source = source } } });
                 for (int i = 0; i < 2; i++)
                     pipe.Incoming.Enqueue(new FxMessage { fx = "stack", stackId = 23, outcome = "countered" });
-                game.Pump();
+                // One game state per Pump (each is drawn before the next): drain the whole queue.
+                for (int i = 0; i < 10 && game.HasUnread; i++) game.Pump();
+                Assert.IsFalse(game.HasUnread);
                 Assert.AreEqual(1, outcomes);
                 Assert.AreEqual(2, game.History.Count);
                 Assert.AreEqual("Source", game.StackItem(23).source.name);
