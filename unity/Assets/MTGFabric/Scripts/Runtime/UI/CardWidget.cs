@@ -564,7 +564,29 @@ namespace MTGFabric.UI
             blockTarget.enabled = true;
         }
 
-        Image targetRing;
+        Image targetRing, responseEdge;
+
+        /// <summary>Static, non-interactive rim for the single emphasized hand response.</summary>
+        internal void SetResponseEdge(bool visible)
+        {
+            if (!visible)
+            {
+                if (responseEdge) responseEdge.enabled = false;
+                return;
+            }
+            if (!responseEdge)
+            {
+                var frame = turn != null ? turn.Find("Frame")?.GetComponent<Image>() : null;
+                if (frame == null) return;
+                var mint = Tokens.Main(UiState.Playable);
+                mint.a = 0.9f;
+                responseEdge = Ui.Round(Ui.Panel(turn, "Response edge", mint, false));
+                responseEdge.pixelsPerUnitMultiplier = frame.pixelsPerUnitMultiplier;
+                responseEdge.rectTransform.sizeDelta = frame.rectTransform.sizeDelta + Vector2.one * 6f;
+                responseEdge.transform.SetSiblingIndex(frame.transform.GetSiblingIndex());
+            }
+            responseEdge.enabled = true;
+        }
 
         /// <summary>A soft ring in the targeting colour: "the stack object you are looking at points here" (hovering
         /// a stack entry). Purely visual, like <see cref="BlockTarget"/>, and independent of the view binding.</summary>
@@ -593,6 +615,7 @@ namespace MTGFabric.UI
         {
             blockTarget = null;
             targetRing = null;
+            responseEdge = null;
             float w = BaseWidth * scale, h = BaseHeight * scale;
             Ui.Size((RectTransform)transform, h, h); // square cell: fits the card upright or tapped
             // The shadow stays below the card when it taps (light from above): its shape turns, its offset doesn't.
