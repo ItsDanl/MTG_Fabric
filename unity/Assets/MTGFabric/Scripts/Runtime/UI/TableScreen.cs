@@ -1035,10 +1035,16 @@ namespace MTGFabric.UI
         Image playmat;
         Vector2 playmatFor;
 
+        // Count all rendered seats, including AI and eliminated players whose seats remain on the table.
+        static bool UsesOrreryStyle(BoardView view, string mode, int seats) =>
+            view == BoardView.Focus && mode == "Commander" && seats >= 3;
+
         /// <summary>The playmat matches the Focus view's layout (your side below the seam, theirs above); redrawn when the
         /// screen's shape changes. The Table and Windows views keep the plain surface.</summary>
         void UpdatePlaymat()
         {
+            bool orreryStyle = UsesOrreryStyle(view, session.Hello?.gameType, session.State?.players?.Count ?? 0);
+            if (arrows.UseOrreryTracers != orreryStyle) arrows.UseOrreryTracers = orreryStyle;
             bool on = view == BoardView.Focus;
             if (playmat.gameObject.activeSelf != on) playmat.gameObject.SetActive(on);
             var size = root.rect.size;
