@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using Newtonsoft.Json;
 
@@ -17,14 +18,50 @@ namespace MTGFabric.Campaign
             return run;
         }
 
-        /// <summary>Writes to a temporary file first, so a crash mid-save never leaves a broken save behind.</summary>
+        /// <summary>Publish a complete checkpoint without deleting the previous one first.</summary>
         public static void Save(RunState run, string path)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string tmp = path + ".tmp";
-            File.WriteAllText(tmp, ToJson(run, true));
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
+            if (run == null) throw new ArgumentNullException(nameof(run));
+            string json = ToJson(run, true);
+            path = Path.GetFullPath(path);
+            string folder = Path.GetDirectoryName(path);
+            Directory.CreateDirectory(folder);
+
+            // Stage beside the save so the move/replace stays on one volume. Never truncate a stale
+            // temporary file from a different save, or clean up a file we didn't create.
+            string tmp = Path.Combine(folder, Path.GetRandomFileName());
+            var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                using (stream)
+                using (var writer = new StreamWriter(stream))
+                {
+                    writer.Write(json);
+                    writer.Flush();
+                    stream.Flush(true);
+                }
+
+                if (!File.Exists(path))
+                {
+                    File.Move(tmp, path);
+                    return;
+                }
+
+                // On Windows a late ReplaceFile failure can leave the old file under its backup
+                // name. Restore it in that case, and always tell the host that the save failed.
+                string previous = tmp + ".previous";
+                try { File.Replace(tmp, path, previous); }
+                catch when (File.Exists(previous) && !File.Exists(path))
+                {
+                    File.Move(previous, path);
+                    throw;
+                }
+                File.Delete(previous);
+            }
+            finally
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
         }
 
         /// <summary>Where the host's game keeps its run (one at a time).</summary>
