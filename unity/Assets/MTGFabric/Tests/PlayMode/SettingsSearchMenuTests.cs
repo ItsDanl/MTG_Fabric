@@ -5,6 +5,7 @@ using MTGFabric.Game;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -48,12 +49,33 @@ namespace MTGFabric.Tests
                 Assert.IsTrue(window.gameObject.activeSelf, "Filtering must reuse the existing control");
                 input.text = "  ACCESSIBILITY  motion ";
                 Assert.IsTrue(clear.interactable);
-                Assert.IsTrue(Visible("Option Reduced motion (no shaking, sparks or drifting effects)"));
+                const string motionName = "Option Reduced motion (no shaking, sparks or drifting effects)";
+                Assert.IsTrue(Visible(motionName));
                 Assert.IsFalse(Visible("Option Window"));
                 CollectionAssert.AreEqual(new[] { "DISPLAY" }, Headings());
-
+                var oldSwitch = list.content.Cast<Transform>().First(t => t.name == motionName && t.gameObject.activeSelf);
+                oldSwitch.GetComponent<Button>().Select(); // select without changing the preference
                 settings.onClick.Invoke(); // same redraw route as preference and background status changes
                 yield return null;
+                var selected = EventSystem.current.currentSelectedGameObject;
+                Assert.IsTrue(selected != null && selected.activeInHierarchy && selected.transform.parent == list.content);
+                Assert.AreNotSame(oldSwitch, selected.transform);
+                Assert.AreEqual(motionName, selected.name);
+                Assert.IsTrue(selected.GetComponent<Button>().IsInteractable());
+                // Simulate a refresh that removes the selected action without touching real settings.
+                var unavailable = new GameObject("Removed setting", typeof(RectTransform), typeof(Button));
+                unavailable.transform.SetParent(list.content, false);
+                unavailable.GetComponent<Button>().Select();
+                bool activate = input.shouldActivateOnSelect;
+                settings.onClick.Invoke();
+                yield return null;
+                Assert.AreSame(input.gameObject, EventSystem.current.currentSelectedGameObject);
+                Assert.IsFalse(input.isFocused, "Fallback selection must not start editing");
+                Assert.AreEqual(activate, input.shouldActivateOnSelect);
+
+                settings.Select();
+                settings.onClick.Invoke();
+                Assert.AreSame(settings.gameObject, EventSystem.current.currentSelectedGameObject, "Do not steal nav focus");
                 Assert.AreEqual("  ACCESSIBILITY  motion ", input.text);
                 Assert.IsFalse(Visible("Option Window"));
                 input.text = "sounds dealing";
