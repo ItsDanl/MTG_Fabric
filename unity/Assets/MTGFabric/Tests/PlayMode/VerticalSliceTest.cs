@@ -1082,7 +1082,7 @@ namespace MTGFabric.Tests
         /// MTGFABRIC_SCREENSHOTS. Explicit only: needs a windowed (non-batch) run to capture.
         /// </summary>
         [UnityTest, Explicit, Timeout(240000)]
-        public IEnumerator TableLookScreenshots([Values(1920, 1280)] int width)
+        public IEnumerator TableLookScreenshots([Values(1920, 1280)] int width, [Values("26-four-player-inspector", "28-crowded-board")] string board)
         {
             yield return SetGameViewSize(width, width * 9 / 16);
             yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
@@ -1091,12 +1091,12 @@ namespace MTGFabric.Tests
             var setup = MTGFabric.Engine.GameSetup.Commander(deck("green-omnath"),
                 new[] { deck("eldrazi-kozilek"), deck("eldrazi-kozilek"), deck("eldrazi-kozilek") });
             setup.dev = true;
-            setup.board = Path.Combine(root, "content/devtests/26-four-player-inspector.txt");
+            setup.board = Path.Combine(root, "content/devtests/" + board + ".txt");
             FabricApp.Instance.StartGame(setup);
             yield return WaitUntil(() => Me != null && Session.State.players.Count == 4
                 && Session.State.players.All(p => p.battlefield.Count >= 2), StartupTimeout, "four-seat board");
             yield return new WaitForSecondsRealtime(2f);
-            yield return Screenshot("table-" + width);
+            yield return Screenshot(board + "-" + width);
         }
 
         static IEnumerator Screenshot(string name)

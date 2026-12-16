@@ -70,3 +70,12 @@ Dan (2026-12-15): fix the Dracogenesis commander bug, skip further testing, star
 - **Audit:** `docs/audits/M0_REPOSITORY_AUDIT.md` — COMPLETE, reviewed with limitations (ChatGPT).
 - **Next task:** M0.1 integrate the 2 remote commits on an integration branch from the backup commit, rebuild, retest; then M0.2 four-player validation and UI issue reproduction; then M1.1 semantic gameplay tokens (keep current colours).
 - **Blockers:** M0.1 must run in a separate git worktree (ChatGPT requirement); Claude may only create one when Dan explicitly asks, so M0.1 waits for Dan. Open item for Dan: the backup snapshot branch `claude/project-thread-kjc7i2` is public; decide keep or delete.
+
+## 2026-12-16 — M2.1 progress (pause: usage limit)
+- Done: M2.1a stack rail (db1565a), M2.1c safe grouping (6e854b2). M2.1b checked: existing seats already match the spec
+  (opponents on top, mirrored rows, eliminated seats stay put, commanders and piles shown).
+- Crowded board scenario `content/devtests/28-crowded-board.txt` + `TableLookScreenshots` now covers it.
+- M2.1d next: opponent boards reserve a full-height column for the piles, so crowded boards shrink cards below the
+  56 px minimum while space under the piles stays empty. A first attempt (inset only the top row) squeezed the
+  "other permanents" band into a column that spilled to the seam; reverted. Next try: lay the back row out with the
+  piles corner excluded by width share, not by offset, then add a min card size + explicit overflow.
