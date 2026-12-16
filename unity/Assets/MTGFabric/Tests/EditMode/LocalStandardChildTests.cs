@@ -194,6 +194,7 @@ namespace MTGFabric.Tests
             public string Ai => Path.Combine(Root, "private-file-B.txt");
 
             public const string Entry = "mtgbridge/human/LocalStandardServer.class";
+            public const string Bounds = "mtgbridge/human/LocalStandardDeckBounds.class";
             public string Jar => Path.Combine(Root, "bridge", "target", "mtg-bridge.jar");
             public string Standard => Path.Combine(Root, "build", "forge-gui", "res", "formats", "Sanctioned", "Standard.txt");
             // The reviewed Forge fixture, intentionally independent of the machine's real game installation.
@@ -217,7 +218,7 @@ namespace MTGFabric.Tests
                     Directory.CreateDirectory(Path.GetDirectoryName(file));
                     File.WriteAllText(file, "inert fixture");
                 }
-                Bridge(Entry);
+                Bridge(Entry, Bounds);
                 File.WriteAllText(Standard, Catalog);
                 File.WriteAllText(Human, "Deck\n60 Mountain\n");
                 File.WriteAllText(Ai, "Deck\n60 Plains\n");
@@ -274,8 +275,11 @@ namespace MTGFabric.Tests
         }
 
         [TestCase("ordinary")]
+        [TestCase("unbounded-experimental")]
         [TestCase("different-case")]
+        [TestCase("different-case-bounds")]
         [TestCase("duplicate")]
+        [TestCase("duplicate-bounds")]
         [TestCase("corrupt")]
         [TestCase("oversize")]
         [TestCase("oversize-catalog")]
@@ -286,8 +290,11 @@ namespace MTGFabric.Tests
             switch (scenario)
             {
                 case "ordinary": fixture.Bridge("mtgbridge/human/HumanGameServer.class"); break;
-                case "different-case": fixture.Bridge(Fixture.Entry.ToLowerInvariant()); break;
-                case "duplicate": fixture.Bridge(Fixture.Entry, Fixture.Entry); break;
+                case "unbounded-experimental": fixture.Bridge(Fixture.Entry); break;
+                case "different-case": fixture.Bridge(Fixture.Entry.ToLowerInvariant(), Fixture.Bounds); break;
+                case "different-case-bounds": fixture.Bridge(Fixture.Entry, Fixture.Bounds.ToLowerInvariant()); break;
+                case "duplicate": fixture.Bridge(Fixture.Entry, Fixture.Entry, Fixture.Bounds); break;
+                case "duplicate-bounds": fixture.Bridge(Fixture.Entry, Fixture.Bounds, Fixture.Bounds); break;
                 case "corrupt": File.WriteAllText(fixture.Jar, "invalid ZIP"); break;
                 case "oversize":
                     using (var file = File.OpenWrite(fixture.Jar)) file.SetLength(4 * 1024 * 1024 + 1);
