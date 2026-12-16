@@ -5,13 +5,13 @@ import com.google.gson.JsonObject;
 import forge.ai.LobbyPlayerAi;
 import forge.deck.Deck;
 import forge.game.Game;
-import forge.game.GameFormat;
 import forge.gamemodes.match.HostedMatch;
 import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.LobbyPlayerHuman;
 import forge.util.MyRandom;
+import mtgbridge.BundledStandardCatalog;
 import mtgbridge.DeckText;
 import mtgbridge.StateJson;
 
@@ -41,7 +41,7 @@ final class OfflineStandardLoopback {
 
     private OfflineStandardLoopback() { }
 
-    record Options(Path assets, Path catalog, Path humanDeck, Path aiDeck) {
+    record Options(Path assets, Path humanDeck, Path aiDeck) {
         static Options parse(String[] args) throws Exception {
             if (args.length != 9 || !FLAG.equals(args[0]) || !"--bind".equals(args[1])
                     || !"127.0.0.1".equals(args[2]) || !"--port".equals(args[3]) || !"0".equals(args[4])) {
@@ -56,7 +56,7 @@ final class OfflineStandardLoopback {
                     || !isLocalList(scratch, human) || !isLocalList(scratch, ai)) {
                 throw new IllegalArgumentException("Use copied pinned Forge resources with no profile override and two .txt fixtures inside scratch.");
             }
-            Path catalog = physical(assets.resolve(CATALOG));
+            physical(assets.resolve(CATALOG));
             if (!scratch.equals(Path.of("").toRealPath()))
                 throw new IllegalArgumentException("Run the fixture with its scratch directory as the working directory.");
 
@@ -78,7 +78,7 @@ final class OfflineStandardLoopback {
             } catch (FileAlreadyExistsException e) {
                 throw new IllegalArgumentException("Fixture requires a fresh single-use scratch profile.");
             }
-            return new Options(assets, catalog, human, ai);
+            return new Options(assets, human, ai);
         }
 
         private static Path physical(Path input) throws Exception {
@@ -105,12 +105,6 @@ final class OfflineStandardLoopback {
         }
     }
 
-    /** Read exactly the shipped file with Forge's native parser; never consult the global/user format registry. */
-    private static final class BundledCatalog extends GameFormat.Reader {
-        BundledCatalog(Path file) { super(file.getParent().getParent().toFile(), null, false); }
-        GameFormat readOne(Path file) { return super.read(file.toFile()); }
-    }
-
     static int run(String[] args) {
         try {
             Options options = Options.parse(args); // fail before creating any listener or initializing a normal profile
@@ -125,7 +119,7 @@ final class OfflineStandardLoopback {
                 return null;
             });
             // No registration of custom cards or custom format overrides. These are the exact decks the match gets.
-            var duel = GameSetup.prepareOfflineStandard(new BundledCatalog(options.catalog()).readOne(options.catalog()),
+            var duel = GameSetup.prepareOfflineStandard(BundledStandardCatalog.read(options.assets().resolve("res")).format(),
                     readDeck(options.humanDeck()), readDeck(options.aiDeck()));
             try (Socket player = acceptOnce()) {
                 play(duel, player);
