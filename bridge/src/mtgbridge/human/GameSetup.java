@@ -3,6 +3,8 @@ package mtgbridge.human;
 import com.google.gson.Gson;
 import forge.StaticData;
 import forge.deck.Deck;
+import forge.deck.DeckFormat;
+import forge.game.GameFormat;
 import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
@@ -54,6 +56,8 @@ public final class GameSetup {
     public static GameSetup fromJson(File file) throws Exception {
         try (Reader r = new FileReader(file, StandardCharsets.UTF_8)) {
             GameSetup s = new Gson().fromJson(r, GameSetup.class);
+            if ("Standard".equalsIgnoreCase(s.mode))
+                throw new IllegalArgumentException("Standard is not supported by the match server.");
             if (s.seats == null || s.seats.size() < 2) throw new IllegalArgumentException("A game needs at least two seats.");
             for (Seat seat : s.seats) {
                 if (seat.emblems == null) seat.emblems = new ArrayList<>();
@@ -121,6 +125,42 @@ public final class GameSetup {
         }
         return rp;
     }
+
+    /**
+     * An in-process proof only: no path from network/JSON setup to these two registrations.
+     * Validate the exact Forge-registered Deck objects that will go into the match.
+     */
+    static OfflineStandard prepareOfflineStandard(GameFormat catalog, Deck first, Deck second) {
+        if (catalog == null || !"Standard".equals(catalog.getName())
+                || catalog.getFormatType() != GameFormat.FormatType.SANCTIONED
+                || catalog.getFormatSubType() != GameFormat.FormatSubType.STANDARD
+                || !"Sanctioned".equals(catalog.getFolder()) || catalog.getAllowedSetCodes().isEmpty()) {
+            throw new IllegalArgumentException("An installed, sanctioned Standard catalog is required.");
+        }
+        var players = new ArrayList<RegisteredPlayer>();
+        for (Deck deck : new Deck[] { first, second }) {
+            if (deck == null || !deck.getCommanders().isEmpty())
+                throw new IllegalArgumentException("Supply two parsed decks with no commanders.");
+            // Forge's registration copies the parsed list. Check the actual registered deck consumed by Match.
+            RegisteredPlayer player = new RegisteredPlayer(deck);
+            Deck registered = player.getDeck();
+            var valid = registered.getValid();
+            if (!valid.getRight().isEmpty())
+                throw new IllegalArgumentException("Standard deck contains unsupported Forge cards: " + valid.getRight());
+            String problem = DeckFormat.Constructed.getDeckConformanceProblem(registered);
+            if (problem == null) problem = catalog.getDeckConformanceProblem(registered);
+            if (problem != null) throw new IllegalArgumentException("Standard deck '" + registered.getName() + "': " + problem);
+            player.setStartingLife(20);
+            players.add(player);
+        }
+        GameRules rules = new GameRules(GameType.Constructed);
+        rules.setAppliedVariants(EnumSet.of(GameType.Constructed));
+        rules.setGamesPerMatch(1);
+        rules.setWarnAboutAICards(false);
+        return new OfflineStandard(rules, List.copyOf(players));
+    }
+
+    record OfflineStandard(GameRules rules, List<RegisteredPlayer> players) { }
 
     /** A card ("Name" or "Name|SET") or a token script name ("r_1_1_goblin"), as Forge's Adventure items use. */
     static IPaperCard cardOrToken(String name) {
