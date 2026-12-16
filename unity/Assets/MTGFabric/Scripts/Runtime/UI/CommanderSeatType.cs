@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     // A type grid inside the existing Commander seat geometry; nothing here can receive input.
-    internal static class CommanderSeatType
+    public static class CommanderSeatType
     {
         internal const string Gap = "<space=11px>";
         internal const int CountSize = 20;
@@ -18,6 +18,13 @@ namespace MTGFabric.UI
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.fontFeatures = new List<OTL_FeatureTag> { OTL_FeatureTag.kern, OTL_FeatureTag.mark, OTL_FeatureTag.mkmk };
         }
+
+        /// <summary>Encode a display-only, one-line string for TMP's backslash escape parser.</summary>
+        public static string EncodeName(string value) =>
+            value.Replace(@"\", @"\\") // TMP also decodes \u / \U when parseCtrlCharacters is off.
+                 .Replace('\0', ' ').Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ')
+                 .Replace('\v', ' ').Replace('\f', ' ').Replace('\u0085', ' ')
+                 .Replace('\u2028', ' ').Replace('\u2029', ' ');
 
         internal static void Badge(TextMeshProUGUI details, string playerName)
         {
@@ -33,7 +40,8 @@ namespace MTGFabric.UI
             // and no hand count, tax, counter or commander damage number can be ellipsized with it.
             var name = Ui.Text(details.rectTransform, "", 24, details.color, TextAlignmentOptions.BaselineLeft, "Seat name");
             name.richText = false;
-            name.text = playerName.Replace('\r', ' ').Replace('\n', ' ');
+            name.parseCtrlCharacters = true; // Consume our doubled slashes, not the original player's escapes.
+            name.text = EncodeName(playerName);
             name.fontStyle = FontStyles.Bold; // Ui.Text's Alegreya face supplies its real bold font.
             SetType(name);
             name.overflowMode = TextOverflowModes.Ellipsis;
