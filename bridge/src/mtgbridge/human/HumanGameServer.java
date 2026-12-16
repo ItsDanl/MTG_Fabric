@@ -531,10 +531,7 @@ public class HumanGameServer {
             }
             if (hostLeft) {
                 System.out.println("Lobby: the host left. Stopping.");
-                JsonObject err = new JsonObject();
-                err.addProperty("type", "error");
-                err.addProperty("title", "The host left");
-                err.addProperty("message", "The host closed the lobby.");
+                JsonObject err = hostLeftTerminal();
                 List<ClientConnection> closing;
                 synchronized (lock) { closing = List.copyOf(bySeat.values()); }
                 finishLobbyWrites(closing, err);
@@ -570,6 +567,15 @@ public class HumanGameServer {
         go.addProperty("type", "lobbyStart");
         finishLobbyWrites(starting, go);
         System.out.println("Lobby: starting with " + starting.size() + " player(s)");
+    }
+
+    static JsonObject hostLeftTerminal() {
+        JsonObject err = new JsonObject();
+        err.addProperty("type", "error");
+        err.addProperty("title", "The host left");
+        err.addProperty("message", "The host closed the lobby.");
+        err.addProperty("lobbyClosed", true);
+        return err;
     }
 
     // Queue every terminal first so a stalled screen cannot delay another screen's start. A single

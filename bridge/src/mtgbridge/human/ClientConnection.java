@@ -124,7 +124,11 @@ public class ClientConnection {
     CompletableFuture<Boolean> queueLobbyTerminal(JsonObject msg) {
         lobbyChatInput = null;
         LobbyChat.Mailbox mailbox = lobbyChatOutput;
-        return mailbox != null ? mailbox.terminal(msg) : CompletableFuture.completedFuture(false);
+        if (mailbox == null) return CompletableFuture.completedFuture(false);
+        // Retire the invite-only input limit before the writer can expose the terminal to this peer.
+        // The same InviteFraming/BufferedReader owns any input already waiting or buffered on the link.
+        invitePregameFraming = false;
+        return mailbox.terminal(msg);
     }
 
     void completeLobbyHandoff(boolean delivered) {
@@ -135,7 +139,6 @@ public class ClientConnection {
             markDisconnected("lobby handoff closed");
             try { inviteLobbySocket.close(); } catch (IOException ignored) { }
         }
-        invitePregameFraming = false;
     }
 
     private synchronized void sendLobbyChat(Socket initialSocket, LobbyChat.Mailbox mailbox, LobbyChat.Frame frame) {
@@ -145,7 +148,6 @@ public class ClientConnection {
             send(frame.body());
             sent = open;
         } finally {
-            if (sent && frame.kind() == LobbyChat.Kind.TERMINAL) invitePregameFraming = false;
             mailbox.finish(frame, sent);
         }
     }
@@ -326,10 +328,11 @@ public class ClientConnection {
     private static final class OversizedInviteFrame extends IOException { }
 
     private void readLoop(Socket s) {
-        try (BufferedReader in = new BufferedReader(inviteLobbySocket != null
+        boolean originalInvite = inviteLobbySocket == s;
+        try (BufferedReader in = new BufferedReader(originalInvite
                 ? new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8.newDecoder())
                 : new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))) {
-            var framing = inviteLobbySocket == s ? new InviteFraming(in, InviteFraming.MAX_BYTES) : null;
+            var framing = originalInvite ? new InviteFraming(in, InviteFraming.MAX_BYTES) : null;
             String line;
             while ((line = framing == null ? in.readLine() : framing.readLine(() -> invitePregameFraming)) != null) {
                 if (line.isBlank()) continue;
@@ -388,7 +391,7 @@ public class ClientConnection {
     private void markDisconnected(String why) {
         if (!open) return;
         open = false;
-        if (inviteLobbySocket != null) disableLobbyChat();
+        if (socket == inviteLobbySocket) disableLobbyChat();
         disconnectedAt = System.currentTimeMillis();
         joined.complete(null);
         System.out.println("[" + label + "] " + why + "; the seat waits for it to come back (until the game ends)");

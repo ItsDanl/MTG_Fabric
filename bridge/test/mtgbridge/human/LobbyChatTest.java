@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 
 import java.io.BufferedReader;
+import java.io.FilterInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -47,10 +49,14 @@ public final class LobbyChatTest {
         coalescedSnapshotAndPriorityTerminal();
         serializedInMemoryConnection();
         stalledInviteDoesNotDelayHealthyTerminal();
+        firstOrdinaryFrameWhileTerminalWriterBlocked();
+        replacementSocketUsesLegacyDecoding();
+        hostLeftHasOnlyTheFixedTerminalMarker();
         System.out.println("PASS D54 invite admission, exact version/ACK, receipt+broadcast and canonical server identity");
         System.out.println("PASS D54 literal UTF-16/Unicode, fixed errors, monotonic burst and paced sender-only status");
         System.out.println("PASS D54 capped per-recipient FIFO, dropped excess, and no queued chat across leave/start");
         System.out.println("PASS duplicate keys, bounded pregame framing, full legacy deck/action, coalesced snapshots, and single-deadline handoff");
+        System.out.println("PASS first post-terminal frame while writer flush is blocked, replacement decoder and fixed host-left marker");
     }
 
     private static void admissionAndServerIdentity() {
@@ -373,6 +379,24 @@ public final class LobbyChatTest {
         final CountDownLatch released = new CountDownLatch(1);
         volatile boolean blockNext, closed;
         Consumer<String> onFrame = line -> { };
+        Consumer<String> afterFrame = line -> { };
+        final AtomicReference<CountDownLatch> beforeNextRead = new AtomicReference<>();
+        final InputStream observedInput = new FilterInputStream(input) {
+            private void observed() {
+                var signal = beforeNextRead.getAndSet(null);
+                if (signal != null) signal.countDown();
+            }
+
+            @Override public int read() throws IOException {
+                observed();
+                return super.read();
+            }
+
+            @Override public int read(byte[] bytes, int offset, int count) throws IOException {
+                observed();
+                return super.read(bytes, offset, count);
+            }
+        };
         final OutputStream output = new OutputStream() {
             final ByteArrayOutputStream partial = new ByteArrayOutputStream();
 
@@ -393,12 +417,13 @@ public final class LobbyChatTest {
                     onFrame.accept(line);
                     sent.add(line);
                     partial.reset();
+                    afterFrame.accept(line);
                 } else partial.write(b);
             }
         };
 
         MemorySocket() throws IOException { }
-        @Override public InputStream getInputStream() { return input; }
+        @Override public InputStream getInputStream() { return observedInput; }
         @Override public OutputStream getOutputStream() { return output; }
         @Override public void close() throws IOException {
             closed = true;
@@ -409,6 +434,13 @@ public final class LobbyChatTest {
 
         void feed(String line) throws IOException {
             remote.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+            remote.flush();
+        }
+
+        void feedLegacyDecoderProbe() throws IOException {
+            remote.write("{\"type\":\"action\",\"action\":\"fixture\",\"text\":\"".getBytes(StandardCharsets.UTF_8));
+            remote.write(0x80); // a lone continuation byte, deliberately malformed; no network transport
+            remote.write("\"}\n".getBytes(StandardCharsets.UTF_8));
             remote.flush();
         }
 
@@ -534,6 +566,114 @@ public final class LobbyChatTest {
         box.finish(finalFrame, true);
         check(done.getNow(false) && box.poll() == null && box.pendingCount() == 0,
                 "terminal retains neither snapshot nor an old acknowledgment");
+    }
+
+    private static void firstOrdinaryFrameWhileTerminalWriterBlocked() throws Exception {
+        try (var wire = new MemorySocket()) {
+            var firstRead = new CountDownLatch(1);
+            wire.beforeNextRead.set(firstRead);
+            var client = new ClientConnection(wire, "fixture-framing-boundary", true);
+            check(firstRead.await(3, TimeUnit.SECONDS), "original invite reader is already awaiting its first byte");
+
+            var chat = new LobbyChat<ClientConnection>(System::nanoTime);
+            var mailbox = chat.admit(client, 1, new JsonPrimitive("Host"), client::isOpen);
+            client.enableLobbyChat(mailbox, message -> chat.receive(client, message));
+            var lobby = request("lobby");
+            lobby.addProperty("chatVersion", 1);
+            client.queueLobbyUpdate(lobby);
+            check("lobby".equals(type(wire.next())), "initial invitation advertisement");
+
+            var finishWrite = new CountDownLatch(1);
+            var terminalVisible = new CountDownLatch(1);
+            wire.afterFrame = line -> {
+                if (!line.contains("\"type\":\"lobbyStart\"")) return;
+                terminalVisible.countDown();
+                try {
+                    check(finishWrite.await(8, TimeUnit.SECONDS), "test did not release synthetic terminal write");
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("interrupted synthetic terminal", stopped);
+                }
+            };
+
+            var actions = new LinkedBlockingQueue<Integer>();
+            client.setActionHandler(action -> actions.add(action.get("cardId").getAsInt()));
+            chat.freeze();
+            var completion = client.queueLobbyTerminal(request("lobbyStart"));
+            try {
+                check("lobbyStart".equals(type(wire.next())) && terminalVisible.await(3, TimeUnit.SECONDS)
+                        && !completion.isDone(), "peer can observe terminal while its flush is still blocked");
+
+                // No large deck or game task: benign JSON whitespace makes only this synthetic valid game line
+                // exceed the invite budget. Its leading '{' must survive the waiting reader's mark/reset.
+                var fed = CompletableFuture.runAsync(() -> {
+                    try {
+                        wire.remote.write('{');
+                        byte[] spaces = new byte[8192];
+                        Arrays.fill(spaces, (byte)' ');
+                        for (int written = 0; written <= ClientConnection.InviteFraming.MAX_BYTES; written += spaces.length) {
+                            wire.remote.write(spaces);
+                        }
+                        wire.remote.write(("\"type\":\"action\",\"action\":\"selectCard\",\"cardId\":51}\n"
+                                + "{\"type\":\"action\",\"action\":\"selectCard\",\"cardId\":52}\n")
+                                .getBytes(StandardCharsets.UTF_8));
+                        wire.remote.flush();
+                    } catch (IOException failed) {
+                        throw new java.util.concurrent.CompletionException(failed);
+                    }
+                });
+                fed.get(5, TimeUnit.SECONDS);
+                check(Integer.valueOf(51).equals(actions.poll(4, TimeUnit.SECONDS))
+                        && Integer.valueOf(52).equals(actions.poll(4, TimeUnit.SECONDS)) && !completion.isDone(),
+                        "ordinary uncapped first frame and prefetched second frame dispatch before terminal writer returns");
+            } finally {
+                finishWrite.countDown();
+            }
+            check(completion.get(3, TimeUnit.SECONDS), "blocked synthetic terminal completes normally");
+            client.completeLobbyHandoff(true);
+        }
+    }
+
+    private static void replacementSocketUsesLegacyDecoding() throws Exception {
+        try (var original = new MemorySocket(); var replacement = new MemorySocket()) {
+            var client = new ClientConnection(original, "fixture-replacement-decoder", true);
+            var dropped = new CountDownLatch(1);
+            var decoded = new LinkedBlockingQueue<String>();
+            client.presenceChanged = dropped::countDown;
+            client.setActionHandler(action -> decoded.add(action.get("text").getAsString()));
+            original.feedLegacyDecoderProbe();
+            check(dropped.await(3, TimeUnit.SECONDS) && !client.isOpen() && decoded.isEmpty(),
+                    "strict decoder on initial invite link rejects malformed UTF-8 before application dispatch");
+
+            client.attach(replacement, request("hello"));
+            check("hello".equals(type(replacement.next())) && client.isOpen(), "existing reattach handshake preserved");
+            replacement.feedLegacyDecoderProbe();
+            replacement.feed("{\"type\":\"action\",\"action\":\"fixture\",\"text\":\"next\"}");
+            check("\ufffd".equals(decoded.poll(3, TimeUnit.SECONDS)) && "next".equals(decoded.poll(3, TimeUnit.SECONDS))
+                    && client.isOpen(), "replacement rejoin uses legacy replacement decoding and retains the next action");
+        }
+    }
+
+    private static void hostLeftHasOnlyTheFixedTerminalMarker() {
+        var box = new LobbyChat.Mailbox(() -> true, () -> 0);
+        var status = request("lobbyChatStatus");
+        status.addProperty("reason", "invalid");
+        box.offer(new LobbyChat.Frame(status, LobbyChat.Kind.STATUS, null));
+        JsonObject error = HumanGameServer.hostLeftTerminal();
+        var completion = box.terminal(error);
+        var delivered = box.poll();
+        check(delivered != null && box.canWrite(delivered) && delivered.kind() == LobbyChat.Kind.TERMINAL,
+                "authority close is only a terminal frame and purges pending chat");
+        var payload = delivered.body();
+        check(payload.keySet().equals(Set.of("type", "title", "message", "lobbyClosed"))
+                && "error".equals(type(payload)) && "The host left".equals(payload.get("title").getAsString())
+                && "The host closed the lobby.".equals(payload.get("message").getAsString())
+                && payload.get("lobbyClosed").getAsJsonPrimitive().isBoolean()
+                && payload.get("lobbyClosed").getAsBoolean(),
+                "unchanged public fixed error with exact Boolean marker and no chat text or identity");
+        box.finish(delivered, true);
+        check(completion.getNow(false) && box.poll() == null,
+                "host-left marker doesn't send any extra packet or late private data");
     }
 
     private static final class CountingReader extends Reader {
