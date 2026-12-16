@@ -143,26 +143,30 @@ namespace MTGFabric.Campaign
         {
             run = null;
             path = null;
-            if (selected?.Availability != RunCheckpointAvailability.Resumable || selected.Fingerprint == null)
-                return false;
-
-            string root = FullRoot(campaignDirectory);
-            if (SafeDirectory(root) != true) return false;
-            string file;
-            if (selected.Id == LegacyId) file = Path.Combine(root, LegacyFile);
-            else
-            {
-                if (!IsSlotId(selected.Id)) return false;
-                string slots = Path.Combine(root, SlotsFolder);
-                if (SafeDirectory(slots) != true) return false;
-                file = Path.Combine(slots, selected.Id + ".json");
-            }
-
+            if (!TryResolveResumablePath(campaignDirectory, selected, out string file)) return false;
             var reread = Read(file, selected.Id, out RunState candidate, expectedFingerprint: selected.Fingerprint);
             if (reread?.Availability != RunCheckpointAvailability.Resumable) return false;
             CampaignRules.Upgrade(candidate);
             run = candidate;
             path = file;
+            return true;
+        }
+
+        // Resolve the validated identity before the host takes its lease. The exact contents are read afterward.
+        internal static bool TryResolveResumablePath(string campaignDirectory, RunCheckpoint selected, out string path)
+        {
+            path = null;
+            if (selected?.Availability != RunCheckpointAvailability.Resumable || selected.Fingerprint == null) return false;
+            string root = FullRoot(campaignDirectory);
+            if (SafeDirectory(root) != true) return false;
+            if (selected.Id == LegacyId) path = Path.Combine(root, LegacyFile);
+            else
+            {
+                if (!IsSlotId(selected.Id)) return false;
+                string slots = Path.Combine(root, SlotsFolder);
+                if (SafeDirectory(slots) != true) return false;
+                path = Path.Combine(slots, selected.Id + ".json");
+            }
             return true;
         }
 

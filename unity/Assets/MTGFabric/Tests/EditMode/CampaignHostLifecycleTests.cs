@@ -50,6 +50,13 @@ namespace MTGFabric.Tests
 
         CampaignHost Start(RunState resume, out int port)
         {
+            // Test setup persists only the initial fixture. Reopens use the real on-disk checkpoint.
+            if (!File.Exists(path))
+            {
+                resume.joinCode = code;
+                RunStore.Save(resume, path);
+            }
+            var selected = RunCatalog.Discover(folder).Checkpoints.Single(c => c.IsLegacy);
             // CampaignHost does not expose its bound port. Use an OS-assigned one and retry a bind race only.
             Exception last = null;
             for (int i = 0; i < 4; i++)
@@ -61,19 +68,19 @@ namespace MTGFabric.Tests
                     port = ((IPEndPoint)probe.LocalEndpoint).Port;
                 }
                 finally { probe.Stop(); }
-                try { return new CampaignHost(port, code, "Ana", folder, path, resume); }
+                try { return CampaignHost.OpenSlot(port, folder, selected, code, "Ana", folder); }
                 catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse) { last = e; }
             }
             throw new InvalidOperationException("Could not bind the test campaign host.", last);
         }
 
-        Guest Join(int port, string heroId)
+        Guest Join(int port, string heroId, bool allowSaveFailure = false)
         {
             var tcp = new TcpClient();
             try
             {
                 tcp.Connect(IPAddress.Loopback, port);
-                var guest = new Guest(new LineLink(tcp));
+                var guest = new Guest(new LineLink(tcp), allowSaveFailure);
                 guest.Send("hello", ("code", code), ("heroId", heroId));
                 return guest;
             }
@@ -87,7 +94,13 @@ namespace MTGFabric.Tests
         sealed class Guest : IDisposable
         {
             readonly LineLink link;
-            public Guest(LineLink link) => this.link = link;
+            readonly bool allowSaveFailure;
+            public Guest(LineLink link, bool allowSaveFailure)
+            {
+                this.link = link;
+                this.allowSaveFailure = allowSaveFailure;
+            }
+            public string Problem { get; private set; }
             public string HeroId { get; private set; }
             public RunState View { get; private set; }
 
@@ -107,7 +120,10 @@ namespace MTGFabric.Tests
                     {
                         case "welcome": HeroId = (string)message["heroId"]; break;
                         case "run": View = message["run"].ToObject<RunState>(); break;
-                        case "error": Assert.Fail((string)message["message"]); break;
+                        case "error":
+                            Problem = (string)message["message"];
+                            if (!allowSaveFailure) Assert.Fail(Problem);
+                            break;
                     }
                 }
             }
@@ -167,6 +183,25 @@ namespace MTGFabric.Tests
             Assert.That(OnlyOwner(ben.View, card), Is.EqualTo(winner));
             Assert.That(OnlyOwner(cam.View, card), Is.EqualTo(winner));
             Assert.That(OnlyOwner(RunStore.Load(path), card), Is.EqualTo(winner));
+        }
+
+        [Test]
+        public void AReplacedCheckpointPausesTheHostAndDoesNotBroadcastUnsavedState()
+        {
+            var fixture = Fixture(RunState.Status.Lobby);
+            using var host = Start(fixture, out int port);
+            using var ben = Join(port, Ben, allowSaveFailure: true);
+            PumpUntil(host, "the guest to see the committed host", () => ben.View?.Hero(HostId)?.name == "Ana", ben);
+
+            var restored = Fixture(RunState.Status.Lobby);
+            restored.Hero(HostId).name = "External restore";
+            RunStore.Save(restored, path);
+            host.Rename(HostId, "Unsaved host change");
+            PumpUntil(host, "the guest to get an explicit pause notice", () => ben.Problem != null, ben);
+
+            Assert.AreEqual("External restore", RunStore.Load(path).Hero(HostId).name);
+            Assert.AreEqual("Ana", ben.View.Hero(HostId).name, "the guest still has the last published state");
+            StringAssert.Contains("paused", ben.Problem);
         }
 
         [Test]

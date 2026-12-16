@@ -62,7 +62,10 @@ namespace MTGFabric.Tests
             Assert.AreEqual("Renamed first", RunStore.Load(Slot(first.Id)).heroes[0].name);
             Assert.AreEqual(secondBefore, File.ReadAllText(Slot(second.Id)));
             Assert.AreEqual(legacyBefore, File.ReadAllText(Legacy));
-            Assert.AreEqual(2, Directory.GetFiles(Path.GetDirectoryName(Slot(first.Id))).Length, "no abandoned staging files");
+            string[] files = Directory.GetFiles(Path.GetDirectoryName(Slot(first.Id)));
+            Assert.AreEqual(2, files.Count(file => file.EndsWith(".json", StringComparison.Ordinal)));
+            Assert.AreEqual(2, files.Count(file => file.EndsWith(".host.lock", StringComparison.Ordinal)));
+            Assert.AreEqual(4, files.Length, "only checkpoints and reusable lock markers, no abandoned staging files");
         }
 
         [Test]
@@ -121,6 +124,8 @@ namespace MTGFabric.Tests
             string newer = File.ReadAllText(Slot(id));
             Assert.Throws<InvalidDataException>(() => { using var rejected = Host(selected); });
             Assert.AreEqual(newer, File.ReadAllText(Slot(id)));
+            using (var fresh = Host(Read(id)))
+                Assert.AreEqual("updated-code", fresh.Run.joinCode, "a stale exact read must not hold the lease");
 
             File.WriteAllText(Slot(id), "{not JSON");
             var corrupt = Read(id);
@@ -157,12 +162,103 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void ARunningHostDoesNotOverwriteAReplacedGenerationAndCanReopenTheExternalSave()
+        {
+            using var host = Host();
+            var first = RunCatalog.Discover(root).Checkpoints.Single();
+            string path = Slot(first.Id);
+            host.Rename(host.MyHeroId, "Last saved name");
+            Assert.AreEqual("Last saved name", RunStore.Load(path).heroes[0].name, "a normal checkpoint advances the expected generation");
+
+            DateTime writeTime = File.GetLastWriteTimeUtc(path);
+            RunStore.Save(Lobby("External replacement", "newer-invite"), path);
+            File.SetLastWriteTimeUtc(path, writeTime);
+            string external = File.ReadAllText(path);
+            int notified = 0;
+            host.Changed += () => notified++;
+            host.Rename(host.MyHeroId, "Unsaved local action");
+            Assert.AreEqual(external, File.ReadAllText(path), "must not overwrite valid externally restored bytes");
+            Assert.IsNotNull(host.Problem);
+            StringAssert.Contains("changed", host.Problem);
+            Assert.AreEqual(1, notified);
+            host.Rename(host.MyHeroId, "Do not retry");
+            Assert.AreEqual(1, notified, "pause instead of reporting another apparent success");
+            Assert.AreEqual("Unsaved local action", host.Run.heroes[0].name, "the failed attempt stays in memory rather than becoming the disk state");
+
+            using var resumed = Host(Read(first.Id));
+            Assert.AreEqual("newer-invite", resumed.Run.joinCode);
+            resumed.Rename(resumed.MyHeroId, "Fresh owner");
+            Assert.AreEqual("Fresh owner", RunStore.Load(path).heroes[0].name, "failed host released its lease");
+        }
+
+        [Test]
+        public void TheSameSlotCannotBeHostedTwiceAndCanResumeWhenItsOwnerCloses()
+        {
+            RunStore.Save(Lobby("Original", "legacy-code"), Legacy);
+            var selected = Read(RunCatalog.LegacyId);
+            using var first = Host(selected);
+            Assert.Catch<IOException>(() => { using var refused = Host(selected); });
+            Assert.IsNull(first.Problem);
+            first.Dispose();
+            using var resumed = Host(selected);
+            resumed.Rename(resumed.MyHeroId, "Single owner");
+            Assert.AreEqual("Single owner", RunStore.Load(Legacy).heroes[0].name);
+        }
+
+        [Test]
+        public void AListenerConstructionFailureReleasesTheAlreadyAcquiredSlotLease()
+        {
+            RunStore.Save(Lobby("Original", "legacy-code"), Legacy);
+            var selected = Read(RunCatalog.LegacyId);
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                using var refused = CampaignHost.OpenSlot(-1, root, selected, "unused", "Host", null);
+            });
+            using var host = Host(selected);
+            Assert.AreEqual("legacy-code", host.Run.joinCode);
+        }
+
+        [Test]
+        public void ADisappearingActiveCheckpointNeverBecomesANewSave()
+        {
+            using var host = Host();
+            var checkpoint = RunCatalog.Discover(root).Checkpoints.Single();
+            string path = Slot(checkpoint.Id);
+            File.Delete(path); // temporary fixture only
+            host.Rename(host.MyHeroId, "Unconfirmed change");
+            Assert.IsNotNull(host.Problem);
+            Assert.IsFalse(File.Exists(path));
+            Assert.IsEmpty(RunCatalog.Discover(root).Checkpoints);
+        }
+
+        [Test]
+        public void ASharingFailurePausesWithoutReportingAChangedGenerationOrRetrying()
+        {
+            using var host = Host();
+            var selected = RunCatalog.Discover(root).Checkpoints.Single();
+            string path = Slot(selected.Id);
+            string before = File.ReadAllText(path);
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                host.Rename(host.MyHeroId, "Lock causes failure");
+                StringAssert.Contains("Could not confirm", host.Problem);
+            }
+            Assert.AreEqual(before, File.ReadAllText(path));
+            host.Rename(host.MyHeroId, "Do not retry");
+            Assert.AreEqual(before, File.ReadAllText(path), "release a failed writer instead of reusing stale state");
+            using var after = Host(selected);
+            Assert.IsNull(after.Problem);
+            after.Rename(after.MyHeroId, "Recovered normally");
+            Assert.AreEqual("Recovered normally", RunStore.Load(path).heroes[0].name);
+        }
+
+        [Test]
         public void AnInitialCheckpointCollisionCannotReplaceTheExistingFile()
         {
             string path = Slot(Guid.NewGuid().ToString("N"));
             RunStore.Save(Lobby("Retained", "retained-code"), path);
             string before = File.ReadAllText(path);
-            var write = typeof(CampaignHost).GetMethod("WriteFirstCheckpoint", BindingFlags.Static | BindingFlags.NonPublic);
+            var write = typeof(RunStore).GetMethod("CreateCheckpoint", BindingFlags.Static | BindingFlags.NonPublic);
             var error = Assert.Throws<TargetInvocationException>(() => write.Invoke(null, new object[] { Lobby("Other", "other-code"), path }));
             Assert.IsInstanceOf<IOException>(error.InnerException);
             Assert.AreEqual(before, File.ReadAllText(path));
