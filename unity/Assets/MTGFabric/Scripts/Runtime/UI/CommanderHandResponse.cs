@@ -6,6 +6,11 @@ namespace MTGFabric.UI
     /// <summary>Chooses an optional paint cue from Forge's existing hand highlights, never card rules.</summary>
     public static class CommanderHandResponse
     {
+        /// <summary>Paint only: the cue is not available behind a dialog, held card, or the table's click guard.</summary>
+        public static bool CanShowEdge(bool available, bool printingPickerOpen, bool pointerHeld, bool playHeld,
+            float now, float clicksBlockedUntil) =>
+            available && !printingPickerOpen && !pointerHeld && !playHeld && now >= clicksBlockedUntil;
+
         public static int? EligibleCard(bool commanderFocus, bool canPass, StateMessage state,
             PlayerState me, PromptMessage prompt, SelectionMessage selection)
         {
