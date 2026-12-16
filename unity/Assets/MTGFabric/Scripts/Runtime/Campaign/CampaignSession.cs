@@ -217,7 +217,9 @@ namespace MTGFabric.Campaign
             foreach (var kv in links.ToList())
             {
                 if (pendingWelcomes.ContainsKey(kv.Key)) continue; // a durable checkpoint will switch this connection
-                while (CanAdvance && kv.Value.Incoming.TryDequeue(out string line))
+                // An earlier command may have published synchronously and replaced a link in this snapshot.
+                while (CanAdvance && links.TryGetValue(kv.Key, out var active) && ReferenceEquals(active, kv.Value)
+                    && kv.Value.Incoming.TryDequeue(out string line))
                 {
                     var m = Parse(line);
                     if (m == null) continue;
