@@ -1,0 +1,304 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using MTGFabric.Protocol;
+
+namespace MTGFabric.Engine
+{
+    /// <summary>
+    /// One private, single-use Standard game. Not a GameSetup: no host, join, port, rejoin or
+    /// arbitrary server parameters. The connection's reader owns this object and final cleanup;
+    /// cancellation from another thread interrupts startup as well as an active JSON stream.
+    /// </summary>
+    internal sealed class LocalStandardChild : IDisposable
+    {
+        const int DeckLimit = 256 * 1024; // Matches LocalStandardDeckBounds; Forge checks the actual registrations.
+        const int StartupMs = 105000; // The child's startup budget is 90 s, plus JVM startup.
+        const int AuthenticationMs = 5000;
+        readonly object gate = new object();
+        readonly string root, humanDeck, aiDeck;
+        string scratch;
+        Process process;
+        Stream owner;
+        TcpClient peer;
+        bool cancelled, admitted;
+
+        internal LocalStandardChild(string root, string humanDeck, string aiDeck)
+        {
+            this.root = root;
+            this.humanDeck = humanDeck;
+            this.aiDeck = aiDeck;
+        }
+
+        internal NetworkStream Open(out HelloMessage hello)
+        {
+            lock (gate)
+                if (cancelled || admitted) throw new OperationCanceledException();
+            var elapsed = Stopwatch.StartNew();
+            using var proof = new StandardChildHandshake();
+            using var deadline = new Timer(_ => Cancel(onlyIfPending: true), null, StartupMs, Timeout.Infinite);
+            var start = Prepare();
+            lock (gate)
+            {
+                if (cancelled) throw new OperationCanceledException();
+                process = Process.Start(start) ?? throw new IOException();
+                owner = process.StandardInput.BaseStream;
+            }
+
+            // Neither stream goes into the ordinary server/protocol logs. Only this process's
+            // stdout can select a port. Drain both pipes for the rest of the child's lifetime.
+            Drain(process.StandardError.BaseStream);
+            WriteStart(owner, proof);
+            Stream output = process.StandardOutput.BaseStream;
+            int port = ReadReady(output, proof);
+            Drain(output);
+            File.Delete(Path.Combine(scratch, "human.txt"));
+            File.Delete(Path.Combine(scratch, "ai.txt"));
+
+            if (elapsed.ElapsedMilliseconds >= StartupMs) throw new TimeoutException();
+            elapsed.Restart();
+            deadline.Change(AuthenticationMs, Timeout.Infinite);
+            lock (gate)
+            {
+                if (cancelled) throw new OperationCanceledException();
+                peer = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+            }
+            peer.Connect(IPAddress.Loopback, port);
+            var stream = peer.GetStream();
+            Authenticate(stream, proof);
+            // Read the very first JSON line only AFTER ACCEPT, from this same NetworkStream.
+            // A stale or incompatible child must not receive game actions or expose any state.
+            hello = ReadHello(stream);
+            lock (gate)
+            {
+                if (cancelled || elapsed.ElapsedMilliseconds >= AuthenticationMs) throw new OperationCanceledException();
+                admitted = true;
+            }
+            return stream;
+        }
+
+        static void WriteStart(Stream input, StandardChildHandshake proof)
+        {
+            byte[] record = new byte[StandardChildHandshake.StartRecordLength];
+            try
+            {
+                if (!proof.TryWriteStartRecord(record)) throw new InvalidDataException();
+                input.Write(record, 0, record.Length); // binary ASCII, no BOM, exactly one LF
+                input.Flush(); // keep the pipe open: EOF revokes ownership
+            }
+            finally { CryptographicOperations.ZeroMemory(record); }
+        }
+
+        static int ReadReady(Stream output, StandardChildHandshake proof)
+        {
+            // Forge emits boot diagnostics. Never accumulate a line or log beyond this fixed buffer.
+            var prefix = new byte[80];
+            int used = 0;
+            for (;;)
+            {
+                int b = output.ReadByte();
+                if (b < 0) throw new EndOfStreamException();
+                if (b != '\n')
+                {
+                    if (used < prefix.Length) prefix[used++] = (byte)b;
+                    continue;
+                }
+                if (used > 0 && prefix[used - 1] == '\r') used--;
+                string line = Encoding.ASCII.GetString(prefix, 0, used);
+                if (line.StartsWith("READY", StringComparison.Ordinal))
+                {
+                    if (!proof.TryReadReady(line, out int port)) throw new InvalidDataException();
+                    return port;
+                }
+                used = 0;
+            }
+        }
+
+        static void Drain(Stream pipe)
+        {
+            new Thread(() =>
+            {
+                try { pipe.CopyTo(Stream.Null); }
+                catch (IOException) { }
+                catch (ObjectDisposedException) { }
+            }) { IsBackground = true, Name = "standard-child-drain" }.Start();
+        }
+
+        static void Authenticate(Stream stream, StandardChildHandshake proof)
+        {
+            void Send(string frame)
+            {
+                var bytes = Encoding.ASCII.GetBytes(frame);
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush();
+            }
+
+            if (!proof.TryCreateHello(out string hello)) throw new InvalidDataException();
+            Send(hello);
+            if (!proof.TryCreateClientProof(ReadFrame(stream), out string response)) throw new InvalidDataException();
+            Send(response);
+            if (!proof.TryVerifyAccept(ReadFrame(stream))) throw new InvalidDataException();
+        }
+
+        // Never use a buffered reader for the handshake. ACCEPT may share a packet with the JSON hello.
+        static byte[] ReadFrame(Stream stream)
+        {
+            byte[] bytes = new byte[StandardChildHandshake.MaxFrameBytes];
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                int b = stream.ReadByte();
+                if (b < 0) throw new EndOfStreamException();
+                bytes[i] = (byte)b;
+                if (b == '\n') return bytes.AsSpan(0, i + 1).ToArray();
+            }
+            throw new InvalidDataException();
+        }
+
+        static HelloMessage ReadHello(Stream stream)
+        {
+            var hello = ProtocolParser.Parse(Encoding.UTF8.GetString(ReadFrame(stream))) as HelloMessage;
+            if (hello == null || hello.protocolVersion != ProtocolParser.SupportedProtocolVersion ||
+                hello.gameType != "Standard" || hello.seat != 1 || hello.token != null ||
+                hello.gameId != null || hello.enginePid != 0) throw new InvalidDataException();
+            return hello;
+        }
+
+        ProcessStartInfo Prepare()
+        {
+            if (scratch != null) throw new InvalidOperationException();
+            string engine = LocalPath(root);
+            string jar = LocalPath(Path.Combine(engine, "bridge", "target", "mtg-bridge.jar"));
+            string assets = LocalPath(Path.Combine(engine, "build", "forge-gui"));
+            LocalPath(Path.Combine(assets, "res", "cardsfolder", "cardsfolder.zip"));
+            LocalPath(Path.Combine(assets, "res", "formats", "Sanctioned", "Standard.txt"));
+            if (File.Exists(Path.Combine(assets, "forge.profile.properties")) || jar.Contains(Path.PathSeparator))
+                throw new InvalidDataException();
+            // A packaged game never uses a PATH fallback or a developer Java override.
+            bool packaged = File.Exists(Path.Combine(engine, ForgeServerSettings.PackageMarker));
+            if (!packaged && !File.Exists(Path.Combine(engine, "bridge", "pom.xml"))) throw new InvalidDataException();
+            string java = LocalPath(packaged
+                ? Path.Combine(engine, "runtime", "bin", "java.exe")
+                : ForgeServerSettings.FindJava(engine));
+            if (!string.Equals(Path.GetFileNameWithoutExtension(java), "java", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException();
+
+            string path = Path.Combine(LocalPath(Path.GetTempPath()), "mtgfabric-standard-" + Guid.NewGuid().ToString("N"));
+            if (Directory.Exists(path)) throw new IOException();
+            Directory.CreateDirectory(path);
+            scratch = LocalPath(path);
+            string human = Snapshot(humanDeck, "human.txt");
+            string ai = Snapshot(aiDeck, "ai.txt");
+            var start = new ProcessStartInfo(java)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = scratch,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            // Do not inherit user Forge directories or JVM command-line/classpath overrides.
+            var env = start.EnvironmentVariables;
+            env.Clear();
+            foreach (string name in new[] { "SystemRoot", "WINDIR", "SystemDrive" })
+                if (Environment.GetEnvironmentVariable(name) is string value) env[name] = value;
+            foreach (string name in new[] { "HOME", "TEMP", "APPDATA", "LOCALAPPDATA", "USERPROFILE" })
+                env[name] = Directory.CreateDirectory(Path.Combine(scratch, "profile", name)).FullName;
+            env["TMP"] = env["TMPDIR"] = env["TEMP"];
+
+            start.Arguments = "-Xmx3g -Djava.awt.headless=true -Dfile.encoding=UTF-8 "
+                + Quote("-Duser.home=" + env["HOME"]) + " " + Quote("-Djava.io.tmpdir=" + env["TEMP"])
+                + " -cp " + Quote(jar) + " mtgbridge.human.LocalStandardServer --local-standard-v1"
+                + " --bind 127.0.0.1 --port 0 " + Quote(scratch) + " " + Quote(assets) + " " + Quote(human) + " " + Quote(ai);
+            return start;
+        }
+
+        static string Quote(string value) => "\"" + value + "\"";
+
+        static string LocalPath(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)
+                || path.StartsWith("//", StringComparison.Ordinal) || path.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0)
+                throw new InvalidDataException();
+            string full = Path.GetFullPath(path);
+            if (full.StartsWith(@"\\", StringComparison.Ordinal) ||
+                new DriveInfo(Path.GetPathRoot(full)).DriveType == DriveType.Network) throw new InvalidDataException();
+            for (string current = full; current != null; current = Path.GetDirectoryName(current))
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+            return full;
+        }
+
+        string Snapshot(string source, string name)
+        {
+            if (!string.Equals(Path.GetExtension(source), ".txt", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException();
+            string destination = Path.Combine(scratch, name);
+            using var input = new FileStream(LocalPath(source), FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (input.Length < 1 || input.Length > DeckLimit) throw new InvalidDataException();
+            using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
+            {
+                if (output.Length + count > DeckLimit) throw new InvalidDataException();
+                output.Write(buffer, 0, count);
+            }
+            return destination;
+        }
+
+        internal void Cancel(bool onlyIfPending = false)
+        {
+            lock (gate)
+            {
+                if (cancelled || (onlyIfPending && admitted)) return;
+                cancelled = true;
+                try { peer?.Close(); } catch (Exception) { }
+                try { owner?.Close(); } catch (Exception) { }
+                // During a blocked boot the Java owner pipe alone cannot interrupt Forge initialization.
+                if (!admitted) StopProcess();
+            }
+        }
+
+        void StopProcess()
+        {
+            try { if (process != null && !process.HasExited) process.Kill(); }
+            catch (Exception) { /* exit raced with cancellation */ }
+        }
+
+        public void Dispose()
+        {
+            Cancel();
+            // Only the reader thread waits. Never inspect a PID from a ticket or touch another engine.
+            if (process != null)
+            {
+                if (!process.WaitForExit(500)) StopProcess();
+                bool exited = process.WaitForExit(2000);
+                process.Dispose();
+                process = null;
+                if (!exited) return;
+            }
+            if (scratch == null) return;
+            try { DeleteTree(LocalPath(scratch)); }
+            catch (IOException) { /* do not follow a changed path or force a locked file */ }
+            catch (UnauthorizedAccessException) { }
+            scratch = null;
+        }
+
+        static void DeleteTree(string directory)
+        {
+            foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+            {
+                var attributes = File.GetAttributes(path);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException();
+                if ((attributes & FileAttributes.Directory) != 0) DeleteTree(path);
+                else File.Delete(path);
+            }
+            Directory.Delete(directory);
+        }
+    }
+}
