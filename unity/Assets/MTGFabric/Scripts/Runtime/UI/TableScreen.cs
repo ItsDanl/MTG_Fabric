@@ -3501,7 +3501,7 @@ namespace MTGFabric.UI
 
         sealed class StackRow
         {
-            public Image Surface, Stripe, Frame;
+            public Image Surface, Stripe, Frame, Shade;
             public RawImage Art;
             public TextMeshProUGUI Status, Name, Detail;
             public string Printing;
@@ -3671,10 +3671,15 @@ namespace MTGFabric.UI
         /// <summary>A row as a card in the pile (art and name, the order line above) or as a list entry.</summary>
         static void PileShape(StackRow row, bool pile)
         {
+            // Pile: a card seen edge-on, its art across the whole strip (the band of the art box), text on a shade.
+            // List: a thumbnail at the left.
             var frame = row.Frame.rectTransform;
-            frame.offsetMin = pile ? new Vector2(10, -PileRowHeight + 6) : new Vector2(10, -72);
-            frame.offsetMax = pile ? new Vector2(48, -6) : new Vector2(56, -8);
-            float x = pile ? 58 : 66;
+            if (pile) { Ui.Anchor(frame, 0, 0, 1, 1); frame.offsetMin = new Vector2(6, 3); frame.offsetMax = new Vector2(-3, -3); }
+            else { Ui.Anchor(frame, 0, 1, 0, 1); frame.offsetMin = new Vector2(10, -72); frame.offsetMax = new Vector2(56, -8); }
+            row.Art.uvRect = pile ? new Rect(0.1f, 0.66f, 0.8f, 0.1f) : new Rect(0, 0, 1, 1);
+            row.Shade.gameObject.SetActive(pile && row.Art.enabled);
+            if (pile) row.Shade.transform.SetSiblingIndex(row.Frame.transform.GetSiblingIndex() + 1);
+            float x = pile ? 16 : 66;
             row.Status.rectTransform.offsetMin = new Vector2(x, pile ? -21 : -25);
             row.Status.rectTransform.offsetMax = new Vector2(-8, pile ? -3 : -5);
             row.Status.fontSize = pile ? 12 : 14;
@@ -3714,6 +3719,12 @@ namespace MTGFabric.UI
             Ui.Stretch(row.Art.rectTransform, 2, 2, 2, 2); // the frame's colour shows as a rim: spell or ability
             row.Art.raycastTarget = false;
             row.Art.enabled = false;
+            // In the pile the art fills the card and the text sits on this shade (see PileShape).
+            row.Shade = Ui.Panel(root, "Shade", new Color(0.03f, 0.04f, 0.06f, 0.92f), false);
+            row.Shade.sprite = Theme.FadeRight;
+            Ui.Stretch(row.Shade.rectTransform);
+            row.Shade.raycastTarget = false;
+            row.Shade.gameObject.SetActive(false);
 
             TextMeshProUGUI Line(string name, int size, int top, int height)
             {
@@ -3785,6 +3796,7 @@ namespace MTGFabric.UI
                 if (row.Art == null || row.Printing != key) return;
                 row.Art.texture = tex;
                 row.Art.enabled = tex != null;
+                if (row.Shade != null) row.Shade.gameObject.SetActive(tex != null && row.Art.uvRect.height < 0.5f); // in the pile
             });
         }
 
@@ -3930,17 +3942,22 @@ namespace MTGFabric.UI
 
         // A target strip or optional-trigger controls can occupy the space below
         // the spotlight. In that case reserve room for the feed under the stack list.
+        /// <summary>How far the compact pile rises above the spotlight (its "waiting for" line goes above it).</summary>
+        float pileLift;
+
         void LayoutStackRail()
         {
             if (stackPile)
             {
-                // Right above the spotlight (and its "waiting for" line), growing upward: one pile with it.
+                // Resting on the spotlight's top edge, growing upward: one pile with it. The "waiting for" line
+                // moves above the pile (pileLift, SpotlightWaiting) instead of separating the two.
                 float spotHalf = spotlightHolder.sizeDelta.y * SpotScale / 2;
                 stackBox.anchorMin = stackBox.anchorMax = new Vector2(1, SpotY);
                 stackBox.pivot = new Vector2(1, 0);
-                stackBox.anchoredPosition = new Vector2(-12, spotHalf + 40);
+                stackBox.anchoredPosition = new Vector2(-12, spotHalf - 4);
                 float room = root.rect.height * (1 - SpotY) - spotHalf - 40 - 66;
                 float pileHeight = Mathf.Min(stackHeight, Mathf.Max(120, room));
+                pileLift = stackBox.gameObject.activeSelf ? pileHeight - 4 : 0;
                 stackBox.sizeDelta = new Vector2(StackRail - 24, pileHeight);
                 stackScroll.viewport.offsetMin = new Vector2(4, 5);
                 stackScroll.StopMovement();
@@ -3950,6 +3967,7 @@ namespace MTGFabric.UI
                 if (eventFeed != null) eventFeed.anchoredPosition = new Vector2(-16, FeedBottom);
                 return;
             }
+            pileLift = 0;
             stackBox.anchorMin = stackBox.anchorMax = stackBox.pivot = new Vector2(1, 1);
             stackBox.anchoredPosition = new Vector2(-12, -66);
             var top = session.State?.stack.FirstOrDefault();
@@ -4397,6 +4415,7 @@ namespace MTGFabric.UI
                 t.raycastTarget = false;
             }
             else t = line.GetComponent<TextMeshProUGUI>();
+            line.anchoredPosition = new Vector2(0, 6 + pileLift / SpotScale);
             int id = s?.priorityPlayerId ?? -1;
             var who = id >= 0 ? session.FindPlayer(id) : null;
             if (s.stack[0].resolving) t.text = "Resolving  /  " + (s.stack[0].source?.faceDown == true ? "Face-down card" : s.stack[0].source?.name ?? "Effect");

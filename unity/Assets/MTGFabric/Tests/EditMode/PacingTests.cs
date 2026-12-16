@@ -82,10 +82,9 @@ namespace MTGFabric.Tests
             var changed = State("{\"turn\":1,\"x\":1}");
             connection.Incoming.Enqueue(changed);
             session.Pump();
-            Assert.AreSame(first, session.State, "the duplicate is dropped, the screen keeps its board");
+            // The duplicate drew nothing, so this frame's one board change is the next real one.
+            Assert.AreSame(changed, session.State, "the duplicate is dropped without spending the frame");
             Assert.AreSame(prompt, session.Prompt);
-            session.Pump();
-            Assert.AreSame(changed, session.State);
             connection.Dispose();
         }
     }

@@ -268,6 +268,25 @@ namespace MTGFabric.UI
                 SpriteMeshType.FullRect, new Vector4(border, border, border, border));
         }
 
+        static Sprite fadeRight;
+        /// <summary>White, opaque at the left fading out to the right: shade under text laid over art.</summary>
+        public static Sprite FadeRight
+        {
+            get
+            {
+                if (fadeRight != null) return fadeRight;
+                const int w = 128;
+                var tex = new Texture2D(w, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int x = 0; x < w; x++)
+                {
+                    float t = Mathf.Clamp01((x / (float)(w - 1) - 0.35f) / 0.65f);
+                    tex.SetPixel(x, 0, new Color(1, 1, 1, 1 - t * t * (3 - 2 * t)));
+                }
+                tex.Apply();
+                return fadeRight = Sprite.Create(tex, new Rect(0, 0, w, 1), new Vector2(0.5f, 0.5f));
+            }
+        }
+
         /// <summary>Clear in the middle, rising to full at the screen's edges and corners (stretched over the screen).</summary>
         public static Sprite Vignette => vignette != null ? vignette : vignette = Radial(256, d =>
         {
