@@ -51,60 +51,55 @@ namespace MTGFabric.Tests
                 Assert.That(2 + wide + 171.5f + (count - 1) * 105.35f, Is.LessThanOrEqualTo(minimum));
         }
 
-        [TestCase(false, true, TextAnchor.LowerCenter)]
-        [TestCase(false, false, TextAnchor.LowerCenter)]
-        [TestCase(true, true, TextAnchor.LowerRight)]
-        [TestCase(true, false, TextAnchor.LowerLeft)]
-        public void LocalSupportFacesInwardWithoutLeavingTheBottomRow(bool split, bool lands, TextAnchor expected)
+        [TestCase(true, TextAnchor.LowerRight)]
+        [TestCase(false, TextAnchor.LowerLeft)]
+        public void LocalSupportGrowsOutwardFromTheBottomRow(bool lands, TextAnchor expected)
         {
             var align = typeof(TableScreen).GetMethod("LocalSupportAlignment", BindingFlags.Static | BindingFlags.NonPublic);
             Assert.That(align, Is.Not.Null);
-            Assert.That(align.Invoke(null, new object[] { split, lands }), Is.EqualTo(expected));
+            Assert.That(align.Invoke(null, new object[] { lands }), Is.EqualTo(expected));
         }
 
-        [TestCase(0, 0, false)]
-        [TestCase(0, 1, true)]
-        [TestCase(1, 0, true)]
-        [TestCase(1, 1, true)]
-        [TestCase(2, 1, true)] // two identical Forests can separate without moving the opposite lane
-        [TestCase(1, 3, true)]
-        [TestCase(3, 1, true)]
-        [TestCase(2, 2, true)]
-        [TestCase(4, 0, true)]
-        [TestCase(0, 4, true)]
-        [TestCase(4, 1, false)]
-        [TestCase(1, 4, false)]
-        [TestCase(8, 0, false)]
-        [TestCase(0, 8, false)]
-        public void LocalSupportKeepsTheWalkerColumnAndCountsCardsNotPiles(int lands, int other, bool expected)
+        [TestCase(1, 0)]
+        [TestCase(0, 1)]
+        [TestCase(2, 1)]
+        [TestCase(1, 2)]
+        [TestCase(2, 2)]
+        [TestCase(3, 2)]
+        [TestCase(2, 3)]
+        [TestCase(4, 4)]
+        [TestCase(7, 1)]
+        public void LocalSupportHoldsFullBoardAxisWhenOriginalCellsFit(int lands, int other)
         {
-            Assert.That(Gather(lands, other, 1604, 1, 0.84f), Is.EqualTo(expected));
-            Assert.That(Gather(lands, other, 1604, 1, 1), Is.EqualTo(expected));
+            // At 720p the full stock console still uses 1080 logical height.
+            // An empty half stays reserved, and a walker must not redefine the center.
+            Assert.That(Split(lands, other, 1593.2f, 0.84f, 174.93f, 362), Is.EqualTo(0.5f));
+            Assert.That(Split(lands, other, 1593.2f, 1, 174.93f, 362), Is.EqualTo(0.5f));
+        }
+
+        [TestCase(7, 1, 0.6273f)]
+        [TestCase(1, 7, 0.2127f)]
+        [TestCase(4, 4, 0.4692f)]
+        public void LocalSupportClampsOnlyAsFarAsAFullSingleRowNeeds(int lands, int other, float expected)
+        {
+            Assert.That(Split(lands, other, 1593.2f, 0.84f, 134.2f, 134.2f), Is.EqualTo(expected).Within(.0002f));
+            Assert.That(Split(1, 7, 1593.2f, 0.84f, 174.93f, 362), Is.EqualTo(.3669f).Within(.0002f));
         }
 
         [Test]
-        public void LocalSupportFallsBackBeforeItCouldChangePagingOrCardSize()
+        public void LocalSupportRejectsInfeasibleRowsInsteadOfShrinkingOrPaging()
         {
-            // Two half lanes, each with two 6-unit margins and a 2-unit gap between cells.
-            const float two = (2 * 174.93f + 2 + 12) * 2;
-            Assert.That(Gather(2, 1, two - 0.1f, 1, 1), Is.False);
-            Assert.That(Gather(2, 1, two + 0.1f, 1, 1), Is.True);
-            Assert.That(Gather(2, 1, 0, 1, 1), Is.False);
-
-            // Two allies flank the player. The wide board could fit the row now,
-            // but a resize before the next Forge snapshot must also leave room.
-            const float share = 0.49f, wide = (2580 - 312) * share - 4;
-            Assert.That(Gather(2, 1, wide, share, 0.84f), Is.False);
-            Assert.That(Gather(3, 1, wide, share, 1), Is.False);
-            Assert.That(Gather(1, 1, wide, share, 0.84f), Is.True);
-            Assert.That(Gather(2, 1, wide, share, 1), Is.True);
+            Assert.That(Split(0, 0, 1593.2f, 1, 174.93f, 362), Is.EqualTo(-1));
+            Assert.That(Split(8, 8, 778.63f, 0.84f, 174.93f, 362), Is.EqualTo(-1));
+            Assert.That(Split(5, 5, 1593.2f, 0.84f, 134.2f, 134.2f), Is.EqualTo(-1));
+            Assert.That(Split(2, 1, 0, 1, 174.93f, 362), Is.EqualTo(-1));
         }
 
-        static bool Gather(int lands, int other, float width, float share, float right)
+        static float Split(int lands, int other, float width, float right, float cell, float height)
         {
-            var fit = typeof(TableScreen).GetMethod("CanGatherSupport", BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.That(fit, Is.Not.Null);
-            return (bool)fit.Invoke(null, new object[] { lands, other, width, share, right, 2.1f * 0.7f * 0.85f });
+            var split = typeof(TableScreen).GetMethod("LocalSupportSplit", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(split, Is.Not.Null);
+            return (float)split.Invoke(null, new object[] { lands, other, width, right, cell, cell, height });
         }
 
         [TestCase(0, false, true, null)]
