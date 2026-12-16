@@ -15,8 +15,10 @@ using MTGFabric.Protocol;
 using MTGFabric.UI;
 using Newtonsoft.Json;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace MTGFabric.Tests
 {
@@ -136,6 +138,183 @@ namespace MTGFabric.Tests
                 if (File.Exists(ai)) File.Delete(ai);
                 if (Directory.Exists(fixture)) Directory.Delete(fixture); // never recurse beyond our two inputs
             }
+        }
+
+        [UnityTest, Explicit("Requires a separately authorized private Standard launcher QA sandbox"), Timeout(190000)]
+        public IEnumerator StartsVisibleStandardAndRestoresDeckChoicesWithoutTouchingOrdinaryRejoin()
+        {
+            var root = ValidateQa(out string profile);
+            yield return Until(() => FabricApp.Instance?.IsReady == true, 20, "idle app boot");
+            var app = FabricApp.Instance;
+            Assert.That(app.Session, Is.Null);
+            Assert.That(Field<ForgeConnection>(app, "connection"), Is.Null);
+
+            // A fake page covers unavailable feedback without changing the running app or any engine file.
+            CheckStandardRejectionFeedback(root);
+
+            string decks = Path.Combine(profile, "Decks");
+            SafeDirectory(decks, DeckLibrary.UserFolder);
+            Assert.That(Directory.EnumerateFileSystemEntries(decks), Is.Empty, "require a new, deck-free QA product");
+            const string humanName = "QA human Mountains", aiName = "QA AI Plains";
+            string human = Path.Combine(decks, humanName + ".txt");
+            string ai = Path.Combine(decks, aiName + ".txt");
+            string ticketPath = Path.Combine(profile, "rejoin.json");
+            Assert.That(File.Exists(ticketPath) || File.Exists(ticketPath + ".tmp"), Is.False, "QA profile must have no ticket");
+            byte[] ticket = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new RejoinTicket
+            {
+                Host = "127.0.0.1", Port = 1, Seat = 1, GameType = "Commander", LocalEngine = false,
+                GameId = "qa-visible-ordinary-game", Token = "synthetic-visible-ordinary-ticket", SavedAtUtc = DateTime.UtcNow,
+            }, Formatting.Indented));
+
+            ForgeConnection connection = null;
+            Process process = null;
+            bool wroteHuman = false, wroteAi = false, wroteTicket = false, clickedStart = false;
+            try
+            {
+                // CreateNew refuses any pre-existing path. These are exactly the pinned proof lists above.
+                WriteNew(human, Encoding.UTF8.GetBytes(Human));
+                wroteHuman = true;
+                WriteNew(ai, Encoding.UTF8.GetBytes(Opponent));
+                wroteAi = true;
+                WriteNew(ticketPath, ticket);
+                wroteTicket = true;
+
+                var menu = Field<MenuScreen>(app, "menu");
+                var menuRoot = Field<RectTransform>(menu, "root").gameObject;
+                ClickQaButton(QaButton(menuRoot, "Nav Play"));
+                ClickQaButton(QaButton(menuRoot, "Open Standard vs AI"));
+                var page = menuRoot.GetComponentsInChildren<RectTransform>()
+                    .Single(t => t.name == "Standard vs AI page").gameObject;
+                var play = ChooseBothQaDecks(page, humanName, aiName);
+
+                clickedStart = true;
+                ClickQaButton(play); // genuine Standard CTA, not reflection into StartLocalStandard
+                connection = Field<ForgeConnection>(app, "connection");
+                Assert.That(connection, Is.Not.Null, "the visible CTA started a game");
+                Assert.That(page.activeInHierarchy, Is.False, "the CTA handed off from the Standard page");
+                Assert.That(Field<object>(app, "server"), Is.Null, "never use the ordinary Commander engine");
+                var child = Field<object>(connection, "localStandard");
+                Assert.That(child, Is.Not.Null, "the visible route must use the private child");
+                AssertTicket(ticketPath, ticket);
+
+                yield return Until(() =>
+                {
+                    Assert.That(connection.Status, Is.Not.EqualTo(ConnectionStatus.Closed), "child closed before the matching hello");
+                    return app.Session?.Hello != null && app.Session.State != null && app.Session.Me != null;
+                }, 125, "authenticated Standard hello and visible board");
+                var session = app.Session;
+                Assert.That(connection.Status, Is.EqualTo(ConnectionStatus.Connected));
+                Assert.That(connection.ConnectedHost, Is.EqualTo("127.0.0.1"));
+                Assert.That(session.Hello.protocolVersion, Is.EqualTo(ProtocolParser.SupportedProtocolVersion));
+                Assert.That(session.Hello.gameType, Is.EqualTo("Standard"));
+                Assert.That(session.Hello.seat, Is.EqualTo(1));
+                Assert.That(session.Hello.enginePid, Is.Zero);
+                Assert.That(session.Hello.token, Is.Null);
+                Assert.That(session.Hello.gameId, Is.Null);
+                Assert.That(session.Lobby, Is.Null);
+                Assert.That(session.Presence, Is.Null);
+                Assert.That(session.MyPlayerIds.Count, Is.EqualTo(1));
+                Assert.That(session.State.players.Count, Is.EqualTo(2));
+                Assert.That(session.State.players.All(p => p.life == 20 && p.commanderIds.Count == 0 && p.command.Count == 0), Is.True);
+                Assert.That(session.Opponents.Single().hand, Is.Empty);
+                AssertTicket(ticketPath, ticket);
+
+                var started = Field<Process>(child, "process");
+                Assert.That(started, Is.Not.Null);
+                process = Process.GetProcessById(started.Id);
+                _ = process.Handle;
+                Assert.That(process.StartTime, Is.EqualTo(started.StartTime));
+                var reader = Field<Thread>(connection, "reader");
+                var writer = Field<Thread>(connection, "writer");
+                Assert.That(reader?.IsAlive == true && writer?.IsAlive == true, Is.True);
+                Field<TableScreen>(app, "table").Leave();
+
+                yield return Until(() => process.HasExited && !reader.IsAlive && !writer.IsAlive, 8, "owned child and socket workers stopped");
+                Assert.That(connection.Status, Is.EqualTo(ConnectionStatus.Closed));
+                Assert.That(app.Session, Is.Null);
+                Assert.That(Field<ForgeConnection>(app, "connection"), Is.Null);
+                Assert.That(page.activeInHierarchy, Is.True, "return to the same Standard page");
+                AssertQaChoices(page, humanName, aiName);
+                Assert.That(QaButton(page, "Start Standard vs AI").IsInteractable(), Is.True, "returned page can start another game");
+                AssertTicket(ticketPath, ticket);
+            }
+            finally
+            {
+                // Before the CTA the app was idle, and this batch profile is private to the fixture.
+                if (clickedStart && Field<ForgeConnection>(app, "connection") is ForgeConnection current
+                    && (connection == null || ReferenceEquals(current, connection)))
+                    app.ShowMenu();
+                process?.Dispose();
+                if (wroteTicket && MatchesTicket(ticketPath, ticket)) File.Delete(ticketPath);
+                if (wroteHuman) File.Delete(human);
+                if (wroteAi) File.Delete(ai);
+            }
+        }
+
+        static void CheckStandardRejectionFeedback(string qaRoot)
+        {
+            const string human = "Fake Human", ai = "Fake AI";
+            int attempts = 0;
+            var root = new GameObject("Synthetic Standard unavailable feedback", typeof(RectTransform), typeof(Canvas));
+            root.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            try
+            {
+                var page = new StandardQuickPlayPage(root.transform, () => new[]
+                {
+                    new StandardQuickPlaySelection.Deck(human, Path.Combine(qaRoot, "temp", "fake-human.txt")),
+                    new StandardQuickPlaySelection.Deck(ai, Path.Combine(qaRoot, "temp", "fake-ai.txt")),
+                }, (_, _) => { attempts++; return false; });
+                page.Show();
+                var view = page.Root.gameObject;
+                var play = ChooseBothQaDecks(view, human, ai);
+                ClickQaButton(play);
+                Assert.That(attempts, Is.EqualTo(1));
+                Assert.That(view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "Standard status").text,
+                    Is.EqualTo("Could not start. Both deck choices are still selected."));
+                AssertQaChoices(view, human, ai);
+                Assert.That(play.IsInteractable(), Is.True, "a rejected start must be retryable");
+            }
+            finally
+            {
+                root.SetActive(false);
+                UnityEngine.Object.Destroy(root);
+            }
+        }
+
+        static Button ChooseBothQaDecks(GameObject page, string human, string ai)
+        {
+            var play = QaButton(page, "Start Standard vs AI");
+            Assert.That(play.IsInteractable(), Is.False, "no launch with empty choices");
+            ClickQaButton(QaButton(page, "Select your Standard deck"));
+            ClickQaButton(QaButton(page, "Choose Standard deck", human));
+            Assert.That(play.IsInteractable(), Is.False, "human choice alone cannot launch");
+            ClickQaButton(QaButton(page, "Select the AI Standard deck"));
+            ClickQaButton(QaButton(page, "Choose Standard deck", ai));
+            AssertQaChoices(page, human, ai);
+            Assert.That(play.IsInteractable(), Is.True, "both choices enable visible Play");
+            return play;
+        }
+
+        static void AssertQaChoices(GameObject page, string human, string ai)
+        {
+            Assert.That(QaLabel(QaButton(page, "Select your Standard deck")), Is.EqualTo("Your deck: " + human));
+            Assert.That(QaLabel(QaButton(page, "Select the AI Standard deck")), Is.EqualTo("AI deck: " + ai));
+        }
+
+        static string QaLabel(Button button) => button.GetComponentInChildren<TMP_Text>().text;
+
+        static Button QaButton(GameObject owner, string name, string rowLabel = null)
+        {
+            var matches = owner.GetComponentsInChildren<Button>()
+                .Where(b => b.name == name && (rowLabel == null || QaLabel(b) == rowLabel)).ToArray();
+            Assert.That(matches.Length, Is.EqualTo(1), "expected one active control: " + name + " " + rowLabel);
+            return matches[0];
+        }
+
+        static void ClickQaButton(Button button)
+        {
+            Assert.That(button.gameObject.activeInHierarchy && button.IsInteractable(), Is.True, button.name + " is not clickable");
+            button.onClick.Invoke();
         }
 
         static IEnumerator PlayMountain(GameSession session, Action<int> tried)
