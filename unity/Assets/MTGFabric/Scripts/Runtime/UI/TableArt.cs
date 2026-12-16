@@ -68,6 +68,40 @@ namespace MTGFabric.UI
             return mats[seat] = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, border);
         }
 
+        static Sprite matLight;
+
+        /// <summary>
+        /// Laid over a playmat and stretched to its shape: a soft pool of light in the middle, a faint fabric weave,
+        /// and darkness gathering toward the rim. Not sliced, so the light follows the mat's full size.
+        /// </summary>
+        public static Sprite MatLight
+        {
+            get
+            {
+                if (matLight != null) return matLight;
+                const int w = 384, h = 216;
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        float u = (x + 0.5f) / w * 2 - 1, v = (y + 0.5f) / h * 2 - 1;
+                        float r = Mathf.Sqrt(u * u + v * v * 1.15f);
+                        // Light: a soft warm pool, strongest a little above the middle.
+                        float lit = Mathf.Exp(-Mathf.Pow(Mathf.Sqrt(u * u * 0.7f + (v - 0.1f) * (v - 0.1f) * 1.3f) / 0.75f, 2)) * 0.075f;
+                        // Rim: shade gathering toward the edges.
+                        float dark = Mathf.SmoothStep(0, 1, Mathf.Clamp01((r - 0.45f) / 0.85f)) * 0.38f;
+                        float a = lit + dark;
+                        // Colour blends smoothly from white (lit) to black (shade): no hard edge between them.
+                        float tone = a <= 0 ? 0 : lit / a;
+                        px[y * w + x] = new Color(tone, tone, tone * 0.95f, a);
+                    }
+                tex.SetPixels32(px);
+                tex.Apply(false, true);
+                return matLight = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+            }
+        }
+
         static Sprite cardBack;
 
         /// <summary>

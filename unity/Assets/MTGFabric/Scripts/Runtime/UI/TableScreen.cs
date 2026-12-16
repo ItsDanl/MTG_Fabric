@@ -80,6 +80,9 @@ namespace MTGFabric.UI
         RectTransform spotlight, spotlightHolder, fxLayer, promptBanner, decision, banner, gameOverPanel;
         Image vignette;
         Outline bannerEdge;
+        RawImage promptArt;
+        Image promptStripe;
+        string promptArtKey;
         bool awaitingMe;
         string lastBannerText = "";
         int bannerTurn = -1;
@@ -369,6 +372,20 @@ namespace MTGFabric.UI
             bannerEdge = promptBanner.gameObject.AddComponent<Outline>();
             bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
             bannerEdge.effectDistance = new Vector2(1, -1);
+            // A decision plate: a gold stripe down its left edge and the source's art beside the instruction.
+            promptStripe = Ui.Panel(promptBanner, "Stripe", Theme.Gold, false);
+            Ui.Anchor(promptStripe.rectTransform, 0, 0, 0, 1);
+            promptStripe.rectTransform.offsetMin = new Vector2(0, 8);
+            promptStripe.rectTransform.offsetMax = new Vector2(5, -8);
+            var artFrame = Ui.Round(Ui.Panel(promptBanner, "Source frame", Theme.Background, false));
+            artFrame.rectTransform.anchorMin = artFrame.rectTransform.anchorMax = artFrame.rectTransform.pivot = new Vector2(0, 0.5f);
+            artFrame.rectTransform.sizeDelta = new Vector2(64, 64);
+            artFrame.rectTransform.anchoredPosition = new Vector2(16, 0);
+            artFrame.gameObject.AddComponent<Mask>();
+            promptArt = Ui.Rect(artFrame.transform, "Source art").gameObject.AddComponent<RawImage>();
+            Ui.Stretch(promptArt.rectTransform, 1, 1, 1, 1);
+            promptArt.raycastTarget = false;
+            artFrame.gameObject.SetActive(false);
             promptText = Ui.Text(promptBanner, "", 23, Theme.Text, TextAlignmentOptions.Center);
             Ui.Stretch(promptText.rectTransform, 24, 10, 24, 10);
             promptText.overflowMode = TextOverflowModes.Ellipsis;
@@ -526,7 +543,7 @@ namespace MTGFabric.UI
         }
 
         // Layout fractions of the screen height: the hand below HandTop, the seam (phase strip) at SeamY.
-        const float HandTop = 0.165f, SeamY = 0.555f, HeroWidth = 236, HeroHeight = 118, CombatLane = 52;
+        const float HandTop = 0.176f, SeamY = 0.555f, HeroWidth = 236, HeroHeight = 118, CombatLane = 52;
         /// <summary>Width of the right rail kept free of boards for the stack (288) plus its gutter (24), M2.1.</summary>
         const float StackRail = 312;
         const float ActionWidth = 284, ActionHeight = 210, ActionScale = 0.82f;
@@ -539,7 +556,7 @@ namespace MTGFabric.UI
         const float TableScale = 0.7f;
         /// <summary>A hand card's cell (square: fits a card upright or tapped) and the share of it below the screen's edge
         /// (negative = raised that share above the edge).</summary>
-        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = -0.1f;
+        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = -0.04f;
         /// <summary>Library and graveyard piles: card size, and the gap between them.</summary>
         const float PileScale = 0.6f, OpponentPileScale = 0.45f, PileGap = 8;
         /// <summary>The hand starts after your badge and piles; your commander ends it, left of the main button.</summary>
@@ -1298,7 +1315,6 @@ namespace MTGFabric.UI
             bool forMe = session.IsConnected && session.GameOver == null && session.Me?.lost != true
                 && (session.Buttons.ok.enabled || session.Buttons.cancel.enabled || session.Selection.max > 0);
             awaitingMe = forMe && asked.Length > 0 && !asked.StartsWith("Priority:") && !asked.StartsWith("Waiting for");
-            promptText.fontSize = awaitingMe ? 21 : 18;
             // Solid while it's your move: the gold halo behind it must not tint the glass and muddy the words.
             promptBanner.GetComponent<Image>().color = awaitingMe ? Theme.PanelLight : Theme.Glass;
             promptText.color = awaitingMe ? Color.white : Theme.Text;
@@ -1308,9 +1324,40 @@ namespace MTGFabric.UI
             promptBanner.SetSiblingIndex(spotlightHolder.GetSiblingIndex()); // above the board, below popups
             // Keep the action visible on crowded boards. Longer instructions remain
             // available in full on hover without enlarging the banner over the cards.
-            float width = Mathf.Clamp(promptText.GetPreferredValues(text, 9999, 0).x + 52, 320, 960);
-            float contentHeight = promptText.GetPreferredValues(text, width - 48, 0).y;
-            promptBanner.sizeDelta = new Vector2(width, Mathf.Min(82, contentHeight) + 22);
+            // Your decision sits on the seam, over the phase strip, large, with the source's art: the one thing to do
+            // now, in the middle of the table and over no card. Other notes stay small, just below the seam.
+            CardState source = p?.cardId == null ? null : session.FindCard(p.cardId.Value)
+                ?? session.State?.stack.FirstOrDefault(i => i.sourceCardId == p.cardId.Value)?.source;
+            // A spell being cast is in no zone the state lists yet: fall back to the name the banner already shows.
+            string artName = source != null ? (source.faceDown ? null : source.name) : sourceName;
+            bool showArt = awaitingMe && !string.IsNullOrEmpty(artName);
+            float inset = showArt ? 96 : 24;
+            promptText.fontSize = awaitingMe ? 25 : 18;
+            promptText.rectTransform.offsetMin = new Vector2(inset, 10);
+            float width = Mathf.Clamp(promptText.GetPreferredValues(text, 9999, 0).x + inset + 40, 320, 980);
+            float contentHeight = promptText.GetPreferredValues(text, width - inset - 24, 0).y;
+            promptBanner.sizeDelta = new Vector2(width, Mathf.Max(awaitingMe ? 84 : 0, Mathf.Min(82, contentHeight) + 22));
+            promptBanner.pivot = new Vector2(0.5f, awaitingMe ? 0.5f : 1);
+            promptBanner.anchoredPosition = new Vector2(-StackRail / 2, awaitingMe ? 0 : -34);
+            promptStripe.enabled = awaitingMe;
+            bannerEdge.effectDistance = awaitingMe ? new Vector2(2, -2) : new Vector2(1, -1);
+            var frame = promptArt.transform.parent.gameObject;
+            frame.SetActive(showArt);
+            string artPrinting = source?.Printing;
+            string artKey = showArt ? artName + "|" + artPrinting : null;
+            if (artKey != promptArtKey)
+            {
+                promptArtKey = artKey;
+                promptArt.texture = null;
+                promptArt.enabled = false;
+                if (artKey != null)
+                    CardImages.Instance.Get(artName, artPrinting, tex =>
+                    {
+                        if (promptArt == null || promptArtKey != artKey) return; // the question changed meanwhile
+                        promptArt.texture = tex;
+                        promptArt.enabled = tex != null;
+                    }, art: true);
+            }
             var surface = promptBanner.GetComponent<Image>();
             surface.raycastTarget = contentHeight > 82;
             if (surface.raycastTarget) Tooltip.Attach(surface, text);
@@ -1467,7 +1514,8 @@ namespace MTGFabric.UI
                 // behind them lands on the left, other permanents on the right; planeswalkers at the right end.
                 // Allies sit beside you, so their rows run like yours (creatures on top).
                 bool ally = !session.IsOpponent(p) && view == BoardView.Focus;
-                FillRows(panel.Rows, p, false, ally, (others.Count == 1 ? 1.6f : 1.25f) * TableScale);
+                // Opponents' cards as large as their mat allows (height-limited): readable without hovering.
+                FillRows(panel.Rows, p, false, ally, (others.Count == 1 ? 2.2f : 1.9f) * TableScale);
                 RefreshHandBacks(panel, p);
             }
         }
@@ -1612,6 +1660,10 @@ namespace MTGFabric.UI
             plate.type = Image.Type.Sliced;
             var panel = new OpponentPanel { Root = plate };
             Ui.Size(panel.Root, -1, -1, 1, 1);
+            var light = Ui.Panel(plate.transform, "Light", Color.white, false);
+            light.sprite = TableArt.MatLight;
+            light.raycastTarget = false;
+            Ui.Stretch(light.rectTransform, 6, 6, 6, 6);
             panel.Outline = panel.Root.gameObject.AddComponent<Outline>();
             panel.Outline.effectDistance = new Vector2(2, -2);
             // Their hand as card backs peeking down from the top edge (drawn first: the badge sits over them).
@@ -1729,8 +1781,8 @@ namespace MTGFabric.UI
             }
 
             Fill(r.Front, front, 0, f0, right, f1, frontOnTop ? TextAnchor.MiddleCenter : TextAnchor.LowerCenter, !frontOnTop, max);
-            Fill(r.Lands, lands, 0, b0, landW, b1, frontOnTop ? TextAnchor.LowerLeft : TextAnchor.UpperLeft, frontOnTop, max * 0.72f);
-            Fill(r.Other, other, landW, b0, right, b1, frontOnTop ? TextAnchor.LowerRight : TextAnchor.UpperRight, frontOnTop, max * 0.72f);
+            Fill(r.Lands, lands, 0, b0, landW, b1, frontOnTop ? TextAnchor.LowerLeft : TextAnchor.UpperLeft, frontOnTop, max * 0.85f);
+            Fill(r.Other, other, landW, b0, right, b1, frontOnTop ? TextAnchor.LowerRight : TextAnchor.UpperRight, frontOnTop, max * 0.85f);
             Fill(r.Walkers, walkers, right, 0, 1, 1, TextAnchor.MiddleCenter, false, max * 0.85f);
         }
 
@@ -1761,6 +1813,11 @@ namespace MTGFabric.UI
             mat.type = Image.Type.Sliced;
             Ui.Stretch(mat.rectTransform, -2, -2, -2, 4);
             mat.transform.SetAsFirstSibling();
+            // Light pooled over the middle of the mat and a darker rim: a lit table, not a flat panel.
+            var light = Ui.Panel(mat.transform, "Light", Color.white, false);
+            light.sprite = TableArt.MatLight;
+            light.raycastTarget = false;
+            Ui.Stretch(light.rectTransform, 6, 6, 6, 6);
             return mat;
         }
 
@@ -2837,7 +2894,7 @@ namespace MTGFabric.UI
             }
         }
 
-        const float HandScale = 1.55f * TableScale; // bigger hand: cards read without hovering
+        const float HandScale = 1.75f * TableScale; // a big hand: cards read without hovering
 
         /// <summary>Commander tax over the command zone, e.g. "+2" (above the card, which sits partly below the screen).</summary>
         static void TaxBadge(RectTransform zone, string tax)
@@ -2920,12 +2977,12 @@ namespace MTGFabric.UI
             var plate = Ui.Round(Ui.Panel(col, "Life " + id, low ? new Color(0.5f, 0.08f, 0.1f, 0.96f) : new Color(0.04f, 0.05f, 0.07f, 0.94f), false));
             var plateRt = plate.rectTransform;
             plateRt.anchorMin = plateRt.anchorMax = plateRt.pivot = new Vector2(0, 1);
-            plateRt.sizeDelta = new Vector2(size, 36);
-            plateRt.anchoredPosition = new Vector2(4, -size + 8);
+            plateRt.sizeDelta = new Vector2(size + 12, 44); // life is the number you read most: big
+            plateRt.anchoredPosition = new Vector2(-2, -size + 6);
             var plateOutline = plate.gameObject.AddComponent<Outline>();
             plateOutline.effectColor = active ? new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.85f) : new Color(1, 1, 1, 0.14f);
             plateOutline.effectDistance = new Vector2(1, -1);
-            var life = Ui.Text(plate.transform, (shownLife.TryGetValue(id, out int counting) ? counting : p.life).ToString(), 28, Color.white, TextAlignmentOptions.Center);
+            var life = Ui.Text(plate.transform, (shownLife.TryGetValue(id, out int counting) ? counting : p.life).ToString(), 36, Color.white, TextAlignmentOptions.Center);
             if (Theme.Display != null) life.font = Theme.Display;
             lifeLabels[id] = life;
             life.fontStyle = FontStyles.Bold;

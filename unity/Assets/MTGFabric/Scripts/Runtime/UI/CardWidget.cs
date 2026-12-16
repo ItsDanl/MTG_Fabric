@@ -561,6 +561,14 @@ namespace MTGFabric.UI
             border.rectTransform.sizeDelta = new Vector2(w + 26, h + 26);
             border.enabled = highlight != CardHighlight.None;
             if (border.enabled) border.gameObject.AddComponent<Pulse>();
+            // A legal target or a chosen card also gets a crisp ring at its edge: the soft glow alone was lost on a
+            // dark mat at table size.
+            if (highlight == CardHighlight.Selectable || highlight == CardHighlight.Chosen)
+            {
+                var ring = Ui.Round(Ui.Panel(cell, "Ring", HighlightColor(highlight), false));
+                ring.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1f, (w + 8) * 0.045f));
+                ring.rectTransform.sizeDelta = new Vector2(w + 7, h + 7);
+            }
 
             // A thin physical edge beneath the face, independent of the soft shadow.
             if (battlefield)
@@ -654,6 +662,9 @@ namespace MTGFabric.UI
 
             if (card.token && !card.faceDown) TokenSash(frame.rectTransform, w, h);
 
+            // On the battlefield a printed title is a few pixels tall: lay a readable name plate over it.
+            float plate = battlefield && !card.faceDown && w < 160 ? NamePlate(frame.rectTransform, card, w, h) : 0;
+
             if (stackCount > 1)
             {
                 var badge = Ui.Round(Ui.Panel(frame.transform, "Count", new Color(0.05f, 0.06f, 0.08f, 0.9f), false));
@@ -663,7 +674,7 @@ namespace MTGFabric.UI
                 var t = Ui.Text(badge.transform, "×" + stackCount, fs, Color.white, TextAlignmentOptions.Center);
                 t.textWrappingMode = TextWrappingModes.NoWrap;
                 badge.rectTransform.sizeDelta = new Vector2(t.GetPreferredValues("×" + stackCount).x + 10 * scale + 6, 18 * scale + 4);
-                badge.rectTransform.anchoredPosition = new Vector2(card.token ? 4 : -4, -4);
+                badge.rectTransform.anchoredPosition = new Vector2(card.token ? 4 : -4, -4 - plate); // under the name plate
                 Ui.Stretch(t.rectTransform);
             }
 
@@ -734,6 +745,36 @@ namespace MTGFabric.UI
         /// lifelink = gold glow, hexproof = blue, shroud = grey, indestructible = gold outline, menace = red at the base,
         /// haste = speed streaks. Every keyword also gets an icon (added in Build), so colour is never the only signal.
         /// </summary>
+        /// <summary>
+        /// A dark band across the top of a small battlefield card with its name in type that reads at table size
+        /// (the printed title bar is a few pixels tall there). Inside the frame's mask, so it turns with the card.
+        /// </summary>
+        static float NamePlate(RectTransform frame, CardState card, float w, float h)
+        {
+            float band = Mathf.Clamp(h * 0.13f, 15, 22);
+            var plate = Ui.Panel(frame, "Name Plate", new Color(0.03f, 0.04f, 0.06f, 0.86f), false).rectTransform;
+            plate.anchorMin = new Vector2(0, 1);
+            plate.anchorMax = new Vector2(1, 1);
+            plate.pivot = new Vector2(0.5f, 1);
+            plate.sizeDelta = new Vector2(0, band);
+            plate.anchoredPosition = Vector2.zero;
+            var rule = Ui.Panel(plate, "Rule", new Color(1, 1, 1, 0.12f), false).rectTransform;
+            rule.anchorMin = Vector2.zero;
+            rule.anchorMax = new Vector2(1, 0);
+            rule.pivot = new Vector2(0.5f, 0);
+            rule.sizeDelta = new Vector2(0, 1);
+            var t = Ui.Text(plate, card.name, band * 0.66f, Theme.Text, TextAlignmentOptions.MidlineLeft, "Name");
+            Ui.Stretch(t.rectTransform, Mathf.Max(3, w * 0.05f), 0, card.token ? w * 0.22f : 3, 0);
+            t.fontStyle = FontStyles.Bold;
+            t.enableAutoSizing = true;
+            t.fontSizeMin = 8;
+            t.fontSizeMax = band * 0.66f;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+            t.raycastTarget = false;
+            return band;
+        }
+
         /// <summary>
         /// A "TOKEN" sash across the top-right corner (as EDHPlay does), so tokens read as tokens at a glance. Inside
         /// the frame's rounded mask, which trims the band's ends to the card's edges; it turns with the card.

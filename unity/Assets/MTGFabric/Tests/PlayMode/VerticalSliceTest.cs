@@ -659,10 +659,13 @@ namespace MTGFabric.Tests
         [UnityTest, Timeout(150000)]
         public IEnumerator RememberLandfallOrderThroughTheUi()
         {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                yield return SetGameViewSize(1920, 1080);
             yield return LoadScenario("21-landfall-activation");
             yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
             ClickCardWidget(Me.hand.Single(c => c.name == "Plains").id);
             yield return WaitUntil(() => Session.PendingRequest?.kind == "order", 8, "Landfall order");
+            yield return Screenshot("landfall-order");
             var request = Session.PendingRequest;
             Assert.IsTrue(request.canRemember);
             Assert.AreEqual(2, request.options.Count);
@@ -670,6 +673,7 @@ namespace MTGFabric.Tests
             yield return WaitUntil(() => Session.State.stack.Count == 2, 8, "Both landfall triggers");
             CollectionAssert.AreEqual(request.options.Select(o => o.cardId.Value),
                 Session.State.stack.Select(s => s.sourceCardId));
+            yield return Screenshot("landfall-stack");
         }
 
         [UnityTest, Timeout(150000)]
@@ -1143,6 +1147,22 @@ namespace MTGFabric.Tests
                 Assert.IsTrue(cards[0].GetComponent<CanvasGroup>().blocksRaycasts);
             }
             CollectionAssert.AreEquivalent(crowded.battlefield.Select(c => c.id), seen);
+
+            // The look of a decision and of the stack: cast Lightning Bolt, show the target prompt, aim it at an
+            // opponent's creature, show the spell on the stack.
+            if (width != 1920) yield break;
+            var bolt = Me.hand.FirstOrDefault(c => c.name == "Lightning Bolt");
+            if (bolt == null) yield break;
+            Session.ClickCard(bolt.id);
+            yield return WaitUntil(() => (Session.Prompt?.message ?? "").IndexOf("target", StringComparison.OrdinalIgnoreCase) >= 0, 15, "target prompt");
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Screenshot(board + "-target");
+            var victim = crowded.battlefield.First(c => c.IsCreature);
+            Session.ClickCard(victim.id);
+            // The AIs may let it resolve within a frame: show the stack only if it is still there.
+            for (float t = 0; t < 3 && Session.State.stack.Count == 0; t += Time.unscaledDeltaTime) yield return null;
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Screenshot(board + "-after-bolt");
 
         }
 

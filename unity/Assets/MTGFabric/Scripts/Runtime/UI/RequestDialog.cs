@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MTGFabric.Cards;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
 using Newtonsoft.Json.Linq;
@@ -329,7 +330,25 @@ namespace MTGFabric.UI
                     var row = Ui.Panel(list, "Row", RowColor);
                     Ui.Size(row, -1, triggers ? 98 : 60);
                     Ui.HRow(row.rectTransform, 6, 4);
-                    string source = o.cardId.HasValue ? session.FindCard(o.cardId.Value)?.name : null;
+                    var sourceCard = o.cardId.HasValue ? session.FindCard(o.cardId.Value) : null;
+                    string source = sourceCard?.name;
+                    // The source's art leads the row: which creature's trigger this is reads at a glance.
+                    if (sourceCard != null && !sourceCard.faceDown)
+                    {
+                        var thumb = Ui.Round(Ui.Panel(row.transform, "Source", Theme.Background, false));
+                        Ui.Size(thumb, triggers ? 120 : 72, -1);
+                        thumb.gameObject.AddComponent<Mask>();
+                        var art = Ui.Rect(thumb.transform, "Art").gameObject.AddComponent<RawImage>();
+                        Ui.Stretch(art.rectTransform, 1, 1, 1, 1);
+                        art.raycastTarget = false;
+                        art.enabled = false;
+                        CardImages.Instance.Get(sourceCard.name, sourceCard.Printing, tex =>
+                        {
+                            if (art == null) return; // the list was rebuilt meanwhile
+                            art.texture = tex;
+                            art.enabled = tex != null;
+                        }, art: true);
+                    }
                     string description = o.label ?? "";
                     if (!string.IsNullOrEmpty(source) && !Names(description, source))
                         description = source + "  ·  " + description;
