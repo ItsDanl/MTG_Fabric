@@ -77,13 +77,13 @@ namespace MTGFabric.Tests
             Assert.That(Split(lands, other, 1593.2f, 1, 174.93f, 362), Is.EqualTo(0.5f));
         }
 
-        [TestCase(7, 1, 0.6273f)]
-        [TestCase(1, 7, 0.2127f)]
-        [TestCase(4, 4, 0.4692f)]
+        [TestCase(7, 1, 0.6047f)]
+        [TestCase(1, 7, 0.2353f)]
+        [TestCase(4, 4, 0.4918f)]
         public void LocalSupportClampsOnlyAsFarAsAFullSingleRowNeeds(int lands, int other, float expected)
         {
             Assert.That(Split(lands, other, 1593.2f, 0.84f, 134.2f, 134.2f), Is.EqualTo(expected).Within(.0002f));
-            Assert.That(Split(1, 7, 1593.2f, 0.84f, 174.93f, 362), Is.EqualTo(.3669f).Within(.0002f));
+            Assert.That(Split(1, 7, 1593.2f, 0.84f, 174.93f, 362), Is.EqualTo(.3895f).Within(.0002f));
         }
 
         [Test]
@@ -93,6 +93,24 @@ namespace MTGFabric.Tests
             Assert.That(Split(8, 8, 778.63f, 0.84f, 174.93f, 362), Is.EqualTo(-1));
             Assert.That(Split(5, 5, 1593.2f, 0.84f, 134.2f, 134.2f), Is.EqualTo(-1));
             Assert.That(Split(2, 1, 0, 1, 174.93f, 362), Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void OptionalInsetNeverForcesAFullButUnpagedLocalLaneToChangeLayout()
+        {
+            // Six fitted 127.195-unit cells still land on either side of the original axis.
+            // The decorative inset takes the five units each side can genuinely spare.
+            Assert.That(Split(6, 6, 1593.2f, 1, 127.195f, 134.195f), Is.EqualTo(.5f));
+            Assert.That(Padding(6, 796.6f, 127.195f, 134.195f), Is.EqualTo(5));
+            Assert.That(Padding(6, 827.18f, 134.195f, 134.195f), Is.EqualTo(0));
+            Assert.That(Padding(1, 796.6f, 174.93f, 362), Is.EqualTo(22));
+        }
+
+        static int Padding(int piles, float width, float cell, float height)
+        {
+            var padding = typeof(TableScreen).GetMethod("LocalSupportPadding", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(padding, Is.Not.Null);
+            return (int)padding.Invoke(null, new object[] { piles, width, cell, height });
         }
 
         static float Split(int lands, int other, float width, float right, float cell, float height)

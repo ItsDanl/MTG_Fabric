@@ -725,7 +725,7 @@ namespace MTGFabric.UI
         // Keep every pooled widget live. Move whole columns behind a mask so paging never
         // changes a Forge choice, splits a tapped card, or starts a new table animation.
         const float BoardCardInset = 0.95f, BoardBandMargin = 6;
-        const int LocalSupportInset = 18; // clear a tucked card's +6 step without moving the host
+        const int LocalSupportInset = 22; // maximum; reserve only width the classic slots do not need
 
         sealed class BoardBand
         {
@@ -780,13 +780,14 @@ namespace MTGFabric.UI
             }
 
             public float Fit(List<List<CardState>> groups, float min, float max, TextAnchor alignment,
-                bool bottom, GameSession game, TextAnchor? unpagedAlignment = null, bool localSupport = false)
+                bool bottom, GameSession game, TextAnchor? unpagedAlignment = null, bool localSupport = false,
+                int leftInset = 0, int rightInset = 0)
             {
                 piles = groups;
                 session = game;
-                int inset = localSupport ? LocalSupportInset : 0;
-                if (grid.padding.left != inset) grid.padding = new RectOffset(inset, inset, 0, 0);
-                float width = Area.rect.width - 2 * inset;
+                if (grid.padding.left != leftInset || grid.padding.right != rightInset)
+                    grid.padding = new RectOffset(leftInset, rightInset, 0, 0);
+                float width = Area.rect.width - leftInset - rightInset;
                 float scale = FitScale(groups.Count, width, Area.rect.height, min, max, out stride, out rows, out columns);
                 grid.cellSize = Vector2.one * (stride - Gap);
                 paging = columns * stride - Gap > width && columns > 1;
@@ -2121,7 +2122,8 @@ namespace MTGFabric.UI
             float b0 = frontOnTop ? 0 : 1 - share, b1 = frontOnTop ? share : 1;
             float f0 = frontOnTop ? share : 0, f1 = frontOnTop ? 1 : 1 - share;
 
-            bool gather = false;
+            bool gatherLands = false, gatherOther = false;
+            (int left, int right, int leftRoom, int rightRoom) landsInset = default, otherInset = default;
             float landsMax = supportMax, otherMax = supportMax;
             if (mine && frontOnTop && view == BoardView.Focus && CommanderSeats && back > 0 && !joinedSupport &&
                 CommanderTableSurface.Stone != null && mySeatSurface.HasStockMat)
@@ -2144,11 +2146,22 @@ namespace MTGFabric.UI
                 {
                     float leftCell = leftStride - BoardBand.Gap, rightCell = rightStride - BoardBand.Gap;
                     float split = LocalSupportSplit(lands.Count, other.Count, safeWidth, right, leftCell, rightCell, safeHeight);
-                    if (split >= 0 && (hosts.Count == 0 ||
-                        (LocalAttachmentsFit(lands, hosts, true, width * split, leftCell) &&
-                         LocalAttachmentsFit(other, hosts, false, width * (right - split), rightCell))))
+                    if (split < 0)
                     {
-                        gather = true;
+                        // An unusually tight live window can still retain its fitted slots.
+                        // When those fit only now, avoid borrowing width in subsequent slots.
+                        safeWidth = width;
+                        safeHeight = supportHeight;
+                        split = LocalSupportSplit(lands.Count, other.Count, width, right, leftCell, rightCell, supportHeight);
+                        if (split < 0) split = landW; // the measured ordinary widths fit by construction
+                    }
+                    gatherLands = lands.Count != 0 &&
+                        LocalSupportInsets(lands, hosts, true, width * split, safeWidth * split, leftCell, safeHeight, out landsInset);
+                    gatherOther = other.Count != 0 &&
+                        LocalSupportInsets(other, hosts, false, width * (right - split), safeWidth * (right - split),
+                            rightCell, safeHeight, out otherInset);
+                    if (gatherLands || gatherOther)
+                    {
                         landW = split;
                         landsMax = leftScale;
                         otherMax = rightScale;
@@ -2162,14 +2175,16 @@ namespace MTGFabric.UI
                 var area = band.Area;
                 Ui.Anchor(area, x0, y0, x1, y1);
                 bool creatures = band == r.Front;
-                area.offsetMin = new Vector2(BoardBandMargin, creatures && !frontOnTop ? CombatLane : 2);
-                area.offsetMax = new Vector2(-BoardBandMargin, creatures && frontOnTop ? -CombatLane : 0);
-                bool localSupport = gather && (band == r.Lands || band == r.Other);
+                bool localSupport = band == r.Lands ? gatherLands : band == r.Other && gatherOther;
+                var inset = localSupport ? (band == r.Lands ? landsInset : otherInset) : default;
+                area.offsetMin = new Vector2(BoardBandMargin - inset.leftRoom, creatures && !frontOnTop ? CombatLane : 2);
+                area.offsetMax = new Vector2(-BoardBandMargin + inset.rightRoom, creatures && frontOnTop ? -CombatLane : 0);
                 TextAnchor? supportAlignment = null;
                 if (groups.Count > 0 && (band == r.Lands || band == r.Other))
                     supportAlignment = localSupport ? LocalSupportAlignment(band == r.Lands) :
                         SparseSupportAlignment(sparseSupport, splitSupport, band == r.Lands);
-                float scale = band.Fit(groups, minimum, limit, align, bottom, session, supportAlignment, localSupport && groups.Count > 0);
+                float scale = band.Fit(groups, minimum, limit, align, bottom, session, supportAlignment, localSupport,
+                    inset.left, inset.right);
                 foreach (var group in groups)
                 {
                     var w = PlacePile(band.Content, group, scale, mine);
@@ -2191,31 +2206,39 @@ namespace MTGFabric.UI
             float leftCell, float rightCell, float height)
         {
             if (lands + other == 0 || width <= 0 || height <= 0) return -1;
-            float Need(int count, float cell)
-            {
-                if (count == 0) return 0;
-                float stride = cell + BoardBand.Gap;
-                int rows = Mathf.Max(1, Mathf.FloorToInt((height + BoardBand.Gap) / stride));
-                return Mathf.CeilToInt((float)count / rows) * stride - BoardBand.Gap +
-                    2 * (BoardBandMargin + LocalSupportInset) + .01f;
-            }
-
-            float minSplit = Need(lands, leftCell) / width;
-            float maxSplit = right - Need(other, rightCell) / width;
+            float minSplit = SupportWidth(lands, leftCell, height) / width;
+            float maxSplit = right - SupportWidth(other, rightCell, height) / width;
             return minSplit <= maxSplit ? Mathf.Clamp(0.5f, minSplit, maxSplit) : -1;
         }
+
+        static float SupportWidth(int count, float cell, float height)
+        {
+            if (count == 0) return 0;
+            float stride = cell + BoardBand.Gap;
+            int rows = Mathf.Max(1, Mathf.FloorToInt((height + BoardBand.Gap) / stride));
+            return Mathf.CeilToInt((float)count / rows) * stride - BoardBand.Gap + 2 * BoardBandMargin + .01f;
+        }
+
+        // Extra clearance never defines whether a lane gathers or pages.
+        static int LocalSupportPadding(int count, float width, float cell, float height) =>
+            count == 0 ? 0 : Mathf.Clamp(Mathf.FloorToInt((width - SupportWidth(count, cell, height)) * .5f),
+                0, LocalSupportInset);
 
         static TextAnchor LocalSupportAlignment(bool lands) =>
             lands ? TextAnchor.LowerRight : TextAnchor.LowerLeft;
 
-        // An attachment is tucked +6 logical units to the right for each attached card.
-        // The fixed inset covers ordinary attachments without moving any previous pile.
-        // If an exceptional fan would reach past its actual lane mask, keep the old geometry.
-        bool LocalAttachmentsFit(List<List<CardState>> groups, HashSet<int> hosts, bool lands, float width, float cell)
+        // Keep the seam order even with a wide attachment fan if the lane can afford the
+        // small leftward shift. Ordinary attachments already fit the default inset.
+        bool LocalSupportInsets(List<List<CardState>> groups, HashSet<int> hosts, bool lands, float width,
+            float safeWidth, float cell, float height, out (int left, int right, int leftRoom, int rightRoom) padding)
         {
+            int inset = LocalSupportPadding(groups.Count, safeWidth, cell, height);
+            padding = (inset, inset, 0, 0);
+            if (hosts.Count == 0) return true;
             float stride = cell + BoardBand.Gap;
             float maskWidth = width - 2 * BoardBandMargin;
-            int columns = Mathf.Max(1, Mathf.FloorToInt((maskWidth - 2 * LocalSupportInset + BoardBand.Gap + .001f) / stride));
+            int columns = Mathf.Max(1, Mathf.FloorToInt((maskWidth - 2 * inset + BoardBand.Gap + .001f) / stride));
+            float overhang = 0;
             for (int i = 0; i < groups.Count; i++)
             {
                 int id = groups[i][0].id;
@@ -2223,10 +2246,20 @@ namespace MTGFabric.UI
                 int count = session.State.players.Sum(p => p.battlefield.Count(c => c.attachedToId == id));
                 int inRow = i % columns;
                 float spill = 6 * count - cell * (1 - BoardCardInset) * 0.5f;
-                float free = lands ? LocalSupportInset + inRow * stride :
-                    maskWidth - LocalSupportInset - cell - inRow * stride;
-                if (spill > free) return false;
+                float free = lands ? inset + inRow * stride : maskWidth - inset - cell - inRow * stride;
+                overhang = Mathf.Max(overhang, spill - free);
             }
+            int shift = Mathf.CeilToInt(overhang);
+            int transfer = Mathf.Min(shift, inset);
+            float rowWidth = Mathf.Min(columns, groups.Count) * stride - BoardBand.Gap;
+            int spare = lands ? Mathf.Max(0, Mathf.FloorToInt(safeWidth - 2 * BoardBandMargin - 2 * inset - rowWidth - .01f)) : 0;
+            // Spend the owning band's empty margins if needed, but never touch its neighbors:
+            // even two widened masks retain at least two logical units between them.
+            const int edgeRoom = (int)BoardBandMargin - 1;
+            int need = Mathf.Max(0, shift - transfer - spare);
+            int rightRoom = Mathf.Min(edgeRoom, need), leftRoom = need - rightRoom;
+            if (leftRoom > edgeRoom) return false; // no same-footprint fit: only this lane falls back
+            padding = (inset - transfer, inset + (lands ? shift : transfer + need), leftRoom, rightRoom);
             return true;
         }
 
