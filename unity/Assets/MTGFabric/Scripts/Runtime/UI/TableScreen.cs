@@ -1404,7 +1404,9 @@ namespace MTGFabric.UI
         const float TargetStripType = 21, TargetStripLimit = 42, TargetStripMargin = 4;
         readonly Vector3[] targetStripCorners = new Vector3[4];
         readonly HashSet<RectTransform> targetStripSeen = new HashSet<RectTransform>();
-        float targetStripHeight, normalPromptHeight;
+        static readonly char[] OtherPromptBreaks = { '\0', '\r', '\t', '\v', '\f', '\u0085', '\u2028', '\u2029', '\\' };
+        float targetStripWidth, targetStripHeight, normalPromptWidth, normalPromptHeight;
+        string targetStripText, normalPromptText;
         bool targetStrip;
         Vector2 targetStripViewport;
 
@@ -1451,7 +1453,9 @@ namespace MTGFabric.UI
             (text, sourceName) = PromptText.Banner(text, sourceName);
             string actor = p == null || p.playerId < 0 ? null : session.MyPlayerIds.Contains(p.playerId)
                 ? "You" : Short(session.FindPlayer(p.playerId)?.name ?? "");
-            text = Icons.Symbols(StackText.Instruction(text, sourceName, actor));
+            string withSource = StackText.Instruction(text, sourceName, actor);
+            bool sourceHeading = !ReferenceEquals(withSource, text);
+            text = Icons.Symbols(withSource);
             if (session.GameOver != null)
                 text = session.GameOver.draw ? "Game over: draw." : $"Game over: {session.GameOver.winner} won after {session.GameOver.turns} turns.";
             else if (text.Length > 0 && session.Selection.max > 1 && !text.Contains("can be targeted")) // Forge's own count otherwise
@@ -1520,16 +1524,7 @@ namespace MTGFabric.UI
             if (QuietCommanderActions && awaitingMe && promptBanner.gameObject.activeSelf && !surface.raycastTarget &&
                 (session.Selection.selectableCardIds.Count > 0 || session.Selection.selectablePlayerIds.Count > 0 ||
                  session.Selection.selectableStackIds.Count > 0))
-            {
-                promptText.fontSize = TargetStripType;
-                float fit = promptText.GetPreferredValues(text, width - (showArt ? 56 : 24) - 24, 0).y;
-                promptText.fontSize = 25;
-                if (fit > 0 && fit + 4 <= TargetStripLimit)
-                {
-                    normalPromptHeight = promptBanner.sizeDelta.y;
-                    targetStripHeight = Mathf.Max(32, Mathf.Ceil(fit) + 4);
-                }
-            }
+                MeasureTargetStrip(text, sourceHeading, showArt);
 
             SpendFloatingMana();
             var b = session.Buttons;
@@ -1586,17 +1581,53 @@ namespace MTGFabric.UI
 
         float TargetStripTop => -phaseStrip.rect.height * 0.5f - 5;
 
+        static string InlineTargetText(string text, bool sourceHeading)
+        {
+            if (text.IndexOfAny(OtherPromptBreaks) >= 0) return null;
+            int br = text.IndexOf('\n');
+            if (br < 0) return text;
+            const string end = "</color></size>";
+            if (!sourceHeading || br <= end.Length || br == text.Length - 1 || text.IndexOf('\n', br + 1) >= 0 ||
+                string.CompareOrdinal(text, br - end.Length, end, 0, end.Length) != 0) return null;
+            // Break only the heading we generated, never a line from the instruction itself.
+            return text.Substring(0, br) + "<size=16><color=#EAD2A6>  ·  </color></size>" + text.Substring(br + 1);
+        }
+
+        void MeasureTargetStrip(string text, bool sourceHeading, bool showArt)
+        {
+            string inline = InlineTargetText(text, sourceHeading);
+            if (inline == null || inline.Length == 0) return;
+            const float right = 24, verticalPadding = 4;
+            float horizontalPadding = (showArt ? 56 : 24) + right;
+            promptText.fontSize = TargetStripType;
+            float natural = promptText.GetPreferredValues(inline, 9999, 0).x;
+            float width = Mathf.Max(320, Mathf.Ceil(natural) + horizontalPadding + 4);
+            float space = width - horizontalPadding;
+            var fit = promptText.GetPreferredValues(inline, space, 0);
+            promptText.fontSize = 25;
+            if (!(natural > 0 && width <= 980 && natural <= space && fit.x <= space &&
+                  fit.y > 0 && fit.y + verticalPadding <= TargetStripLimit)) return;
+
+            normalPromptWidth = promptBanner.sizeDelta.x;
+            normalPromptHeight = promptBanner.sizeDelta.y;
+            normalPromptText = text;
+            targetStripWidth = width;
+            targetStripHeight = Mathf.Max(32, Mathf.Ceil(fit.y) + verticalPadding);
+            targetStripText = inline;
+        }
+
         void PlaceTargetStrip()
         {
             if (targetStripHeight == 0 || requestDialog.IsOpen) return;
             Rect viewRect = root.rect;
             float x = viewRect.center.x - StackRail / 2;
             float y = viewRect.yMin + viewRect.height * SeamY + TargetStripTop;
-            float half = promptBanner.sizeDelta.x * 0.5f + TargetStripMargin;
+            float half = targetStripWidth * 0.5f + TargetStripMargin;
             var strip = Rect.MinMaxRect(x - half, y - targetStripHeight - TargetStripMargin,
                 x + half, y + TargetStripMargin);
             if (strip.xMin < viewRect.xMin || strip.xMax > viewRect.xMax - StackRail ||
                 strip.yMin < viewRect.yMin + viewRect.height * HandTop) return;
+            if (Covered(myHand) || Covered(commandZone.parent as RectTransform)) return;
             targetStripSeen.Clear();
             foreach (var card in cardAnchors.Values)
             {
@@ -1631,7 +1662,9 @@ namespace MTGFabric.UI
         void SetTargetStrip(bool compact)
         {
             targetStrip = compact;
-            promptBanner.sizeDelta = new Vector2(promptBanner.sizeDelta.x, compact ? targetStripHeight : normalPromptHeight);
+            promptBanner.sizeDelta = compact ? new Vector2(targetStripWidth, targetStripHeight) :
+                new Vector2(normalPromptWidth, normalPromptHeight);
+            promptText.text = compact ? targetStripText : normalPromptText;
             promptBanner.pivot = new Vector2(0.5f, compact ? 1 : 0.5f);
             promptBanner.anchoredPosition = new Vector2(-StackRail / 2, compact ? TargetStripTop : 0);
             var art = (RectTransform)promptArt.transform.parent;
@@ -1960,12 +1993,23 @@ namespace MTGFabric.UI
         {
             BoardBand Create(string name)
             {
-                var band = new BoardBand(parent, name, () => RefreshArrows(session.State));
+                var band = new BoardBand(parent, name, RedrawBoardPage);
                 boardBands[band.Content] = band;
                 return band;
             }
             return new BoardRows { Front = Create("Battlefield"), Lands = Create("Lands"),
                 Other = Create("Other Permanents"), Walkers = Create("Planeswalkers") };
+        }
+
+        // Paging bypasses Refresh(). Check an open strip after the usual arrow/layout update,
+        // so a newly revealed card or paging endpoint cannot sit under stale prompt geometry.
+        void RedrawBoardPage()
+        {
+            bool recheck = targetStrip;
+            if (recheck) SetTargetStrip(false);
+            var state = session.State;
+            RefreshArrows(state);
+            if (recheck && state != null) PlaceTargetStrip();
         }
 
         RectTransform VisibleAnchor(int id) => VisibleAnchor(Get(cardAnchors, id));
