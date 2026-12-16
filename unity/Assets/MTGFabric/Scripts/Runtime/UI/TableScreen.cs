@@ -979,6 +979,7 @@ namespace MTGFabric.UI
         Image priorityGlow;
         RectTransform priorityBadge;
         static Color PriorityColor => Tokens.Main(UiState.Priority);
+        bool CommanderSeats => CommanderSeatInlay.Applies(session.Hello, session.State);
 
         /// <summary>
         /// Who Forge is waiting on right now (state.priorityPlayerId): a pulsing blue halo around that player's
@@ -1014,7 +1015,10 @@ namespace MTGFabric.UI
                 var outline = badge.gameObject.AddComponent<Outline>();
                 outline.effectColor = PriorityColor;
                 outline.effectDistance = new Vector2(1, -1);
-                var icon = Ui.Text(priorityBadge, Icons.Game(Icons.Hourglass, "#7DD3FC"), 16, Color.white, TextAlignmentOptions.Center);
+                bool inlay = CommanderSeats;
+                if (inlay) CommanderSeatInlay.Priority(priorityGlow, badge);
+                var icon = Ui.Text(priorityBadge, Icons.Game(Icons.Hourglass, inlay ? null : "#7DD3FC"),
+                    16, inlay ? Theme.OnGold : Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(icon.rectTransform);
                 Tooltip.Attach(badge, "<b>Priority</b>\nThe game is waiting for this player to act, or to respond to what is on the stack.");
             }
@@ -2102,6 +2106,7 @@ namespace MTGFabric.UI
               .Append('|').Append(p.handCount).Append('|').Append(p.libraryCount).Append('|').Append(p.handLimit).Append(p.landsPlayed)
               .Append(p.landLimit).Append(p.drawnThisTurn).Append('|').Append(p.graveyard.Count).Append('|').Append(p.exile.Count)
               .Append('|').Append(p.hand.Count).Append('|').Append(Portrait(p)?.name);
+            if (CommanderSeats) sb.Append("|inlay");
             foreach (var kv in p.counters) sb.Append('|').Append(kv.Key).Append(kv.Value);
             foreach (var kv in p.commanderCasts) sb.Append("|c").Append(kv.Key).Append(kv.Value);
             foreach (var cd in p.commanderDamageTaken) sb.Append("|d").Append(cd.commanderId).Append(':').Append(cd.damage);
@@ -3354,6 +3359,9 @@ namespace MTGFabric.UI
             bool chosen = session.Selection.chosenPlayerIds.Contains(id);
             const float size = 80;
 
+            bool inlay = CommanderSeats;
+            if (inlay) CommanderSeatInlay.Name(col, active);
+
             // Portrait in a ring (left), life on a plate across its foot.
             var ringColor = chosen ? Tokens.Main(UiState.Selected) : targetable ? Theme.Selectable : active ? Theme.Gold : Theme.Steel;
             var ring = Ui.Panel(col, "Ring " + id, ringColor);
@@ -3362,7 +3370,12 @@ namespace MTGFabric.UI
             ringRt.anchorMin = ringRt.anchorMax = ringRt.pivot = new Vector2(0, 1);
             ringRt.sizeDelta = new Vector2(size + 8, size + 8);
             ringRt.anchoredPosition = new Vector2(0, 0);
-            if (active || targetable) Ui.Glow(ringRt, new Color(ringColor.r, ringColor.g, ringColor.b, 0.55f), 18);
+            if (active || targetable)
+            {
+                var glow = new Color(ringColor.r, ringColor.g, ringColor.b, 0.55f);
+                if (inlay) CommanderSeatInlay.Aura(ringRt, glow);
+                else Ui.Glow(ringRt, glow, 18);
+            }
             var face = Ui.Panel(ring.transform, "Portrait", new Color(0.1f, 0.12f, 0.16f), false);
             face.sprite = Theme.Circle;
             face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
@@ -3413,6 +3426,7 @@ namespace MTGFabric.UI
             var plateOutline = plate.gameObject.AddComponent<Outline>();
             plateOutline.effectColor = active ? new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.85f) : new Color(1, 1, 1, 0.14f);
             plateOutline.effectDistance = new Vector2(1, -1);
+            if (inlay) CommanderSeatInlay.Life(plate, low);
             var life = Ui.Text(plate.transform, (shownLife.TryGetValue(id, out int counting) ? counting : p.life).ToString(), 36, Color.white, TextAlignmentOptions.Center);
             if (Theme.Display != null) life.font = Theme.Display;
             lifeLabels[id] = life;
