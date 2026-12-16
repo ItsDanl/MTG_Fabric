@@ -855,7 +855,63 @@ namespace MTGFabric.UI
         //  Per-frame (keyboard, flash)
         // ------------------------------------------------------------------
 
-        bool wasAsking;
+        bool wasAsking, disposed;
+        FocusResize focusResize;
+
+        // CanvasScaler can report several intermediate sizes during a window drag. Fit once after
+        // the same logical size survives a tick; the canvas already stretches the seat containers.
+        struct FocusResize
+        {
+            Vector2Int laidOut, pending;
+
+            public bool HasLayout => laidOut.x > 0 && laidOut.y > 0;
+
+            public bool Settled(Vector2Int size)
+            {
+                if (size.x <= 0 || size.y <= 0 || size == laidOut)
+                {
+                    pending = default;
+                    return false;
+                }
+                bool ready = size == pending;
+                pending = size;
+                return ready;
+            }
+
+            public void Record(Vector2Int size)
+            {
+                laidOut = size;
+                pending = default;
+            }
+        }
+
+        Vector2Int FocusSize => Vector2Int.RoundToInt(root.rect.size);
+
+        void RefitFocusAfterResize()
+        {
+            if (view != BoardView.Focus || session.State is not StateMessage state || !focusResize.Settled(FocusSize))
+                return;
+
+            // Refit the same snapshot after the outer seat sizes have settled. Don't replay the prompt,
+            // reparent seats, or start the pool's entry/exit/reorder animations.
+            Canvas.ForceUpdateCanvases();
+            pool.ResetGridSlots();
+            var others = session.Opponents.Concat(session.Allies).ToList();
+            foreach (var p in others)
+                if (panels.TryGetValue(p.id, out var panel))
+                {
+                    PlaceBadge(panel);
+                    FitOpponentRows(panel, p, others.Count, layoutOnly: true);
+                }
+            if (session.Me is PlayerState me)
+            {
+                FillRows(myRows, me, true, true, 2.1f * TableScale, layoutOnly: true);
+                FitHand(me.hand.Count);
+            }
+            PlaceAttachments(state);
+            focusResize.Record(FocusSize);
+            stackArrowsDirty = true;
+        }
 
         /// <summary>
         /// Forge changed a creature's power/toughness (a pump, a counter, an anthem leaving): queue a "+2/+2" over it.
@@ -940,6 +996,8 @@ namespace MTGFabric.UI
 
         public void Tick()
         {
+            if (disposed) return;
+            RefitFocusAfterResize();
             flash.enabled = Time.time < flashUntil;
             ShowPtPops();
             AnimateYourMove();
@@ -948,17 +1006,17 @@ namespace MTGFabric.UI
             UpdatePlaymat();
             awayBanner.Tick();
             UpdatePriorityMark();
-            if (stackArrowsDirty)
-            {
-                stackArrowsDirty = false;
-                RefreshArrows(session.State);
-            }
             if (stackBox.gameObject.activeSelf && (lastFeedCount != (eventFeed == null ? 0 : eventFeed.childCount)
                 || lastRailHeight != root.rect.height))
             {
                 LayoutStackRail();
                 Canvas.ForceUpdateCanvases();
                 UpdateStackEdges(); // the list's height changed: recount what is out of view
+            }
+            if (stackArrowsDirty)
+            {
+                stackArrowsDirty = false;
+                RefreshArrows(session.State);
             }
             // The OK / Cancel buttons are off while a question is open. When it closes (answered, e.g. after an undo
             // asked "are you sure?") Forge may send nothing new, so nothing would turn them back on: Space still
@@ -1589,10 +1647,11 @@ namespace MTGFabric.UI
                 if (!panels.ContainsKey(p.id)) { panels[p.id] = CreatePanel(p.id); viewDirty = true; }
             string sides = string.Join(",", others.Select(x => (session.IsOpponent(x) ? "o" : "a") + x.id));
             if (sides != lastSides) { lastSides = sides; viewDirty = true; }
-            if (viewDirty)
+            if (viewDirty) ApplyView();
+            if (viewDirty || (view == BoardView.Focus && !focusResize.HasLayout))
             {
-                ApplyView();
                 Canvas.ForceUpdateCanvases();
+                if (view == BoardView.Focus) focusResize.Record(FocusSize);
             }
             foreach (var p in others)
             {
@@ -1620,16 +1679,18 @@ namespace MTGFabric.UI
                 MTGFabric.Game.Latency.Section("  opp.Piles", sw0); sw0 = MTGFabric.Game.Latency.Clock;
                 PlaceBadge(panel);
                 MTGFabric.Game.Latency.Section("  opp.Badge", sw0); sw0 = MTGFabric.Game.Latency.Clock;
-                // Arena's rows, mirrored: creatures in front (at the bottom of their mat, by the middle of the table);
-                // behind them lands on the left, other permanents on the right; planeswalkers at the right end.
-                // Allies sit beside you, so their rows run like yours (creatures on top).
-                bool ally = !session.IsOpponent(p) && view == BoardView.Focus;
-                // Opponents' cards as large as their mat allows (height-limited): readable without hovering.
-                FillRows(panel.Rows, p, false, ally, (others.Count == 1 ? 2.2f : 1.9f) * TableScale);
+                FitOpponentRows(panel, p, others.Count);
                 MTGFabric.Game.Latency.Section("  opp.FillRows", sw0); sw0 = MTGFabric.Game.Latency.Clock;
                 RefreshHandBacks(panel, p);
                 MTGFabric.Game.Latency.Section("  opp.HandBacks", sw0);
             }
+        }
+
+        void FitOpponentRows(OpponentPanel panel, PlayerState player, int count, bool layoutOnly = false)
+        {
+            // Opponents face you across the seam; allies beside you share your orientation.
+            bool ally = !session.IsOpponent(player) && view == BoardView.Focus;
+            FillRows(panel.Rows, player, false, ally, (count == 1 ? 2.2f : 1.9f) * TableScale, layoutOnly);
         }
 
         // ------------------------------------------------------------------
@@ -1844,7 +1905,8 @@ namespace MTGFabric.UI
         /// <param name="mine">Your own board: creatures can be dragged to attack and block; the held blocker is lit.</param>
         /// <param name="frontOnTop">Creatures above the back row (you and allies); opponents face you, so theirs are below.</param>
         /// <param name="max">The largest card scale (cards shrink as the board fills up).</param>
-        void FillRows(BoardRows r, PlayerState p, bool mine, bool frontOnTop, float max)
+        /// <param name="layoutOnly">Reflow the same snapshot without reprocessing card changes.</param>
+        void FillRows(BoardRows r, PlayerState p, bool mine, bool frontOnTop, float max, bool layoutOnly = false)
         {
             var cards = p.battlefield.Where(c => !Tucked(c)).ToList();
             var front = Piles(cards.Where(c => !c.IsLand && c.IsCreature)).ToList();
@@ -1885,7 +1947,7 @@ namespace MTGFabric.UI
                 float scale = band.Fit(groups, minimum, limit, align, bottom, session);
                 foreach (var group in groups)
                 {
-                    var w = PlacePile(band.Content, group, scale, mine);
+                    var w = PlacePile(band.Content, group, scale, mine, layoutOnly);
                     if (creatures) w.Lean = AttackLean(group[0].id, scale, mine);
                 }
                 // CardPool.Get has now put every live pile first, ahead of departing slots.
@@ -1899,19 +1961,22 @@ namespace MTGFabric.UI
         }
 
         /// <summary>One pile (a card, or identical cards as ×N) on the battlefield.</summary>
-        CardWidget PlacePile(RectTransform row, List<CardState> group, float scale, bool mine)
+        CardWidget PlacePile(RectTransform row, List<CardState> group, float scale, bool mine, bool layoutOnly)
         {
-            var w = pool.Get(group[0].id, row);
-            HandCard.Detach(w);
             int id = group[0].id;
-            NotePtChange(group[0]);
-            NoteCounterChange(group[0]);
-            if (mine && group[0].IsCreature)
+            var w = pool.Get(id, row);
+            if (!layoutOnly)
             {
-                if (!w.TryGetComponent<BattlefieldDrag>(out _))
-                    BattlefieldDrag.Attach(w, arrows, target => DropOn(id, target), () => BeginCombatDrag(id), EndCombatDrag);
+                HandCard.Detach(w);
+                NotePtChange(group[0]);
+                NoteCounterChange(group[0]);
+                if (mine && group[0].IsCreature)
+                {
+                    if (!w.TryGetComponent<BattlefieldDrag>(out _))
+                        BattlefieldDrag.Attach(w, arrows, target => DropOn(id, target), () => BeginCombatDrag(id), EndCombatDrag);
+                }
+                else BattlefieldDrag.Detach(w);
             }
-            else BattlefieldDrag.Detach(w);
             var lit = mine && id == pendingBlocker ? CardHighlight.Chosen : session.HighlightFor(id);
             w.Bind(group[0], lit, scale * BoardCardInset, group.Count, session.CombatNote(group[0].id), battlefield: true);
             w.Lean = Vector2.zero;
@@ -3200,6 +3265,9 @@ namespace MTGFabric.UI
 
         public void Dispose()
         {
+            disposed = true;
+            focusResize = default;
+            session.Changed -= Refresh;
             comparison.Clear();
             CardWidget.HoverStarted -= ShowPreview;
             CardWidget.HoverEnded -= HidePreview;
@@ -3303,12 +3371,8 @@ namespace MTGFabric.UI
             }
             TaxBadge((RectTransform)commandZone.parent, string.Join(" ", taxes));
 
-            // Hand: overlapping fan (each card shows ~70% of its width), tighter when it would not fit.
-            float cell = CardWidget.BaseHeight * HandScale, width = myHand.rect.width;
             int total = me.hand.Count;
-            float overlapStep = CardWidget.BaseWidth * HandScale * 0.86f;
-            myHand.GetComponent<HorizontalLayoutGroup>().spacing =
-                total <= 1 ? 0 : Mathf.Min(overlapStep - cell, (width - total * cell) / (total - 1));
+            FitHand(total);
             bool anyPlayable = me.hand.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable);
             for (int i = 0; i < me.hand.Count; i++)
             {
@@ -3323,6 +3387,15 @@ namespace MTGFabric.UI
                 HandCard.Attach(widget, (RectTransform)myHand.parent, i, total, () => ClickCard(c),
                     index => session.ReorderHand(c.id, Mathf.Min(index, handSize - 1)), session.HighlightFor(c.id) == CardHighlight.Playable);
             }
+        }
+
+        void FitHand(int total)
+        {
+            // Overlapping fan, tighter when it would not fit.
+            float cell = CardWidget.BaseHeight * HandScale, width = myHand.rect.width;
+            float overlapStep = CardWidget.BaseWidth * HandScale * 0.86f;
+            myHand.GetComponent<HorizontalLayoutGroup>().spacing =
+                total <= 1 ? 0 : Mathf.Min(overlapStep - cell, (width - total * cell) / (total - 1));
         }
 
         const float HandScale = 1.75f * TableScale; // a big hand: cards read without hovering

@@ -40,6 +40,9 @@ namespace MTGFabric.UI
 
         readonly System.Collections.Generic.Dictionary<int, Vector3> beforeSlot = new System.Collections.Generic.Dictionary<int, Vector3>();
 
+        // The same board can be fitted to a new viewport without taking another before/after animation snapshot.
+        internal void ResetGridSlots() => nextGridSlot.Clear();
+
         public void Begin(Func<RectTransform, RectTransform> visibleAnchor = null)
         {
             before.Clear();
@@ -47,7 +50,7 @@ namespace MTGFabric.UI
             beforeSlot.Clear();
             beforeHeight.Clear();
             used.Clear();
-            nextGridSlot.Clear();
+            ResetGridSlots();
             foreach (var kv in live)
                 if (kv.Value != null)
                 {
