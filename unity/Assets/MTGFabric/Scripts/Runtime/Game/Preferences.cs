@@ -13,6 +13,15 @@ namespace MTGFabric.Game
         internal const int DefaultFrameLimit = 0;
         internal const bool DefaultShowFps = false;
 
+        const string BackdropKey = "commanderBackdrop";
+        static CommanderBackdropChoice backdrop;
+        internal static CommanderBackdropChoice BackdropProfile => backdrop ??= new CommanderBackdropChoice(
+            PlayerPrefs.GetString(BackdropKey, CommanderBackdropChoice.Stone),
+            id => { PlayerPrefs.SetString(BackdropKey, id); PlayerPrefs.Save(); });
+
+        /// <summary>The local profile's default Commander Focus surface. Never sent to Forge.</summary>
+        public static string CommanderBackdrop => BackdropProfile.Selected;
+
         /// <summary>Sound effects volume, 0..1.</summary>
         public static float Volume
         {
