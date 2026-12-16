@@ -2,6 +2,18 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 ~09:30 UTC — Cloud session round 3: in-match GDD items (running summary)
+
+Same branch and verification limits (Unity C# compiler + cloud rig; **not yet compiled/tested in the Unity editor**).
+- Stack target arrows in context (GDD D82, c58e03d): only the object that resolves next shows its arrows; a lower one
+  shows them while you hover it, and the cards it targets get a ring (`CardWidget.TargetRing`). **Hold Alt** to see
+  every stack object's arrows (manual reveal). All arrows still show while you choose a stack object, or when the
+  stack has 1-2 objects. Rig: counterspell arrow from the spotlight to the pile row, no exceptions.
+- Combat keywords shown by what they did (GDD 4.3, c58e03d): when a life total actually changes in the damage step,
+  lifelink sends a gold mote from the creature to its controller, a blocked trampler's blow carries on to the player
+  who lost life, and commander damage flares gold on the portrait. Nothing plays without a real change from Forge;
+  off under Reduced Motion. Rig: lifelink mote seen (Vampire Nighthawk); trample not seen yet (the AI did not block).
+
 ## 2026-12-16 ~08:30 UTC — Cloud session round 2: stack spotlight finished, hand play feel
 
 Same branch and verification limits as below (Unity C# compiler + cloud rig; **not yet compiled/tested in the Unity editor**).
