@@ -100,7 +100,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (heldDrag && !PlayHeld) { heldDrag = false; dragPos = null; } // Forge answered: back to normal
-            Apply(1f - Mathf.Exp(-Ease * Anim.Dt));
+            Apply(Anim.Reduced ? 1f : Anim.Smooth(Ease));
         }
 
         /// <summary>Moves the visuals a fraction of the way to where they should be (1 = snap).</summary>

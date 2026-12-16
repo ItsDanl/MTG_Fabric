@@ -62,7 +62,7 @@ namespace MTGFabric.UI
             var widget = GetComponent<CardWidget>();
             float h = ((RectTransform)transform).rect.height;
             var target = new Vector2(0, hovered ? h * LiftShare : Lowered ? -h * 0.18f : 0);
-            float t = 1f - Mathf.Exp(-18f * Anim.Dt);
+            float t = Anim.Reduced ? 1f : Anim.Smooth(18f);
             widget.Lift = Vector2.Lerp(widget.Lift, target, t);
             if (sort != null && sort.isActiveAndEnabled)
             {
