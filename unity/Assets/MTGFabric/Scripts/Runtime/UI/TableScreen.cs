@@ -972,7 +972,8 @@ namespace MTGFabric.UI
             // asked "are you sure?") Forge may send nothing new, so nothing would turn them back on: Space still
             // passed, the button didn't. Redraw the buttons whenever a question opens or closes.
             bool asking = requestDialog.IsOpen;
-            if (asking != wasAsking) { wasAsking = asking; RefreshPrompt(); }
+            if (asking != wasAsking) { wasAsking = asking; RefreshPrompt(); PlaceTargetStrip(); }
+            if (targetStrip && root.rect.size != targetStripViewport) SetTargetStrip(false);
             // Every frame (a question opens after the table's redraw): a view over a card being previewed drops the
             // preview, which belongs to the table underneath. A preview placed at the pointer (dialog rows) stays.
             var view = TopView();
@@ -1136,6 +1137,7 @@ namespace MTGFabric.UI
             { var sw = MTGFabric.Game.Latency.Clock; RefreshPreparing(s); MTGFabric.Game.Latency.Section("RefreshPreparing", sw); }
             { var sw = MTGFabric.Game.Latency.Clock; RefreshArrows(s); MTGFabric.Game.Latency.Section("RefreshArrows", sw); }
             requestDialog.Refresh();
+            PlaceTargetStrip(); // card/stack layouts and extant target anchors have settled
         }
 
         /// <summary>
@@ -1398,8 +1400,18 @@ namespace MTGFabric.UI
             if (pick != null) session.UseMana(pick);
         }
 
+        // Only short, noninteractive target instructions can leave the old decision plate.
+        const float TargetStripType = 21, TargetStripLimit = 42, TargetStripMargin = 4;
+        readonly Vector3[] targetStripCorners = new Vector3[4];
+        readonly HashSet<RectTransform> targetStripSeen = new HashSet<RectTransform>();
+        float targetStripHeight, normalPromptHeight;
+        bool targetStrip;
+        Vector2 targetStripViewport;
+
         void RefreshPrompt()
         {
+            if (targetStrip) SetTargetStrip(false);
+            targetStripHeight = 0;
             var p = session.Prompt;
             string text = p?.message ?? "";
             if (session.Me != null && session.Me.lost && session.GameOver == null) text = "You're out. Spectating the remaining players.";
@@ -1505,6 +1517,20 @@ namespace MTGFabric.UI
             if (surface.raycastTarget) Tooltip.Attach(surface, text);
             else if (surface.TryGetComponent<Tooltip>(out var tip)) tip.Text = "";
 
+            if (QuietCommanderActions && awaitingMe && promptBanner.gameObject.activeSelf && !surface.raycastTarget &&
+                (session.Selection.selectableCardIds.Count > 0 || session.Selection.selectablePlayerIds.Count > 0 ||
+                 session.Selection.selectableStackIds.Count > 0))
+            {
+                promptText.fontSize = TargetStripType;
+                float fit = promptText.GetPreferredValues(text, width - (showArt ? 56 : 24) - 24, 0).y;
+                promptText.fontSize = 25;
+                if (fit > 0 && fit + 4 <= TargetStripLimit)
+                {
+                    normalPromptHeight = promptBanner.sizeDelta.y;
+                    targetStripHeight = Mathf.Max(32, Mathf.Ceil(fit) + 4);
+                }
+            }
+
             SpendFloatingMana();
             var b = session.Buttons;
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen && session.Me?.lost != true;
@@ -1556,6 +1582,64 @@ namespace MTGFabric.UI
                 yieldPillText.text = Icons.Game(Icons.Hourglass) + "  " + (y == "turn" ? (myTurn ? "Ending your turn" : "Passing this turn")
                     : y == "stack" ? "Passing priority on the stack" : "Passing to your stop") + "   <color=#8A93A6>×</color>";
             }
+        }
+
+        float TargetStripTop => -phaseStrip.rect.height * 0.5f - 5;
+
+        void PlaceTargetStrip()
+        {
+            if (targetStripHeight == 0 || requestDialog.IsOpen) return;
+            Rect viewRect = root.rect;
+            float x = viewRect.center.x - StackRail / 2;
+            float y = viewRect.yMin + viewRect.height * SeamY + TargetStripTop;
+            float half = promptBanner.sizeDelta.x * 0.5f + TargetStripMargin;
+            var strip = Rect.MinMaxRect(x - half, y - targetStripHeight - TargetStripMargin,
+                x + half, y + TargetStripMargin);
+            if (strip.xMin < viewRect.xMin || strip.xMax > viewRect.xMax - StackRail ||
+                strip.yMin < viewRect.yMin + viewRect.height * HandTop) return;
+            targetStripSeen.Clear();
+            foreach (var card in cardAnchors.Values)
+            {
+                if (card == null || !targetStripSeen.Add(card)) continue;
+                var shown = VisibleAnchor(card); // a paged card's arrow ends at its paging button
+                if (Covered(shown)) return;
+                if (shown == card && card.TryGetComponent<CardWidget>(out var widget) && widget.Turn != null &&
+                    Covered(widget.Turn.Find("Frame") as RectTransform)) return;
+            }
+            foreach (var portrait in playerAnchors.Values) if (Covered(portrait)) return;
+            foreach (var stack in stackAnchors.Values) if (Covered(stack)) return;
+            foreach (var zone in zoneAnchors.Values) if (Covered(zone)) return;
+
+            targetStripViewport = root.rect.size;
+            SetTargetStrip(true);
+
+            bool Covered(RectTransform item)
+            {
+                if (item == null || !item.gameObject.activeInHierarchy) return false;
+                item.GetWorldCorners(targetStripCorners);
+                Vector2 low = root.InverseTransformPoint(targetStripCorners[0]), high = low;
+                for (int i = 1; i < targetStripCorners.Length; i++)
+                {
+                    Vector2 corner = root.InverseTransformPoint(targetStripCorners[i]);
+                    low = Vector2.Min(low, corner);
+                    high = Vector2.Max(high, corner);
+                }
+                return strip.Overlaps(Rect.MinMaxRect(low.x, low.y, high.x, high.y));
+            }
+        }
+
+        void SetTargetStrip(bool compact)
+        {
+            targetStrip = compact;
+            promptBanner.sizeDelta = new Vector2(promptBanner.sizeDelta.x, compact ? targetStripHeight : normalPromptHeight);
+            promptBanner.pivot = new Vector2(0.5f, compact ? 1 : 0.5f);
+            promptBanner.anchoredPosition = new Vector2(-StackRail / 2, compact ? TargetStripTop : 0);
+            var art = (RectTransform)promptArt.transform.parent;
+            art.sizeDelta = Vector2.one * (compact ? 28 : 64);
+            promptText.fontSize = compact ? TargetStripType : 25;
+            float left = art.gameObject.activeSelf ? (compact ? 56 : 96) : 24;
+            promptText.rectTransform.offsetMin = new Vector2(left, compact ? 2 : 10);
+            promptText.rectTransform.offsetMax = new Vector2(-24, compact ? -2 : -10);
         }
 
         RectTransform endTurnAsk;
