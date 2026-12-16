@@ -247,10 +247,17 @@ namespace MTGFabric.Engine
             using var file = File.OpenRead(jar);
             if (file.Length > 4 * 1024 * 1024) throw new InvalidDataException();
             using var zip = new ZipArchive(file, ZipArchiveMode.Read);
-            const string child = "mtgbridge/human/LocalStandardServer.class";
-            var entry = zip.Entries.SingleOrDefault(e => e.FullName == child);
-            if (entry == null || entry.Length < 8 || entry.Length > 1024 * 1024 ||
-                entry.CompressedLength == 0 || entry.CompressedLength > file.Length) throw new InvalidDataException();
+            const string package = "mtgbridge/human/";
+            // An older experimental child also had this main class, but did not bound decks before Forge boot.
+            RequireBridgeEntry(package + "LocalStandardServer.class");
+            RequireBridgeEntry(package + "LocalStandardDeckBounds.class");
+
+            void RequireBridgeEntry(string name)
+            {
+                var entry = zip.Entries.SingleOrDefault(e => e.FullName == name);
+                if (entry == null || entry.Length < 8 || entry.Length > 1024 * 1024 ||
+                    entry.CompressedLength == 0 || entry.CompressedLength > file.Length) throw new InvalidDataException();
+            }
         }
 
         static void CheckCatalog(string path)
