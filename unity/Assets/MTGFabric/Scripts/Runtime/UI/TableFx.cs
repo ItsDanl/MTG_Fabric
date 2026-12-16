@@ -77,8 +77,8 @@ namespace MTGFabric.UI
             Sfx.Play("coinflip");
             const float air = 1.0f, height = 190, turns = 6.5f;
             // Check every frame: switching Reduced Motion on lands once, through the normal result path.
-            float revealAt = Anim.Now + air + Reveal;
-            for (float t = 0; t < air && !Anim.Reduced; t += Anim.Dt)
+            float t = 0;
+            for (; t < air && !Anim.Reduced; t += Anim.Dt)
             {
                 float k = t / air;
                 crt.anchoredPosition = new Vector2(0, 4 * height * k * (1 - k));
@@ -90,7 +90,8 @@ namespace MTGFabric.UI
                 shadow.rectTransform.localScale = Vector3.one * (1 - 0.5f * 4 * k * (1 - k));
                 yield return null;
             }
-            shadow.rectTransform.localScale = Vector3.one;
+            if (t < air) shadow.rectTransform.localScale = Vector3.one;
+            float remaining = Mathf.Max(0, air - t);
             crt.anchoredPosition = Vector2.zero;
             crt.localScale = Vector3.one;
             face.text = heads ? headsFace : tailsFace;
@@ -98,9 +99,9 @@ namespace MTGFabric.UI
             Juice.Punch(crt, 0.22f);
             label.text = (string.IsNullOrEmpty(who) ? "" : who + " flipped ") + (heads ? "<color=#E8B85A>heads</color>" : "<color=#E8B85A>tails</color>");
             if (string.IsNullOrEmpty(who)) label.text = heads ? "Heads" : "Tails";
-            for (float t = 0; t < Reveal && !Anim.Reduced; t += Anim.Dt) { label.alpha = t / Reveal; yield return null; }
+            for (t = 0; t < Reveal && !Anim.Reduced; t += Anim.Dt) { label.alpha = t / Reveal; yield return null; }
             label.alpha = 1;
-            yield return FadeOut(1.3f, revealAt);
+            yield return FadeOut(1.3f + remaining + Mathf.Max(0, Reveal - t));
         }
 
         IEnumerator DiceRoutine(int sides, IList<int> results)
@@ -141,8 +142,8 @@ namespace MTGFabric.UI
             Sfx.Play("dice");
             const float roll = 0.95f;
             float nextFace = 0;
-            float revealAt = Anim.Now + roll + (results.Count > 1 ? Reveal : 0f);
-            for (float t = 0; t < roll && !Anim.Reduced; t += Anim.Dt)
+            float t = 0;
+            for (; t < roll && !Anim.Reduced; t += Anim.Dt)
             {
                 float k = t / roll, ease = 1 - (1 - k) * (1 - k) * (1 - k);
                 bool change = t >= nextFace;
@@ -158,6 +159,7 @@ namespace MTGFabric.UI
                 }
                 yield return null;
             }
+            float remaining = Mathf.Max(0, roll - t);
             int sum = 0;
             for (int i = 0; i < dice.Count; i++)
             {
@@ -174,16 +176,17 @@ namespace MTGFabric.UI
             if (results.Count > 1)
             {
                 total.text = "Total <color=#E8B85A>" + sum + "</color>" + (results.Count > shown ? "  <size=70%>(" + results.Count + " dice)</size>" : "");
-                for (float t = 0; t < Reveal && !Anim.Reduced; t += Anim.Dt) { total.alpha = t / Reveal; yield return null; }
+                for (t = 0; t < Reveal && !Anim.Reduced; t += Anim.Dt) { total.alpha = t / Reveal; yield return null; }
                 total.alpha = 1;
+                remaining += Mathf.Max(0, Reveal - t);
             }
-            yield return FadeOut(1.4f, revealAt);
+            yield return FadeOut(1.4f + remaining);
         }
 
-        IEnumerator FadeOut(float hold, float revealAt)
+        IEnumerator FadeOut(float hold)
         {
-            // Spend any skipped motion time showing the result instead. Never shorten the reading window.
-            yield return Anim.Wait(hold + Mathf.Max(0, revealAt - Anim.Now));
+            // On early settlement the remaining motion time becomes static reading time.
+            yield return Anim.Wait(hold);
             var group = GetComponent<CanvasGroup>();
             for (float t = 0; t < 0.4f; t += Anim.Dt) { group.alpha = 1 - t / 0.4f; yield return null; }
             Destroy(gameObject);
