@@ -763,7 +763,7 @@ namespace MTGFabric.UI
             }
 
             public float Fit(List<List<CardState>> groups, float min, float max, TextAnchor alignment,
-                bool bottom, GameSession game)
+                bool bottom, GameSession game, TextAnchor? unpagedAlignment = null)
             {
                 piles = groups;
                 session = game;
@@ -788,7 +788,7 @@ namespace MTGFabric.UI
                 grid.startCorner = bottom
                     ? (right ? GridLayoutGroup.Corner.LowerRight : GridLayoutGroup.Corner.LowerLeft)
                     : (right ? GridLayoutGroup.Corner.UpperRight : GridLayoutGroup.Corner.UpperLeft);
-                grid.childAlignment = alignment;
+                grid.childAlignment = paging ? alignment : unpagedAlignment ?? alignment;
                 Ui.Anchor(viewport, 0, 0, 1, 1);
                 Ui.Anchor(Content, 0, 0, 1, 1);
                 if (paging)
@@ -2060,6 +2060,11 @@ namespace MTGFabric.UI
                 other.Clear();
             }
             float landW = other.Count == 0 ? right : right * lands.Count / back;
+            // Count real support cards, not piles: a Forge target marking one card in a
+            // pile must not flip the lane between centered and edge-aligned.
+            int sparseSupport = !mine && !frontOnTop && right == 1f && view == BoardView.Focus && CommanderSeats
+                ? lands.Sum(group => group.Count) + other.Sum(group => group.Count) : 0;
+            bool splitSupport = lands.Count != 0 && other.Count != 0;
             float share = front.Count == 0 ? 0.96f : back == 0 ? 0.04f : 0.36f;
             float b0 = frontOnTop ? 0 : 1 - share, b1 = frontOnTop ? share : 1;
             float f0 = frontOnTop ? share : 0, f1 = frontOnTop ? 1 : 1 - share;
@@ -2072,7 +2077,9 @@ namespace MTGFabric.UI
                 bool creatures = band == r.Front;
                 area.offsetMin = new Vector2(6, creatures && !frontOnTop ? CombatLane : 2);
                 area.offsetMax = new Vector2(-6, creatures && frontOnTop ? -CombatLane : 0);
-                float scale = band.Fit(groups, minimum, limit, align, bottom, session);
+                var supportAlignment = groups.Count > 0 && (band == r.Lands || band == r.Other)
+                    ? SparseSupportAlignment(sparseSupport, splitSupport, band == r.Lands) : null;
+                float scale = band.Fit(groups, minimum, limit, align, bottom, session, supportAlignment);
                 foreach (var group in groups)
                 {
                     var w = PlacePile(band.Content, group, scale, mine);
@@ -2086,6 +2093,14 @@ namespace MTGFabric.UI
             Fill(r.Lands, lands, 0, b0, landW, b1, frontOnTop ? TextAnchor.LowerLeft : TextAnchor.UpperLeft, frontOnTop, max * 0.85f);
             Fill(r.Other, other, landW, b0, right, b1, frontOnTop ? TextAnchor.LowerRight : TextAnchor.UpperRight, frontOnTop, max * 0.85f);
             Fill(r.Walkers, walkers, right, 0, 1, 1, TextAnchor.MiddleCenter, false, max * 0.85f);
+        }
+
+        // Keep each support lane's bounds and traversal order. The two single-card
+        // halves meet at the portrait axis instead of gathering on opposite edges.
+        static TextAnchor? SparseSupportAlignment(int count, bool split, bool lands)
+        {
+            if (count < 1 || count > 2) return null;
+            return !split ? TextAnchor.UpperCenter : lands ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
         }
 
         /// <summary>One pile (a card, or identical cards as ×N) on the battlefield.</summary>

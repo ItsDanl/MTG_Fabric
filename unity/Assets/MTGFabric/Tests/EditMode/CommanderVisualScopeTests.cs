@@ -1,6 +1,7 @@
 using System.Reflection;
 using MTGFabric.UI;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace MTGFabric.Tests
 {
@@ -48,6 +49,21 @@ namespace MTGFabric.Tests
             Assert.That(Right(true, 0), Is.EqualTo(2));
             if (wide > 2)
                 Assert.That(2 + wide + 171.5f + (count - 1) * 105.35f, Is.LessThanOrEqualTo(minimum));
+        }
+
+        [TestCase(0, false, true, null)]
+        [TestCase(1, false, true, TextAnchor.UpperCenter)]
+        [TestCase(1, false, false, TextAnchor.UpperCenter)]
+        [TestCase(2, false, true, TextAnchor.UpperCenter)]
+        [TestCase(2, true, true, TextAnchor.UpperRight)]
+        [TestCase(2, true, false, TextAnchor.UpperLeft)]
+        [TestCase(3, false, true, null)]
+        [TestCase(8, true, false, null)]
+        public void SparseSupportKeepsActualCardCountAndCentersWithinExistingBands(int count, bool split, bool lands, TextAnchor? expected)
+        {
+            MethodInfo align = typeof(TableScreen).GetMethod("SparseSupportAlignment", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(align, Is.Not.Null);
+            Assert.That(align.Invoke(null, new object[] { count, split, lands }), Is.EqualTo(expected));
         }
     }
 }
