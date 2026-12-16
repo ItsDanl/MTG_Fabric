@@ -12,9 +12,10 @@ namespace MTGFabric.UI
     public static class Sfx
     {
         // Independent sources keep a new click from changing a ringing cue's pitch.
-        const int VoiceCount = 10;
+        const int VoiceCount = SfxVoicePolicy.VoiceCount;
         static readonly AudioSource[] voices = new AudioSource[VoiceCount];
         static readonly string[] playing = new string[VoiceCount];
+        static readonly string[] activeCues = new string[VoiceCount];
         static readonly float[] level = new float[VoiceCount];
         static readonly System.Random variation = new System.Random();
         static readonly Dictionary<string, int> lastTake = new Dictionary<string, int>();
@@ -82,7 +83,7 @@ namespace MTGFabric.UI
             if (Volume <= 0) return;
             // The same sound many times in one moment (hovering along the hand, a board of hits) plays once.
             float now = Anim.Now;
-            float gap = name == "hover" ? .14f : name == "trigger" || name == "untap" ? .09f : .045f;
+            float gap = SfxVoicePolicy.MinGap(name);
             if (lastPlayed.TryGetValue(name, out float last) && now >= last && now - last < gap) return;
             if (!voices[0])
             {
@@ -97,20 +98,10 @@ namespace MTGFabric.UI
                 if (Object.FindAnyObjectByType<AudioListener>() == null) go.AddComponent<AudioListener>();
                 Reload();
             }
-            // Reserve two voices for combat impacts and decisions. A mass trigger,
-            // draw or untap can never consume the whole mix, even with custom clips.
-            bool important = name == "hit" || name == "error" || name == "counter" || name == "win" || name == "lose";
-            int slot = -1, active = 0, same = 0;
             for (int i = 0; i < voices.Length; i++)
-            {
-                if (voices[i].isPlaying)
-                {
-                    active++;
-                    if (playing[i] == name) same++;
-                }
-                else if (slot < 0 && (important || i < VoiceCount - 2)) slot = i;
-            }
-            if (slot < 0 || same >= 2) return;
+                activeCues[i] = voices[i].isPlaying ? playing[i] : null;
+            int slot = SfxVoicePolicy.Select(name, activeCues, out int others);
+            if (slot < 0) return;
             var takes = Clips(name);
             if (takes.Length == 0) return;
             int take = variation.Next(takes.Length);
@@ -119,8 +110,9 @@ namespace MTGFabric.UI
             lastTake[name] = take;
             lastPlayed[name] = now;
             playing[slot] = name;
-            level[slot] = Gain(name) / Mathf.Sqrt(1 + active * (important ? .10f : .28f));
+            level[slot] = Gain(name) / Mathf.Sqrt(1 + others * SfxVoicePolicy.Crowding(name));
             var source = voices[slot];
+            if (activeCues[slot] != null) source.Stop(); // only a more important cue may replace it
             source.volume = Volume * level[slot];
             source.pitch = 1f + ((float)variation.NextDouble() * 2 - 1) * pitchJitter;
             source.clip = takes[take];

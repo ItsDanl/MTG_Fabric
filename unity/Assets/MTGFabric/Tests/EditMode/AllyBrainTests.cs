@@ -144,6 +144,51 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void AllyWearsItsOwnedUpgradeBeforeConsideringAWeakerPurchase()
+        {
+            var run = Run();
+            var ally = run.Hero("ai");
+            var equipped = new Item { name = "Ally Gear Test Cloth", slot = "Body", maxHp = 1 };
+            var owned = new Item { name = "Ally Gear Test Plate", slot = "Body", maxHp = 5 };
+            var inferior = new Item { name = "Ally Gear Test Bronze", slot = "Body", maxHp = 3, price = 30 };
+            Items.Equip(ally, equipped, null);
+            Items.Remember(owned);
+            ally.gear.Add(owned.name);
+            ally.gold = 80;
+
+            string did = AllyBrain.Shop(run, ally, new[] { inferior }, null);
+
+            Assert.AreEqual(80, ally.gold, "an owned upgrade makes the payment unnecessary");
+            Assert.AreEqual(0, run.stats.itemsBought);
+            CollectionAssert.AreEqual(new[] { owned.name }, ally.items);
+            CollectionAssert.AreEqual(new[] { equipped.name }, ally.gear);
+            Assert.AreEqual(CampaignRules.StartingMaxHp + owned.maxHp, ally.maxHp);
+            Assert.AreEqual("equipped gear", did);
+        }
+
+        [Test]
+        public void AllySavesThePurchaseForAnActualUpgradeInAnotherSlot()
+        {
+            var run = Run();
+            var ally = run.Hero("ai");
+            var owned = new Item { name = "Ally Gear Test Mail", slot = "Body", maxHp = 6 };
+            var inferior = new Item { name = "Ally Gear Test Vest", slot = "Body", maxHp = 4, price = 50 };
+            var upgrade = new Item { name = "Ally Gear Test Boots", slot = "Boots", maxHp = 2, price = 30 };
+            Items.Remember(owned);
+            ally.gear.Add(owned.name);
+            ally.gold = 80;
+
+            string did = AllyBrain.Shop(run, ally, new[] { inferior, upgrade }, null);
+
+            Assert.AreEqual(50, ally.gold);
+            Assert.AreEqual(1, run.stats.itemsBought);
+            Assert.AreEqual(1, run.stats.Of(ally.id).itemsBought);
+            CollectionAssert.AreEquivalent(new[] { owned.name, upgrade.name }, ally.items);
+            Assert.IsEmpty(ally.gear);
+            Assert.AreEqual("bought " + upgrade.name + ", equipped gear", did);
+        }
+
+        [Test]
         public void AnAllyWearsItsBestGearAndBags()
         {
             Items.Remember(new Item { name = "Test Amulet", slot = "Neck", maxHp = 2 });
