@@ -3435,22 +3435,28 @@ namespace MTGFabric.UI
             life.overflowMode = TextOverflowModes.Overflow; // Cinzel's tall line box is larger than the plate
             Ui.Stretch(life.rectTransform, 0, 0, 0, 2);
 
+            if (inlay) CommanderSeatType.Life(life);
+
             // Right of the portrait: name, counts, then zones and the command zone. The text is a click target too.
             float x = size + 18;
+            string nameOnSeat = p.id == session.Me?.id ? "You" : Short(p.name);
+            string gap = inlay ? CommanderSeatType.Gap : "    ";
             var sb = new StringBuilder();
-            sb.Append("<b>").Append(p.id == session.Me?.id ? "You" : Short(p.name)).Append("</b>\n<size=18><color=#AEB6C4>");
-            sb.Append(Icons.Game(Icons.Cards)).Append(' ').Append(p.handCount).Append("    ");
-            sb.Append(Icons.Game(Icons.Book)).Append(' ').Append(p.libraryCount).Append("</color></size>");
+            if (!inlay) sb.Append("<b>").Append(nameOnSeat).Append("</b>\n<size=18>");
+            sb.Append("<color=#AEB6C4>");
+            sb.Append(Icons.Game(Icons.Cards)).Append(' ').Append(p.handCount).Append(gap);
+            sb.Append(Icons.Game(Icons.Book)).Append(' ').Append(p.libraryCount).Append("</color>");
+            if (!inlay) sb.Append("</size>");
             foreach (var kv in p.counters)
             {
-                if (kv.Key == "POISON") { sb.Append("    ").Append(Icons.Game(Icons.Poison, "#A3E635")).Append(" <b>").Append(kv.Value).Append("</b>"); continue; }
+                if (kv.Key == "POISON") { sb.Append(gap).Append(Icons.Game(Icons.Poison, "#A3E635")).Append(" <b>").Append(kv.Value).Append("</b>"); continue; }
                 // Energy, experience, rad, tickets...: the counter's symbol where the Mana font has one, else its name.
                 string name = kv.Key.Length > 0 ? kv.Key.Substring(0, 1) + kv.Key.Substring(1).ToLowerInvariant() : kv.Key;
                 string glyph = name == "Energy" ? "\ue907" : Icons.CounterGlyph(name); // {E}: the Mana font's energy symbol
-                sb.Append("    ").Append(glyph != null ? Icons.Mana(glyph, "#E2C275") : name.ToLowerInvariant()).Append(' ').Append(kv.Value);
+                sb.Append(gap).Append(glyph != null ? Icons.Mana(glyph, "#E2C275") : name.ToLowerInvariant()).Append(' ').Append(kv.Value);
             }
             foreach (var kv in p.commanderCasts)
-                if (kv.Value > 0) sb.Append("    ").Append(Icons.Game(Icons.Crown, "#E2C275")).Append(" +").Append(2 * kv.Value);
+                if (kv.Value > 0) sb.Append(gap).Append(Icons.Game(Icons.Crown, "#E2C275")).Append(" +").Append(2 * kv.Value);
             // Commander damage taken, by whom: "⚔ 7 Ana" (the commander's owner; with two commanders, the commander).
             foreach (var cd in p.commanderDamageTaken)
             {
@@ -3459,10 +3465,10 @@ namespace MTGFabric.UI
                 bool partners = owner != null && owner.commanderIds.Count > 1;
                 string from = source == null ? "" : partners ? source.name.Split(',', ' ')[0]
                     : owner == null ? "" : owner.id == session.Me?.id ? "you" : Short(owner.name);
-                sb.Append("    ").Append(Icons.Game(Icons.CrossedSwords, "#F87171")).Append(" <b>").Append(cd.damage).Append("</b>")
+                sb.Append(gap).Append(Icons.Game(Icons.CrossedSwords, "#F87171")).Append(" <b>").Append(cd.damage).Append("</b>")
                   .Append(from.Length > 0 ? " <size=80%><color=#F8A1A1>" + from + "</color></size>" : "");
             }
-            var t = Ui.Text(col, sb.ToString(), 23, active ? Theme.Gold : Theme.Text, TextAlignmentOptions.TopLeft, "Player " + id);
+            var t = Ui.Text(col, sb.ToString(), inlay ? CommanderSeatType.CountSize : 23, active ? Theme.Gold : Theme.Text, TextAlignmentOptions.TopLeft, "Player " + id);
             t.rectTransform.anchorMin = new Vector2(0, 1);
             t.rectTransform.anchorMax = new Vector2(1, 1);
             t.rectTransform.pivot = new Vector2(0, 1);
@@ -3470,6 +3476,7 @@ namespace MTGFabric.UI
             t.rectTransform.offsetMax = new Vector2(0, -4);
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.overflowMode = TextOverflowModes.Overflow;
+            if (inlay) CommanderSeatType.Badge(t, nameOnSeat);
             t.raycastTarget = true; // the text itself receives the click (a GameObject can hold only one Graphic)
             Ui.Clickable(t.gameObject, () => session.ClickPlayer(id));
             // This turn's limits, as Forge's player panel has them: hand size, lands played, cards drawn.
@@ -3490,6 +3497,7 @@ namespace MTGFabric.UI
                 var b = Ui.Button(row, Icons.Game(icon) + " " + count, () => { viewPlayerId = id; viewZone = zone; Refresh(); }, 15, label + " " + id);
                 Ui.Size(b, 58, 30);
                 Theme.Ghost(b);
+                if (inlay) CommanderSeatType.Zone(b);
                 // Something in it can be played (flashback, cards exiled "you may play this turn"...): it glows blue.
                 var inZone = zone == "exile" ? p.exile : p.graveyard;
                 if (inZone.Any(c => session.HighlightFor(c.id) == CardHighlight.Playable))
@@ -3507,6 +3515,7 @@ namespace MTGFabric.UI
                 var seen = Ui.Button(row, Icons.Game(Icons.Cards, "#93C5FD") + " " + p.hand.Count, () => { viewPlayerId = id; viewZone = "hand"; Refresh(); }, 15, "Hand " + id);
                 Ui.Size(seen, 58, 30);
                 Theme.Ghost(seen);
+                if (inlay) CommanderSeatType.Zone(seen);
                 Tooltip.Attach(seen.GetComponent<Image>(), "<b>Revealed hand</b>\n<color=#C9CED8>Cards in their hand you can see.</color>");
             }
             // The command zone: everything in it (commanders, emblems, the Monarch, the Initiative, dungeons, the Ring...).
@@ -3520,6 +3529,7 @@ namespace MTGFabric.UI
                 string text = (commanders > 0 ? Icons.Game(Icons.Crown, "#E2C275") : Icons.Game(Icons.Book, "#E2C275")) + (shown.Count > 1 ? " " + shown.Count : "");
                 var chip = Ui.Button(row, text, null, 16, "Command " + first.id);
                 Ui.Size(chip, shown.Count > 1 ? 50 : 32, 30).minWidth = 32;
+                if (inlay) CommanderSeatType.Zone(chip);
                 chip.GetComponent<Image>().color = new Color(0.3f, 0.23f, 0.08f, 0.95f);
                 Hover.Attach(chip.gameObject, () => Inspect(first), () => Inspect(null));
                 chip.onClick.AddListener(() =>
