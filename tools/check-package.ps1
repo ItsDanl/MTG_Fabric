@@ -7,7 +7,13 @@ if ($v.game -notmatch '^\d{4}\.\d{2}\.\d{2}\.\d{6}$' -or $v.engine -notmatch '^f
 }
 $full = @(Get-ChildItem -LiteralPath $Dist -Filter 'MTG-Fabric-20*.zip' -File)
 if ($full.Count -ne 1) { throw "Expected one full archive in $Dist." }
-$game = @('MTG Fabric.exe','MTG Fabric_Data/Managed/MTGFabric.Runtime.dll','engine/bridge/target/mtg-bridge.jar','engine/package.txt')
+# The full installer and game update carry the bridge and its Forge modules; the engine
+# update carries only Java and Forge data. Use Maven's pin, not any stale JAR in target/lib.
+[xml]$bridgePom = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'bridge/pom.xml') -Raw
+$forgeVersion = [string]$bridgePom.project.properties.'forge.version'
+if ($forgeVersion -notmatch '^[\w.-]+$') { throw 'Invalid Forge version in bridge/pom.xml.' }
+$forgeLibraries = 'ai', 'core', 'game', 'gui' | ForEach-Object { "engine/bridge/target/lib/forge-$_-$forgeVersion.jar" }
+$game = @('MTG Fabric.exe','MTG Fabric_Data/Managed/MTGFabric.Runtime.dll','engine/bridge/target/mtg-bridge.jar','engine/package.txt') + $forgeLibraries
 $engine = @('engine/runtime/bin/java.exe','engine/build/forge-gui/res/cardsfolder/cardsfolder.zip')
 $archives = [ordered]@{
     $full[0].Name = $game + $engine
@@ -21,7 +27,9 @@ foreach ($name in $archives.Keys) {
     $zip = [IO.Compression.ZipFile]::OpenRead($path)
     try {
         foreach ($file in $archives[$name]) {
-            if ($zip.GetEntry("MTG Fabric/$file").Length -le 0) { throw "$name missing $file" }
+            $entry = $zip.GetEntry("MTG Fabric/$file")
+            if (!$entry) { throw "$name missing $file" }
+            if ($entry.Length -le 0) { throw "$name has empty $file" }
         }
         if ($name -like 'MTG-Fabric-game-*' -and $zip.GetEntry('MTG Fabric/engine/runtime/bin/java.exe')) {
             throw 'Game download unexpectedly contains the Java runtime.'
