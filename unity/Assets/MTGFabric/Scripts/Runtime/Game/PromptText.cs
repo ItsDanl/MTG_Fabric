@@ -22,8 +22,16 @@ namespace MTGFabric.Game
             var prefix = SourcePrefix.Match(text);
             if (string.IsNullOrEmpty(sourceName) && prefix.Success) sourceName = prefix.Groups[1].Value;
             var blocks = Regex.Split(text, @"\n\s*\n");
+            string chosen = null;
             if (blocks.Length > 1 && CardRulesLine.IsMatch(blocks[0]))
+            {
+                // Paying for a spell whose targets are already chosen: Forge's rules line then names them
+                // ("Exile Serra Angel (338). ..."). Its first sentence goes with the cost, so you see what you pay for.
+                var rules = blocks[0].Substring(blocks[0].IndexOf(" - ") + 3);
+                var first = Regex.Match(rules, @"^[^.\n]*\(\d+\)[^.\n]*\.?");
+                if (first.Success) chosen = CardIds.Replace(first.Value, "").Trim().TrimEnd('.');
                 text = string.Join("\n", blocks.Skip(1));
+            }
             var lines = CardIds.Replace(text, "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
             // Forge's "Card - what it does" line repeats the card that is already on screen (casting / stack): with an
             // instruction after it, the instruction alone is the prompt.
@@ -37,6 +45,10 @@ namespace MTGFabric.Game
                     action = "Choose a card to copy";
                 lines = new List<string> { "<b>" + action + "</b>", lines[0] };
             }
+            // "Pay Mana Cost: {W}" -> "Pay {W}", with what it pays for when Forge names it.
+            if (lines.Count == 1 && lines[0].StartsWith("Pay Mana Cost:"))
+                lines[0] = "<b>Pay " + lines[0].Substring("Pay Mana Cost:".Length).Trim() + "</b>"
+                    + (string.IsNullOrEmpty(chosen) ? "" : "  ·  " + chosen);
             return (string.Join("  ·  ", lines), sourceName);
         }
     }

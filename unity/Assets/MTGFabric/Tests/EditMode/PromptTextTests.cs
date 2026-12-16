@@ -37,6 +37,21 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void PayingWithChosenTargets_NamesWhatYouPayFor()
+        {
+            var b = PromptText.Banner("Swords to Plowshares (305) - Exile Serra Angel (338). Test opponent gains life equal to its power.\n\nPay Mana Cost: {W}", null);
+            Assert.AreEqual("<b>Pay {W}</b>  ·  Exile Serra Angel", b.Text);
+            Assert.AreEqual("Swords to Plowshares", b.Source);
+        }
+
+        [Test]
+        public void PayingWithoutTargets_IsJustTheCost()
+        {
+            var b = PromptText.Banner("Mightform Harmonizer - Creature 4 / 4 (Warped)\n\nPay Mana Cost: {2}{G}", null);
+            Assert.AreEqual("<b>Pay {2}{G}</b>", b.Text);
+        }
+
+        [Test]
         public void ShortSingleLine_Unchanged()
         {
             var b = PromptText.Banner("Pay {2}{G}", null);

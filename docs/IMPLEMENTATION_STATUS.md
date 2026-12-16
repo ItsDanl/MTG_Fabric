@@ -24,6 +24,8 @@ Same branch and verification limits (Unity C# compiler + cloud rig; **not yet co
   - A life change in the same hit as a death (delayed 0.5 s so the death reads first) was silently lost: the badge
     had been rebuilt, the closure held the old portrait. Looked up by id now. Rig: "-2" shows, 7 -> 5.
   - The "damage coming" badge stayed through the whole damage hold after the blows landed; hidden once they land.
+- Decision prompts: paying for a spell says what you pay for when Forge has named its targets ("**Pay {W}** · Exile
+  Serra Angel" instead of "Pay Mana Cost: {W}"). Two new `PromptTextTests` cases (not yet run; regexes checked).
 
 ## 2026-12-16 ~08:30 UTC — Cloud session round 2: stack spotlight finished, hand play feel
 
