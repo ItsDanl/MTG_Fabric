@@ -2,6 +2,44 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 ~08:00 UTC — Cloud session (Dan's PC off): feel fixes and the living stack
+
+Branch `claude/integration-m0-1`, pushed after each step. No release, nothing on main. **Not yet compiled/tested in the
+Unity editor.** Checked with Unity's own C# compiler (docker `unityci/editor:ubuntu-6000.3.2f1-base-3`) and played in
+the cloud rig: the released Windows build with our compiled DLL and bridge, under Wine + Xvfb, Forge on Linux Java
+(`tools/capture`). The rig renders at ~6 fps (no GPU), so its timings are only good for comparisons and counts.
+
+**Feel (responsiveness)**
+- Root cause 1: about **47% of all states were exact duplicates** (rig: 92 of 192). Every prompt/selection/request
+  sent the state first and Forge's 40 ms coalescer sent it again; each duplicate cost a frame and a full redraw before
+  the question behind it. Fixed at the source: `JsonGuiGame.sendState` skips a snapshot identical to the last one
+  sent (rejoin forces it). The client also drops an identical state without a frame (older engines). Rig: 0 duplicates.
+  **The bridge changed: the next release must ship the new bridge jar.**
+- Root cause 2: pacing holds blocked the whole queue, so a question for the player (prompt, buttons, playable
+  cards, a choice) waited behind every banner/damage/draw hold. `GameSession.Pump` now holds only board changes
+  (states, game over, fx); questions apply as soon as they arrive (they belong to the board already shown).
+  One state per frame stays. New EditMode `PacingTests` (not yet run).
+- Your own spell/ability gets no reading pause (+0.12 s instead of +0.42 s after landing in the spotlight).
+- `RefreshMe`: your badge and mana pool rebuild only on change (like the opponents' badges, 4a102b2).
+- Instant click feedback: a clicked card flashes gold and kicks that frame; OK/Cancel stay pressed in and dimmed
+  until Forge answers (max 1.2 s, `ButtonJuice.Sent/Answered`). Neither claims the action worked.
+- Rig instrumentation: `Latency` records hold reasons and duplicate states; `MTGFABRIC_LATENCY=<file>` dumps a summary
+  every 5 s, `MTGFABRIC_WALLCLOCK=1` (real-time clock under Wine), `MTGFABRIC_CAPTURE_FRAMES=0`.
+- Remaining holds in the rig, by total time: turn banner, combat damage, draw reveal, combat swing, spotlight reading.
+  These are deliberate reading moments; not shortened. Re-measure on the PC with `FeelTimings`.
+
+**Living stack (GDD §5, D04/D80)**
+- Compact stack = one physical pile: the top object is the spotlight's big card; the objects under it peek out
+  above it as overlapping cards (next to resolve in front, deepest behind, max 5 then "+N deeper"), no glass box,
+  no list repeating the top object. A single object is the spotlight alone. Details, or a stack object to pick
+  (counterspell target), opens the full ordered list at the top right as before. The spotlight no longer draws the
+  object under it a second time while the pile shows it.
+- Spotlight outcome: a countered / no-valid-target / removed top object gets a verdict stamp across its card, read
+  for 0.6 s before it leaves (no success effect plays). A counterspell's bolt now flies to its target's card in the
+  pile and the target shows COUNTERED as it hits. A targeted spell shows its card in the TARGET strip (tagged STACK);
+  face-down ones stay a named chip.
+- Rig screenshots: pile with a waiting spell under a counterspell. Verdict stamp and pile with 3+ objects: see below.
+
 ## 2026-12-16 06:05 UTC — Claude takeover: table overhaul rounds 1–4, feel work in progress (Dan's PC turned off)
 
 Branch `claude/integration-m0-1` in the `.worktrees/m0-1` worktree. Pushed. No release, nothing on main.

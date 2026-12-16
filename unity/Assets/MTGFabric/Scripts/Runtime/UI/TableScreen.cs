@@ -2403,7 +2403,11 @@ namespace MTGFabric.UI
             // Not even drawn yet (its state and its resolution arrived back to back): give it its full showcase.
             if (topLeaves && spotlightItemId != current.stack[0].id)
                 read = Anim.Flight + (session.MyPlayerIds.Contains(current.stack[0].controllerId) ? 0.12f : 0.55f + 0.05f);
-            float resolve = Mathf.Max(read, ResolveStrike(current, next, read));
+            float strike = ResolveStrike(current, next, read);
+            if (strike <= 0) FlushVerdicts();
+            // A verdict stamped on it or on what it countered is read before the cards leave.
+            if (topLeaves && stampReadable > Anim.Now) read = Mathf.Max(read, stampReadable - Anim.Now);
+            float resolve = Mathf.Max(read, strike);
             float combat = CombatBefore(current, next);
             // A new turn waits until cards still leaving (a warp exile at end of turn, a death) have landed,
             // then a short breath, so the turn banner never plays on top of them.
@@ -2430,7 +2434,7 @@ namespace MTGFabric.UI
             if (current == null || current.stack.Count == 0) return 0;
             var top = current.stack[0];
             if (top.id == lastStrikeItem || session.Outcome(top.id) != "resolved") return 0;
-            if (top.targetCardIds.Count + top.targetPlayerIds.Count == 0) { Anim.Mark("strike-skip-notargets"); return 0; }
+            if (top.targetCardIds.Count + top.targetPlayerIds.Count + top.targetStackIds.Count == 0) { Anim.Mark("strike-skip-notargets"); return 0; }
             if (!stackAnchors.TryGetValue(top.id, out var from) || from == null || !from.gameObject.activeInHierarchy) { Anim.Mark("strike-skip-noanchor"); return 0; }
             lastStrikeItem = top.id;
             var color = KindColor(StackText.KindOf(top));
@@ -2474,9 +2478,28 @@ namespace MTGFabric.UI
                     Sfx.Play("hit");
                 });
             }
+            // A spell or ability it targets on the stack (a counterspell's target): the bolt hits its card in the pile,
+            // and what happened to it (COUNTERED) shows as it lands.
+            bool verdicts = false;
+            foreach (int id in top.targetStackIds)
+            {
+                var to = StackAnchor(id);
+                if (to == null || !to.gameObject.activeInHierarchy || !stackRows.TryGetValue(id, out var row)) continue;
+                verdicts |= pendingVerdicts.ContainsKey(id);
+                int target = id;
+                ManaOrb.Spawn(fxLayer, origin, to, bolt, read + n++ * 0.05f, 62, () =>
+                {
+                    if (row.Surface == null) return;
+                    Sparks.Burst(fxLayer, row.Surface.rectTransform.TransformPoint(row.Surface.rectTransform.rect.center), bolt, 12, 36f, 40f, 15f);
+                    Sfx.Play("hit");
+                    if (pendingVerdicts.TryGetValue(target, out var v)) { pendingVerdicts.Remove(target); ShowRowVerdict(row, v.text, v.countered); }
+                    else Juice.Punch(row.Surface.transform, 0.12f);
+                });
+            }
             if (n == 0) return 0;
             Anim.Mark("resolve-strike");
-            return read + 0.09f + Anim.Strike + 0.05f * (n - 1) + 0.06f; // + a beat to see the hit before the result
+            // + a beat to see the hit before the result (longer when a verdict lands with it)
+            return read + 0.09f + Anim.Strike + 0.05f * (n - 1) + (verdicts ? 0.6f : 0.06f);
         }
 
         /// <summary>The colour of a spell's effect: its own colour (red for Lightning Bolt...), else the kind's.</summary>
@@ -3406,6 +3429,32 @@ namespace MTGFabric.UI
             RefreshArrows(state);
         }
 
+        /// <summary>The compact stack is a pile above the spotlight (see RefreshStack), not a list.</summary>
+        bool stackPile;
+        /// <summary>How many objects under the top one the pile shows (the rest: "+N deeper", Details lists all).</summary>
+        const int MaxPile = 5;
+        /// <summary>A pile card's height and how much each one covers the one behind it.</summary>
+        const float PileRowHeight = 58, PileOverlap = 14;
+
+        /// <summary>A row as a card in the pile (art and name, the order line above) or as a list entry.</summary>
+        static void PileShape(StackRow row, bool pile)
+        {
+            var frame = row.Frame.rectTransform;
+            frame.offsetMin = pile ? new Vector2(10, -PileRowHeight + 6) : new Vector2(10, -72);
+            frame.offsetMax = pile ? new Vector2(48, -6) : new Vector2(56, -8);
+            float x = pile ? 58 : 66;
+            row.Status.rectTransform.offsetMin = new Vector2(x, pile ? -21 : -25);
+            row.Status.rectTransform.offsetMax = new Vector2(-8, pile ? -3 : -5);
+            row.Status.fontSize = pile ? 12 : 14;
+            if (pile)
+            {
+                row.Name.rectTransform.offsetMin = new Vector2(x, -45);
+                row.Name.rectTransform.offsetMax = new Vector2(-8, -21);
+            }
+            else row.Name.rectTransform.offsetMax = new Vector2(-8, -25);
+            row.Name.fontSize = pile ? 17 : 18;
+        }
+
         StackRow CreateStackRow(int id)
         {
             var row = new StackRow { Surface = Ui.Round(Ui.Panel(stackContent, "Stack " + id, Theme.Panel)) };
@@ -3516,9 +3565,21 @@ namespace MTGFabric.UI
                 Object.Destroy(old);
                 stackRows.Remove(id);
             }
-            stackBox.gameObject.SetActive(s.stack.Count > 0);
-            stackTitle.text = "STACK   " + s.stack.Count;
             int choices = s.stack.Count(item => session.Selection.selectableStackIds.Contains(item.id));
+            // The living stack (GDD §5): compact, it is one physical pile. The top object is the spotlight's big
+            // card; what waits under it peeks out above it as overlapping cards, the next to resolve in front.
+            // A single object is the spotlight alone (no list repeating it). Details, or a stack object to pick
+            // (a counterspell's target), opens the full ordered list at the top right.
+            stackPile = !stackExpanded && choices == 0;
+            int hiddenDeeper = stackPile ? Mathf.Max(0, s.stack.Count - 1 - MaxPile) : 0;
+            stackBox.gameObject.SetActive(s.stack.Count > (stackPile ? 1 : 0));
+            stackTitle.text = stackPile
+                ? "STACK   " + s.stack.Count + (hiddenDeeper > 0 ? "   <color=#8A93A6>+" + hiddenDeeper + " deeper</color>" : "")
+                : "STACK   " + s.stack.Count;
+            stackTitle.richText = true;
+            stackContent.GetComponent<VerticalLayoutGroup>().spacing = stackPile ? -PileOverlap : 5;
+            // A pile is cards, not a panel: no glass box behind it (the list keeps its box).
+            stackBox.GetComponent<Image>().color = stackPile ? Color.clear : Theme.Glass;
             stackJump.gameObject.SetActive(choices > 0);
             if (choices > 0) Ui.SetLabel(stackJump, "Find  " + choices);
             else lastStackChoice = -1;
@@ -3533,6 +3594,7 @@ namespace MTGFabric.UI
                 return;
             }
             float total = 8;
+            int shownRows = 0;
             for (int i = 0; i < s.stack.Count; i++)
             {
                 var item = s.stack[i];
@@ -3545,7 +3607,15 @@ namespace MTGFabric.UI
                     Juice.Appear(row.Surface.gameObject, .97f);
                 }
                 var surface = row.Surface;
-                if (surface.transform.GetSiblingIndex() != i) surface.transform.SetSiblingIndex(i);
+                // In the pile the top object is the spotlight itself, and the deepest ones beyond MaxPile wait behind
+                // the "+N deeper" count (Details lists them all).
+                bool inList = !stackPile || (i >= 1 && i <= MaxPile);
+                if (surface.gameObject.activeSelf != inList) surface.gameObject.SetActive(inList);
+                // The pile is drawn bottom-up: deepest first (behind), the next to resolve last (in front, nearest
+                // the spotlight). The list reads top-down in resolution order.
+                int sibling = stackPile ? s.stack.Count - 1 - i : i;
+                if (surface.transform.GetSiblingIndex() != sibling) surface.transform.SetSiblingIndex(sibling);
+                if (!inList) continue;
                 stackAnchors[id] = surface.rectTransform;
                 BindStackArt(row, item.source);
                 string player = session.MyPlayerIds.Contains(item.controllerId) ? "You" : Short(session.FindPlayer(item.controllerId)?.name ?? "?");
@@ -3571,8 +3641,14 @@ namespace MTGFabric.UI
                         .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct())
                     : FirstLine(summary);
                 row.Detail.textWrappingMode = stackExpanded ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
-                float height = 80;
-                if (stackExpanded)
+                row.Detail.gameObject.SetActive(!stackPile);
+                PileShape(row, stackPile);
+                float height = stackPile ? PileRowHeight : 80;
+                if (stackPile)
+                {
+                    row.Name.textWrappingMode = TextWrappingModes.NoWrap;
+                }
+                else if (stackExpanded)
                 {
                     float width = stackBox.rect.width - 40;
                     row.Name.textWrappingMode = TextWrappingModes.Normal;
@@ -3591,7 +3667,7 @@ namespace MTGFabric.UI
                     row.Detail.rectTransform.offsetMax = new Vector2(-8, -49);
                 }
                 Ui.Size(surface, -1, height);
-                total += height + (i > 0 ? 5 : 0);
+                total += height + (shownRows++ > 0 ? (stackPile ? -PileOverlap : 5) : 0);
             }
             stackHeight = total + 45;
             LayoutStackRail();
@@ -3603,6 +3679,26 @@ namespace MTGFabric.UI
         // the spotlight. In that case reserve room for the feed under the stack list.
         void LayoutStackRail()
         {
+            if (stackPile)
+            {
+                // Right above the spotlight (and its "waiting for" line), growing upward: one pile with it.
+                float spotHalf = spotlightHolder.sizeDelta.y * SpotScale / 2;
+                stackBox.anchorMin = stackBox.anchorMax = new Vector2(1, SpotY);
+                stackBox.pivot = new Vector2(1, 0);
+                stackBox.anchoredPosition = new Vector2(-12, spotHalf + 40);
+                float room = root.rect.height * (1 - SpotY) - spotHalf - 40 - 66;
+                float pileHeight = Mathf.Min(stackHeight, Mathf.Max(120, room));
+                stackBox.sizeDelta = new Vector2(StackRail - 24, pileHeight);
+                stackScroll.viewport.offsetMin = new Vector2(4, 5);
+                stackScroll.StopMovement();
+                stackContent.anchoredPosition = Vector2.zero;
+                lastRailHeight = root.rect.height;
+                lastFeedCount = eventFeed == null ? 0 : eventFeed.childCount;
+                if (eventFeed != null) eventFeed.anchoredPosition = new Vector2(-16, FeedBottom);
+                return;
+            }
+            stackBox.anchorMin = stackBox.anchorMax = stackBox.pivot = new Vector2(1, 1);
+            stackBox.anchoredPosition = new Vector2(-12, -66);
             var top = session.State?.stack.FirstOrDefault();
             bool tuck = top != null && (SpotTargetsHeight(top) > 0 || top.yieldKey != null);
             lastRailHeight = root.rect.height;
@@ -3826,6 +3922,81 @@ namespace MTGFabric.UI
             return true;
         }
 
+        /// <summary>Verdicts for pile cards that the resolving spotlight object targets: shown when its bolt hits them.</summary>
+        readonly Dictionary<int, (string text, bool countered)> pendingVerdicts = new Dictionary<int, (string, bool)>();
+
+        /// <summary>
+        /// An object under the top one didn't resolve (a counterspell in the spotlight countered it): its card in the
+        /// pile says so. If the resolving top object targets it, the verdict waits for that effect to hit it
+        /// (cause, then effect). False when it has no visible pile card.
+        /// </summary>
+        bool StampPileRow(int id, string verdict, bool countered)
+        {
+            if (!stackRows.TryGetValue(id, out var row) || row.Surface == null || !row.Surface.gameObject.activeInHierarchy) return false;
+            var top = session.State?.stack.FirstOrDefault();
+            if (top != null && top.id != id && top.targetStackIds.Contains(id)) pendingVerdicts[id] = (verdict, countered);
+            else ShowRowVerdict(row, verdict, countered);
+            return true;
+        }
+
+        void ShowRowVerdict(StackRow row, string verdict, bool countered)
+        {
+            if (row.Surface == null) return;
+            var color = countered ? Tokens.Main(UiState.Targeted) : Theme.TextDim;
+            row.Status.text = verdict;
+            row.Status.color = row.Stripe.color = color;
+            row.Base = Color.Lerp(Theme.Panel, color, 0.22f);
+            row.Accent = color;
+            row.Marked = true;
+            PaintStackRow(row, false);
+            row.Art.color = new Color(0.45f, 0.45f, 0.48f);
+            Juice.Punch(row.Surface.transform, 0.12f);
+            stampReadable = Mathf.Max(stampReadable, Anim.Now + 0.6f);
+            Anim.Mark("stack-verdict-row");
+        }
+
+        /// <summary>Verdicts still waiting for a hit that won't come (no strike): shown now.</summary>
+        void FlushVerdicts()
+        {
+            foreach (var kv in pendingVerdicts)
+                if (stackRows.TryGetValue(kv.Key, out var row)) ShowRowVerdict(row, kv.Value.text, kv.Value.countered);
+            pendingVerdicts.Clear();
+        }
+
+        /// <summary>Until when the spotlight's verdict stamp (COUNTERED...) is being read: its card waits to leave.</summary>
+        float stampReadable;
+
+        /// <summary>
+        /// Stamps a verdict across the spotlight's card (it was countered, lost its targets or was removed) and
+        /// greys the card. The card leaves only after the stamp has been seen (see Before). False if no card is shown.
+        /// </summary>
+        bool StampSpotlight(string verdict, bool countered)
+        {
+            if (!spotlight.gameObject.activeSelf || !(spotlight.Find("Card") is RectTransform holder) || holder.childCount == 0) return false;
+            var card = holder.GetChild(holder.childCount - 1);
+            Ui.GetOrAdd<CanvasGroup>(card.gameObject).alpha = 0.55f;
+            var color = countered ? Tokens.Main(UiState.Targeted) : Theme.TextDim;
+            var band = Ui.Round(Ui.Panel(holder, "Verdict", new Color(0.05f, 0.03f, 0.04f, 0.92f), false)).rectTransform;
+            band.anchorMin = band.anchorMax = new Vector2(0.5f, 0.5f);
+            band.sizeDelta = new Vector2(SpotCardWidth + 10, 64);
+            band.localRotation = Quaternion.Euler(0, 0, 12f);
+            var edge = band.gameObject.AddComponent<Outline>();
+            edge.effectColor = color;
+            edge.effectDistance = new Vector2(3, -3);
+            var t = Ui.Text(band, verdict, 34, color, TextAlignmentOptions.Center, "Verdict Text");
+            Ui.Stretch(t.rectTransform, 6, 2, 6, 2);
+            t.enableAutoSizing = true;
+            t.fontSizeMin = 18;
+            t.fontSizeMax = 34;
+            t.characterSpacing = 6;
+            t.fontStyle = FontStyles.Bold;
+            if (Theme.Display != null) t.font = Theme.Display;
+            Juice.Punch(band, 0.25f); // (nothing under Reduced Motion: the stamp is simply there)
+            stampReadable = Anim.Now + 0.6f;
+            Anim.Mark("stack-verdict");
+            return true;
+        }
+
         const float SpotCardWidth = CardWidget.BaseWidth * 2.4f + 24;
         const float SpotTextWidth = 340;
         const float SpotTargetScale = 1.3f;
@@ -3876,11 +4047,9 @@ namespace MTGFabric.UI
             var row = Ui.Rect(strip, "Row");
             Ui.Stretch(row, 14, 10, 14, 42);
             Ui.HRow(row, 14, 0, TextAnchor.MiddleLeft).childForceExpandWidth = false;
-            foreach (int id in top.targetCardIds)
+            void TargetCell(CardState c, string cellName, string zone)
             {
-                var c = session.FindCard(id);
-                if (c == null) continue;
-                var cell = Ui.Rect(row, "Target " + id);
+                var cell = Ui.Rect(row, cellName);
                 Ui.Size(cell, CardWidget.BaseWidth * SpotTargetScale + 8, CardWidget.BaseHeight * SpotTargetScale);
                 var frame = Ui.Round(Ui.Panel(cell, "Frame", red, false)).rectTransform;
                 Ui.Stretch(frame, -3, -3, -3, -3);
@@ -3889,7 +4058,6 @@ namespace MTGFabric.UI
                 crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 0.5f);
                 crt.anchoredPosition = Vector2.zero;
                 // Where it is, when that's not the battlefield (an arrow can't show it).
-                string zone = ZoneOf(c);
                 if (zone != null && zone != "battlefield")
                 {
                     var tag = Ui.Text(cell, zone.ToUpperInvariant(), 13, Color.white, TextAlignmentOptions.Center, "Zone");
@@ -3905,6 +4073,11 @@ namespace MTGFabric.UI
                     tag.transform.SetAsLastSibling();
                 }
             }
+            foreach (int id in top.targetCardIds)
+            {
+                var c = session.FindCard(id);
+                if (c != null) TargetCell(c, "Target " + id, ZoneOf(c));
+            }
             foreach (int id in top.targetPlayerIds)
             {
                 var p = session.FindPlayer(id);
@@ -3918,6 +4091,13 @@ namespace MTGFabric.UI
             foreach (int id in top.targetStackIds)
             {
                 var item = session.State?.stack.FirstOrDefault(x => x.id == id);
+                // A targeted spell shows its card, tagged STACK (a counterspell's target reads at a glance). A
+                // face-down one or an ability without a card stays a named chip (never reveals what is hidden).
+                if (item?.source != null && !item.source.faceDown && StackText.KindOf(item) == StackText.Kind.Spell)
+                {
+                    TargetCell(item.source, "Target Spell " + id, "stack");
+                    continue;
+                }
                 var chip = Ui.Round(Ui.Panel(row, "Target Spell " + id, new Color(0.3f, 0.06f, 0.1f, 1f), false));
                 var t = Ui.Text(chip.transform, Icons.Game(Icons.Target, "#F43F5E") + " " + (item?.source?.name ?? FirstLine(item?.text ?? "a spell")), 22, Color.white, TextAlignmentOptions.Center);
                 t.raycastTarget = false;
@@ -4078,7 +4258,8 @@ namespace MTGFabric.UI
             var card = src ?? new CardState { id = -top.id, name = FirstLine(top.text) };
             // A spell or ability it answers stays in view behind it (smaller, dimmed, up and to the left): a response
             // never makes the first spell vanish.
-            var under = s.stack.Count > 1 ? s.stack[1] : null;
+            // (In the compact pile that object already peeks out right above the spotlight: not drawn twice.)
+            var under = s.stack.Count > 1 && !stackPile ? s.stack[1] : null;
             if (under != null)
             {
                 var underCard = under.source?.Face() ?? new CardState { id = -under.id, name = FirstLine(under.text) };
@@ -5292,8 +5473,14 @@ namespace MTGFabric.UI
                 if (fx.outcome == "resolved") Sfx.Play("resolve");
                 else if (fx.outcome == "countered" || fx.outcome == "fizzled") Sfx.Play("counter");
                 var source = session.StackItem(fx.stackId)?.source;
-                if (source != null && fx.outcome != "resolved")
-                    ShowNotice(new NoticeMessage { title = (fx.outcome == "countered" ? "Countered" : fx.outcome == "fizzled" ? "No valid target" : "Removed"), message = source.name });
+                string failed = fx.outcome == "countered" ? "Countered" : fx.outcome == "fizzled" ? "No valid target" : fx.outcome == "removed" ? "Removed" : null;
+                // The spotlighted object didn't resolve: the verdict is stamped on its card (cause, then effect: no
+                // effect flies to its targets, see ResolveStrike). Anything else gets the notice.
+                bool stamped = failed != null && (fx.stackId == spotlightItemId
+                    ? StampSpotlight(failed.ToUpperInvariant(), fx.outcome == "countered")
+                    : StampPileRow(fx.stackId, failed.ToUpperInvariant(), fx.outcome == "countered"));
+                if (failed != null && !stamped && source != null)
+                    ShowNotice(new NoticeMessage { title = failed, message = source.name });
             }
             else if (fx.fx == "coin")
             {
