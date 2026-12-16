@@ -930,8 +930,9 @@ namespace MTGFabric.UI
                 var w = pool.Find(id);
                 if (w == null || !w.isActiveAndEnabled) continue;
                 var rt = (RectTransform)w.transform;
-                Vector3 top = rt.TransformPoint(new Vector3(0, rt.rect.height * 0.2f, 0));
-                FloatingNumber.Spawn(noticeLayer, top, label, bad, 30, Anim.Reduced ? 0 : 40).Lasting(1.4f);
+                // On the art, rising only a little: it used to drift up over the card's name.
+                Vector3 top = rt.TransformPoint(new Vector3(0, rt.rect.height * 0.1f, 0));
+                FloatingNumber.Spawn(noticeLayer, top, label, bad, 30, Anim.Reduced ? 0 : 22).Lasting(1.4f);
                 Juice.Punch(w.transform, Anim.Reduced ? 0 : 0.08f);
                 Sfx.Play(bad ? "damage" : "resolve");
             }
@@ -3994,7 +3995,12 @@ namespace MTGFabric.UI
                 stackContent.anchoredPosition = Vector2.zero;
                 lastRailHeight = root.rect.height;
                 lastFeedCount = eventFeed == null ? 0 : eventFeed.childCount;
-                if (eventFeed != null) eventFeed.anchoredPosition = new Vector2(-16, FeedBottom);
+                // A target strip or stack options under the spotlight fill the feed's usual place: the feed then
+                // goes above the pile and its "waiting for" line (an event toast sat on the Murder's target).
+                var spotTop = session.State?.stack.FirstOrDefault();
+                bool tucked = spotTop != null && (SpotTargetsHeight(spotTop) > 0 || spotTop.yieldKey != null);
+                if (eventFeed != null)
+                    eventFeed.anchoredPosition = new Vector2(-16, tucked ? root.rect.height * SpotY + spotHalf + pileLift + 48 : FeedBottom);
                 return;
             }
             pileLift = 0;
