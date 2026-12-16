@@ -2,6 +2,10 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 UTC — Windows update live
+
+[2026.12.16.035548](https://github.com/ItsDanl/MTG_Fabric/releases/tag/game-2026.12.16.035548) from 91f9c0e. Verified public feed and downloads. Existing December 14 clients on the same engine need the game ZIP only. Release checks passed (172 editor, 4 gameplay). See CODEX_HANDOFF.md.
+
 ## 2026-12-16 UTC — Card depth, shared particles and stack navigation
 
 - Dan prioritized effects, depth and wireframe fidelity. Codex kept the screen-space table, added banking, responsive shadows, projected sparks and tapered trails. Claude polished stack rows and navigation. Codex moved paging into a separate footer so it cannot cover answers.

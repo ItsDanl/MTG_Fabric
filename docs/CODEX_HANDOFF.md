@@ -1,5 +1,14 @@
 # MTG Fabric development handoff — 2026-12-15
 
+## 2026-12-16 UTC — Windows release 2026.12.16.035548
+
+Dan requested public distribution. Built and tagged 91f9c0e on claude/integration-m0-1. Main unchanged. Linked ignored vendor/forge to the existing pinned checkout after missing pom.xml. No tracked build changes. Claude audited compatibility, identified a missing Forge library check and drafted player notes.
+
+- From .worktrees/m0-1, `.\tools\release.ps1` passed 172 EditMode, 4 selected PlayMode, Windows build and three package checks. Evidence in build/release/20261216-035341-64008 and dist/releases/20261216-035341-64008/verified.json.
+- Rehearsed the game ZIP on an isolated copy of 2026.12.14.203149 using tar.exe and the updater's robocopy /MIR for Unity data and /E for the rest. Four Forge JARs present, runtime DLL and bridge hashes matched, custom sound and card archive retained. No packaged restart or live match tested.
+- `.\tools\release.ps1 -Resume 20261216-035341-64008 -Publish` succeeded. Public latest.json returned the new game and existing forge-24b9d96-java25.0.1. Anonymous HEAD checks returned 200 and expected lengths. Both SHA-256 digests from `gh api repos/ItsDanl/MTG_Fabric/releases/tags/game-2026.12.16.035548` matched local Get-FileHash.
+- Next suggested release improvement is checking Forge dependencies automatically in tools/check-package.ps1. No release blocker.
+
 ## 2026-12-16 UTC — 2.5D presentation and interactive stack, based on bd70ffa
 
 Integration worktree only. Dan delegated depth and effects. Use the Claude display only if desktop interaction is needed. The saved GDD §§4 and 7, mockup guide, and docs/ui-mockups table artboards guided this pass.
