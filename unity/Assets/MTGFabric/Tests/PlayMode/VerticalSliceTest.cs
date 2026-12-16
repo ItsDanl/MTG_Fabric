@@ -69,6 +69,7 @@ namespace MTGFabric.Tests
                     landId = land.id;
                     Debug.Log($"[slice] clicking land {land.name} ({land.id}) in hand");
                     yield return Screenshot("02-before-land");
+                    yield return new WaitForSecondsRealtime(0.5f); // clicks just after a view closes are ignored (TableScreen.Tick)
                     ClickCardWidget(landId);
                     break;
                 }
