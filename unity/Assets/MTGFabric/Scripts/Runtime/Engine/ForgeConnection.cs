@@ -31,6 +31,10 @@ namespace MTGFabric.Engine
         volatile string closeReason;
         volatile bool disposed;
         string greeting;
+        readonly object lifecycle = new object();
+        LocalStandardChild localStandard;
+
+        internal bool IsLocalStandard => localStandard != null;
 
         public ConnectionStatus Status => status;
         public string CloseReason => closeReason;
@@ -44,11 +48,39 @@ namespace MTGFabric.Engine
         /// <param name="greeting">Optional first line sent right after connecting (e.g. a rejoin message).</param>
         public void ConnectAsync(string host, int port, int timeoutSeconds = 15, string greeting = null)
         {
-            this.greeting = greeting;
             if (status != ConnectionStatus.Idle) throw new InvalidOperationException("Already used; create a new connection.");
+            this.greeting = greeting;
             status = ConnectionStatus.Connecting;
             reader = new Thread(() => ConnectAndRead(host, port, timeoutSeconds)) { IsBackground = true, Name = "forge-reader" };
             reader.Start();
+        }
+
+        /// <summary>Start only our private child. No external endpoint, greeting, reconnect or alternate server.</summary>
+        internal void ConnectLocalStandardAsync(string root, string humanDeck, string aiDeck)
+        {
+            if (status != ConnectionStatus.Idle) throw new InvalidOperationException("Already used; create a new connection.");
+            localStandard = new LocalStandardChild(root, humanDeck, aiDeck);
+            status = ConnectionStatus.Connecting;
+            reader = new Thread(ReadLocalStandard) { IsBackground = true, Name = "standard-child-reader" };
+            reader.Start();
+        }
+
+        void ReadLocalStandard()
+        {
+            try
+            {
+                using (localStandard)
+                {
+                    var stream = localStandard.Open(out var hello);
+                    ConnectedHost = StandardChildHandshake.LoopbackHost;
+                    ReadProtocol(stream, hello);
+                }
+            }
+            catch (Exception)
+            {
+                // The child handles private deck paths and a launch secret: never forward arbitrary exception text.
+                Close("The local Standard game could not start. Check both decks and the installed Forge engine.");
+            }
         }
 
         void ConnectAndRead(string host, int port, int timeoutSeconds)
@@ -89,11 +121,30 @@ namespace MTGFabric.Engine
                 Thread.Sleep(250);
             }
 
-            NetworkStream stream = client.GetStream();
-            writer = new Thread(() => WriteLoop(stream)) { IsBackground = true, Name = "forge-writer" };
-            writer.Start();
-            status = ConnectionStatus.Connected;
-            if (greeting != null) outgoing.Add(greeting);
+            ReadProtocol();
+        }
+
+        void ReadProtocol(NetworkStream stream = null, HelloMessage verifiedHello = null)
+        {
+            // Disposal (including a cancelled launch) must not race this handoff back to Connected.
+            lock (lifecycle)
+            {
+                if (status != ConnectionStatus.Connecting)
+                {
+                    client?.Close(); // a regular connection can finish a TCP attempt just after disposal
+                    return;
+                }
+                stream ??= client.GetStream();
+                if (verifiedHello != null)
+                {
+                    verifiedHello.ReceivedAt = MTGFabric.Game.Latency.Clock;
+                    Incoming.Enqueue(verifiedHello);
+                }
+                writer = new Thread(() => WriteLoop(stream)) { IsBackground = true, Name = "forge-writer" };
+                writer.Start();
+                status = ConnectionStatus.Connected;
+                if (!IsLocalStandard && greeting != null) outgoing.Add(greeting);
+            }
 
             try
             {
@@ -107,6 +158,11 @@ namespace MTGFabric.Engine
                         try
                         {
                             var parsed = ProtocolParser.Parse(line);
+                            if (IsLocalStandard && (parsed is HelloMessage || parsed is LobbyMessage || parsed is PresenceMessage))
+                            {
+                                Close("Unexpected online message in a local Standard game.");
+                                return;
+                            }
                             if (parsed != null) parsed.ReceivedAt = MTGFabric.Game.Latency.Clock;
                             if (parsed is StateMessage state) state.Line = line;
                             Incoming.Enqueue(parsed);
@@ -161,9 +217,13 @@ namespace MTGFabric.Engine
 
         void Close(string reason)
         {
-            if (status == ConnectionStatus.Closed) return;
-            closeReason = reason;
-            status = ConnectionStatus.Closed;
+            lock (lifecycle)
+            {
+                if (status == ConnectionStatus.Closed) return;
+                closeReason = reason;
+                status = ConnectionStatus.Closed;
+            }
+            localStandard?.Cancel();
             Diagnostics.Enqueue(reason);
             outgoing.CompleteAdding();
             try { client?.Close(); } catch (Exception) { /* already closed */ }

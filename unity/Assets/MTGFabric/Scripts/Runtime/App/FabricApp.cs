@@ -109,9 +109,83 @@ namespace MTGFabric.App
         /// <summary>Stops any running game and returns to the start menu.</summary>
         public void ShowMenu()
         {
+            bool local = connection?.IsLocalStandard == true;
             CleanUp();
             statusScreen.gameObject.SetActive(false);
-            menu.Show();
+            if (local) menu?.RestoreAfterLocalGame();
+            else menu.Show();
+        }
+
+        /// <summary>
+        /// Internal only: no menu or environment switch. Accepts two local deck files from an idle menu;
+        /// rejection leaves the current game untouched. A retained online engine/seat belongs to another game.
+        /// </summary>
+        internal bool StartLocalStandard(string humanDeck, string aiDeck)
+        {
+            if (!IsReady || !menu.CanStartLocalGame || menu.OverlayOpen || statusScreen.gameObject.activeSelf || escMenu.IsOpen ||
+                session != null || connection != null || table != null || server != null || campaign != null ||
+                hosting || hostNet != null || rejoining || ticketSaved || reconnectUntil != 0 ||
+                string.IsNullOrEmpty(humanDeck) || string.IsNullOrEmpty(aiDeck)) return false;
+
+            var local = new ForgeConnection();
+            try
+            {
+                local.ConnectLocalStandardAsync(ForgeServerSettings.FindRoot(Application.dataPath), humanDeck, aiDeck);
+            }
+            catch (Exception)
+            {
+                local.Dispose();
+                return false;
+            }
+            connection = local;
+            menu.Hide();
+            ShowStatus("Checking both decks with the bundled Standard rules...");
+            Ui.Size(Ui.Button(statusScreen.Find("Buttons"), "Cancel", ShowMenu, 18), 200);
+            closedShown = false;
+            autopilot = null;
+            return true;
+        }
+
+        // Never pass through the lobby, ordinary Connect, protocol log, rejoin logic or retry/Commander path.
+        void UpdateLocalStandard()
+        {
+            if (closedShown) return;
+            if (session == null)
+            {
+                if (connection.Status == ConnectionStatus.Connecting) return;
+                if (connection.Status != ConnectionStatus.Connected && connection.Incoming.IsEmpty)
+                {
+                    LocalStandardFailure();
+                    return;
+                }
+                session = new GameSession(connection);
+                table = new TableScreen(canvas.transform, session, ShowMenu, ShowMenu)
+                {
+                    Continue = ShowMenu, // one game, no rematch via StartGame
+                    OpenMenu = OpenGameMenu,
+                };
+                statusScreen.SetAsLastSibling();
+            }
+            session.Pump(); // drain paced gameOver before treating an EOF as a lost game
+            if (session.FatalError != null && session.GameOver == null)
+            {
+                LocalStandardFailure();
+                return;
+            }
+            if (session.State != null && statusScreen.gameObject.activeSelf) statusScreen.gameObject.SetActive(false);
+            table.Tick();
+            HandleKeyboard();
+        }
+
+        void LocalStandardFailure()
+        {
+            closedShown = true;
+            connection.Dispose();
+            ShowStatus(session?.State == null
+                ? "Could not start local Standard.\nCheck both decks and the installed Forge engine."
+                : "The local Standard game stopped. This game cannot be rejoined.");
+            statusSpinner.gameObject.SetActive(false);
+            Ui.Size(Ui.Button(statusScreen.Find("Buttons"), "Menu", ShowMenu, 18), 200);
         }
 
         /// <summary>
@@ -253,6 +327,11 @@ namespace MTGFabric.App
         void Update()
         {
             HandleEscape();
+            if (connection?.IsLocalStandard == true)
+            {
+                UpdateLocalStandard();
+                return;
+            }
             menu?.Tick();
             Updater.Tick();
             UpdateCampaign();
@@ -1108,6 +1187,14 @@ namespace MTGFabric.App
 
         void CleanUp()
         {
+            if (connection?.IsLocalStandard == true)
+            {
+                connection.Dispose();
+                connection = null;
+                session = null;
+                DisposeTable();
+                return; // never retain or stop an unrelated hosted engine, or touch its logs
+            }
             // A hosted game's router forwarding is removed again (in the background; it also expires on its own).
             var net = hostNet;
             int port = hostPort;
@@ -1131,17 +1218,22 @@ namespace MTGFabric.App
             session = null;
             ticketSaved = false;
             rejoining = false;
+            DisposeTable();
+            lock (protocolLogLock)
+            {
+                protocolLog?.Dispose();
+                protocolLog = null;
+            }
+        }
+
+        void DisposeTable()
+        {
             if (table != null)
             {
                 table.Dispose();
                 var t = canvas.transform.Find("Table");
                 if (t != null) Destroy(t.gameObject);
                 table = null;
-            }
-            lock (protocolLogLock)
-            {
-                protocolLog?.Dispose();
-                protocolLog = null;
             }
         }
 

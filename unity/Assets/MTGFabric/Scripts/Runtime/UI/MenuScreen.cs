@@ -188,6 +188,14 @@ namespace MTGFabric.UI
 
         public void Hide() => root.gameObject.SetActive(false);
 
+        // A private local game hides this existing screen, not a new menu. Do not reload decks,
+        // reset the selected tab or refresh an unrelated rejoin ticket when returning to it.
+        internal bool CanStartLocalGame => root != null && root.gameObject.activeInHierarchy;
+        internal void RestoreAfterLocalGame()
+        {
+            if (root != null) root.gameObject.SetActive(true);
+        }
+
         /// <summary>A chooser over the page (Esc closes it, not the app menu).</summary>
         public bool OverlayOpen => deckChooser != null;
 
