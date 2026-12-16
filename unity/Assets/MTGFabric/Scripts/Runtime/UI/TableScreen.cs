@@ -4089,7 +4089,7 @@ namespace MTGFabric.UI
                 // One moment at a time: a card still flying (a creature dying) lands first, and the spell that just
                 // resolved clears the spotlight before the next one flies in.
                 float wait = Anim.BusyLeft > 0 ? Anim.BusyLeft + 0.1f : 0f;
-                bool sentOff = SendOffSpotlight(s);
+                bool sentOff = SendOffSpotlight(s, chained);
                 if (manaLandsAt > Anim.Now) wait = Mathf.Max(wait, manaLandsAt - Anim.Now - Anim.Flight + 0.06f);
                 if (sentOff) wait = Mathf.Max(wait, 0.24f);
                 if (chained) wait = 0f;
@@ -4187,7 +4187,7 @@ namespace MTGFabric.UI
         /// The spotlighted item left the stack. A spell that went to a graveyard or exile flies there from the
         /// spotlight (a permanent spell is flown down to the battlefield by the card pool, see EntrySource).
         /// </summary>
-        bool SendOffSpotlight(StateMessage s)
+        bool SendOffSpotlight(StateMessage s, bool replaced = false)
         {
             int id = spotlightSourceId;
             spotlightSourceId = -1;
@@ -4198,7 +4198,8 @@ namespace MTGFabric.UI
                 // An ability or trigger is not a card going anywhere: its picture just fades where it was shown.
                 var h = spotlight.Find("Card");
                 var aw = h != null && h.childCount > 0 ? h.GetChild(h.childCount - 1).GetComponent<CardWidget>() : null;
-                if (aw != null)
+                // (Unless the next trigger takes its place at once: a fading copy then sat askew beside the new one.)
+                if (aw != null && !replaced)
                 {
                     var ghost = aw.Motion;
                     ghost.SetParent(fxLayer, true);
@@ -4558,7 +4559,8 @@ namespace MTGFabric.UI
             // A spell or ability it answers stays in view behind it (smaller, dimmed, up and to the left): a response
             // never makes the first spell vanish.
             // (In the compact pile that object already peeks out right above the spotlight: not drawn twice.)
-            var under = s.stack.Count > 1 && !stackPile ? s.stack[1] : null;
+            // (Nor the next of a run of the same trigger: it answers nothing, and only covered the text.)
+            var under = s.stack.Count > 1 && !stackPile && PileKey(s.stack[1]) != PileKey(top) ? s.stack[1] : null;
             if (under != null)
             {
                 var underCard = under.source?.Face() ?? new CardState { id = -under.id, name = FirstLine(under.text) };

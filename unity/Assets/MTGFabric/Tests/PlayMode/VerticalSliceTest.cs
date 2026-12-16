@@ -592,6 +592,10 @@ namespace MTGFabric.Tests
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Screenshot("29-long-stack");
             Assert.GreaterOrEqual(tallest, 6, "the Warden triggers");
+            ClickButton("Stack details");
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Screenshot("29-stack-details");
+            ClickButton("Stack details");
             // Then the pile drains: how long the table took to show it, and what each redraw cost.
             yield return WaitUntil(() => Session.State.stack.Count == 0, 30, "the pile drains");
             yield return new WaitForSecondsRealtime(1f);
