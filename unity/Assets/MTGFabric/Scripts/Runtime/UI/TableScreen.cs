@@ -603,6 +603,13 @@ namespace MTGFabric.UI
             ("End", Icons.MoonSun, new[] { "END_OF_TURN", "CLEANUP" }),
         };
         const float PipWidth = 82;
+        static readonly Color PhaseBase = new Color(0.03f, 0.04f, 0.06f, 0.92f);
+        // Compact idle labels still clear 4.5:1 over the quiet strip.
+        static readonly Color QuietPhaseLabel = new Color32(124, 137, 153, 255);
+        Image phaseFace, phaseShadow;
+        Outline phaseRim;
+        bool quietPhasePaint, goldActionPaint = true;
+        bool QuietCommanderActions => CommanderSeats && view == BoardView.Focus;
         readonly List<(Image pip, TextMeshProUGUI icon, TextMeshProUGUI label)> pips = new List<(Image, TextMeshProUGUI, TextMeshProUGUI)>();
 
         /// <summary>
@@ -614,17 +621,17 @@ namespace MTGFabric.UI
             // the middle of the screen. The turn number stands outside its left end, so it never pushes the pips off
             // centre (it used to share the row and shifted every pip to the right).
             float width = PhaseGroups.Length * PipWidth + 24, height = 62;
-            var pill = Ui.Round(Ui.Panel(centre, "Phases", new Color(0.03f, 0.04f, 0.06f, 0.92f), false));
-            var strip = pill.rectTransform;
+            phaseFace = Ui.Round(Ui.Panel(centre, "Phases", PhaseBase, false));
+            var strip = phaseFace.rectTransform;
             phaseStrip = strip;
             strip.anchorMin = strip.anchorMax = strip.pivot = new Vector2(0.5f, SeamY);
             strip.pivot = new Vector2(0.5f, 0.5f);
             strip.sizeDelta = new Vector2(width, height);
             strip.anchoredPosition = Vector2.zero;
-            var rim = pill.gameObject.AddComponent<Outline>();
-            rim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
-            rim.effectDistance = new Vector2(1, -1);
-            Ui.Glow(strip, new Color(0, 0, 0, 0.55f), 16, new Vector2(0, -4));
+            phaseRim = phaseFace.gameObject.AddComponent<Outline>();
+            phaseRim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
+            phaseRim.effectDistance = new Vector2(1, -1);
+            phaseShadow = Ui.Glow(strip, new Color(0, 0, 0, 0.55f), 16, new Vector2(0, -4));
             var row = Ui.Rect(strip, "Pips");
             Ui.Stretch(row, 12, 0, 12, 0);
             Ui.HRow(row, 0, 0, TextAnchor.MiddleCenter);
@@ -1207,8 +1214,18 @@ namespace MTGFabric.UI
             string cycle = s.round > 0 ? "ROUND " + s.round : "TURN " + s.turn;
             string sky = s.dayTime == "day" ? "DAY   " : s.dayTime == "night" ? "NIGHT   " : "";
             turnText.text = sky + (owner.Length > 0 ? "<b>" + owner + "</b>   " : "") + cycle;
-            turnBadge.color = mine ? Tokens.Main(UiState.ActiveTurn) : Theme.PanelLight;
-            turnText.color = mine ? Theme.OnGold : Theme.Gold;
+            bool quiet = QuietCommanderActions;
+            if (quietPhasePaint != quiet)
+            {
+                quietPhasePaint = quiet;
+                phaseFace.color = quiet ? Theme.Panel : PhaseBase;
+                phaseRim.effectColor = quiet ? Theme.Steel : new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
+                phaseShadow.color = new Color(0, 0, 0, quiet ? 0.16f : 0.55f);
+                turnText.characterSpacing = quiet ? 0 : 1;
+                foreach (var (_, _, label) in pips) label.characterSpacing = quiet ? 0 : 2;
+            }
+            turnBadge.color = quiet ? Theme.Panel : mine ? Tokens.Main(UiState.ActiveTurn) : Theme.PanelLight;
+            turnText.color = quiet ? (mine ? Theme.Text : Theme.TextDim) : mine ? Theme.OnGold : Theme.Gold;
             // "YOUR TURN" arrives with a small punch, once per turn, so the start of your turn is noticed.
             if (mine && lastTurnCue != s.turn && turnText.gameObject.activeInHierarchy) Juice.Punch(turnBadge.rectTransform, 0.2f);
             lastTurnCue = mine ? s.turn : -1;
@@ -1222,9 +1239,11 @@ namespace MTGFabric.UI
                 int step = System.Array.IndexOf(g.steps, phase);
                 bool current = step >= 0;
                 var (pip, icon, label) = pips[i];
-                pip.color = current ? (mine ? Tokens.Main(UiState.ActiveTurn) : Color.white) : Tokens.Main(UiState.Unavailable);
-                icon.color = current ? Theme.Hex("#2A1606") : Theme.TextDim;
-                label.color = current ? (mine ? Tokens.Main(UiState.ActiveTurn) : Color.white) : new Color(0.6f, 0.65f, 0.72f, 0.75f);
+                Color currentInk = mine ? Tokens.Main(UiState.ActiveTurn) : Color.white;
+                pip.color = quiet ? (current ? Theme.PanelActive : Theme.PanelLight)
+                    : (current ? currentInk : Tokens.Main(UiState.Unavailable));
+                icon.color = current ? (quiet ? currentInk : Theme.Hex("#2A1606")) : Theme.TextDim;
+                label.color = current ? currentInk : quiet ? QuietPhaseLabel : new Color(0.6f, 0.65f, 0.72f, 0.75f);
                 label.fontStyle = current ? FontStyles.Bold : FontStyles.Normal;
                 label.text = g.label.ToUpperInvariant();
             }
@@ -1491,6 +1510,21 @@ namespace MTGFabric.UI
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen && session.Me?.lost != true;
             Ui.SetLabel(okButton, ContextLabel(p?.message ?? "", b.ok.label));
             okButton.interactable = live && b.ok.enabled;
+            // A routine pass remains a full-size, enabled action, but only a real response lights up the dock.
+            bool gold = !QuietCommanderActions || okButton.interactable && (awaitingMe ||
+                (asked.StartsWith("Priority:") && session.State?.stack.Count > 0));
+            if (goldActionPaint != gold)
+            {
+                goldActionPaint = gold;
+                Ui.TableAction(okButton, gold); // reuse the original face and label, without touching its action
+                if (!gold)
+                {
+                    var colors = okButton.colors;
+                    colors.selectedColor = new Color(0.63f, 0.90f, 1f);
+                    okButton.colors = colors;
+                }
+            }
+            okGlow.enabled = gold; // Leave the existing activation and Pulse timing alone.
             okGlow.gameObject.SetActive(okButton.interactable);
             okGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
             if (endTurnAsk != null && (session.State?.turn != passTurnNumber || !b.cancel.enabled ||
