@@ -1062,6 +1062,7 @@ namespace MTGFabric.UI
         {
             var s = session.State;
             CardWidget.CounterStyles = session.CounterStyles;
+            comparison.TryGetPinned(session.Hello, s, out _); // the pin goes when its card is no longer public
             { var sw = MTGFabric.Game.Latency.Clock; RefreshTopBar(s); MTGFabric.Game.Latency.Section("RefreshTopBar", sw); }
             { var sw = MTGFabric.Game.Latency.Clock; RefreshHistory(); MTGFabric.Game.Latency.Section("RefreshHistory", sw); }
             { var sw = MTGFabric.Game.Latency.Clock; RefreshPicker(); MTGFabric.Game.Latency.Section("RefreshPicker", sw); } // before the prompt: the banner hides under it
@@ -3180,11 +3181,25 @@ namespace MTGFabric.UI
         void ShowDetails(CardState c)
         {
             preview.Hide();
-            CardDetails.Show(tableRoot.parent, c, LiveInfo(c));
+            var st = session.State;
+            var hello = session.Hello;
+            var compare = new CardDetails.Compare { CanPin = MTGFabric.Game.CardComparison.CanPin(hello, st, c) };
+            compare.IsPinned = comparison.TryGetPinned(hello, st, out var pinned) && pinned.Id == c.id;
+            if (!compare.IsPinned && comparison.TryCompare(hello, st, c, out var reference, out _)) compare.Pinned = reference;
+            compare.TogglePin = () =>
+            {
+                if (compare.IsPinned) comparison.Clear();
+                else comparison.TryPin(session.Hello, session.State, c);
+            };
+            CardDetails.Show(tableRoot.parent, c, LiveInfo(c), compare);
         }
+
+        /// <summary>The card pinned for comparison (GDD D70): revalidated on every board, gone when the card is.</summary>
+        readonly MTGFabric.Game.CardComparison comparison = new MTGFabric.Game.CardComparison();
 
         public void Dispose()
         {
+            comparison.Clear();
             CardWidget.HoverStarted -= ShowPreview;
             CardWidget.HoverEnded -= HidePreview;
             CardWidget.DetailsRequested -= ShowDetails;

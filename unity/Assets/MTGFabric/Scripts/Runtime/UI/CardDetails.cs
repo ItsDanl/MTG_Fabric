@@ -25,7 +25,18 @@ namespace MTGFabric.UI
             open = null;
         }
 
-        public static void Show(Transform canvas, CardState card, string live)
+        /// <summary>
+        /// Pinned reference (GDD D70): one card pinned for the table; any other card's details show it beside them.
+        /// Built by the table from <see cref="MTGFabric.Game.CardComparison"/>, which only ever returns public faces.
+        /// </summary>
+        public sealed class Compare
+        {
+            public bool CanPin, IsPinned;
+            public Action TogglePin;
+            public MTGFabric.Game.CardComparison.Face? Pinned; // set when comparing with another card
+        }
+
+        public static void Show(Transform canvas, CardState card, string live, Compare compare = null)
         {
             if (card == null || card.faceDown || string.IsNullOrEmpty(card.name)) return;
             Close();
@@ -66,6 +77,7 @@ namespace MTGFabric.UI
             scroll.scrollSensitivity = Ui.ScrollSpeed;
             if (list.GetComponent<VerticalLayoutGroup>() is VerticalLayoutGroup column) column.spacing = 12;
 
+            if (compare?.Pinned is MTGFabric.Game.CardComparison.Face pin) PinnedBlock(list, pin);
             var title = Line(list, card.name, 34, Theme.Gold);
             if (Theme.Display != null) title.font = Theme.Display;
             if (!string.IsNullOrEmpty(card.typeLine)) Line(list, card.typeLine, 18, Theme.TextDim);
@@ -93,7 +105,27 @@ namespace MTGFabric.UI
             Ui.HRow(bar, 10, 0, TextAnchor.MiddleRight, true);
             MenuScreen.Choice(bar, "Open on Scryfall", false, () =>
                 Application.OpenURL("https://scryfall.com/search?q=" + UnityEngine.Networking.UnityWebRequest.EscapeURL("!\"" + name + "\"")));
+            if (compare != null && (compare.CanPin || compare.IsPinned) && compare.TogglePin != null)
+            {
+                var toggle = compare.TogglePin;
+                MenuScreen.Choice(bar, compare.IsPinned ? "Unpin" : "Pin to compare", compare.IsPinned, () => { toggle(); Close(); });
+            }
             MenuScreen.Choice(bar, "Close", false, Close);
+        }
+
+        /// <summary>The pinned card, compact, above this card's words: name and cost, type, P/T, text.</summary>
+        static void PinnedBlock(RectTransform list, MTGFabric.Game.CardComparison.Face pin)
+        {
+            var box = Ui.Round(Ui.Panel(list, "Pinned", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.08f), false));
+            var col = Ui.VCol(box.rectTransform, 4, 12);
+            col.childControlHeight = true;
+            col.childForceExpandHeight = false;
+            box.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var head = Line(box.rectTransform, "PINNED  ·  " + pin.Name + (string.IsNullOrEmpty(pin.ManaCost) ? "" : "  " + Icons.Symbols(pin.ManaCost)), 16, Theme.Gold);
+            head.characterSpacing = 1;
+            string stats = (pin.TypeLine ?? "") + (pin.Power.HasValue && pin.Toughness.HasValue ? "   " + pin.Power + "/" + pin.Toughness : "");
+            if (stats.Trim().Length > 0) Line(box.rectTransform, stats, 15, Theme.TextDim);
+            if (!string.IsNullOrEmpty(pin.Text)) Line(box.rectTransform, Icons.Symbols(pin.Text.Trim()), 15, Theme.Text);
         }
 
         static TextMeshProUGUI Line(RectTransform list, string text, float size, Color color)

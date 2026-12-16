@@ -530,6 +530,46 @@ namespace MTGFabric.Tests
         }
 
         /// <summary>
+        /// Pinned reference (D70, explicit, windowed): pin Soul Warden in its details, then Essence Warden's details
+        /// show it beside them; unpinning removes it.
+        /// </summary>
+        [UnityTest, Explicit, Timeout(150000)]
+        public IEnumerator PinACardToCompare()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                yield return SetGameViewSize(1920, 1080);
+            yield return LoadScenario("29-long-stack");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            void Details(string name) => MTGFabric.UI.CardWidget.RequestDetails(Me.battlefield.First(c => c.name == name));
+            void Press(string label)
+            {
+                var b = GameObject.Find("Card Details").GetComponentsInChildren<Button>()
+                    .First(x => x.GetComponentInChildren<TMPro.TMP_Text>()?.text == label);
+                b.onClick.Invoke();
+            }
+            Transform Pinned() => GameObject.Find("Card Details")?.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Pinned");
+            Details("Soul Warden");
+            yield return WaitUntil(() => GameObject.Find("Card Details") != null, 5, "details");
+            Press("Pin to compare");
+            yield return null;
+            Details("Essence Warden");
+            yield return WaitUntil(() => GameObject.Find("Card Details") != null, 5, "details again");
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Screenshot("d70-compare");
+            Assert.IsNotNull(Pinned(), "the pinned card shows");
+            MTGFabric.UI.CardDetails.Close();
+            yield return null;
+            Details("Soul Warden");
+            yield return WaitUntil(() => GameObject.Find("Card Details") != null, 5, "pinned details");
+            Press("Unpin");
+            yield return null;
+            Details("Essence Warden");
+            yield return WaitUntil(() => GameObject.Find("Card Details") != null, 5, "details after unpin");
+            Assert.IsNull(Pinned(), "unpinned");
+            MTGFabric.UI.CardDetails.Close();
+        }
+
+        /// <summary>
         /// Stack look check (explicit, windowed): Grizzly Bears enters under Soul Warden, Essence Warden and Ajani's
         /// Pridemate (you order the triggers), and the AI, holding Murder, may answer. Screenshots along the way.
         /// </summary>
