@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -45,6 +46,7 @@ namespace MTGFabric.Campaign
         public string EncounterKind { get; }
         public string EncounterEnemy { get; }
         public IReadOnlyList<RunPartyMember> Party { get; }
+        internal byte[] Fingerprint { get; }
 
         internal RunCheckpoint(string id, DateTime? lastWriteUtc, RunCheckpointProblem problem)
         {
@@ -56,7 +58,7 @@ namespace MTGFabric.Campaign
         }
 
         internal RunCheckpoint(string id, DateTime lastWriteUtc, string status, string difficulty, int act, int floor,
-            string room, string encounterKind, string encounterEnemy, List<RunPartyMember> party)
+            string room, string encounterKind, string encounterEnemy, List<RunPartyMember> party, byte[] fingerprint)
         {
             Id = id;
             LastWriteUtc = lastWriteUtc;
@@ -70,6 +72,7 @@ namespace MTGFabric.Campaign
             EncounterKind = encounterKind;
             EncounterEnemy = encounterEnemy;
             Party = party.AsReadOnly();
+            Fingerprint = fingerprint;
         }
     }
 
@@ -102,44 +105,93 @@ namespace MTGFabric.Campaign
 
         public static RunCatalog Discover(string campaignDirectory)
         {
-            if (string.IsNullOrWhiteSpace(campaignDirectory))
-                throw new ArgumentException("Provide the campaign save directory.", nameof(campaignDirectory));
-
-            string root = Path.GetFullPath(campaignDirectory);
+            string root = FullRoot(campaignDirectory);
             var checkpoints = new List<RunCheckpoint>();
-            var legacy = Read(Path.Combine(root, LegacyFile), LegacyId, optional: true);
+            bool? rootReady = SafeDirectory(root);
+            if (rootReady != true) return new RunCatalog(checkpoints, rootReady == false);
+
+            var legacy = Read(Path.Combine(root, LegacyFile), LegacyId, out _, optional: true);
             if (legacy != null) checkpoints.Add(legacy);
 
-            bool incomplete = false;
             string slots = Path.Combine(root, SlotsFolder);
-            string[] files = Array.Empty<string>();
-            try
-            {
-                FileAttributes attributes = File.GetAttributes(slots);
-                if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0)
-                    incomplete = true;
-                else
-                    files = Directory.GetFiles(slots);
-            }
-            catch (FileNotFoundException) { } // no slot directory yet
-            catch (DirectoryNotFoundException) { }
-            catch (IOException) { incomplete = true; }
-            catch (UnauthorizedAccessException) { incomplete = true; }
+            bool? slotsReady = SafeDirectory(slots);
+            if (slotsReady != true) return new RunCatalog(checkpoints, slotsReady == false);
+
+            string[] files;
+            try { files = Directory.GetFiles(slots); }
+            catch (DirectoryNotFoundException) { return new RunCatalog(checkpoints, false); }
+            catch (IOException) { return new RunCatalog(checkpoints, true); }
+            catch (UnauthorizedAccessException) { return new RunCatalog(checkpoints, true); }
 
             foreach (string file in files)
             {
                 string name = Path.GetFileName(file);
                 if (!name.EndsWith(".json", StringComparison.Ordinal)) continue;
                 string id = Path.GetFileNameWithoutExtension(name);
-                if (!Guid.TryParseExact(id, "N", out Guid guid) || id != guid.ToString("N")) continue;
-                checkpoints.Add(Read(file, id));
+                if (!IsSlotId(id)) continue;
+                checkpoints.Add(Read(file, id, out _));
             }
 
-            return new RunCatalog(checkpoints, incomplete);
+            return new RunCatalog(checkpoints, false);
         }
 
-        static RunCheckpoint Read(string file, string id, bool optional = false)
+        /// <summary>
+        /// Load the exact saved checkpoint chosen from the catalog. A different generation, even with the same
+        /// file timestamp, must be selected again. No disk writes or legacy migration happen here.
+        /// </summary>
+        public static bool TryReadResumable(string campaignDirectory, RunCheckpoint selected, out RunState run, out string path)
         {
+            run = null;
+            path = null;
+            if (selected?.Availability != RunCheckpointAvailability.Resumable || selected.Fingerprint == null)
+                return false;
+
+            string root = FullRoot(campaignDirectory);
+            if (SafeDirectory(root) != true) return false;
+            string file;
+            if (selected.Id == LegacyId) file = Path.Combine(root, LegacyFile);
+            else
+            {
+                if (!IsSlotId(selected.Id)) return false;
+                string slots = Path.Combine(root, SlotsFolder);
+                if (SafeDirectory(slots) != true) return false;
+                file = Path.Combine(slots, selected.Id + ".json");
+            }
+
+            var reread = Read(file, selected.Id, out RunState candidate, expectedFingerprint: selected.Fingerprint);
+            if (reread?.Availability != RunCheckpointAvailability.Resumable) return false;
+            CampaignRules.Upgrade(candidate);
+            run = candidate;
+            path = file;
+            return true;
+        }
+
+        static string FullRoot(string campaignDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(campaignDirectory))
+                throw new ArgumentException("Provide the campaign save directory.", nameof(campaignDirectory));
+            return Path.GetFullPath(campaignDirectory);
+        }
+
+        static bool IsSlotId(string id) => Guid.TryParseExact(id, "N", out Guid guid) && id == guid.ToString("N");
+
+        // Null means absent. A linked, inaccessible or non-directory location is not an empty library.
+        static bool? SafeDirectory(string path)
+        {
+            try
+            {
+                var attributes = File.GetAttributes(path);
+                return (attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0;
+            }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        static RunCheckpoint Read(string file, string id, out RunState run, bool optional = false, byte[] expectedFingerprint = null)
+        {
+            run = null;
             DateTime? lastWrite = null;
             try
             {
@@ -147,14 +199,23 @@ namespace MTGFabric.Campaign
                 if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
                     return new RunCheckpoint(id, null, RunCheckpointProblem.UnsafeLocation);
                 lastWrite = File.GetLastWriteTimeUtc(file);
-                // Do not block the host from atomically publishing a new generation while the menu is reading.
-                using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
-                using (var input = new StreamReader(stream))
-                using (var reader = new JsonTextReader(input) { DateParseHandling = DateParseHandling.None })
+                using (var snapshot = new MemoryStream())
                 {
-                    var json = JObject.Load(reader, JsonOptions);
-                    if (reader.Read()) return new RunCheckpoint(id, lastWrite, RunCheckpointProblem.InvalidSave);
-                    return Describe(id, lastWrite.Value, json);
+                    // Scanning does not block an atomic save. For a selected slot, briefly prevent replacement
+                    // while taking the exact snapshot that will be validated and returned.
+                    FileShare share = expectedFingerprint == null ? FileShare.Read | FileShare.Delete : FileShare.Read;
+                    using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, share)) stream.CopyTo(snapshot);
+                    byte[] fingerprint;
+                    using (var sha = SHA256.Create()) fingerprint = sha.ComputeHash(snapshot.GetBuffer(), 0, (int)snapshot.Length);
+                    if (expectedFingerprint != null && !expectedFingerprint.SequenceEqual(fingerprint)) return null;
+                    snapshot.Position = 0;
+                    using (var input = new StreamReader(snapshot))
+                    using (var reader = new JsonTextReader(input) { DateParseHandling = DateParseHandling.None })
+                    {
+                        var json = JObject.Load(reader, JsonOptions);
+                        if (reader.Read()) return new RunCheckpoint(id, lastWrite, RunCheckpointProblem.InvalidSave);
+                        return Describe(id, lastWrite.Value, json, fingerprint, out run);
+                    }
                 }
             }
             catch (FileNotFoundException) when (optional) { return null; }
@@ -164,8 +225,9 @@ namespace MTGFabric.Campaign
             catch (UnauthorizedAccessException) { return new RunCheckpoint(id, lastWrite, RunCheckpointProblem.Unreadable); }
         }
 
-        static RunCheckpoint Describe(string id, DateTime lastWrite, JObject json)
+        static RunCheckpoint Describe(string id, DateTime lastWrite, JObject json, byte[] fingerprint, out RunState run)
         {
+            run = null;
             RunCheckpoint Invalid() => new RunCheckpoint(id, lastWrite, RunCheckpointProblem.InvalidSave);
             int? version = Number(json, "version");
             if (version > LatestVersion)
@@ -185,8 +247,8 @@ namespace MTGFabric.Campaign
 
             // The menu shows only the header, but a file with malformed deck or encounter data should not
             // look resumable. Check that the same save model can read the complete snapshot, without writing it.
-            var run = json.ToObject<RunState>();
-            if (status == RunState.Status.Fight && (run.Current == null || !run.Current.IsFight || run.Current.id < 1))
+            var candidate = json.ToObject<RunState>();
+            if (status == RunState.Status.Fight && (candidate.Current == null || !candidate.Current.IsFight || candidate.Current.id < 1))
                 return Invalid();
 
             var party = new List<RunPartyMember>(heroes.Count);
@@ -210,8 +272,9 @@ namespace MTGFabric.Campaign
             if (!hasHuman) return Invalid();
 
             var encounter = json["current"] as JObject;
+            run = candidate;
             return new RunCheckpoint(id, lastWrite, status, Text(json, "difficulty"), act.Value, floor.Value,
-                Text(json, "room"), Text(encounter, "kind"), Text(encounter, "enemy"), party);
+                Text(json, "room"), Text(encounter, "kind"), Text(encounter, "enemy"), party, fingerprint);
         }
 
         static bool KnownStatus(string status)
