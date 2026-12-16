@@ -603,7 +603,7 @@ namespace MTGFabric.UI
             ("Main 2", Icons.Cards, new[] { "MAIN2" }),
             ("End", Icons.MoonSun, new[] { "END_OF_TURN", "CLEANUP" }),
         };
-        const float PipWidth = 82;
+        const float PipWidth = 82, PipDiameter = 30, StopDiameter = 7;
         static readonly Color PhaseBase = new Color(0.03f, 0.04f, 0.06f, 0.92f);
         // Compact idle labels still clear 4.5:1 over the quiet strip.
         static readonly Color QuietPhaseLabel = new Color32(124, 137, 153, 255);
@@ -671,7 +671,7 @@ namespace MTGFabric.UI
                 pip.sprite = Theme.Circle;
                 pip.rectTransform.anchorMin = pip.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
                 pip.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                pip.rectTransform.sizeDelta = new Vector2(30, 30);
+                pip.rectTransform.sizeDelta = new Vector2(PipDiameter, PipDiameter);
                 pip.rectTransform.anchoredPosition = new Vector2(0, 8);
                 var icon = Ui.Text(pip.transform, Icons.Game(group.icon), 16, Theme.TextDim, TextAlignmentOptions.Center);
                 Ui.Stretch(icon.rectTransform);
@@ -702,7 +702,16 @@ namespace MTGFabric.UI
                 if (set.Contains(st) != turnOn) session.ToggleStop(myTurn, st);
         }
 
-        /// <summary>A dot on the top or bottom edge of a phase chip; clicking that half toggles the stop.</summary>
+        // Opponent above, local below. Tuck each Focus dot into the outer corner of its own
+        // clickable half; the legacy centred lower dot crosses the phase name's text box.
+        static Vector2 StopMarkerOffset(bool focus, bool top)
+        {
+            float side = top ? 1 : -1;
+            return focus ? new Vector2((PipDiameter - StopDiameter) / 2, -side * StopDiameter / 2)
+                : new Vector2(0, side * 5);
+        }
+
+        /// <summary>Clicking the top or bottom half of a phase chip toggles its stop.</summary>
         static Image StopMarker(RectTransform chip, bool top, System.Action toggle)
         {
             var half = Ui.Rect(chip, top ? "Stop opponents" : "Stop mine");
@@ -713,8 +722,8 @@ namespace MTGFabric.UI
             var bar = Ui.Panel(half, "Marker", Color.clear, false);
             bar.sprite = Theme.Circle;
             bar.rectTransform.anchorMin = bar.rectTransform.anchorMax = new Vector2(0.5f, top ? 1 : 0);
-            bar.rectTransform.sizeDelta = new Vector2(7, 7);
-            bar.rectTransform.anchoredPosition = new Vector2(0, top ? 5 : -5);
+            bar.rectTransform.sizeDelta = new Vector2(StopDiameter, StopDiameter);
+            bar.rectTransform.anchoredPosition = StopMarkerOffset(false, top);
             return bar;
         }
 
@@ -1208,16 +1217,23 @@ namespace MTGFabric.UI
         StateMessage phaseOverrideFor;
         int lastTurnCue = -1;
 
+        static string TurnCaption(StateMessage s, bool mine, bool focus, string activeName)
+        {
+            string sky = s.dayTime == "day" ? "DAY   " : s.dayTime == "night" ? "NIGHT   " : "";
+            // Keep Forge's round when present; only the legacy local fallback repeated TURN.
+            if (focus && mine && s.round <= 0) return sky + "<b>YOUR TURN</b> · " + s.turn;
+            string owner = mine ? "YOUR TURN" : Short(activeName ?? "");
+            string cycle = s.round > 0 ? "ROUND " + s.round : "TURN " + s.turn;
+            return sky + (owner.Length > 0 ? "<b>" + owner + "</b>   " : "") + cycle;
+        }
+
         void RefreshTopBar(StateMessage s)
         {
             if (s == null) { turnText.text = ""; return; }
             var active = session.FindPlayer(s.activePlayerId);
             bool mine = active != null && session.MyPlayerIds.Contains(active.id);
-            string owner = mine ? "YOUR TURN" : active != null ? Short(active.name ?? "") : "";
-            string cycle = s.round > 0 ? "ROUND " + s.round : "TURN " + s.turn;
-            string sky = s.dayTime == "day" ? "DAY   " : s.dayTime == "night" ? "NIGHT   " : "";
-            turnText.text = sky + (owner.Length > 0 ? "<b>" + owner + "</b>   " : "") + cycle;
             bool quiet = QuietCommanderActions;
+            turnText.text = TurnCaption(s, mine, quiet, active?.name);
             if (quietPhasePaint != quiet)
             {
                 quietPhasePaint = quiet;
@@ -1226,6 +1242,8 @@ namespace MTGFabric.UI
                 phaseShadow.color = new Color(0, 0, 0, quiet ? 0.16f : 0.55f);
                 turnText.characterSpacing = quiet ? 0 : 1;
                 foreach (var (_, _, label) in pips) label.characterSpacing = quiet ? 0 : 2;
+                foreach (var kv in stopMarkers)
+                    kv.Value.rectTransform.anchoredPosition = StopMarkerOffset(quiet, !kv.Key.myTurn);
             }
             turnBadge.color = quiet ? Theme.Panel : mine ? Tokens.Main(UiState.ActiveTurn) : Theme.PanelLight;
             turnText.color = quiet ? (mine ? Theme.Text : Theme.TextDim) : mine ? Theme.OnGold : Theme.Gold;
