@@ -2,6 +2,14 @@
 
 Current checkpoint for whichever implementation agent (Claude, Astra/Codex) works next. Detailed dev history: `docs/CODEX_HANDOFF.md`. Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Preserve previous entries; newest first.
 
+## 2026-12-16 ~10:15 UTC — Cloud session round 4: depth and Forge-event effects (running summary)
+
+Same branch and verification limits (Unity C# compiler + cloud rig; **not yet compiled/tested in the Unity editor**).
+- Entering from a public zone: a permanent that was in a graveyard or exile in Forge's previous state (reanimated,
+  returned from exile, flickered) now rises from that pile instead of flying out of its controller's portrait.
+  A token made by what just resolved comes out of that spell/ability in the spotlight. Rig: Zombify (Hill Giant
+  rises from the graveyard), Raise the Alarm (two Soldiers from the spotlight); no exceptions.
+
 ## 2026-12-16 ~09:30 UTC — Cloud session round 3: in-match GDD items (running summary)
 
 Same branch and verification limits (Unity C# compiler + cloud rig; **not yet compiled/tested in the Unity editor**).

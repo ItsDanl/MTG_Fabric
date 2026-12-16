@@ -2301,6 +2301,16 @@ namespace MTGFabric.UI
             if (battlefieldBefore.Contains(cardId) && previousAnchors.TryGetValue(cardId, out var pile) && pile != null && pile.gameObject.activeInHierarchy)
                 return pile;
             var card = session.FindCard(cardId); // (landing: see Moved, called once its flight has started)
+            // Back from a public zone (reanimated, returned from exile, flickered): it rises from that pile, which
+            // Forge's state says it was in a moment ago. It used to fly out of its controller's portrait.
+            TrackBattlefield(session.State);
+            if (card != null && battlefieldNow.Contains(cardId) && zonesBefore.TryGetValue(cardId, out var from)
+                && Get(zoneAnchors, from) is RectTransform pileAnchor && pileAnchor.gameObject.activeInHierarchy)
+                return pileAnchor;
+            // A token made by what just resolved: it comes out of that spell or ability in the spotlight.
+            if (card != null && card.token && battlefieldNow.Contains(cardId) && !battlefieldBefore.Contains(cardId)
+                && spotlight.gameObject.activeSelf && spotlight.Find("Card") is RectTransform maker)
+                return maker;
             return card == null ? null : Get(playerAnchors, card.controllerId);
         }
 
@@ -2361,6 +2371,7 @@ namespace MTGFabric.UI
         // Who owned each permanent, and each player's hand and library sizes, one state back: where a permanent went
         // when it left for a hidden zone (bounced to an opponent's hand, tucked into a library).
         Dictionary<int, int> ownerBefore = new Dictionary<int, int>(), ownerNow = new Dictionary<int, int>();
+        Dictionary<int, (int, string)> zonesBefore = new Dictionary<int, (int, string)>(), zonesNow = new Dictionary<int, (int, string)>();
         Dictionary<int, (int hand, int library)> countsBefore = new Dictionary<int, (int, int)>(), countsNow = new Dictionary<int, (int, int)>();
 
         void TrackBattlefield(StateMessage s)
@@ -2375,6 +2386,13 @@ namespace MTGFabric.UI
             foreach (var c in s.players.SelectMany(p => p.battlefield)) ownerNow[c.id] = c.ownerId;
             countsBefore = countsNow;
             countsNow = s.players.ToDictionary(p => p.id, p => (Mathf.Max(p.handCount, p.hand.Count), p.libraryCount));
+            zonesBefore = zonesNow;
+            zonesNow = new Dictionary<int, (int, string)>();
+            foreach (var p in s.players)
+            {
+                foreach (var c in p.graveyard) zonesNow[c.id] = (p.id, "graveyard");
+                foreach (var c in p.exile) zonesNow[c.id] = (p.id, "exile");
+            }
         }
 
         /// <summary>
