@@ -196,6 +196,9 @@ namespace MTGFabric.UI
                 c.keywords == null ? "" : string.Join(",", c.keywords),
                 c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, battlefield, commanderSeats,
                 highlight == CardHighlight.Selectable || highlight == CardHighlight.Playable ? SelectableIcon : null);
+            // A copy or effect can change the public face without changing the name or ID.
+            if (!TitleLayers(battlefield, c.faceDown, BaseWidth * scale, commanderSeats).inner)
+                key += $"|{c.typeLine}|{c.token}|{c.manaCost}|{string.IsNullOrEmpty(c.text)}";
             bool wasTapped = tapAngle != 0;
             tapAngle = c.tapped ? -90 : 0;
             if (boundKey != null && c.tapped && !wasTapped) Sfx.Play("tap");
@@ -621,6 +624,17 @@ namespace MTGFabric.UI
             return (plate, !plate || !commanderSeats);
         }
 
+        // Only the text fallback of a plated Commander permanent uses the center of the face.
+        // Keep the existing rows for rules and mana, and never borrow the pile badge or token sash area.
+        static (float bottom, float top, float maxSize) CompactTypeBand(float scale, bool busyTop, bool hasRules)
+        {
+            float bottom = hasRules ? .42f : .28f;
+            float top = busyTop ? .58f : .68f;
+            float innerHeight = (BaseHeight - 8) * scale; // 4-unit inset on each side
+            float line = (top - bottom) * innerHeight;
+            return (bottom, top, Math.Min(Tokens.Type.Lead, Math.Min(BaseWidth * scale * .23f, line * .82f)));
+        }
+
         void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote,
             bool battlefield, bool commanderSeats)
         {
@@ -710,8 +724,24 @@ namespace MTGFabric.UI
                 var type = Ui.Text(inner.transform, ShortType(card.typeLine), fs * 0.8f, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Type");
                 Ui.Stretch(type.rectTransform, 4, 0, 4, 0);
                 type.textWrappingMode = TextWrappingModes.NoWrap;
-                type.rectTransform.anchorMin = new Vector2(0, 0.42f);
-                type.rectTransform.anchorMax = new Vector2(1, 0.58f);
+                bool hasCost = !string.IsNullOrEmpty(card.manaCost) && card.manaCost != "no cost";
+                float bottom = .42f, top = .58f;
+                if (!titles.inner)
+                {
+                    var band = CompactTypeBand(scale, hasCost || stackCount > 1 || card.token,
+                        !string.IsNullOrEmpty(card.text));
+                    bottom = band.bottom;
+                    top = band.top;
+                    type.richText = false;
+                    type.alignment = TextAlignmentOptions.Midline;
+                    type.color = Theme.Text;
+                    type.fontSizeMin = fs * .8f;
+                    type.fontSizeMax = Mathf.Max(type.fontSizeMin, band.maxSize);
+                    type.fontSize = type.fontSizeMax;
+                    type.enableAutoSizing = true;
+                }
+                type.rectTransform.anchorMin = new Vector2(0, bottom);
+                type.rectTransform.anchorMax = new Vector2(1, top);
 
                 // What it does (rules text, power/toughness), so a card reads before its picture arrives.
                 if (!string.IsNullOrEmpty(card.text))
@@ -734,7 +764,7 @@ namespace MTGFabric.UI
                     pt.fontStyle = FontStyles.Bold;
                     pt.raycastTarget = false;
                 }
-                if (!string.IsNullOrEmpty(card.manaCost) && card.manaCost != "no cost")
+                if (hasCost)
                 {
                     var cost = Ui.Text(inner.transform, Icons.ManaCost(card.manaCost), fs * 0.85f, Theme.TextDim, TextAlignmentOptions.TopRight, "Cost");
                     Ui.Stretch(cost.rectTransform, 4, 0, 4, 0);
