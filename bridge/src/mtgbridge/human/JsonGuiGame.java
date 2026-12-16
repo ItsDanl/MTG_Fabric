@@ -91,7 +91,7 @@ public class JsonGuiGame extends AbstractGuiGame {
     public JsonGuiGame(ClientConnection client) {
         this.client = client;
         client.setActionHandler(this::onAction);
-        client.setOnReattach(this::sendStateNow); // a rejoining screen first needs the board
+        client.setOnReattach(() -> sendState(true)); // a rejoining screen first needs the board, even if unchanged
         SCREENS.add(this);
     }
 
@@ -100,7 +100,19 @@ public class JsonGuiGame extends AbstractGuiGame {
     // =====================================================================
 
     /** Sends a snapshot right now. Called before every prompt/request so the screen is up to date. */
-    private void sendStateNow() {
+    private void sendStateNow() { sendState(false); }
+
+    /** The last snapshot this screen was sent (its JSON text), to skip sending the same board twice. */
+    private String lastStateSent;
+    private final Object stateLock = new Object();
+
+    /**
+     * Sends a snapshot unless the screen already has exactly this one. Every prompt, selection and request sends
+     * the state first, and Forge's update events queue another 40 ms later, so about half the snapshots used to be
+     * identical to the previous one; each still cost the screen a frame and a full redraw before the question
+     * behind it could be shown. {@code force}: a rejoining screen starts empty and needs it anyway.
+     */
+    private void sendState(boolean force) {
         GameView gv = getGameView();
         if (gv == null) return;
         JsonObject state = StateJson.snapshot(gv, myPlayerIds);
@@ -118,7 +130,13 @@ public class JsonGuiGame extends AbstractGuiGame {
         // Only before the first turn: the opening-hand decisions.
         int decider = mulliganDeciderId;
         if (decider >= 0 && gv.getTurn() == 0) state.addProperty("mulliganDeciderId", decider);
-        client.send(state);
+        String text = state.toString();
+        synchronized (stateLock) { // the game thread and the 40 ms coalescer both send
+            if (force || !text.equals(lastStateSent)) {
+                lastStateSent = text;
+                client.send(state);
+            }
+        }
         sendNewLogEntries(gv);
     }
 

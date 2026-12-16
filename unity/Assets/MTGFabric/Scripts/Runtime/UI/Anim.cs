@@ -36,7 +36,24 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Seconds since the game started, for animations (never paused).</summary>
-        public static float Now => capture ? Time.time : Time.unscaledTime;
+        public static float Now => capture ? Time.time : wall ? (float)Game.Latency.Clock : Time.unscaledTime;
+
+        /// <summary>Developer rig only (MTGFABRIC_WALLCLOCK=1): a Stopwatch clock in real time, for timing measurements
+        /// under Wine, whose Unity unscaled clock is broken.</summary>
+        static readonly bool wall = Environment.GetEnvironmentVariable("MTGFABRIC_WALLCLOCK") == "1";
+        static int wallFrame = -1;
+        static float wallDt, wallLast;
+        static float WallDt()
+        {
+            if (Time.frameCount != wallFrame)
+            {
+                wallFrame = Time.frameCount;
+                float n = Now;
+                wallDt = wallLast > 0 ? n - wallLast : 0f;
+                wallLast = n;
+            }
+            return wallDt;
+        }
 
         /// <summary>Seconds since the last frame, for animations (never paused). Capped, so a hitch never teleports things.</summary>
         /// <summary>Until when a "hero" animation (a card leaving, a spell flying) is still playing. Big moments
@@ -48,7 +65,7 @@ namespace MTGFabric.UI
         /// <summary>The player asked for less motion (Settings): decorative effects step aside, information stays.</summary>
         public static bool Reduced => Game.Preferences.ReducedMotion;
 
-        public static float Dt => Mathf.Min(capture ? Time.deltaTime : Time.unscaledDeltaTime, 0.1f);
+        public static float Dt => Mathf.Min(capture ? Time.deltaTime : wall ? WallDt() : Time.unscaledDeltaTime, 0.1f);
 
         /// <summary>Waits <paramref name="seconds"/> on the animation clock (use instead of WaitForSecondsRealtime).</summary>
         public static IEnumerator Wait(float seconds)
@@ -69,9 +86,13 @@ namespace MTGFabric.UI
             capture = true;
             Directory.CreateDirectory(folder);
             Time.captureFramerate = 30;
-            var go = new GameObject("Frame capture");
-            UnityEngine.Object.DontDestroyOnLoad(go);
-            go.AddComponent<FrameCapture>().Folder = folder;
+            // MTGFABRIC_CAPTURE_FRAMES=0: the fixed game clock only (timing measurements), no PNGs.
+            if (Environment.GetEnvironmentVariable("MTGFABRIC_CAPTURE_FRAMES") != "0")
+            {
+                var go = new GameObject("Frame capture");
+                UnityEngine.Object.DontDestroyOnLoad(go);
+                go.AddComponent<FrameCapture>().Folder = folder;
+            }
             markers = Path.Combine(folder, "markers.txt");
         }
 

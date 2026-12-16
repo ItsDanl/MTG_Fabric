@@ -108,6 +108,7 @@ namespace MTGFabric.Engine
                         {
                             var parsed = ProtocolParser.Parse(line);
                             if (parsed != null) parsed.ReceivedAt = MTGFabric.Game.Latency.Clock;
+                            if (parsed is StateMessage state) state.Line = line;
                             Incoming.Enqueue(parsed);
                         }
                         catch (Exception e)

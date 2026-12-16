@@ -13,6 +13,8 @@ namespace MTGFabric.Protocol
         [Newtonsoft.Json.JsonIgnore] public JObject Raw;
         /// <summary>When the network thread received it (Stopwatch seconds): how long the table held it back.</summary>
         [Newtonsoft.Json.JsonIgnore] public double ReceivedAt;
+        /// <summary>Developer rig only: the animation-clock time the main thread first saw it (see Latency).</summary>
+        [Newtonsoft.Json.JsonIgnore] public double SeenAt;
     }
 
     public sealed class HelloMessage : ServerMessage
@@ -59,6 +61,8 @@ namespace MTGFabric.Protocol
 
     public sealed class StateMessage : ServerMessage
     {
+        /// <summary>The line it was read from (to recognise the same board sent twice).</summary>
+        [Newtonsoft.Json.JsonIgnore] public string Line;
         public int turn;
         public int round;
         public string phase = "";

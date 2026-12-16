@@ -118,30 +118,48 @@ namespace MTGFabric.Game
                 Log?.Invoke(diag);
                 changed = true;
             }
-            // Pacing: the table can hold the next messages for a moment so a big moment reads (attackers swinging in,
-            // combat damage landing) instead of everything arriving in one frame. Holds never drop a message.
+            // Pacing: the table can hold the next game state for a moment so a big moment reads (attackers swinging
+            // in, combat damage landing) instead of everything arriving in one frame. Holds never drop a message.
+            // Only what changes the board waits (states, the game's end, coin/dice/stack effects): a question for
+            // the player (prompt, buttons, playable cards, a choice) belongs to the state already on screen, so it is
+            // shown at once, also during a hold. Questions used to queue behind every hold and animation pause, so a
+            // click could take seconds to get its answer on screen.
             float now = Pace != null ? MTGFabric.UI.Anim.Now : 0;
-            while (now >= holdUntil && connection.Incoming.TryPeek(out ServerMessage next))
+            Latency.Seen(connection.Incoming, MTGFabric.UI.Anim.Now);
+            bool appliedState = false;
+            while (connection.Incoming.TryPeek(out ServerMessage next))
             {
-                if (next is StateMessage upcoming && Pace != null && !ReferenceEquals(next, leadPlayedFor))
+                if (Paced(next))
                 {
-                    float lead = Pace.Before(State, upcoming);
-                    leadPlayedFor = next;
-                    if (lead > 0) { holdUntil = now + lead; Latency.Lead += lead; Latency.LeadCount++; break; } // the screen plays its wind-up first
+                    // One game state per frame: each one is drawn (and animated) before the next is applied. Applying
+                    // a burst at once skipped states, e.g. your spell on the stack when the opponent passed at once.
+                    if (appliedState || now < holdUntil) break;
+                    // The same board again (an older server sends the state before every question): nothing to show.
+                    if (next is StateMessage same && State != null && same.Line != null && same.Line == State.Line)
+                    {
+                        connection.Incoming.TryDequeue(out _);
+                        Latency.Skipped();
+                        continue;
+                    }
+                    if (next is StateMessage upcoming && Pace != null && !ReferenceEquals(next, leadPlayedFor))
+                    {
+                        float lead = Pace.Before(State, upcoming);
+                        leadPlayedFor = next;
+                        if (lead > 0) { holdUntil = now + lead; Latency.Lead += lead; Latency.LeadCount++; break; } // the screen plays its wind-up first
+                    }
                 }
                 if (!connection.Incoming.TryDequeue(out ServerMessage msg)) break;
                 var before = State;
                 if (msg != null) Latency.Applied(msg);
                 Apply(msg);
                 changed = true;
-                if (msg is StateMessage applied && Pace != null)
+                if (msg is StateMessage applied)
                 {
-                    float hold = Pace.After(before, applied);
-                    if (hold > 0) { holdUntil = now + hold; Latency.Hold += hold; Latency.HoldCount++; break; }
-                    // One game state per frame: each one is drawn (and animated) before the next is applied. Applying
-                    // a burst at once skipped states, e.g. your spell on the stack when the opponent passed at once.
-                    break;
+                    appliedState = true;
+                    float hold = Pace != null ? Pace.After(before, applied) : 0;
+                    if (hold > 0) { holdUntil = now + hold; Latency.Hold += hold; Latency.HoldCount++; }
                 }
+                else if (msg != null && Paced(msg)) break;
             }
             // A closed socket is only a lost connection once everything it delivered has been shown. The server sends
             // "gameOver" and exits half a second later; while the table is still pacing the last combat, that message
@@ -159,6 +177,13 @@ namespace MTGFabric.Game
                 Latency.Redraw(Latency.Clock - t0);
             }
         }
+
+        /// <summary>
+        /// Messages that change what the board shows, in order with the table's pacing (see <see cref="Pump"/>):
+        /// game states, the game's end (the last blow is seen first) and effects (a coin flip, a stack outcome).
+        /// Everything else (questions, the log, notices, presence) is shown as soon as it arrives.
+        /// </summary>
+        static bool Paced(ServerMessage m) => m is StateMessage || m is GameOverMessage || m is FxMessage;
 
         void Apply(ServerMessage msg)
         {

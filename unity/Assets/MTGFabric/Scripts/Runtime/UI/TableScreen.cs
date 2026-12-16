@@ -2407,7 +2407,11 @@ namespace MTGFabric.UI
             int curTop = current != null && current.stack.Count > 0 ? current.stack[0].id : -1;
             int nextTop = next != null && next.stack.Count > 0 ? next.stack[0].id : -1;
             float stack = nextTop >= 0 && nextTop != curTop && Anim.BusyLeft > 0 ? Anim.BusyLeft + 0.1f : 0;
-            return Mathf.Max(Mathf.Max(resolve, combat), Mathf.Max(turn, stack));
+            float lead = Mathf.Max(Mathf.Max(resolve, combat), Mathf.Max(turn, stack));
+            if (lead > 0)
+                MTGFabric.Game.Latency.Reason(lead == resolve ? (read >= resolve ? "before:read-spotlight" : "before:resolve-strike")
+                    : lead == combat ? "before:combat-swing" : lead == turn ? "before:turn-waits-busy" : "before:stack-waits-busy", lead);
+            return lead;
         }
 
         int lastStrikeItem = -1;
@@ -2541,6 +2545,14 @@ namespace MTGFabric.UI
         /// combat damage (see the numbers and what died) before the game moves on.</summary>
         public float After(StateMessage before, StateMessage now)
         {
+            float hold = AfterHold(before, now, out string why);
+            MTGFabric.Game.Latency.Reason(why, hold);
+            return hold;
+        }
+
+        float AfterHold(StateMessage before, StateMessage now, out string why)
+        {
+            why = null;
             if (holdAfterSwing)
             {
                 // Forge may send a damage-step state before the damage itself: no hold for that one (the blows would
@@ -2548,17 +2560,17 @@ namespace MTGFabric.UI
                 // (Likewise damage marked before the deaths it causes: the deaths come next, then the hold.)
                 if (before != null && now.combat.Count > 0 && !now.gameOver && !before.players.SelectMany(p => p.battlefield).Any(c => !now.players.SelectMany(p => p.battlefield).Any(d => d.id == c.id))) return 0;
                 holdAfterSwing = false;
-                if (!now.gameOver) return DamageHold;
+                if (!now.gameOver) { why = "after:damage"; return DamageHold; }
             }
             if (before == null || now.gameOver) return 0;
-            if (drawHoldUntil > Anim.Now) return drawHoldUntil - Anim.Now;
+            if (drawHoldUntil > Anim.Now) { why = "after:draw-reveal"; return drawHoldUntil - Anim.Now; }
             // A new turn: the banner gets the stage. Nothing else moves until it has been read (it is closing
             // by the time the game goes on).
-            if (now.turn != before.turn && now.turn > 0) return BannerHold + bannerDelay;
+            if (now.turn != before.turn && now.turn > 0) { why = "after:turn-banner"; return BannerHold + bannerDelay; }
             // Their attack comes in: a beat to see the attackers lean in before anything else (your own clicks
             // while declaring attackers are never held).
             bool theirs = session.Me != null && now.activePlayerId != session.Me.id;
-            if (theirs && before.combat.Count == 0 && now.combat.Count > 0) return AttackHold;
+            if (theirs && before.combat.Count == 0 && now.combat.Count > 0) { why = "after:their-attack"; return AttackHold; }
             return 0;
         }
 
