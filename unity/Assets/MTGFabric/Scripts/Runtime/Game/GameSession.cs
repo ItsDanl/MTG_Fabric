@@ -19,6 +19,9 @@ namespace MTGFabric.Game
     {
         ForgeConnection connection;
 
+        // A paint-only local slot. It is never part of a Forge command, snapshot or rejoin ticket.
+        [Newtonsoft.Json.JsonIgnore] internal CommanderDeckBackdrop.Mat? LocalDeckBackdrop;
+
         public HelloMessage Hello { get; private set; }
         /// <summary>Keyword → Forge's reminder text, for explaining keywords on hover.</summary>
         public Dictionary<string, string> Glossary { get; private set; } = new Dictionary<string, string>();

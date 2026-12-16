@@ -1316,10 +1316,13 @@ namespace MTGFabric.UI
         {
             deck.Name = nameInput.text.Trim().Length > 0 ? nameInput.text.Trim() : "New deck";
             string text = deck.ToText();
-            string target = DeckLibrary.Save(deck.Name, text, out string error);
+            string target = DeckLibrary.Save(deck.Name, text, out string error, out bool existed);
             if (target == null) { Status("<color=#F87171>" + error + "</color>"); return null; }
-            if (path != null && path != target && Path.GetDirectoryName(path) == Path.GetDirectoryName(target) && File.Exists(path))
-                File.Delete(path); // renamed: the old file of this same deck goes
+            var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            bool renamed = path != null && !string.Equals(path, target, comparison) &&
+                Path.GetDirectoryName(path) == Path.GetDirectoryName(target) && File.Exists(path);
+            if (renamed) File.Delete(path); // never delete a case-only alias of the file we just saved
+            CommanderDeckBackdrop.Local.Saved(path, target, existed, renamed);
             path = target;
             savedText = Normalize(File.ReadAllText(target));
             baseline = deck.ToText();
