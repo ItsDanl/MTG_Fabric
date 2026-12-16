@@ -68,7 +68,7 @@ namespace MTGFabric.Game
         public event Action IncorrectAction;
         /// <summary>Forge wants the player's attention (it's their priority).</summary>
         public event Action AlertUser;
-        /// <summary>Every message, for the debug log.</summary>
+        /// <summary>Connection diagnostics and message summaries only, never a raw protocol trace.</summary>
         public event Action<string> Log;
         /// <summary>A new line of Forge's game log (not on an undo reset): lands played, cards dying, damage...</summary>
         public event Action<HistoryEntry> GameLogAdded;
@@ -323,8 +323,8 @@ namespace MTGFabric.Game
                         Notice?.Invoke(new NoticeMessage { type = "message", title = "Deck " + d.name, message = string.Join("\n", d.problems) });
                     }
                     break;
-                case UnknownMessage u:
-                    Log?.Invoke("Unknown message type '" + u.type + "' (ignored): " + u.Raw);
+                case UnknownMessage _:
+                    Log?.Invoke("Unknown Forge message (ignored).");
                     break;
             }
         }
@@ -576,7 +576,7 @@ namespace MTGFabric.Game
 
         bool Send(string line)
         {
-            Log?.Invoke("send " + line);
+            Log?.Invoke(ProtocolLogSummary.Send(line));
             if (FatalError != null) return false;
             return connection.Send(line);
         }
