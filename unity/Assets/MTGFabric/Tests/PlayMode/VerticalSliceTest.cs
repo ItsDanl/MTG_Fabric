@@ -530,6 +530,51 @@ namespace MTGFabric.Tests
         }
 
         /// <summary>
+        /// Stack look check (explicit, windowed): Grizzly Bears enters under Soul Warden, Essence Warden and Ajani's
+        /// Pridemate (you order the triggers), and the AI, holding Murder, may answer. Screenshots along the way.
+        /// </summary>
+        [UnityTest, Explicit, Timeout(240000)]
+        public IEnumerator TriggerPileAndAnOpponentsAnswer()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                yield return SetGameViewSize(1920, 1080);
+            yield return LoadScenario("04-trigger-pile");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            var opponent = Session.Opponents.First();
+            var bears = Me.hand.First(c => c.name == "Grizzly Bears");
+            ClickCardWidget(bears.id);
+            var shot = new System.Collections.Generic.HashSet<string>();
+            float end = Time.realtimeSinceStartup + 40;
+            float quietSince = -1;
+            while (Time.realtimeSinceStartup < end)
+            {
+                yield return new WaitForSecondsRealtime(0.25f);
+                Assert.IsNull(Session.FatalError);
+                var dialog = GameObject.Find("Request Dialog");
+                if (dialog != null && dialog.activeInHierarchy)
+                {
+                    if (shot.Add("dialog")) { yield return new WaitForSecondsRealtime(0.5f); yield return Screenshot("04-order-triggers"); }
+                    AnswerOpenDialog();
+                    continue;
+                }
+                var stack = Session.State.stack;
+                if (stack.Count >= 2 && shot.Add("pile")) { yield return new WaitForSecondsRealtime(0.6f); yield return Screenshot("04-trigger-pile"); }
+                if (stack.Count > 0 && stack[0].controllerId == opponent.id && shot.Add("answer"))
+                { yield return new WaitForSecondsRealtime(0.8f); yield return Screenshot("04-opponent-answer"); }
+                if (stack.Count == 0 && Me.battlefield.Any(c => c.name == "Grizzly Bears") || stack.Count == 0 && shot.Contains("answer"))
+                {
+                    if (quietSince < 0) quietSince = Time.realtimeSinceStartup;
+                    if (Time.realtimeSinceStartup - quietSince > 3) break;
+                    continue;
+                }
+                quietSince = -1;
+                if (Session.PendingRequest == null && Session.Buttons.ok.enabled) Session.PressOk(); // pay, then pass
+            }
+            yield return Screenshot("04-after");
+            Debug.Log("[slice] trigger pile shots: " + string.Join(",", shot) + "; life " + Me.life);
+        }
+
+        /// <summary>
         /// Stack look check (explicit, windowed): twelve Warden triggers in the compact pile ("+N deeper", ×N), then a
         /// Lightning Bolt countered by your own Counterspell (its target in the pile, the COUNTERED verdict).
         /// </summary>
