@@ -20,18 +20,22 @@ $version = [ordered]@{ game = $gameVersion; engine = $engineVersion } | ConvertT
 $forgePaths = @('ai', 'core', 'game', 'gui' | ForEach-Object { "engine/bridge/target/lib/forge-$_-$forgeVersion.jar" })
 $bridge = 'engine/bridge/target/mtg-bridge.jar'
 $gamePaths = @('MTG Fabric.exe', 'MTG Fabric_Data/Managed/MTGFabric.Runtime.dll', $bridge, 'engine/package.txt') + $forgePaths
-$enginePaths = @('engine/runtime/bin/java.exe','engine/runtime/legal/java.base/LICENSE', 'engine/build/forge-gui/res/cardsfolder/cardsfolder.zip')
+$enginePaths = @('engine/runtime/bin/java.exe','engine/runtime/legal/java.base/LICENSE', 'engine/build/forge-gui/res/cardsfolder/cardsfolder.zip','engine/runtime/release')
 $checks = 0
 
-function Write-Archive($Path, [string[]]$Entries, $EmptyEntry) {
+function Write-Archive($Path, [string[]]$Entries, $EmptyEntry, $VersionJson = $version, [switch]$Repack, $OverrideName, $OverrideText) {
     $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($entry in $Entries + 'version.json') {
-            $member = $zip.CreateEntry("MTG Fabric/$entry")
+            $level = if ($Repack) { [IO.Compression.CompressionLevel]::NoCompression } else { [IO.Compression.CompressionLevel]::Optimal }
+            $member = $zip.CreateEntry("MTG Fabric/$entry", $level)
+            if ($Repack) { $member.LastWriteTime = [DateTimeOffset]::Parse('2020-01-01T12:00:00Z') }
+            if ($entry.EndsWith('/')) { continue }
             if ($entry -eq $EmptyEntry) { continue }
             $writer = [IO.StreamWriter]::new($member.Open())
             try {
-                if ($entry -eq 'version.json') { $writer.Write($version) }
+                if ($entry -eq 'version.json') { $writer.Write($VersionJson) }
+                elseif ($entry -ceq $OverrideName) { $writer.Write($OverrideText) }
                 else { $writer.Write('fixture') }
             } finally { $writer.Dispose() }
         }
@@ -60,11 +64,11 @@ function New-Fixture($Case, $Archive, $Omit, $Empty, $Include) {
 
 # Exercise the real publisher with both CLI spellings intercepted in this scope.
 # No gh process, network, account, real package, or deployment is involved.
-function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, [switch]$ExistingGame, [switch]$ExistingEngine) {
+function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, [switch]$ExistingGame, [switch]$ExistingEngine, $RetainedFolder = $retained) {
     $repoName = 'fixture/package'
     $download = "https://github.com/$repoName/releases/download"
     $publishedFull = "MTG-Fabric-full-$gameVersion.zip"
-    $engineSource = if ($Reuse) { $retained } else { $good }
+    $engineSource = if ($Reuse) { $RetainedFolder } else { $good }
     function Asset($folder, $local, $remote, $tag) {
         $item = Get-Item -LiteralPath (Join-Path $folder $local)
         return @{
@@ -173,7 +177,7 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
     $latestPath = Join-Path $good 'latest.json'
     [IO.File]::WriteAllText($latestPath, 'unchanged')
     $options = @{ Dist = $good; Repo = $repoName }
-    if ($Reuse) { $options.PublishedEngineReceipt = Join-Path $retained 'verified.json' }
+    if ($Reuse) { $options.PublishedEngineReceipt = Join-Path $RetainedFolder 'verified.json' }
     $oldPath = $env:Path
     $oldCode = $global:LASTEXITCODE
     $problem = $null
@@ -190,7 +194,7 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
     } elseif ($fake.uploads -ne 1) { throw "$Case did not publish exactly once." }
     if ($ExistingGame -and $fake.gameCreates) { throw "$Case wrote an immutable game release." }
     if ($ExistingEngine -and $fake.engineCreates) { throw "$Case wrote an immutable engine release." }
-    if ($Case -in 'existing-conflict','missing-full','unauthorized' -and $fake.writes) { throw "$Case wrote before preflight." }
+    if (($Case -in 'existing-conflict','missing-full','unauthorized' -or $Case -like 'payload-*') -and $fake.writes) { throw "$Case wrote before preflight." }
     if ($Case -eq 'create-race' -and ($fake.gameCreates -ne 1 -or $fake.engineCreates -ne 0 -or $fake.writes -ne 1)) {
         throw 'Creation race did not fail without mutating existing assets.'
     }
@@ -217,8 +221,23 @@ try {
     & $validator -Dist $good
     $checks += 2
 
-    $retained = New-Fixture 'earlier-engine' -Archive $engineName -Include 'engine/runtime/earlier.txt'
-    & $validator -Dist $retained -Prepare
+    function New-EngineFixture($Case, [string[]]$Entries, $VersionJson, $OverrideName, $OverrideText) {
+        $folder = Join-Path $work $Case
+        [void][IO.Directory]::CreateDirectory($folder)
+        $archive = Join-Path $folder $engineName
+        Write-Archive $archive $Entries -VersionJson $VersionJson -Repack -OverrideName $OverrideName -OverrideText $OverrideText
+        @{ $engineName = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $folder 'verified.json') -Encoding UTF8
+        $folder
+    }
+    $priorVersion = [ordered]@{ engine = $engineVersion; game = '2026.12.30.235959' } | ConvertTo-Json
+    # Different member order, timestamp, compression, directory records and historical game version.
+    $repackedEntries = @('engine/', 'engine/runtime/') + @($enginePaths | Sort-Object -Descending)
+    $retained = New-EngineFixture 'earlier-engine' $repackedEntries $priorVersion
+    $retainedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $retained $engineName)).Hash
+    if ($retainedHash -ceq (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $good $engineName)).Hash) {
+        throw 'Expected genuinely repacked engine bytes.'
+    }
     foreach ($resume in $true, $false) {
         Test-Publisher 'match' -Resume:$resume
         Test-Publisher 'retained' -Resume:$resume -Reuse
@@ -248,9 +267,23 @@ try {
 
     # Compatibility: a retained directory can carry just its original engine ZIP
     # and verified.json. The full validator rejects it; the publisher still checks the engine.
-    Remove-Item -LiteralPath (Join-Path $retained $gameName),(Join-Path $retained $fullName)
-    Expect-Failed $retained '*Expected one full archive*'
+    Expect-Failed $retained '*version.json*'
     Test-Publisher 'earlier-engine-only' -Reuse -ExistingGame -ExistingEngine
+
+    $missingPayload = @($enginePaths | Where-Object { $_ -cne 'engine/runtime/release' })
+    $casePayload = @($enginePaths | ForEach-Object { $_ -creplace '/release\z','/Release' })
+    $payloadCases = [ordered]@{
+        'payload-added' = New-EngineFixture 'extra-member' ($enginePaths + 'engine/runtime/extra.txt') $priorVersion
+        'payload-missing' = New-EngineFixture 'missing-member' $missingPayload $priorVersion
+        'payload-size-twin' = New-EngineFixture 'equal-size-content' $enginePaths $priorVersion 'engine/runtime/release' 'changed'
+        'payload-case' = New-EngineFixture 'case-path' $casePayload $priorVersion
+    }
+    foreach ($case in $payloadCases.Keys) {
+        Test-Publisher $case '*distinct engine version*' -Reuse -RetainedFolder $payloadCases[$case]
+    }
+    $unexpectedMeta = [ordered]@{ engine = $engineVersion; game = '2026.12.30.235959'; extra = 'not ignored' } | ConvertTo-Json
+    $metaFolder = New-EngineFixture 'unexpected-metadata' $enginePaths $unexpectedMeta
+    Test-Publisher 'payload-version' '*version mismatch*' -Reuse -RetainedFolder $metaFolder
 
     # PowerShell's collection comparison must not let an empty array impersonate a saved hash.
     $retainedReceipt = Join-Path $retained 'verified.json'

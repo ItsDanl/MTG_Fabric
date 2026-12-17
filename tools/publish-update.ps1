@@ -115,7 +115,8 @@ $full = "MTG-Fabric-full-$($v.game).zip"
 $liveEngine = $previous.engine.version -ceq $v.engine
 if ($PublishedEngineReceipt) {
     if (!$liveEngine) { throw 'A new engine must use this build''s verified package.' }
-    $retained = & "$PSScriptRoot\check-retained-engine.ps1" -Receipt $PublishedEngineReceipt -EngineVersion $v.engine
+    $retained = & "$PSScriptRoot\check-retained-engine.ps1" -Receipt $PublishedEngineReceipt -EngineVersion $v.engine `
+        -CurrentArchive $engineArchive.FullName -CurrentHash $hashes[$engineArchive.Name]
     $engineArchive = $retained.Archive
     $engineHashes = $retained.Hashes
 }
