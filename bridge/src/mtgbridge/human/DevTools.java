@@ -35,10 +35,17 @@ import java.util.regex.Pattern;
  */
 final class DevTools {
 
-    /** Set from the game setup ("dev": true). Off in normal and online games, so nobody can cheat there. */
+    /** Set once by the local server after verifying its listener and configured seats. */
     static volatile boolean enabled;
 
     private DevTools() { }
+
+    /** A developer request is not authorization for any explicit or multiplayer listener. */
+    static boolean allowedInOfflineSession(boolean requested, boolean explicitBind, boolean boundLoopback,
+                                          boolean joinCodePresent, boolean seatClaimsPresent, int configuredHumans) {
+        return requested && !explicitBind && boundLoopback && !joinCodePresent && !seatClaimsPresent
+                && configuredHumans == 1;
+    }
 
     /** Handles {"action":"dev","op":...}. Returns an error message for the screen, or null when done. */
     static String handle(Game game, JsonObject a) {
