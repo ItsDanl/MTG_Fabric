@@ -6323,12 +6323,19 @@ namespace MTGFabric.UI
         const float GameOverPause = 4f, GameOverButtonsDelay = 2.5f; // the user: 2.5 / 1 was still too fast
         float gameOverSeenAt = -1;
 
+        static bool UseCommanderResultCaptions(string mode, bool hasContinuation, bool commanderBoard, GameOverMessage over)
+        {
+            if (mode != "Commander" || hasContinuation || over == null) return false;
+            int finalSeats = over.seats?.Count ?? 0;
+            return finalSeats >= 3 || (finalSeats == 0 && commanderBoard);
+        }
+
         static (string winner, string turns) CommanderResultCaptions(GameOverMessage over)
         {
             if (over == null) return ("", "");
             string winner = over.draw || string.IsNullOrWhiteSpace(over.winner) ? "" :
                 CommanderLobbyStyle.DisplayLabel(Short(over.winner));
-            if (winner.Length > 0) winner += " won";
+            if (winner.Length > 0) winner = "Winner: " + winner;
             return (winner, over.turns > 0 ?
                 "Turns: " + over.turns.ToString(System.Globalization.CultureInfo.InvariantCulture) : "");
         }
@@ -6353,7 +6360,7 @@ namespace MTGFabric.UI
             title.characterSpacing = 10;
             Ui.Anchor(title.rectTransform, 0.1f, 0.5f, 0.9f, 0.75f);
             Ui.Flourishes(title, 320, 36, 0.85f);
-            if (CommanderSeats && Continue == null)
+            if (UseCommanderResultCaptions(session.Hello?.gameType, Continue != null, CommanderSeats, over))
             {
                 var captions = CommanderResultCaptions(over);
                 ResultLine(captions.winner, "Result winner", 0.46f, 0.5f);
