@@ -20,7 +20,7 @@ $version = [ordered]@{ game = $gameVersion; engine = $engineVersion } | ConvertT
 $forgePaths = @('ai', 'core', 'game', 'gui' | ForEach-Object { "engine/bridge/target/lib/forge-$_-$forgeVersion.jar" })
 $bridge = 'engine/bridge/target/mtg-bridge.jar'
 $gamePaths = @('MTG Fabric.exe', 'MTG Fabric_Data/Managed/MTGFabric.Runtime.dll', $bridge, 'engine/package.txt') + $forgePaths
-$enginePaths = @('engine/runtime/bin/java.exe', 'engine/build/forge-gui/res/cardsfolder/cardsfolder.zip')
+$enginePaths = @('engine/runtime/bin/java.exe','engine/runtime/legal/java.base/LICENSE', 'engine/build/forge-gui/res/cardsfolder/cardsfolder.zip')
 $checks = 0
 
 function Write-Archive($Path, [string[]]$Entries, $EmptyEntry) {
@@ -60,7 +60,7 @@ function New-Fixture($Case, $Archive, $Omit, $Empty, $Include) {
 
 # Exercise the real publisher with both CLI spellings intercepted in this scope.
 # No gh process, network, account, real package, or deployment is involved.
-function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse) {
+function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, [switch]$ExistingGame, [switch]$ExistingEngine) {
     $repoName = 'fixture/package'
     $download = "https://github.com/$repoName/releases/download"
     $publishedFull = "MTG-Fabric-full-$gameVersion.zip"
@@ -84,6 +84,8 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse) 
             engine = @{ version = $engineVersion; size = $e.size; url = $e.browser_download_url }
         }
         writes = 0; uploads = 0; gameReads = 0; engineReads = 0; reads = 0
+        gameExists = $Resume -or $ExistingGame; engineExists = $Resume -or $Reuse -or $ExistingEngine
+        gameCreates = 0; engineCreates = 0
     }
     if (!$Resume) { $fake.manifest.game.version = '2024.01.01.010101' }
     if (!$Reuse -and !$Resume) { $fake.manifest.engine.version = 'forge-old-java17' }
@@ -98,6 +100,8 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse) 
         'new-override' { $fake.manifest.engine.version = 'forge-old-java17' }
         'wrong-size' { $g.size++ }
         'partial' { $f.state = 'starter' }
+        'missing-full' { $fake.game.assets = @($g) }
+        'existing-conflict' { $g.digest = $bad }
         'draft' { $fake.game.draft = $true }
         'digest-array' { $g.digest = @($g.digest) }
         'wrong-new-engine' { $e.digest = $bad }
@@ -106,7 +110,6 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse) 
     function gh {
         $global:LASTEXITCODE = 0
         if ($args[0] -eq 'auth' -and $args[1] -eq 'status') { return }
-        if ($args[0] -eq 'release' -and $args[1] -eq 'view') { $global:LASTEXITCODE = 1; return }
         if ($args[0] -eq 'release' -and $args[1] -eq 'download' -and $args[2] -eq 'updates') {
             $fake.reads++
             if ($Case -eq 'concurrent' -and $fake.reads -eq 2) { $fake.manifest.engine.version = 'forge-other-java17' }
@@ -115,24 +118,46 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse) 
             [IO.File]::WriteAllText($destination, ($fake.manifest | ConvertTo-Json))
             return
         }
-        if ($args[0] -eq 'api' -and $args[2] -eq 'github.com') {
-            if ($args[3] -ceq "repos/$repoName/releases/tags/game-$gameVersion") {
+        if ($args[0] -eq 'api' -and $args[2] -eq 'github.com' -and $args[3] -eq '--include') {
+            $record = $null
+            if ($args[4] -ceq "repos/$repoName/releases/tags/game-$gameVersion") {
                 $fake.gameReads++
-                return ($fake.game | ConvertTo-Json -Depth 5)
-            }
-            if ($args[3] -ceq "repos/$repoName/releases/tags/engine-$engineVersion") {
+                if ($Case -eq 'unauthorized') { $global:LASTEXITCODE = 1; return "HTTP/2.0 403 Forbidden`n`n{}" }
+                if ($fake.gameExists) { $record = $fake.game }
+            } elseif ($args[4] -ceq "repos/$repoName/releases/tags/engine-$engineVersion") {
                 $fake.engineReads++
                 if ($Case -eq 'swapped' -and $fake.engineReads -gt 1) { $fake.engine.assets[0].digest = $bad }
-                return ($fake.engine | ConvertTo-Json -Depth 5)
+                if ($fake.engineExists) { $record = $fake.engine }
+            } else { throw 'Unexpected repository or release tag.' }
+            if (!$record) {
+                $global:LASTEXITCODE = 1
+                return @('HTTP/2.0 404 Not Found', 'Content-Type: application/json', '', '{}')
             }
+            return @('HTTP/2.0 200 OK', 'Content-Type: application/json', '', ($record | ConvertTo-Json -Depth 5))
         }
+
         throw 'Unexpected simulated gh call.'
     }
 
     function gh.exe {
         $global:LASTEXITCODE = 0
         $fake.writes++
-        if ($args[0] -eq 'release' -and $args[1] -eq 'create') { return }
+        if ($args[0] -eq 'release' -and $args[1] -eq 'create') {
+            if ($args -contains '--clobber') { throw 'Immutable artifact clobber.' }
+            if ($args[2] -ceq "game-$gameVersion") {
+                $fake.gameCreates++
+                if ($fake.gameExists) { throw 'Attempted to replace an existing game release.' }
+                $fake.gameExists = $true
+                if ($Case -eq 'create-race') { $global:LASTEXITCODE = 1 }
+                return
+            }
+            if ($args[2] -ceq "engine-$engineVersion") {
+                $fake.engineCreates++
+                if ($fake.engineExists) { throw 'Attempted to replace an existing engine release.' }
+                $fake.engineExists = $true
+                return
+            }
+        }
         if ($args[0] -eq 'release' -and $args[1] -eq 'upload' -and $args[2] -eq 'updates') {
             $fake.uploads++
             if (!$fake.gameReads -or !$fake.engineReads) { throw 'Premature manifest upload.' }
@@ -163,6 +188,12 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse) 
         if ($fake.uploads -or [IO.File]::ReadAllText($latestPath) -cne 'unchanged') { throw "$Case modified latest.json." }
         if (($Resume -or $Case -in 'new-override','wrong-engine') -and $fake.writes) { throw "$Case wrote a release." }
     } elseif ($fake.uploads -ne 1) { throw "$Case did not publish exactly once." }
+    if ($ExistingGame -and $fake.gameCreates) { throw "$Case wrote an immutable game release." }
+    if ($ExistingEngine -and $fake.engineCreates) { throw "$Case wrote an immutable engine release." }
+    if ($Case -in 'existing-conflict','missing-full','unauthorized' -and $fake.writes) { throw "$Case wrote before preflight." }
+    if ($Case -eq 'create-race' -and ($fake.gameCreates -ne 1 -or $fake.engineCreates -ne 0 -or $fake.writes -ne 1)) {
+        throw 'Creation race did not fail without mutating existing assets.'
+    }
     if (!$ExpectedError -and (!$fake.gameReads -or !$fake.engineReads)) { throw "$Case skipped verification." }
     $script:checks++
 }
@@ -186,7 +217,7 @@ try {
     & $validator -Dist $good
     $checks += 2
 
-    $retained = New-Fixture 'earlier-engine' -Archive $engineName -Include 'engine/earlier.txt'
+    $retained = New-Fixture 'earlier-engine' -Archive $engineName -Include 'engine/runtime/earlier.txt'
     & $validator -Dist $retained -Prepare
     foreach ($resume in $true, $false) {
         Test-Publisher 'match' -Resume:$resume
@@ -207,12 +238,60 @@ try {
     Test-Publisher 'wrong-new-engine' '*SHA-256*'
     Test-Publisher 'concurrent' '*engine.version differs*'
 
+    # Existing exact assets are reused, and one of two simultaneous creation
+    # attempts may lose without re-uploading or advancing the mutable pointer.
+    Test-Publisher 'existing-match' -ExistingGame -ExistingEngine
+    Test-Publisher 'existing-conflict' '*SHA-256*' -ExistingGame -ExistingEngine
+    Test-Publisher 'missing-full' '*exactly one*' -ExistingGame -ExistingEngine
+    Test-Publisher 'create-race' '*existing assets were not replaced*'
+    Test-Publisher 'unauthorized' '*Could not verify*'
+
+    # Compatibility: a retained directory can carry just its original engine ZIP
+    # and verified.json. The full validator rejects it; the publisher still checks the engine.
+    Remove-Item -LiteralPath (Join-Path $retained $gameName),(Join-Path $retained $fullName)
+    Expect-Failed $retained '*Expected one full archive*'
+    Test-Publisher 'earlier-engine-only' -Reuse -ExistingGame -ExistingEngine
+
     # PowerShell's collection comparison must not let an empty array impersonate a saved hash.
     $retainedReceipt = Join-Path $retained 'verified.json'
     $invalid = Get-Content -Raw -LiteralPath $retainedReceipt | ConvertFrom-Json
     $invalid.$engineName = @()
     $invalid | ConvertTo-Json | Set-Content -LiteralPath $retainedReceipt -Encoding UTF8
-    Test-Publisher 'malformed-retained' '*changed since packaging*' -Resume -Reuse
+    Test-Publisher 'malformed-retained' '*valid SHA-256*' -Resume -Reuse
+
+    # Compute synthetic receipts from scratch to prove that matching hashes alone
+    # cannot bypass retained-engine structure checks. Production never prepares them.
+    $cases = [ordered]@{
+        'missing-legal' = @($enginePaths | Where-Object { $_ -notlike '*/LICENSE' })
+        'outside' = $enginePaths + 'engine/content/devtests/hidden.txt'
+        'traversal' = $enginePaths + 'engine/runtime/../escape.txt'
+        'device-name' = $enginePaths + 'engine/runtime/CON.txt'
+        'duplicate-path' = $enginePaths + 'engine/runtime/BIN/JAVA.EXE'
+        'file-directory-collision' = $enginePaths + 'engine/runtime/bin'
+    }
+    $messages = @{
+        'missing-legal' = '*missing or empty*'
+        'outside' = '*outside*'
+        'traversal' = '*Unsafe Windows path*'
+        'device-name' = '*Unsafe Windows path*'
+        'duplicate-path' = '*Duplicate Windows path*'
+        'file-directory-collision' = '*File/directory collision*'
+    }
+    foreach ($case in $cases.Keys) {
+        $folder = Join-Path $work $case
+        [void][IO.Directory]::CreateDirectory($folder)
+        $archive = Join-Path $folder $engineName
+        Write-Archive $archive $cases[$case]
+        $syntheticReceipt = Join-Path $folder 'verified.json'
+        @{ $engineName = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash } |
+            ConvertTo-Json | Set-Content -LiteralPath $syntheticReceipt -Encoding UTF8
+        $problem = $null
+        try { & "$here\check-retained-engine.ps1" -Receipt $syntheticReceipt -EngineVersion $engineVersion | Out-Null }
+        catch { $problem = $_.Exception.Message }
+        if (!$problem -or $problem -notlike $messages[$case]) { throw "Retained $case unexpectedly passed or failed at '$problem'." }
+        $checks++
+    }
+
 
     # All five Java artifacts are required independently in full installers and game-only updates.
     $i = 0

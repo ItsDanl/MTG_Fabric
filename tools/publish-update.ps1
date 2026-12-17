@@ -5,8 +5,8 @@
 #   1. reads dist\MTG Fabric\version.json (game + engine versions)
 #   2. release "game-<version>": the game update zip + the full zip (for new friends)
 #   3. release "engine-<version>": the engine zip, only if that engine isn't published yet
-#   4. release "updates": latest.json (what friends' games check), replaced every time
-# For an already-live engine, optionally supply the retained verified.json alongside its original archives.
+#   4. release "updates": mutable latest.json (what friends' games check), advanced only after verification
+# For an already-live engine, optionally supply the retained verified.json alongside its original engine archive.
 param(
     [string]$Repo = 'ItsDanl/MTG_Fabric',
     [Parameter(Mandatory)][string]$Dist,
@@ -38,7 +38,6 @@ $base = "https://github.com/$Repo/releases/download"
 # every captured stderr line into an error, which stops the script under ErrorActionPreference Stop even when gh
 # succeeded. So gh's real result is its exit code; its messages are shown as plain text.
 function Run-Gh { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & gh.exe @args 2>&1 | ForEach-Object { Write-Host "  $_" }; $code = $LASTEXITCODE; $ErrorActionPreference = $old; $global:LASTEXITCODE = $code }
-function Release-Exists($tag) { return (Quietly { gh release view $tag --repo $Repo }) -eq 0 }
 
 function Read-LiveManifest {
     $path = Join-Path $dist 'published.json'
@@ -51,32 +50,42 @@ function Read-LiveManifest {
     return $data
 }
 
-# Get the REST asset records, including digest. Older gh release view output may omit it.
-function Read-ReleaseAssets($tag) {
-    $json = & gh api --hostname github.com "repos/$Repo/releases/tags/$tag"
-    if ($LASTEXITCODE) { throw "Could not verify $tag." }
-    $release = ($json -join [Environment]::NewLine) | ConvertFrom-Json
-    if ($release.tag_name -isnot [string] -or $release.tag_name -cne $tag -or $release.draft -isnot [bool] -or $release.draft) {
-        throw "Expected the published release $tag."
-    }
-    return $release.assets
+# One authenticated REST request distinguishes a missing release (HTTP 404) from
+# query failure. Existing tags are immutable; a failed create never falls back to upload.
+function Read-Release($tag, [switch]$AllowMissing) {
+    $old = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $response = & gh api --hostname github.com --include "repos/$Repo/releases/tags/$tag" 2>&1
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $old }
+    $http = (@($response | Where-Object { $_ -is [string] }) -join "`n") -replace "`r`n", "`n"
+    $separator = $http.IndexOf("`n`n", [StringComparison]::Ordinal)
+    if ($separator -lt 0) { throw "Could not verify $tag (no HTTP response)." }
+    $status = ($http.Substring(0, $separator) -split "`n", 2)[0]
+    if ($AllowMissing -and $status -cmatch '\AHTTP/\d+(?:\.\d+)? 404(?: .*)?\z') { return $null }
+    if ($code -ne 0 -or $status -cnotmatch '\AHTTP/\d+(?:\.\d+)? 200(?: .*)?\z') { throw "Could not verify $tag." }
+    $release = $http.Substring($separator + 2) | ConvertFrom-Json
+    if ($release.tag_name -isnot [string] -or $release.tag_name -cne $tag -or
+        $release.draft -isnot [bool] -or $release.draft) { throw "Expected the published release $tag." }
+    return $release
 }
 
 function Confirm-Asset($assets, $tag, $name, [IO.FileInfo]$archive, $hashes) {
     $matchesByName = @($assets | Where-Object { $_.name -is [string] -and $_.name -ceq $name })
-    if ($matchesByName.Count -ne 1) { throw "Expected exactly one release asset: $name." }
+    if ($matchesByName.Count -ne 1) { throw "Expected exactly one release asset: $name. Use a new version if the existing tag is incomplete." }
     $asset = $matchesByName[0]
     if ($asset.state -isnot [string] -or $asset.state -cne 'uploaded' -or
         $asset.browser_download_url -isnot [string] -or $asset.browser_download_url -cne "$base/$tag/$name" -or
         ($asset.size -isnot [long] -and $asset.size -isnot [int]) -or $asset.size -le 0 -or $asset.size -ne $archive.Length) {
-        throw "Upload incomplete, wrong URL or wrong size: $name."
+        throw "Upload incomplete, wrong URL or wrong size: $name. Do not replace an existing release asset."
     }
     # The full zip is renamed for GitHub. Its original filename is the receipt key.
     $expected = $hashes[$archive.Name]
     if ($expected -isnot [string] -or $expected -cnotmatch '\A[0-9A-Fa-f]{64}\z' -or
         $asset.digest -isnot [string] -or
         ![string]::Equals($asset.digest, "sha256:$expected", [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Missing or mismatched SHA-256: $name. Check the verified package and the published engine receipt."
+        throw "Missing or mismatched SHA-256: $name. Check the verified package or retained engine receipt. Do not replace an existing release asset."
     }
     return $asset.size
 }
@@ -101,48 +110,50 @@ $engineArchive = Get-Item -LiteralPath $engineZip
 $engineHashes = $hashes
 $full = "MTG-Fabric-full-$($v.game).zip"
 
-# A rebuilt ZIP includes the new game's version.json. Only the *already live* engine
-# may use a retained local package instead; revalidate its archive bytes and receipt.
+# A rebuilt ZIP includes the new game's version.json. Only the already-live engine
+# can use a separately revalidated retained receipt and its original engine archive.
 $liveEngine = $previous.engine.version -ceq $v.engine
 if ($PublishedEngineReceipt) {
     if (!$liveEngine) { throw 'A new engine must use this build''s verified package.' }
-    $receipt = Get-Item -LiteralPath $PublishedEngineReceipt
-    if ($receipt.Name -cne 'verified.json' -or $receipt.PSIsContainer) { throw 'Expected a retained verified.json.' }
-    $engineHashes = & "$PSScriptRoot\check-package.ps1" -Dist $receipt.DirectoryName -PassThru
-    if ($engineHashes.Keys -cnotcontains $engineArchive.Name) { throw 'Retained receipt is for a different engine.' }
-    $engineArchive = Get-Item -LiteralPath (Join-Path $receipt.DirectoryName $engineArchive.Name)
-}
-# Fail before uploading game files if the currently live engine cannot be verified.
-if ($liveEngine -and !$alreadyLive) {
-    $null = Confirm-Asset (Read-ReleaseAssets $engineTag) $engineTag $engineArchive.Name $engineArchive $engineHashes
+    $retained = & "$PSScriptRoot\check-retained-engine.ps1" -Receipt $PublishedEngineReceipt -EngineVersion $v.engine
+    $engineArchive = $retained.Archive
+    $engineHashes = $retained.Hashes
 }
 
-if (!$alreadyLive) {
+# Check all existing immutable artifacts before any release creation. Absence is
+# allowed only for not-yet-live versions. Wrong/partial releases require a new version.
+$gameRelease = Read-Release $gameTag -AllowMissing:(!$alreadyLive)
+$engineRelease = Read-Release $engineTag -AllowMissing:(!$liveEngine)
+if ($gameRelease) {
+    $gameSize = Confirm-Asset $gameRelease.assets $gameTag $gameArchive.Name $gameArchive $hashes
+    $null = Confirm-Asset $gameRelease.assets $gameTag $full $fullZip $hashes
+}
+if ($engineRelease) {
+    $engineSize = Confirm-Asset $engineRelease.assets $engineTag $engineArchive.Name $engineArchive $engineHashes
+}
+
+if (!$gameRelease) {
     Write-Host "1/3 Game $($v.game) ..."
     Copy-Item -LiteralPath $fullZip.FullName -Destination (Join-Path $dist $full) -Force
-    if (Release-Exists $gameTag) {
-        Write-Host "  release exists: uploading its files again"
-        Run-Gh release upload $gameTag $gameZip (Join-Path $dist $full) --repo $Repo --clobber
-        if ($LASTEXITCODE -ne 0) { throw "Couldn't upload the game files." }
-    } else {
-        Run-Gh release create $gameTag $gameZip (Join-Path $dist $full) --repo $Repo --title "Game $($v.game)" `
-            --notes "In Settings, click Update. Older versions may show Check first on the Game row. New players: download $full, unzip, run MTG Fabric.exe."
-        if ($LASTEXITCODE -ne 0) { throw "Couldn't create the game release." }
-    }
-
+    Run-Gh release create $gameTag $gameZip (Join-Path $dist $full) --repo $Repo --title "Game $($v.game)" `
+        --notes "In Settings, click Update. Older versions may show Check first on the Game row. New players: download $full, unzip, run MTG Fabric.exe."
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create the game release. A conflicting or incomplete tag requires a new version; existing assets were not replaced.' }
+}
+if (!$engineRelease) {
     Write-Host "2/3 Engine $($v.engine) ..."
-    if ($liveEngine -or (Release-Exists $engineTag)) { Write-Host "  already published" }
-    else {
-        Run-Gh release create $engineTag $engineZip --repo $Repo --title "Engine $($v.engine)" --notes "Java runtime and Forge's card data."
-        if ($LASTEXITCODE -ne 0) { throw "Couldn't create the engine release." }
-    }
+    Run-Gh release create $engineTag $engineZip --repo $Repo --title "Engine $($v.engine)" --notes "Java runtime and Forge's card data."
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create the engine release. Existing assets were not replaced.' }
 }
 
-# Never accept a resume or write latest.json until all three remote hashes match.
-$gameAssets = Read-ReleaseAssets $gameTag
-$gameSize = Confirm-Asset $gameAssets $gameTag $gameArchive.Name $gameArchive $hashes
-$null = Confirm-Asset $gameAssets $gameTag $full $fullZip $hashes
-$engineSize = Confirm-Asset (Read-ReleaseAssets $engineTag) $engineTag $engineArchive.Name $engineArchive $engineHashes
+# Recheck all three immutable artifacts after any write, before accepting a resume
+# or touching the mutable pointer. No distribution is atomic across GitHub releases.
+if (!$gameRelease -or !$engineRelease) {
+    $gameAssets = (Read-Release $gameTag).assets
+    $gameSize = Confirm-Asset $gameAssets $gameTag $gameArchive.Name $gameArchive $hashes
+    $null = Confirm-Asset $gameAssets $gameTag $full $fullZip $hashes
+    $engineSize = Confirm-Asset (Read-Release $engineTag).assets $engineTag $engineArchive.Name $engineArchive $engineHashes
+}
+
 $latest = [ordered]@{
     game   = [ordered]@{ version = $v.game; url = "$base/$gameTag/$($gameArchive.Name)"; size = $gameSize }
     engine = [ordered]@{ version = $v.engine; url = "$base/$engineTag/$($engineArchive.Name)"; size = $engineSize }
