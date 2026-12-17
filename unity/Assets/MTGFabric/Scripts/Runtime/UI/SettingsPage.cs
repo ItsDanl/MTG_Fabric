@@ -118,6 +118,14 @@ namespace MTGFabric.UI
             UpdateRow();
 
             Section("PERSONALIZATION");
+            var badge = Ui.Round(Ui.Panel(list, "Hero badge icon", Theme.Panel));
+            Ui.Size(badge, -1, 136);
+            index.Add(badge.gameObject, CommanderHeroIconRow.Search);
+            CommanderHeroIconRow.Bind(badge.rectTransform, Preferences.HeroIconProfile,
+                () => { reset.Cancel(); RefreshResetRows(); },
+                Live == null ? scroll.viewport : null,
+                () => Live == null && !reset.Pending.HasValue && !search.isFocused && search.text.Length == 0, settingsTab);
+
             var tabletop = Ui.Round(Ui.Panel(list, "Commander tabletop", Theme.Panel));
             Ui.Size(tabletop, -1, 164);
             index.Add(tabletop.gameObject, "commander tabletop playmat backdrop background surface stone astral preview reset default focus");

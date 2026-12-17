@@ -57,6 +57,7 @@ namespace MTGFabric.UI
         ScrollRect historyScroll;
         RectTransform opponentsArea;
         RectTransform myInfoBar, myHand, myPiles;
+        CommanderHeroIcon myHeroIcon;
         BoardRows myRows;
 
         RectTransform stackContent, stackBox, gearMenu, historyPanel, myHero;
@@ -983,6 +984,7 @@ namespace MTGFabric.UI
             UpdateLibrarySleeve();
             awayBanner.Tick();
             UpdatePriorityMark();
+            UpdateHeroIcon();
             if (stackArrowsDirty)
             {
                 stackArrowsDirty = false;
@@ -1999,11 +2001,16 @@ namespace MTGFabric.UI
         //  Views: the same boards arranged three ways
         // ------------------------------------------------------------------
 
+        void UpdateHeroIcon() =>
+            myHeroIcon?.Refresh(view, session.HasLivePublicSeatView, session.Hello, session.State,
+                session.MyPlayerIds, Preferences.HeroIconProfile.Selected);
+
         void SetView(BoardView v)
         {
             view = v;
             ApplyView();
             Refresh();
+            UpdateHeroIcon();
         }
 
         void ApplyView()
@@ -3671,6 +3678,7 @@ namespace MTGFabric.UI
             else
             {
             Ui.Clear(myInfoBar);
+            myHeroIcon = null;
             PlayerInfo(myInfoBar, me, targetable);
             if (me.manaPool.Count > 0)
             {
@@ -3921,7 +3929,11 @@ namespace MTGFabric.UI
             t.rectTransform.offsetMax = new Vector2(0, -4);
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.overflowMode = TextOverflowModes.Overflow;
-            if (inlay) CommanderSeatType.Badge(t, nameOnSeat);
+            if (inlay)
+            {
+                var seatName = CommanderSeatType.Badge(t, nameOnSeat);
+                if (col == myInfoBar) myHeroIcon = new CommanderHeroIcon(t, seatName, id);
+            }
             t.raycastTarget = true; // the text itself receives the click (a GameObject can hold only one Graphic)
             Ui.Clickable(t.gameObject, () => session.ClickPlayer(id));
             // This turn's limits, as Forge's player panel has them: hand size, lands played, cards drawn.

@@ -13,6 +13,19 @@ namespace MTGFabric.Game
         internal const int DefaultFrameLimit = 0;
         internal const bool DefaultShowFps = false;
 
+        const string HeroIconKey = "commanderLocalHeroIcon";
+        static CommanderHeroIconChoice heroIcon;
+        internal static CommanderHeroIconChoice HeroIconProfile => heroIcon ??= CommanderHeroIconChoice.Open(
+            () => PlayerPrefs.HasKey(HeroIconKey) ? PlayerPrefs.GetString(HeroIconKey) : null,
+            id =>
+            {
+                if (id == null) PlayerPrefs.DeleteKey(HeroIconKey);
+                else PlayerPrefs.SetString(HeroIconKey, id);
+            },
+            PlayerPrefs.Save,
+            e => e is PlayerPrefsException || e is System.IO.IOException ||
+                e is System.UnauthorizedAccessException || e is System.Security.SecurityException);
+
         const string BackdropKey = "commanderBackdrop";
         static CommanderBackdropChoice backdrop;
         internal static CommanderBackdropChoice BackdropProfile => backdrop ??= new CommanderBackdropChoice(
