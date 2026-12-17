@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace MTGFabric.Tests
 {
-    public sealed class CommanderVisualScopeTests
+    public sealed partial class CommanderVisualScopeTests
     {
         [TestCase(BoardView.Focus, "Commander", 3, true)]
         [TestCase(BoardView.Focus, "Commander", 4, true)]
@@ -276,6 +276,25 @@ namespace MTGFabric.Tests
             MethodInfo align = typeof(TableScreen).GetMethod("SparseSupportAlignment", BindingFlags.Static | BindingFlags.NonPublic);
             Assert.That(align, Is.Not.Null);
             Assert.That(align.Invoke(null, new object[] { count, split, lands }), Is.EqualTo(expected));
+        }
+    }
+}
+
+namespace MTGFabric.Tests
+{
+    public sealed partial class CommanderVisualScopeTests
+    {
+        [TestCase(true, false, 5, false, 7, -1)]
+        [TestCase(true, true, 5, false, 7, 7)]
+        [TestCase(false, false, 5, false, 7, 7)]
+        [TestCase(true, true, 0, false, 7, -1)]
+        [TestCase(true, true, 5, true, 7, -1)]
+        [TestCase(true, true, 5, false, -1, -1)]
+        public void CommanderPriorityMarkerRequiresTheCurrentConnection(bool commander, bool fresh,
+            int turn, bool over, int priority, int expected)
+        {
+            var helper = typeof(TableScreen).GetMethod("PriorityMarkerSeat", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(helper.Invoke(null, new object[] { commander, fresh, turn, over, priority }), Is.EqualTo(expected));
         }
     }
 }
