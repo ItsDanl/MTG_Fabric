@@ -105,6 +105,11 @@ namespace MTGFabric.Game
         [Newtonsoft.Json.JsonIgnore]
         internal bool HasLivePublicSeatView => IsConnected && appliedOpenViewOnConnection && appliedBoardOnConnection;
 
+        // Paint-only: the old State and Selection remain available while rejoining, but new attachment
+        // hints must wait until this connection has applied both. Does not change replay or pacing.
+        TableHighlightFreshness tableHighlightFreshness;
+        internal bool HasFreshBoardHighlights => tableHighlightFreshness.IsReady(IsConnected);
+
         /// <summary>The connection dropped during the game, and the server gave this seat a token to come back with.</summary>
         /// <summary>Messages received but not applied yet (the table is pacing them).</summary>
         public bool HasUnread => !connection.Incoming.IsEmpty;
@@ -122,6 +127,7 @@ namespace MTGFabric.Game
             connection.Dispose();
             connection = newConnection;
             appliedOpenViewOnConnection = appliedBoardOnConnection = false;
+            tableHighlightFreshness.Reset();
             FatalError = null;
             AddHistory("[connection] reconnected");
         }
@@ -250,6 +256,7 @@ namespace MTGFabric.Game
                     }
                     State = s;
                     appliedBoardOnConnection = true;
+                    tableHighlightFreshness.ObserveState();
                     // History = what was played: every spell or ability the first time it appears on the stack.
                     foreach (var item in s.stack)
                         if (seenStackIds.Add(item.id))
@@ -288,6 +295,7 @@ namespace MTGFabric.Game
                     break;
                 case SelectionMessage sel:
                     Selection = sel;
+                    tableHighlightFreshness.ObserveSelection();
                     break;
                 case RequestMessage r:
                     PendingRequest = r;
@@ -624,6 +632,16 @@ namespace MTGFabric.Game
     }
 
     public enum CardHighlight { None, Playable, AutoTap, Selectable, Chosen }
+
+    // Only observed when GameSession applies one of these messages, not when it merely reaches the queue.
+    internal struct TableHighlightFreshness
+    {
+        bool hasState, hasSelection;
+        internal bool IsReady(bool connected) => connected && hasState && hasSelection;
+        internal void ObserveState() => hasState = true;
+        internal void ObserveSelection() => hasSelection = true;
+        internal void Reset() => this = default;
+    }
 
     /// <summary>
     /// Lets the table slow the game down at big moments. <see cref="Before"/> sees the state about to be applied (the

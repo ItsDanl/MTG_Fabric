@@ -749,6 +749,19 @@ namespace MTGFabric.UI
             return (arrow + hidden + cue, focusCommander ? 2 : 6, focusCommander && count == 0);
         }
 
+        static (int legal, bool marked) AddBoardPageAttachmentCues(int start, int end, int legal, bool marked,
+            Dictionary<int, (int legal, bool marked)> attachments)
+        {
+            if (attachments != null)
+                foreach (var cue in attachments)
+                    if (cue.Key >= start && cue.Key < end)
+                    {
+                        legal += cue.Value.legal;
+                        marked |= cue.Value.marked;
+                    }
+            return (legal, marked);
+        }
+
         sealed class BoardBand
         {
             const float Gap = 2, ButtonWidth = 42;
@@ -761,7 +774,8 @@ namespace MTGFabric.UI
             float stride;
             List<List<CardState>> piles;
             GameSession session;
-            bool paging, focusCommander;
+            bool paging, focusCommander, attachmentHostInteractive;
+            Dictionary<int, (int legal, bool marked)> attachmentCues;
 
             public BoardBand(RectTransform parent, string name, System.Action redraw)
             {
@@ -778,7 +792,13 @@ namespace MTGFabric.UI
 
             Button MakeButton(int edge, string name, int direction)
             {
-                var button = Ui.Button(Area, "", () => { Move(first + direction * visible); UpdateVisibility(); redraw(); }, 16, name);
+                var button = Ui.Button(Area, "", () =>
+                {
+                    Move(first + direction * visible);
+                    RefreshPageLabels();
+                    UpdateVisibility();
+                    redraw();
+                }, 16, name);
                 var rt = (RectTransform)button.transform;
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(edge, 0.5f);
                 rt.anchoredPosition = Vector2.zero;
@@ -787,11 +807,13 @@ namespace MTGFabric.UI
             }
 
             public float Fit(List<List<CardState>> groups, float min, float max, TextAnchor alignment,
-                bool bottom, GameSession game, bool focusCommander, TextAnchor? unpagedAlignment = null)
+                bool bottom, GameSession game, bool focusCommander, bool hostInteractive, TextAnchor? unpagedAlignment = null)
             {
                 piles = groups;
                 session = game;
                 this.focusCommander = focusCommander;
+                attachmentHostInteractive = hostInteractive;
+                attachmentCues?.Clear();
                 float width = Area.rect.width, height = Area.rect.height;
                 float scale = Mathf.Max(min, Mathf.Min(max, height / CardWidget.BaseHeight));
                 while (true)
@@ -821,6 +843,8 @@ namespace MTGFabric.UI
                     visible = Mathf.Max(1, Mathf.FloorToInt((width - ButtonWidth * 2 + Gap) / stride));
                     viewport.sizeDelta = new Vector2(visible * stride - Gap - width, 0);
                     Move(first);
+                    // Focus labels wait for the actual tucked cards to be placed under their host slots.
+                    if (!focusCommander) RefreshPageLabels();
                 }
                 else first = 0;
                 return scale;
@@ -831,6 +855,34 @@ namespace MTGFabric.UI
                 first = Mathf.Clamp(start, 0, columns - visible);
                 Content.offsetMin = new Vector2(-first * stride, 0);
                 Content.offsetMax = new Vector2((columns - visible - first) * stride, 0);
+            }
+
+            public void NoteAttachmentCue(RectTransform hostSlot, CardHighlight highlight)
+            {
+                // A paged host intentionally has no raycasts. Validate its live seat and exact grid slot,
+                // not the mask/CanvasGroup that keeps the off-page widget out of the way.
+                if (!paging || !focusCommander || !attachmentHostInteractive || !hostSlot.gameObject.activeInHierarchy) return;
+                int slot = hostSlot.GetSiblingIndex();
+                if (slot >= piles.Count || !hostSlot.TryGetComponent<CardWidget>(out var host) ||
+                    !ReferenceEquals(host.Card, piles[slot][0])) return;
+
+                attachmentCues ??= new Dictionary<int, (int legal, bool marked)>();
+                attachmentCues.TryGetValue(slot, out var cue);
+                if (highlight == CardHighlight.Selectable) cue.legal++;
+                else cue.marked = true;
+                attachmentCues[slot] = cue;
+            }
+
+            public void ClearAttachmentCues()
+            {
+                if (attachmentCues == null || attachmentCues.Count == 0) return;
+                attachmentCues.Clear();
+                RefreshPageLabels();
+            }
+
+            public void RefreshPageLabels()
+            {
+                if (!paging) return;
                 Label(previous, "<", 0, first * rows);
                 Label(next, ">", (first + visible) * rows, piles.Count);
             }
@@ -848,6 +900,9 @@ namespace MTGFabric.UI
                         if (highlight == CardHighlight.Selectable) legal++;
                         else if (highlight != CardHighlight.None || session.CombatNote(c.id) != null) marked = true;
                     }
+                if (attachmentCues?.Count > 0 && session.HasFreshBoardHighlights &&
+                    AttachmentPageCuesAllowed(session.State, session.Me, session.GameOver))
+                    (legal, marked) = AddBoardPageAttachmentCues(start, end, legal, marked, attachmentCues);
                 var label = button.GetComponentInChildren<TMP_Text>();
                 label.enableAutoSizing = true;
                 label.fontSizeMin = 11;
@@ -983,6 +1038,9 @@ namespace MTGFabric.UI
             UpdatePlaymat();
             UpdateLibrarySleeve();
             awayBanner.Tick();
+            // The socket can close before a paced queue triggers Session.Changed.
+            if (pageAttachmentHighlights.Count > 0 && !CanPaintPageAttachmentCues)
+                ClearPageAttachmentCues();
             UpdatePriorityMark();
             UpdateHeroIcon();
             if (stackArrowsDirty)
@@ -2274,7 +2332,7 @@ namespace MTGFabric.UI
                 var supportAlignment = groups.Count > 0 && (band == r.Lands || band == r.Other)
                     ? SparseSupportAlignment(sparseSupport, splitSupport, band == r.Lands) : null;
                 float scale = band.Fit(groups, minimum, limit, align, bottom, session,
-                    view == BoardView.Focus && CommanderSeats, supportAlignment);
+                    view == BoardView.Focus && CommanderSeats, !p.lost, supportAlignment);
                 foreach (var group in groups)
                 {
                     var w = PlacePile(band.Content, group, scale, mine);
@@ -5181,8 +5239,38 @@ namespace MTGFabric.UI
         bool Tucked(CardState c) =>
             c.attachedToId.HasValue && session.State.players.Any(p => p.battlefield.Any(h => h.id == c.attachedToId.Value));
 
+        readonly Dictionary<int, CardHighlight> pageAttachmentHighlights = new Dictionary<int, CardHighlight>();
+
+        static bool AttachmentPageCuesAllowed(StateMessage state, PlayerState local, GameOverMessage ended) =>
+            state?.gameOver == false && local != null && !local.lost && ended == null;
+
+        bool CanPaintPageAttachmentCues => session.HasFreshBoardHighlights &&
+            AttachmentPageCuesAllowed(session.State, session.Me, session.GameOver);
+
+        void ClearPageAttachmentCues()
+        {
+            pageAttachmentHighlights.Clear();
+            foreach (var band in boardBands.Values) band.ClearAttachmentCues();
+        }
+
+        static void SetPageAttachmentHighlight(Dictionary<int, CardHighlight> cues, CardState card, int hostId, CardHighlight highlight)
+        {
+            if (card == null) return;
+            if (card.id <= 0 || hostId <= 0 || card.id == hostId || card.attachedToId != hostId ||
+                card.faceDown || card.peek || card.ownerId < 0 || card.controllerId < 0 ||
+                string.IsNullOrWhiteSpace(card.name) || string.IsNullOrWhiteSpace(card.typeLine) ||
+                string.Equals(card.name.Trim(), "Face-down card", System.StringComparison.OrdinalIgnoreCase) ||
+                highlight == CardHighlight.None)
+                cues.Remove(card.id);
+            else cues[card.id] = highlight;
+        }
+
         void PlaceAttachments(StateMessage s)
         {
+            bool focusPages = view == BoardView.Focus && CommanderSeats;
+            bool cuePages = focusPages && CanPaintPageAttachmentCues;
+            if (!cuePages && pageAttachmentHighlights.Count > 0) ClearPageAttachmentCues();
+            else pageAttachmentHighlights.Clear();
             foreach (var host in s.players.SelectMany(p => p.battlefield))
             {
                 if (!cardAnchors.TryGetValue(host.id, out var hostCell) || hostCell == null) continue;
@@ -5192,17 +5280,19 @@ namespace MTGFabric.UI
                 for (int k = 0; k < attached.Count; k++)
                 {
                     // A child of the host's cell (not its visuals, which rebuild): drawn first, so behind the host.
-                    var w = pool.Get(attached[k].id, hostCell);
+                    var card = attached[k];
+                    var highlight = session.HighlightFor(card.id);
+                    var w = pool.Get(card.id, hostCell);
                     HandCard.Detach(w);
                     BattlefieldDrag.Detach(w);
-                    w.Bind(attached[k], session.HighlightFor(attached[k].id), scale,
-                        battlefield: true, commanderSeats: CommanderSeats);
+                    w.Bind(card, highlight, scale, battlefield: true, commanderSeats: CommanderSeats);
                     var rt = (RectTransform)w.transform;
                     rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                     rt.sizeDelta = hostCell.sizeDelta;
                     rt.anchoredPosition = new Vector2(6 + 6 * k, (22 + 16 * k) * scale);
                     rt.SetAsFirstSibling();
-                    cardAnchors[attached[k].id] = rt;
+                    cardAnchors[card.id] = rt;
+                    if (cuePages) SetPageAttachmentHighlight(pageAttachmentHighlights, card, host.id, highlight);
                 }
                 if (attached.Count > 0) AttachmentTags(hostCell, attached, scale);
                 else // an aura or equipment left: its tag goes (on the host's body, or in its cell from before)
@@ -5212,6 +5302,19 @@ namespace MTGFabric.UI
                     if (hostCell.Find("Attachment tags") is Transform gone) Object.Destroy(gone.gameObject);
                 }
             }
+            if (!focusPages) return;
+
+            // Route cues via the final rendered hierarchy (including cross-seat and nested attachments).
+            // No new grid entries: +N still counts independent battlefield cards only.
+            foreach (var cue in pageAttachmentHighlights)
+                for (var slot = cardAnchors[cue.Key]; slot != null && slot.parent != null; slot = slot.parent as RectTransform)
+                    if (boardBands.TryGetValue(slot.parent, out var band))
+                    {
+                        band.NoteAttachmentCue(slot, cue.Value);
+                        break;
+                    }
+
+            foreach (var band in boardBands.Values) band.RefreshPageLabels();
         }
 
         /// <summary>

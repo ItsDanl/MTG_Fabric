@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using System.Reflection;
+using MTGFabric.Game;
+using MTGFabric.Protocol;
 using MTGFabric.UI;
 using NUnit.Framework;
 using UnityEngine;
@@ -60,6 +63,132 @@ namespace MTGFabric.Tests
             Assert.That(label, Is.Not.Null);
             Assert.That(label.Invoke(null, new object[] { focus, arrow, count, legal, marked }),
                 Is.EqualTo((expected, focus ? 2 : 6, dim)));
+        }
+
+        [Test]
+        public void TuckedPagerCueTracksUniqueFaceUpHighlightedIdsOnly()
+        {
+            var set = typeof(TableScreen).GetMethod("SetPageAttachmentHighlight", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(set, Is.Not.Null);
+            var cues = new Dictionary<int, CardHighlight>();
+            void Put(int id, bool faceDown, CardHighlight highlight) =>
+                set.Invoke(null, new object[] { cues, new CardState {
+                    id = id, faceDown = faceDown, attachedToId = 50, name = "Test Aura", typeLine = "Enchantment — Aura",
+                    controllerId = 1, ownerId = 2
+                }, 50, highlight });
+
+            Put(20, false, CardHighlight.Selectable);
+            Put(20, false, CardHighlight.Selectable);
+            Put(21, false, CardHighlight.Chosen);
+            Put(22, true, CardHighlight.Selectable);
+            Put(23, false, CardHighlight.None);
+            Assert.That(cues.Count, Is.EqualTo(2));
+            Assert.That(cues[20], Is.EqualTo(CardHighlight.Selectable));
+            Assert.That(cues[21], Is.EqualTo(CardHighlight.Chosen));
+            Put(20, true, CardHighlight.Selectable);
+            Put(21, false, CardHighlight.None);
+            Assert.That(cues, Is.Empty);
+        }
+
+        [Test]
+        public void AttachmentHighlightsWaitForBothAppliedMessagesOnTheCurrentConnection()
+        {
+            const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(GameSession).Assembly.GetType("MTGFabric.Game.TableHighlightFreshness", true);
+            var tracker = System.Activator.CreateInstance(type);
+            bool Ready(bool connected) => (bool)type.GetMethod("IsReady", members).Invoke(tracker, new object[] { connected });
+            void Observe(string method) => type.GetMethod(method, members).Invoke(tracker, null);
+
+            Assert.That(Ready(true), Is.False);
+            Observe("ObserveState");
+            Assert.That(Ready(true), Is.False, "board before a selection");
+            Observe("ObserveSelection");
+            Assert.That(Ready(true), Is.True);
+            Assert.That(Ready(false), Is.False, "disconnected with old board and selection");
+            Observe("Reset");
+            Assert.That(Ready(true), Is.False, "connected before replay");
+            Observe("ObserveSelection");
+            Assert.That(Ready(true), Is.False, "a replayed selection alone cannot bless the old board");
+            Observe("ObserveState");
+            Assert.That(Ready(true), Is.True);
+        }
+
+        [TestCase(false, false, true, false, false, false)]
+        [TestCase(true, false, false, false, false, false)]
+        [TestCase(true, false, true, true, false, false)]
+        [TestCase(true, true, true, false, false, false)]
+        [TestCase(true, false, true, false, true, false)]
+        [TestCase(true, false, true, false, false, true)]
+        public void AttachmentHintsRequireAnActiveBoardAndLocalSeat(
+            bool state, bool stateEnded, bool local, bool lost, bool endMessage, bool expected)
+        {
+            var allowed = typeof(TableScreen).GetMethod("AttachmentPageCuesAllowed", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(allowed.Invoke(null, new object[] {
+                state ? new StateMessage { gameOver = stateEnded } : null,
+                local ? new PlayerState { lost = lost } : null,
+                endMessage ? new GameOverMessage() : null
+            }), Is.EqualTo(expected));
+        }
+
+        [TestCase("null")]
+        [TestCase("missing-id")]
+        [TestCase("negative-id")]
+        [TestCase("missing-host")]
+        [TestCase("invalid-host")]
+        [TestCase("different-host")]
+        [TestCase("self")]
+        [TestCase("face-down")]
+        [TestCase("private-peek")]
+        [TestCase("blank-name")]
+        [TestCase("missing-name")]
+        [TestCase("placeholder")]
+        [TestCase("missing-type")]
+        [TestCase("missing-owner")]
+        [TestCase("missing-controller")]
+        public void SyntheticIncompleteOrPrivateAttachmentsNeverCreateAHint(string invalid)
+        {
+            var set = typeof(TableScreen).GetMethod("SetPageAttachmentHighlight", BindingFlags.Static | BindingFlags.NonPublic);
+            var cues = new Dictionary<int, CardHighlight>();
+            int hostId = 50;
+            var card = new CardState { id = 20, attachedToId = hostId, name = "Test Aura", typeLine = "Enchantment — Aura",
+                controllerId = 1, ownerId = 2 };
+            switch (invalid)
+            {
+                case "null": card = null; break;
+                case "missing-id": card.id = 0; break;
+                case "negative-id": card.id = -1; break;
+                case "missing-host": card.attachedToId = null; break;
+                case "invalid-host": card.attachedToId = hostId = 0; break;
+                case "different-host": card.attachedToId = 51; break;
+                case "self": card.attachedToId = hostId = card.id; break;
+                case "face-down": card.faceDown = true; break;
+                case "private-peek": card.peek = true; card.back = new CardState { name = "Do not read" }; break;
+                case "blank-name": card.name = " "; break;
+                case "missing-name": card.name = null; break;
+                case "placeholder": card.name = "Face-down card"; break;
+                case "missing-type": card.typeLine = null; break;
+                case "missing-owner": card.ownerId = -1; break;
+                case "missing-controller": card.controllerId = -1; break;
+            }
+            set.Invoke(null, new object[] { cues, card, hostId, CardHighlight.Selectable });
+            Assert.That(cues, Is.Empty);
+        }
+
+        [TestCase(0, 1, true, 1, false, 2, false)]  // one legal pile member + one offscreen legal attachment
+        [TestCase(2, 3, true, 0, false, 0, true)]   // mark only on the other edge; middle slot stays uncounted
+        [TestCase(1, 3, true, 0, false, 1, true)]   // moving the page makes a different host contribute
+        [TestCase(3, 3, true, 0, false, 0, false)]  // final edge unavailable
+        [TestCase(4, 3, true, 0, false, 0, false)]  // partial final column (no hidden slots)
+        [TestCase(0, 1, false, 1, false, 1, false)] // baseline without attachment cues
+        [TestCase(2, 3, false, 0, true, 0, true)]  // existing mark survives
+        public void TuckedPagerCuesFollowTheHostRange(int start, int end, bool focus,
+            int baseLegal, bool baseMarked, int legal, bool marked)
+        {
+            var merge = typeof(TableScreen).GetMethod("AddBoardPageAttachmentCues", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(merge, Is.Not.Null);
+            var cues = new Dictionary<int, (int legal, bool marked)> { [0] = (1, false), [1] = (1, false), [2] = (0, true) };
+            Assert.That(merge.Invoke(null, new object[] { start, end, baseLegal, baseMarked, focus ? cues : null }),
+                Is.EqualTo((legal, marked)));
         }
 
         [TestCase(0, 2)]
