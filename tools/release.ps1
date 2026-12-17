@@ -5,11 +5,18 @@ param(
     [switch]$Interactive,
     [ValidatePattern('^[0-9]{8}-[0-9]{6}-[0-9]+$')][string]$Resume,
     [string]$Unity = $env:MTGFABRIC_UNITY,
-    [string]$PublishedEngineReceipt
+    [string]$PublishedEngineReceipt,
+    [switch]$CommanderLocal
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+if ($CommanderLocal) {
+    if ($Publish -or $Interactive -or $Resume -or $PublishedEngineReceipt) {
+        throw '-CommanderLocal is a fresh local build only. Publication requires separate multiplayer and release verification.'
+    }
+    Write-Warning 'Use an authorized disposable graphical Windows profile. This preset does not isolate the processes or verify online multiplayer.'
+}
 if ($Interactive -and !$Resume -and (Test-Path 'dist\releases')) {
     $recent = Get-ChildItem -LiteralPath 'dist\releases' -Directory |
         Where-Object { $_.Name -match '^\d{8}-\d{6}-\d+$' -and (Test-Path -LiteralPath "$($_.FullName)\verified.json") } |
@@ -25,11 +32,14 @@ $run = if ($Resume) { $Resume } else { [DateTime]::UtcNow.ToString('yyyyMMdd-HHm
 $dist = Join-Path $root "dist\releases\$run"
 $logs = Join-Path $root "build\release\$run"
 
-function Invoke-UnityStep([string]$Name, [string]$Options) {
+function Invoke-UnityStep([string]$Name, [string]$Options, [switch]$Windowed) {
     Write-Host "Running $Name ... See $logs\$Name.log"
-    $arguments = "-batchmode -projectPath ""$root\unity"" -logFile ""$logs\$Name.log"" $Options"
-    $process = Start-Process -WindowStyle Hidden -FilePath $Unity -ArgumentList $arguments -PassThru
-    if (!$process.WaitForExit(1200000)) { throw "$Name timed out. Check Unity PID $($process.Id) and $logs\$Name.log." }
+    $arguments = "-projectPath ""$root\unity"" -logFile ""$logs\$Name.log"" $Options"
+    if (!$Windowed) { $arguments = "-batchmode $arguments" }
+    $style = if ($Windowed) { 'Normal' } else { 'Hidden' }
+    $timeoutMs = if ($Windowed) { 1800000 } else { 1200000 }
+    $process = Start-Process -WindowStyle $style -FilePath $Unity -ArgumentList $arguments -PassThru
+    if (!$process.WaitForExit($timeoutMs)) { throw "$Name timed out. Check Unity PID $($process.Id) and $logs\$Name.log." }
     if ($process.ExitCode -ne 0) { throw "$Name failed ($($process.ExitCode)). Close Unity if open. See $logs\$Name.log" }
 }
 
@@ -60,7 +70,17 @@ try {
         $env:MTGFABRIC_SCREENSHOTS = ''
         & "$PSScriptRoot\build-bridge.ps1"
         Invoke-UnityTests EditMode
-        Invoke-UnityTests PlayMode '-testFilter "SagittarsCanBlockTwice;FloatingManaAndIntruderAlarm;LongDecisionKeepsBothAnswersCompact;AttacksAndBlocksThroughTheUi"'
+        if ($CommanderLocal) {
+            . "$PSScriptRoot\commander-release-plan.ps1"
+            $plan = Get-CommanderReleasePlan -LogDirectory $logs
+            Write-Host 'Commander local PlayMode uses a graphical editor. It is not an isolation or four-human check.'
+            if (Test-Path -LiteralPath $plan.ResultPath) { throw 'Commander local PlayMode results already exist.' }
+            Invoke-UnityStep $plan.Step $plan.Options -Windowed
+            Assert-CommanderReleaseResults -Plan $plan -Results ([xml](Get-Content -LiteralPath $plan.ResultPath -Raw))
+            Write-Host "Commander local PlayMode passed ($($plan.Cases.Count); four seats are one local player plus three bots)."
+        } else {
+            Invoke-UnityTests PlayMode '-testFilter "SagittarsCanBlockTwice;FloatingManaAndIntruderAlarm;LongDecisionKeepsBothAnswersCompact;AttacksAndBlocksThroughTheUi"'
+        }
         Invoke-UnityStep Windows '-quit -executeMethod MTGFabric.EditorTools.BuildWindows.Run'
         if (!(Select-String -SimpleMatch '[MTG Fabric] Build Succeeded' -Path "$logs\Windows.log" -Quiet)) { throw 'No successful Windows build recorded.' }
         & "$PSScriptRoot\package-windows.ps1" -RunId $run
