@@ -1044,7 +1044,7 @@ namespace MTGFabric.UI
             UpdateLibrarySleeve();
             awayBanner.Tick();
             if (commanderLifePaint.HasBaseline && !commanderLifePaint.Matches(
-                session.Hello, LiveCommanderLifeBoard(session.State), this.view, commanderLifePaint.Generation))
+                session.Hello, CommanderLifeBoardRevision(session.State), this.view, commanderLifePaint.Generation))
                 ClearCommanderLifePaint();
             // The socket can close before a paced queue triggers Session.Changed.
             if (pageAttachmentHighlights.Count > 0 && !CanPaintPageAttachmentCues)
@@ -3547,21 +3547,23 @@ namespace MTGFabric.UI
             readonly List<int> staleSeats = new List<int>();
             System.WeakReference<HelloMessage> connection;
             int wireSeat;
+            long boardRevision;
             BoardView boardView;
             internal bool HasBaseline => connection != null;
             internal int Generation { get; private set; }
 
-            internal bool Matches(HelloMessage hello, bool live, BoardView currentView, int generation) =>
-                live && hello != null && hello.seat == wireSeat && currentView == boardView && generation == Generation &&
-                connection != null && connection.TryGetTarget(out var before) && ReferenceEquals(before, hello);
+            internal bool Matches(HelloMessage hello, long? revision, BoardView currentView, int generation) =>
+                revision == boardRevision && hello != null && hello.seat == wireSeat && currentView == boardView &&
+                generation == Generation && connection != null && connection.TryGetTarget(out var before) && ReferenceEquals(before, hello);
 
-            internal bool Observe(HelloMessage hello, bool live, BoardView currentView)
+            internal bool Observe(HelloMessage hello, long? revision, BoardView currentView)
             {
-                if (Matches(hello, live, currentView, Generation)) return true;
+                if (Matches(hello, revision, currentView, Generation)) return true;
                 Forget();
-                if (live && hello != null)
+                if (revision.HasValue && hello != null)
                 {
                     wireSeat = hello.seat;
+                    boardRevision = revision.Value;
                     boardView = currentView;
                     connection = new System.WeakReference<HelloMessage>(hello);
                 }
@@ -3600,14 +3602,13 @@ namespace MTGFabric.UI
             }
         }
 
-        bool LiveCommanderLifeBoard(StateMessage state) =>
-            !lifePaintDisposed && CommanderSeats && session.HasLivePublicSeatView &&
-            state?.gameOver == false && session.GameOver == null;
+        long? CommanderLifeBoardRevision(StateMessage state) =>
+            !lifePaintDisposed && CommanderSeats && state?.gameOver == false && session.GameOver == null
+                ? session.LifeBoardViewRevision : null;
 
         bool ObserveCommanderLifeBoard(StateMessage state)
         {
-            bool live = LiveCommanderLifeBoard(state);
-            bool same = commanderLifePaint.Observe(session.Hello, live, view);
+            bool same = commanderLifePaint.Observe(session.Hello, CommanderLifeBoardRevision(state), view);
             if (same) commanderLifePaint.PruneCues(state.players);
             else ClearCommanderLifeVisuals();
             return same;
@@ -3662,7 +3663,7 @@ namespace MTGFabric.UI
             var runs = commander ? commanderLifeRuns : lifeRuns;
             int generation = commanderLifePaint.Generation;
             bool MayShow() => commander
-                ? commanderLifePaint.Matches(session.Hello, LiveCommanderLifeBoard(session.State), view, generation)
+                ? commanderLifePaint.Matches(session.Hello, CommanderLifeBoardRevision(session.State), view, generation)
                 : !CommanderSeats;
             foreach (var p in s.players)
             {

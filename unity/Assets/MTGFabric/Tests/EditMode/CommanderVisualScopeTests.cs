@@ -21,9 +21,10 @@ namespace MTGFabric.Tests
             var matches = type.GetMethod("Matches", instance);
             var forget = type.GetMethod("Forget", instance);
             int Generation() => (int)type.GetProperty("Generation", instance).GetValue(paint);
-            bool Observe(HelloMessage hello, bool live) => (bool)observe.Invoke(paint, new object[] { hello, live, BoardView.Focus });
+            bool Observe(HelloMessage hello, bool live) =>
+                (bool)observe.Invoke(paint, new object[] { hello, live ? 1L : (long?)null, BoardView.Focus });
             bool Captured(HelloMessage hello, bool live, int stamp) =>
-                (bool)matches.Invoke(paint, new object[] { hello, live, BoardView.Focus, stamp });
+                (bool)matches.Invoke(paint, new object[] { hello, live ? 1L : (long?)null, BoardView.Focus, stamp });
             var initial = new HelloMessage { gameId = "same", seat = 1 };
             var rejoined = new HelloMessage { gameId = "same", seat = 1 };
 
@@ -87,7 +88,7 @@ namespace MTGFabric.Tests
             var paint = System.Activator.CreateInstance(type, nonPublic: true);
             var player = new PlayerState { id = 5, life = 37 };
             object Call(string method, params object[] args) => type.GetMethod(method, instance).Invoke(paint, args);
-            Call("Observe", new HelloMessage { seat = 1 }, true, BoardView.Focus);
+            Call("Observe", new HelloMessage { seat = 1 }, 1L, BoardView.Focus);
             var token = Call("QueueCue", player.id, 37);
             switch (change)
             {
@@ -115,21 +116,72 @@ namespace MTGFabric.Tests
             object Call(string fn, params object[] args) => type.GetMethod(fn, instance).Invoke(paint, args);
             int Generation() => (int)type.GetProperty("Generation", instance).GetValue(paint);
             var badge = typeof(TableScreen).GetMethod("LifeBadgeValue", BindingFlags.Static | BindingFlags.NonPublic);
-            Call("Observe", hello, true, first);
+            Call("Observe", hello, 1L, first);
             var old = Call("QueueCue", player.id, player.life);
             int firstGeneration = Generation();
 
-            Assert.That(Call("Matches", hello, true, second, firstGeneration), Is.False, "before the new view refreshes");
-            Assert.That(Call("Observe", hello, true, second), Is.False);
+            Assert.That(Call("Matches", hello, 1L, second, firstGeneration), Is.False, "before the new view refreshes");
+            Assert.That(Call("Observe", hello, 1L, second), Is.False);
             Assert.That(Call("ConsumeCue", player.id, old, player), Is.False);
-            Assert.That(Call("Observe", hello, true, second), Is.True, "genuine changes in the new view still animate");
-            Assert.That(Call("Observe", hello, true, first), Is.False);
-            Assert.That(Call("Matches", hello, true, first, firstGeneration), Is.False, "returning to the old view cannot revive the timer");
+            Assert.That(Call("Observe", hello, 1L, second), Is.True, "genuine changes in the new view still animate");
+            Assert.That(Call("Observe", hello, 1L, first), Is.False);
+            Assert.That(Call("Matches", hello, 1L, first, firstGeneration), Is.False, "returning to the old view cannot revive the timer");
 
             Assert.That(badge.Invoke(null, new object[] { true, player.life, 40 }), Is.EqualTo(37));
             player.lost = true; // same authoritative number, so a cached badge need not rebuild
             Assert.That(badge.Invoke(null, new object[] { true, player.life, 40 }), Is.EqualTo(37));
             Assert.That(badge.Invoke(null, new object[] { false, player.life, 40 }), Is.EqualTo(40), "non-Commander still uses its old presentation");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CommanderLifeAppliedViewRevisionRetiresOldFxEvenWithIdenticalNumericIds(bool atomic)
+        {
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var stampType = typeof(GameSession).Assembly.GetType("MTGFabric.Game.AppliedLifeBoardView", true);
+            var stamp = System.Activator.CreateInstance(stampType);
+            void Apply(string name) => stampType.GetMethod(name, instance).Invoke(stamp, null);
+            long? Revision(bool live) =>
+                (long?)stampType.GetMethod("Revision", instance).Invoke(stamp, new object[] { live });
+
+            var paintType = typeof(TableScreen).GetNestedType("CommanderLifePaint", BindingFlags.NonPublic);
+            var paint = System.Activator.CreateInstance(paintType, nonPublic: true);
+            object Paint(string method, params object[] args) => paintType.GetMethod(method, instance).Invoke(paint, args);
+            int Generation() => (int)paintType.GetProperty("Generation", instance).GetValue(paint);
+            var sameHello = new HelloMessage { seat = 1 };
+            var samePlayer = new PlayerState { id = 0, life = 37 };
+            bool Observe() => (bool)Paint("Observe", sameHello, Revision(true), BoardView.Focus);
+            bool Current(int generation) => (bool)Paint("Matches", sameHello, Revision(true), BoardView.Focus, generation);
+
+            Apply("ObserveState");
+            Assert.That(Revision(true), Is.Null, "a board before OpenView does not pair it");
+            Apply("ObserveOpenView");
+            Assert.That(Revision(true), Is.Null, "the old board is still visible");
+            Apply("ObserveState");
+            long? initial = Revision(true);
+            Assert.That(initial, Is.Not.Null);
+            Assert.That(Observe(), Is.False, "initial board silently establishes the baseline");
+            Assert.That(Observe(), Is.True, "same applied view, no redundant restart");
+            Assert.That(Revision(false), Is.Null, "disconnect cannot authorize a previous pair");
+            int oldGeneration = Generation();
+            var old = Paint("QueueCue", samePlayer.id, samePlayer.life);
+
+            Apply("ObserveOpenView");
+            Assert.That(Revision(true), Is.Null, "an applied OpenView invalidates the old revision without a new board");
+            if (!atomic)
+            {
+                Assert.That(Current(oldGeneration), Is.False);
+                Assert.That(Observe(), Is.False, "wait silently if pacing has not applied a state");
+            }
+            Apply("ObserveState");
+            Assert.That(Revision(true), Is.Not.EqualTo(initial));
+            Assert.That(Current(oldGeneration), Is.False, "a same-pump new pair is still a different view");
+            Assert.That(Observe(), Is.False, "new board seeds silently despite identical Hello, view and player ID");
+            Assert.That(Paint("ConsumeCue", samePlayer.id, old, samePlayer), Is.False);
+            Apply("ObserveState");
+            Assert.That(Observe(), Is.True, "subsequent state in the new view can decorate");
+            var current = Paint("QueueCue", samePlayer.id, samePlayer.life);
+            Assert.That(Paint("ConsumeCue", samePlayer.id, current, samePlayer), Is.True);
         }
 
         [TestCase(BoardView.Focus, "Commander", 3, true)]

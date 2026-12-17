@@ -105,6 +105,11 @@ namespace MTGFabric.Game
         [Newtonsoft.Json.JsonIgnore]
         internal bool HasLivePublicSeatView => IsConnected && appliedOpenViewOnConnection && appliedBoardOnConnection;
 
+        // Life FX only: Forge can open a new board on the same socket/seat with reused numeric IDs.
+        AppliedLifeBoardView lifeBoardView;
+        [Newtonsoft.Json.JsonIgnore]
+        internal long? LifeBoardViewRevision => lifeBoardView.Revision(HasLivePublicSeatView);
+
         // Paint-only: the old State and Selection remain available while rejoining, but new attachment
         // hints must wait until this connection has applied both. Does not change replay or pacing.
         TableHighlightFreshness tableHighlightFreshness;
@@ -242,6 +247,7 @@ namespace MTGFabric.Game
                     MyPlayerIds.Clear();
                     foreach (int id in ov.myPlayerIds) MyPlayerIds.Add(id);
                     appliedOpenViewOnConnection = true;
+                    lifeBoardView.ObserveOpenView();
                     // The player's settings for this game (Settings page): yields, opponent speed, auto-pass.
                     SendYieldOptions();
                     Send(ProtocolParser.Action("setPacing", o => o["readTimeMs"] = Preferences.ReadTimeMs));
@@ -256,6 +262,7 @@ namespace MTGFabric.Game
                     }
                     State = s;
                     appliedBoardOnConnection = true;
+                    lifeBoardView.ObserveState();
                     tableHighlightFreshness.ObserveState();
                     // History = what was played: every spell or ability the first time it appears on the stack.
                     foreach (var item in s.stack)
@@ -632,6 +639,16 @@ namespace MTGFabric.Game
     }
 
     public enum CardHighlight { None, Playable, AutoTap, Selectable, Chosen }
+
+    // Ordered applied-message stamp, not a wire game ID. An OpenView invalidates the old paired board
+    // immediately, even if the IDs did not change. Only a subsequently applied State pairs it again.
+    internal struct AppliedLifeBoardView
+    {
+        long opened, paired;
+        internal void ObserveOpenView() => opened++;
+        internal void ObserveState() => paired = opened;
+        internal long? Revision(bool live) => live && opened > 0 && paired == opened ? opened : (long?)null;
+    }
 
     // Only observed when GameSession applies one of these messages, not when it merely reaches the queue.
     internal struct TableHighlightFreshness
