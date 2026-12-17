@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -108,9 +109,11 @@ namespace MTGFabric.Engine
             }
             catch (Exception e)
             {
-                // Typically: java.exe not found (Win32Exception).
-                Fail("Could not start Java (" + settings.JavaExecutable + "): " + e.Message +
-                     "\nInstall a JDK 17+ and set JAVA_HOME, or set MTGFABRIC_JAVA to java.exe.");
+                // The OS exception and executable can contain private launch paths. Keep only a numeric OS code.
+                string summary = e is Win32Exception win32
+                    ? "Could not start Java (system error " + win32.NativeErrorCode + ")."
+                    : "Could not start Java.";
+                Fail(summary + "\nCheck that Java can run. Install a JDK 17+ and set JAVA_HOME, or set MTGFABRIC_JAVA to the Java executable.");
                 process = null;
             }
         }
