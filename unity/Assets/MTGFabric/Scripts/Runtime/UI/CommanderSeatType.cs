@@ -26,7 +26,7 @@ namespace MTGFabric.UI
                  .Replace('\v', ' ').Replace('\f', ' ').Replace('\u0085', ' ')
                  .Replace('\u2028', ' ').Replace('\u2029', ' ');
 
-        internal static void Badge(TextMeshProUGUI details, string playerName)
+        internal static TextMeshProUGUI Badge(TextMeshProUGUI details, string playerName)
         {
             const float inset = 8;
             // Keep the original, clickable details rect. Its single line's baseline is centered at
@@ -50,6 +50,7 @@ namespace MTGFabric.UI
             name.rectTransform.anchorMax = Vector2.one;
             name.rectTransform.offsetMin = new Vector2(0, -40);
             name.rectTransform.offsetMax = Vector2.zero;
+            return name;
         }
 
         internal static void Life(TextMeshProUGUI value)
