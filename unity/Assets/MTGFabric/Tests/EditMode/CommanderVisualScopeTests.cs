@@ -10,6 +10,128 @@ namespace MTGFabric.Tests
 {
     public sealed partial class CommanderVisualScopeTests
     {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CommanderLifeRejoinSeedsQuietlyThenAllowsLiveFeedback(bool observedOffline)
+        {
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(TableScreen).GetNestedType("CommanderLifePaint", BindingFlags.NonPublic);
+            var paint = System.Activator.CreateInstance(type, nonPublic: true);
+            var observe = type.GetMethod("Observe", instance);
+            var matches = type.GetMethod("Matches", instance);
+            var forget = type.GetMethod("Forget", instance);
+            int Generation() => (int)type.GetProperty("Generation", instance).GetValue(paint);
+            bool Observe(HelloMessage hello, bool live) => (bool)observe.Invoke(paint, new object[] { hello, live, BoardView.Focus });
+            bool Captured(HelloMessage hello, bool live, int stamp) =>
+                (bool)matches.Invoke(paint, new object[] { hello, live, BoardView.Focus, stamp });
+            var initial = new HelloMessage { gameId = "same", seat = 1 };
+            var rejoined = new HelloMessage { gameId = "same", seat = 1 };
+
+            Assert.That(Observe(initial, false), Is.False, "not an applied live board");
+            Assert.That(Observe(initial, true), Is.False, "first board sets a silent baseline");
+            Assert.That(Observe(initial, true), Is.True, "subsequent live board can animate confirmed changes");
+            int old = Generation();
+            Assert.That(Captured(initial, true, old), Is.True);
+            Assert.That(Captured(initial, false, old), Is.False, "no delayed effect on closed socket or ended game");
+            if (observedOffline) Assert.That(Observe(initial, false), Is.False);
+
+            Assert.That(Observe(rejoined, true), Is.False, "changed life on the first fresh rejoin board must not replay");
+            Assert.That(Captured(rejoined, true, old), Is.False, "old delayed callback cannot cross connection");
+            Assert.That(Observe(rejoined, true), Is.True, "next genuine change may animate");
+            int current = Generation();
+            Assert.That(Captured(rejoined, true, current), Is.True);
+            rejoined.seat++;
+            Assert.That(Captured(rejoined, true, current), Is.False, "wire seat changed even though Hello stayed the same object");
+            Assert.That(Observe(rejoined, true), Is.False);
+            Assert.That(Observe(rejoined, true), Is.True);
+            current = Generation();
+            forget.Invoke(paint, null);
+            Assert.That(Captured(rejoined, true, current), Is.False, "dispose removes pending authorization");
+        }
+
+        [Test]
+        public void CommanderLifeNewRawTotalRevokesTheOldSignButKeepsTheNewToken()
+        {
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(TableScreen).GetNestedType("CommanderLifePaint", BindingFlags.NonPublic);
+            var paint = System.Activator.CreateInstance(type, nonPublic: true);
+            var player = new PlayerState { id = 5, life = 37 };
+            object Call(string method, params object[] args) => type.GetMethod(method, instance).Invoke(paint, args);
+
+            var badge = typeof(TableScreen).GetMethod("LifeBadgeValue", BindingFlags.Static | BindingFlags.NonPublic);
+            int Badge(int old) => (int)badge.Invoke(null, new object[] { true, player.life, old });
+            var loss = Call("QueueCue", player.id, 37);
+            Assert.That(Badge(40), Is.EqualTo(37));
+            player.life = 39;
+            Call("PruneCues", new List<PlayerState> { player });
+            Assert.That(Badge(37), Is.EqualTo(39));
+            Assert.That(Call("ConsumeCue", player.id, loss, player), Is.False);
+
+            // A separate removal may legitimately queue the later gain, but the old
+            // callback must not erase it and neither token owns the badge text.
+            var gain = Call("QueueCue", player.id, 39);
+            Assert.That(Call("ConsumeCue", player.id, loss, player), Is.False);
+            Assert.That(Badge(37), Is.EqualTo(39));
+            Assert.That(Call("ConsumeCue", player.id, gain, player), Is.True);
+            Assert.That(Call("ConsumeCue", player.id, gain, player), Is.False);
+        }
+
+        [TestCase("lost")]
+        [TestCase("absent")]
+        [TestCase("changed-before-callback")]
+        [TestCase("end-or-dispose")]
+        public void CommanderLifeQueuedEffectRequiresACurrentEligibleRawSeat(string change)
+        {
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(TableScreen).GetNestedType("CommanderLifePaint", BindingFlags.NonPublic);
+            var paint = System.Activator.CreateInstance(type, nonPublic: true);
+            var player = new PlayerState { id = 5, life = 37 };
+            object Call(string method, params object[] args) => type.GetMethod(method, instance).Invoke(paint, args);
+            Call("Observe", new HelloMessage { seat = 1 }, true, BoardView.Focus);
+            var token = Call("QueueCue", player.id, 37);
+            switch (change)
+            {
+                case "lost": player.lost = true; break;
+                case "absent": Call("PruneCues", new List<PlayerState>()); break;
+                case "changed-before-callback": player.life = 39; break;
+                case "end-or-dispose": Call("Forget"); break;
+            }
+            Assert.That(Call("ConsumeCue", player.id, token, player), Is.False);
+            var badge = typeof(TableScreen).GetMethod("LifeBadgeValue", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(badge.Invoke(null, new object[] { true, player.life, 40 }), Is.EqualTo(player.life));
+        }
+
+        [TestCase(BoardView.Focus, BoardView.Table)]
+        [TestCase(BoardView.Focus, BoardView.Windows)]
+        [TestCase(BoardView.Table, BoardView.Focus)]
+        [TestCase(BoardView.Windows, BoardView.Focus)]
+        public void CommanderLifeModeChangeInvalidatesDelayedFXWithoutChangingTheBadge(BoardView first, BoardView second)
+        {
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(TableScreen).GetNestedType("CommanderLifePaint", BindingFlags.NonPublic);
+            var paint = System.Activator.CreateInstance(type, nonPublic: true);
+            var hello = new HelloMessage { seat = 1 };
+            var player = new PlayerState { id = 5, life = 37 };
+            object Call(string fn, params object[] args) => type.GetMethod(fn, instance).Invoke(paint, args);
+            int Generation() => (int)type.GetProperty("Generation", instance).GetValue(paint);
+            var badge = typeof(TableScreen).GetMethod("LifeBadgeValue", BindingFlags.Static | BindingFlags.NonPublic);
+            Call("Observe", hello, true, first);
+            var old = Call("QueueCue", player.id, player.life);
+            int firstGeneration = Generation();
+
+            Assert.That(Call("Matches", hello, true, second, firstGeneration), Is.False, "before the new view refreshes");
+            Assert.That(Call("Observe", hello, true, second), Is.False);
+            Assert.That(Call("ConsumeCue", player.id, old, player), Is.False);
+            Assert.That(Call("Observe", hello, true, second), Is.True, "genuine changes in the new view still animate");
+            Assert.That(Call("Observe", hello, true, first), Is.False);
+            Assert.That(Call("Matches", hello, true, first, firstGeneration), Is.False, "returning to the old view cannot revive the timer");
+
+            Assert.That(badge.Invoke(null, new object[] { true, player.life, 40 }), Is.EqualTo(37));
+            player.lost = true; // same authoritative number, so a cached badge need not rebuild
+            Assert.That(badge.Invoke(null, new object[] { true, player.life, 40 }), Is.EqualTo(37));
+            Assert.That(badge.Invoke(null, new object[] { false, player.life, 40 }), Is.EqualTo(40), "non-Commander still uses its old presentation");
+        }
+
         [TestCase(BoardView.Focus, "Commander", 3, true)]
         [TestCase(BoardView.Focus, "Commander", 4, true)]
         [TestCase(BoardView.Focus, "Commander", 2, false)]

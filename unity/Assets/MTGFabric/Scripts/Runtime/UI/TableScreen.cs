@@ -1039,6 +1039,9 @@ namespace MTGFabric.UI
             UpdatePlaymat();
             UpdateLibrarySleeve();
             awayBanner.Tick();
+            if (commanderLifePaint.HasBaseline && !commanderLifePaint.Matches(
+                session.Hello, LiveCommanderLifeBoard(session.State), this.view, commanderLifePaint.Generation))
+                ClearCommanderLifePaint();
             // The socket can close before a paced queue triggers Session.Changed.
             if (pageAttachmentHighlights.Count > 0 && !CanPaintPageAttachmentCues)
                 ClearPageAttachmentCues();
@@ -1253,6 +1256,8 @@ namespace MTGFabric.UI
         void Refresh()
         {
             var s = session.State;
+            bool commanderLife = CommanderSeats;
+            bool animateLife = !commanderLife || ObserveCommanderLifeBoard(s);
             CardWidget.CounterStyles = session.CounterStyles;
             comparison.TryGetPinned(session.Hello, s, out _); // the pin goes when its card is no longer public
             { var sw = MTGFabric.Game.Latency.Clock; RefreshTopBar(s); MTGFabric.Game.Latency.Section("RefreshTopBar", sw); }
@@ -1286,7 +1291,7 @@ namespace MTGFabric.UI
                 pool.LeaveDelay = spotlightItemId != -1 && !s.stack.Any(i => i.id == spotlightItemId) ? 0.22f : 0f;
                 { var sw = MTGFabric.Game.Latency.Clock; pool.End(ExitTarget, EntrySource, Moved, Entered, ExitStyle); MTGFabric.Game.Latency.Section("pool.End", sw); }
                 pool.LeaveDelay = 0f;
-                { var sw = MTGFabric.Game.Latency.Clock; LifeChanges(s); MTGFabric.Game.Latency.Section("LifeChanges", sw); }
+                { var sw = MTGFabric.Game.Latency.Clock; LifeChanges(s, commanderLife, animateLife); MTGFabric.Game.Latency.Section("LifeChanges", sw); }
                 { var sw = MTGFabric.Game.Latency.Clock; DamageChanges(s); MTGFabric.Game.Latency.Section("DamageChanges", sw); }
                 { var sw = MTGFabric.Game.Latency.Clock; MillChanges(s); MTGFabric.Game.Latency.Section("MillChanges", sw); }
             }
@@ -2589,7 +2594,7 @@ namespace MTGFabric.UI
             var st = session.State;
             sb.Append(p.id).Append('|').Append(session.Me?.id).Append('|').Append(st?.activePlayerId == p.id).Append(targetable)
               .Append(session.Selection.chosenPlayerIds.Contains(p.id)).Append(session.IsOpponent(p)).Append('|')
-              .Append(shownLife.TryGetValue(p.id, out int shown) ? shown : p.life).Append('|').Append(p.life).Append('|').Append(p.name)
+              .Append(DisplayedLife(p)).Append('|').Append(p.life).Append('|').Append(p.name)
               .Append('|').Append(p.handCount).Append('|').Append(p.libraryCount).Append('|').Append(p.handLimit).Append(p.landsPlayed)
               .Append(p.landLimit).Append(p.drawnThisTurn).Append('|').Append(p.graveyard.Count).Append('|').Append(p.exile.Count)
               .Append('|').Append(p.hand.Count).Append('|').Append(Portrait(p)?.name);
@@ -3504,12 +3509,147 @@ namespace MTGFabric.UI
         }
 
         readonly Dictionary<int, (FloatingNumber number, int total, float at)> lifeRuns = new Dictionary<int, (FloatingNumber, int, float)>();
+        readonly Dictionary<int, (FloatingNumber number, int total, float at)> commanderLifeRuns = new Dictionary<int, (FloatingNumber, int, float)>();
+        readonly CommanderLifePaint commanderLifePaint = new CommanderLifePaint();
+        readonly List<GameObject> commanderLifeFlashes = new List<GameObject>();
+        RectTransform commanderLifeFxLayer;
+        bool lifePaintDisposed;
 
-        void LifeChanges(StateMessage s)
+        // A reconnect leaves the old board in Session until a new one is applied. The first
+        // live board from a new connection sets the counter baseline, not a replayed effect.
+        sealed class CommanderLifePaint
         {
+            internal sealed class Cue
+            {
+                internal readonly int Life;
+                internal Cue(int life) { Life = life; }
+            }
+
+            readonly Dictionary<int, Cue> pending = new Dictionary<int, Cue>();
+            readonly List<int> staleSeats = new List<int>();
+            System.WeakReference<HelloMessage> connection;
+            int wireSeat;
+            BoardView boardView;
+            internal bool HasBaseline => connection != null;
+            internal int Generation { get; private set; }
+
+            internal bool Matches(HelloMessage hello, bool live, BoardView currentView, int generation) =>
+                live && hello != null && hello.seat == wireSeat && currentView == boardView && generation == Generation &&
+                connection != null && connection.TryGetTarget(out var before) && ReferenceEquals(before, hello);
+
+            internal bool Observe(HelloMessage hello, bool live, BoardView currentView)
+            {
+                if (Matches(hello, live, currentView, Generation)) return true;
+                Forget();
+                if (live && hello != null)
+                {
+                    wireSeat = hello.seat;
+                    boardView = currentView;
+                    connection = new System.WeakReference<HelloMessage>(hello);
+                }
+                return false;
+            }
+
+            internal bool HasCue(int id) => pending.ContainsKey(id);
+            internal Cue QueueCue(int id, int life) => pending[id] = new Cue(life);
+
+            internal static bool RawSeatMatches(PlayerState current, int id, int life) =>
+                current != null && current.id == id && id >= 0 && !current.lost && current.life == life;
+
+            internal void PruneCues(List<PlayerState> players)
+            {
+                if (pending.Count == 0) return;
+                staleSeats.Clear();
+                foreach (var entry in pending)
+                    if (players == null || !players.Exists(p => RawSeatMatches(p, entry.Key, entry.Value.Life)))
+                        staleSeats.Add(entry.Key);
+                foreach (int id in staleSeats) pending.Remove(id);
+            }
+
+            internal bool ConsumeCue(int id, Cue expected, PlayerState current)
+            {
+                if (!pending.TryGetValue(id, out var cue) || !ReferenceEquals(cue, expected)) return false;
+                pending.Remove(id);
+                return RawSeatMatches(current, id, cue.Life);
+            }
+
+            internal void Forget()
+            {
+                pending.Clear();
+                if (connection == null) return;
+                connection = null;
+                Generation++;
+            }
+        }
+
+        bool LiveCommanderLifeBoard(StateMessage state) =>
+            !lifePaintDisposed && CommanderSeats && session.HasLivePublicSeatView &&
+            state?.gameOver == false && session.GameOver == null;
+
+        bool ObserveCommanderLifeBoard(StateMessage state)
+        {
+            bool live = LiveCommanderLifeBoard(state);
+            bool same = commanderLifePaint.Observe(session.Hello, live, view);
+            if (same) commanderLifePaint.PruneCues(state.players);
+            else ClearCommanderLifeVisuals();
+            return same;
+        }
+
+        void ClearCommanderLifePaint()
+        {
+            commanderLifePaint.Forget();
+            ClearCommanderLifeVisuals();
+        }
+
+        void ClearCommanderLifeVisuals()
+        {
+            if (commanderLifeFxLayer != null)
+            {
+                HideLifeEffect(commanderLifeFxLayer.gameObject);
+                commanderLifeFxLayer = null;
+            }
+            foreach (var flash in commanderLifeFlashes) HideLifeEffect(flash);
+            commanderLifeFlashes.Clear();
+            commanderLifeRuns.Clear();
+        }
+
+        static void HideLifeEffect(GameObject effect)
+        {
+            if (effect == null) return;
+            effect.SetActive(false);
+            Object.Destroy(effect);
+        }
+
+        // A display-only child with the same bounds. All life-only numbers and echoes (including
+        // replaced runs and shared Sparks for this child) disappear together, not other table FX.
+        RectTransform LifeEffectLayer(bool commander)
+        {
+            if (!commander) return fxLayer;
+            if (commanderLifeFxLayer == null)
+                commanderLifeFxLayer = Ui.Stretch(Ui.Rect(fxLayer, "Commander life effects"));
+            return commanderLifeFxLayer;
+        }
+
+        // Commander labels are always the current public snapshot, even while an FX cue is
+        // delayed. Only other formats keep the older held-count presentation.
+        static int LifeBadgeValue(bool commander, int life, int? legacyHeld) =>
+            !commander && legacyHeld.HasValue ? legacyHeld.Value : life;
+
+        int DisplayedLife(PlayerState p) =>
+            LifeBadgeValue(CommanderSeats, p.life, shownLife.TryGetValue(p.id, out int held) ? held : (int?)null);
+
+        void LifeChanges(StateMessage s, bool commander, bool animate)
+        {
+            // Keep the ordinary per-snapshot life record and the other formats' presentation intact.
+            var runs = commander ? commanderLifeRuns : lifeRuns;
+            int generation = commanderLifePaint.Generation;
+            bool MayShow() => commander
+                ? commanderLifePaint.Matches(session.Hello, LiveCommanderLifeBoard(session.State), view, generation)
+                : !CommanderSeats;
             foreach (var p in s.players)
             {
-                if (lastLife.TryGetValue(p.id, out int before) && before != p.life && playerAnchors.TryGetValue(p.id, out var at) && at != null)
+                if (animate && lastLife.TryGetValue(p.id, out int before) && before != p.life &&
+                    playerAnchors.TryGetValue(p.id, out var at) && at != null)
                 {
                     // Big, on the portrait (art, not information), never over the name or the life total itself.
                     // Yours (at the bottom) rises off the portrait; one at the top edge only drifts a little.
@@ -3519,22 +3659,24 @@ namespace MTGFabric.UI
                     {
                         // Looked up again: a delayed change (below) outlives the badge it was seen on, which is
                         // rebuilt as soon as its life differs. The old portrait made the number silently vanish.
+                        if (!MayShow() || commander && !CommanderLifePaint.RawSeatMatches(session.FindPlayer(id), id, life)) return;
                         var portrait = Get(playerAnchors, id);
                         if (portrait == null) return;
-                        CombatEcho(id, portrait, life - before);
+                        var effects = LifeEffectLayer(commander);
+                        CombatEcho(id, portrait, life - before, effects, commander ? MayShow : (System.Func<bool>)null);
                         // A quick run of gains or losses (twelve Soul Warden triggers) counts up on one number,
                         // +1, +2, +3..., instead of a pile of numbers over each other.
                         int delta = life - before;
-                        if (lifeRuns.TryGetValue(id, out var run) && run.number != null && Anim.Now - run.at < 1.0f
+                        if (runs.TryGetValue(id, out var run) && run.number != null && Anim.Now - run.at < 1.0f
                             && System.Math.Sign(run.total) == System.Math.Sign(delta))
                         {
                             run.total += delta;
                             run.number.Retext((run.total > 0 ? "+" : "") + run.total);
                             run.at = Anim.Now;
-                            lifeRuns[id] = run;
+                            runs[id] = run;
                         }
-                        else lifeRuns[id] = (FloatingNumber.Spawn(fxLayer, LifeNumberAt(portrait), delta, 92, top ? 10f : 40f), delta, Anim.Now);
-                        if (lifeLabels.TryGetValue(id, out var label) && label != null) label.text = life.ToString();
+                        else runs[id] = (FloatingNumber.Spawn(effects, LifeNumberAt(portrait), delta, 92, top ? 10f : 40f), delta, Anim.Now);
+                        if (!commander && lifeLabels.TryGetValue(id, out var label) && label != null) label.text = life.ToString();
                         // The life plate punches and flashes: red for damage, green for life gained.
                         var plate = portrait.parent != null ? portrait.parent.Find("Life " + id) : null;
                         if (plate != null)
@@ -3544,17 +3686,36 @@ namespace MTGFabric.UI
                             Ui.Round(flashImg);
                             Ui.Stretch(flashImg.rectTransform);
                             flashImg.gameObject.AddComponent<FadeOut>().Duration = 0.6f;
+                            if (commander)
+                            {
+                                commanderLifeFlashes.RemoveAll(f => f == null);
+                                commanderLifeFlashes.Add(flashImg.gameObject);
+                            }
                         }
                         if (life < before) Sfx.Play("damage");
-                        else if (life > before) SpellPulse.Play(fxLayer, portrait.position, Theme.Hex("#5CE89C"), 76, SpellPulse.Style.Restore);
+                        else if (life > before) SpellPulse.Play(effects, portrait.position, Theme.Hex("#5CE89C"), 76, SpellPulse.Style.Restore);
                     };
-                    // A card leaving the battlefield in the same moment (Swords to Plowshares: exile, then gain life)
-                    // plays first: the life changes as it goes, never before it has visibly happened.
-                    if (battlefieldBefore.Any(c => !battlefieldNow.Contains(c)) && !shownLife.ContainsKey(id))
+                    // If a removal and life change arrive together, its visual can play first.
+                    // In Commander that delays only the feedback, never the authoritative total.
+                    bool pending = commander ? commanderLifePaint.HasCue(id) : shownLife.ContainsKey(id);
+                    if (MayShow() && !pending && battlefieldBefore.Any(c => !battlefieldNow.Contains(c)) &&
+                        (!commander || CommanderLifePaint.RawSeatMatches(p, id, life)))
                     {
-                        shownLife[id] = before;
-                        if (lifeLabels.TryGetValue(id, out var held) && held != null) held.text = before.ToString();
-                        MainThread.After(0.5f, () => { if (shownLife.TryGetValue(id, out int v) && v == before) shownLife.Remove(id); show(); });
+                        var token = commander ? commanderLifePaint.QueueCue(id, life) : null;
+                        if (!commander)
+                        {
+                            shownLife[id] = before;
+                            if (lifeLabels.TryGetValue(id, out var held) && held != null) held.text = before.ToString();
+                        }
+                        MainThread.After(0.5f, () =>
+                        {
+                            if (commander)
+                            {
+                                if (!MayShow() || !commanderLifePaint.ConsumeCue(id, token, session.FindPlayer(id))) return;
+                            }
+                            else if (shownLife.TryGetValue(id, out int v) && v == before) shownLife.Remove(id);
+                            show();
+                        });
                     }
                     else show();
                 }
@@ -3591,28 +3752,31 @@ namespace MTGFabric.UI
         /// player who lost life. Commander damage: a gold crown flare on the portrait. Decoration only: the number
         /// and life total come from Forge, and nothing plays without a real change.
         /// </summary>
-        void CombatEcho(int playerId, RectTransform portrait, int delta)
+        void CombatEcho(int playerId, RectTransform portrait, int delta, RectTransform effects, System.Func<bool> mayContinue)
         {
-            if (Anim.Reduced || fxLayer == null || Anim.Now > blowsUntil || delta == 0) return;
+            if (Anim.Reduced || effects == null || Anim.Now > blowsUntil || delta == 0) return;
             foreach (var b in blows)
             {
                 var from = VisibleAnchor(b.card);
                 var w = from != null ? from.GetComponent<CardWidget>() : null;
                 Vector3 at = w != null ? w.Motion.position : from != null ? from.TransformPoint(from.rect.center) : Vector3.zero;
                 if (delta > 0 && b.lifelink && b.controller == playerId && from != null)
-                    ManaOrb.Spawn(fxLayer, at, portrait, new Color(1f, 0.84f, 0.36f), 0f, 34f,
-                        () => SpellPulse.Play(fxLayer, portrait.TransformPoint(portrait.rect.center), Theme.Hex("#FFD66B"), 70, SpellPulse.Style.Restore));
-                if (delta < 0 && b.defender == playerId && b.trample && b.blocked && from != null)
-                    Slash.Spawn(fxLayer, at, portrait, new Color(1f, 0.55f, 0.2f), () =>
+                    ManaOrb.Spawn(effects, at, portrait, new Color(1f, 0.84f, 0.36f), 0f, 34f, () =>
                     {
-                        if (portrait == null) return;
-                        Sparks.Burst(fxLayer, portrait.TransformPoint(portrait.rect.center), new Color(1f, 0.6f, 0.25f), 8, 40f, 30f, 12f);
+                        if (portrait == null || mayContinue?.Invoke() == false) return;
+                        SpellPulse.Play(effects, portrait.TransformPoint(portrait.rect.center), Theme.Hex("#FFD66B"), 70, SpellPulse.Style.Restore);
+                    });
+                if (delta < 0 && b.defender == playerId && b.trample && b.blocked && from != null)
+                    Slash.Spawn(effects, at, portrait, new Color(1f, 0.55f, 0.2f), () =>
+                    {
+                        if (portrait == null || mayContinue?.Invoke() == false) return;
+                        Sparks.Burst(effects, portrait.TransformPoint(portrait.rect.center), new Color(1f, 0.6f, 0.25f), 8, 40f, 30f, 12f);
                     });
                 if (delta < 0 && b.defender == playerId && b.commander && !b.blocked)
                 {
                     Vector3 p = portrait.TransformPoint(portrait.rect.center);
-                    SpellPulse.Play(fxLayer, p, Theme.Hex("#E2C275"), 120, SpellPulse.Style.Restore);
-                    Sparks.Burst(fxLayer, p, new Color(0.89f, 0.76f, 0.46f), 10, 50f, 50f, 12f);
+                    SpellPulse.Play(effects, p, Theme.Hex("#E2C275"), 120, SpellPulse.Style.Restore);
+                    Sparks.Burst(effects, p, new Color(0.89f, 0.76f, 0.46f), 10, 50f, 50f, 12f);
                 }
             }
         }
@@ -3692,6 +3856,8 @@ namespace MTGFabric.UI
 
         public void Dispose()
         {
+            lifePaintDisposed = true;
+            ClearCommanderLifePaint();
             comparison.Clear();
             CardWidget.HoverStarted -= ShowPreview;
             CardWidget.HoverEnded -= HidePreview;
@@ -3949,7 +4115,7 @@ namespace MTGFabric.UI
             plateOutline.effectColor = active ? new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.85f) : new Color(1, 1, 1, 0.14f);
             plateOutline.effectDistance = new Vector2(1, -1);
             if (inlay) CommanderSeatInlay.Life(plate, low);
-            var life = Ui.Text(plate.transform, (shownLife.TryGetValue(id, out int counting) ? counting : p.life).ToString(), 36, Color.white, TextAlignmentOptions.Center);
+            var life = Ui.Text(plate.transform, DisplayedLife(p).ToString(), 36, Color.white, TextAlignmentOptions.Center);
             if (Theme.Display != null) life.font = Theme.Display;
             lifeLabels[id] = life;
             life.fontStyle = FontStyles.Bold;
