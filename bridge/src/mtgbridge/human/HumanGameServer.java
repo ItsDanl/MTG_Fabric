@@ -17,9 +17,11 @@ import mtgbridge.CustomContent;
 import mtgbridge.DeckText;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.file.InvalidPathException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -320,7 +322,13 @@ public class HumanGameServer {
         if (DevTools.enabled && setup.board != null) {
             // Test table: Forge's start-of-game hook (as its puzzles do) puts the board in place when the first turn
             // begins, on the game thread, after the opening hands.
-            String boardText = java.nio.file.Files.readString(java.nio.file.Path.of(setup.board));
+            String boardText;
+            try {
+                boardText = java.nio.file.Files.readString(java.nio.file.Path.of(setup.board));
+            } catch (IOException | InvalidPathException | SecurityException ignored) {
+                // Keep the startup failure, but not the path-bearing exception in the JVM diagnostic.
+                throw new IOException("Could not load the configured developer board.");
+            }
             match.setStartGameHook(() -> {
                 try {
                     DevTools.loadBoard(match.getGame(), boardText);
@@ -372,7 +380,7 @@ public class HumanGameServer {
             Thread.sleep(200);
         }
         String winner = game.getOutcome().isDraw() ? "" : game.getOutcome().getWinningLobbyPlayer().getName();
-        System.out.printf("GAME OVER: %s after %d turns, %.1f s%n", winner.isEmpty() ? "draw" : winner + " won",
+        System.out.printf("GAME OVER: %s after %d turns, %.1f s%n", game.getOutcome().isDraw() ? "draw" : "match decided",
                 game.getPhaseHandler().getTurn(), (System.currentTimeMillis() - start) / 1000.0);
         JsonObject over = new JsonObject();
         over.addProperty("type", "gameOver");
