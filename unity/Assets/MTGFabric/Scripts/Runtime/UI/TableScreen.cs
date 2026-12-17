@@ -6323,6 +6323,23 @@ namespace MTGFabric.UI
         const float GameOverPause = 4f, GameOverButtonsDelay = 2.5f; // the user: 2.5 / 1 was still too fast
         float gameOverSeenAt = -1;
 
+        static bool UseCommanderResultCaptions(string mode, bool hasContinuation, bool commanderBoard, GameOverMessage over)
+        {
+            if (mode != "Commander" || hasContinuation || over == null) return false;
+            int finalSeats = over.seats?.Count ?? 0;
+            return finalSeats >= 3 || (finalSeats == 0 && commanderBoard);
+        }
+
+        static (string winner, string turns) CommanderResultCaptions(GameOverMessage over)
+        {
+            if (over == null) return ("", "");
+            string winner = over.draw || string.IsNullOrWhiteSpace(over.winner) ? "" :
+                CommanderLobbyStyle.DisplayLabel(Short(over.winner));
+            if (winner.Length > 0) winner = "Winner: " + winner;
+            return (winner, over.turns > 0 ?
+                "Turns: " + over.turns.ToString(System.Globalization.CultureInfo.InvariantCulture) : "");
+        }
+
         void RefreshGameOver()
         {
             var over = session.GameOver;
@@ -6343,8 +6360,27 @@ namespace MTGFabric.UI
             title.characterSpacing = 10;
             Ui.Anchor(title.rectTransform, 0.1f, 0.5f, 0.9f, 0.75f);
             Ui.Flourishes(title, 320, 36, 0.85f);
-            var sub = Ui.Text(gameOverPanel, Continue != null ? "" : (over.draw ? "" : Short(over.winner) + " won") + " after " + over.turns + " turns", 26, Theme.TextDim, TextAlignmentOptions.Center);
-            Ui.Anchor(sub.rectTransform, 0.1f, 0.42f, 0.9f, 0.5f);
+            if (UseCommanderResultCaptions(session.Hello?.gameType, Continue != null, CommanderSeats, over))
+            {
+                var captions = CommanderResultCaptions(over);
+                ResultLine(captions.winner, "Result winner", 0.46f, 0.5f);
+                ResultLine(captions.turns, "Result turns", 0.42f, 0.46f);
+                void ResultLine(string text, string name, float low, float high)
+                {
+                    if (string.IsNullOrEmpty(text)) return;
+                    var line = Ui.Text(gameOverPanel, text, 26, Theme.TextDim, TextAlignmentOptions.Center, name);
+                    line.richText = false;
+                    line.parseCtrlCharacters = false;
+                    line.textWrappingMode = TextWrappingModes.NoWrap;
+                    line.overflowMode = TextOverflowModes.Ellipsis;
+                    Ui.Anchor(line.rectTransform, 0.1f, low, 0.9f, high);
+                }
+            }
+            else
+            {
+                var sub = Ui.Text(gameOverPanel, Continue != null ? "" : (over.draw ? "" : Short(over.winner) + " won") + " after " + over.turns + " turns", 26, Theme.TextDim, TextAlignmentOptions.Center);
+                Ui.Anchor(sub.rectTransform, 0.1f, 0.42f, 0.9f, 0.5f);
+            }
             var row = Ui.Rect(gameOverPanel, "Buttons");
             row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.32f);
             row.sizeDelta = new Vector2(Continue != null ? 260 : 490, 60);
