@@ -19,16 +19,34 @@ $engineName = "MTG-Fabric-engine-$engineVersion.zip"
 $version = [ordered]@{ game = $gameVersion; engine = $engineVersion } | ConvertTo-Json -Compress
 $forgePaths = @('ai', 'core', 'game', 'gui' | ForEach-Object { "engine/bridge/target/lib/forge-$_-$forgeVersion.jar" })
 $bridge = 'engine/bridge/target/mtg-bridge.jar'
-$gamePaths = @('MTG Fabric.exe', 'MTG Fabric_Data/Managed/MTGFabric.Runtime.dll', $bridge, 'engine/package.txt') + $forgePaths
-$enginePaths = @('engine/runtime/bin/java.exe','engine/runtime/legal/java.base/LICENSE', 'engine/build/forge-gui/res/cardsfolder/cardsfolder.zip')
+$noticeRoot = Join-Path (Split-Path -Parent $here) 'unity/Assets/MTGFabric/Resources'
+$noticePaths = @{
+    'LICENSES/Fonts.md' = 'Fonts/LICENSES.md'
+    'LICENSES/Sounds.md' = 'Audio/LICENSES.md'
+    'LICENSES/UI.md' = 'UI/LICENSES.md'
+    'LICENSES/Mats.md' = 'Mats/LICENSES.md'
+}
+$sourcePaths = @('source/bridge/pom.xml', 'source/bridge/src/mtgbridge/human/HumanGameServer.java', 'source/patches/README.md',
+    'source/patches/forge-0001-shared-turns-individual-life.patch', 'source/patches/forge-0002-max-life-loss-per-turn.patch',
+    'source/patches/forge-0003-free-mulligan-commander.patch')
+$licensePaths = @('LICENSES/NOTICE.txt', 'LICENSES/Forge-GPL-3.0.txt') + @($noticePaths.Keys) + $sourcePaths
+$gamePaths = @('MTG Fabric.exe', 'MTG Fabric_Data/Managed/MTGFabric.Runtime.dll', $bridge, 'engine/package.txt') + $forgePaths + $licensePaths
+$javaLicense = 'engine/runtime/legal/java.base/LICENSE'
+$enginePaths = @('engine/runtime/bin/java.exe', $javaLicense, 'engine/build/forge-gui/res/cardsfolder/cardsfolder.zip')
 $checks = 0
 
-function Write-Archive($Path, [string[]]$Entries, $EmptyEntry) {
+function Write-Archive($Path, [string[]]$Entries, $EmptyEntry, $WrongNotice) {
     $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($entry in $Entries + 'version.json') {
             $member = $zip.CreateEntry("MTG Fabric/$entry")
             if ($entry -eq $EmptyEntry) { continue }
+            if ($entry -ne $WrongNotice -and $noticePaths.ContainsKey($entry)) {
+                $data = [IO.File]::ReadAllBytes((Join-Path $noticeRoot $noticePaths[$entry]))
+                $stream = $member.Open()
+                try { $stream.Write($data, 0, $data.Length) } finally { $stream.Dispose() }
+                continue
+            }
             $writer = [IO.StreamWriter]::new($member.Open())
             try {
                 if ($entry -eq 'version.json') { $writer.Write($version) }
@@ -38,7 +56,7 @@ function Write-Archive($Path, [string[]]$Entries, $EmptyEntry) {
     } finally { $zip.Dispose() }
 }
 
-function New-Fixture($Case, $Archive, $Omit, $Empty, $Include) {
+function New-Fixture($Case, $Archive, $Omit, $Empty, $Include, $WrongNotice) {
     $dist = Join-Path $work $Case
     $staging = Join-Path $dist 'MTG Fabric'
     [IO.Directory]::CreateDirectory($staging) | Out-Null
@@ -53,7 +71,7 @@ function New-Fixture($Case, $Archive, $Omit, $Empty, $Include) {
             $entries = $entries | Where-Object { $_ -ne $Omit }
             if ($Include) { $entries = @($entries) + $Include }
         }
-        Write-Archive (Join-Path $dist $name) $entries $(if ($name -eq $Archive) { $Empty })
+        Write-Archive (Join-Path $dist $name) $entries $(if ($name -eq $Archive) { $Empty }) $(if ($name -eq $Archive) { $WrongNotice })
     }
     $dist
 }
@@ -308,6 +326,29 @@ try {
     Expect-Failed $empty "$gameName *$one*" -Prepare
     $wrong = New-Fixture 'wrong-version' -Archive $fullName -Omit $one -Include 'engine/bridge/target/lib/forge-ai-0.0.0.jar'
     Expect-Failed $wrong "$fullName missing $one*" -Prepare
+
+    # Every Forge-bearing artifact carries source and notices. Java's own legal text travels with Java.
+    $i = 0
+    foreach ($name in $fullName, $gameName) {
+        foreach ($file in $licensePaths) {
+            $i++
+            $bad = New-Fixture "missing-notice-$i" -Archive $name -Omit $file
+            Expect-Failed $bad "$name missing $file*" -Prepare
+        }
+    }
+    foreach ($name in $fullName, $engineName) {
+        $i++
+        $bad = New-Fixture "missing-legal-$i" -Archive $name -Omit $javaLicense
+        Expect-Failed $bad "$name missing $javaLicense*" -Prepare
+    }
+    $empty = New-Fixture 'empty-ui-notice' -Archive $fullName -Empty 'LICENSES/UI.md'
+    Expect-Failed $empty "$fullName has empty LICENSES/UI.md*" -Prepare
+    $changed = New-Fixture 'changed-mats-notice' -Archive $gameName -WrongNotice 'LICENSES/Mats.md'
+    Expect-Failed $changed "$gameName does not match repository notice LICENSES/Mats.md*" -Prepare
+    $sounds = New-Fixture 'local-sounds' -Archive $gameName -Include 'sOuNdS\fixture.wav'
+    Expect-Failed $sounds "$gameName contains excluded folder Sounds*" -Prepare
+    $qa = New-Fixture 'local-qa' -Archive $fullName -Include 'engine/content/DEVTESTS/saved/fixture.txt'
+    Expect-Failed $qa "$fullName contains excluded folder engine/content/devtests*" -Prepare
 
     # The engine archive intentionally need not include Forge JARs. The old hash check still rejects
     # an otherwise-valid game archive changed after -Prepare.

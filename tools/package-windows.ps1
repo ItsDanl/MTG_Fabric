@@ -61,7 +61,8 @@ function Mirror($from, $to, [string[]]$extra = @()) {
 }
 
 Write-Host "1/5 Game ..."
-Mirror $game $out @('/XD', (Join-Path $game 'MTG Fabric_BurstDebugInformation_DoNotShip'))
+# Sounds beside an existing player build are local overrides, not part of a release.
+Mirror $game $out @('/XD', (Join-Path $game 'MTG Fabric_BurstDebugInformation_DoNotShip'), (Join-Path $game 'Sounds'))
 
 Write-Host "2/5 Java runtime (jlink) ..."
 # java.se = every standard Java module Forge might touch (AWT image classes, XML, SQL types, scripting...);
@@ -75,10 +76,10 @@ New-Item -ItemType Directory -Force "$engine\bridge\target" | Out-Null
 Copy-Item $jar "$engine\bridge\target\"
 Mirror (Join-Path $root 'bridge\target\lib') "$engine\bridge\target\lib"
 Mirror (Join-Path $root 'build\forge-gui') "$engine\build\forge-gui"
-Mirror (Join-Path $root 'content') "$engine\content"
+$content = Join-Path $root 'content'
+# Developer board fixtures and locally saved QA boards are not necessary for ordinary play.
+Mirror $content "$engine\content" @('/XD', (Join-Path $content 'devtests'))
 Mirror (Join-Path $root 'bridge\test-decks') "$engine\bridge\test-decks" @('/XF', 'test-*')   # test-* decks are for automated tests only
-# Your own sounds (Settings > Sounds > Open folder, in the editor that is unity\Sounds): friends get them too.
-if (Test-Path (Join-Path $root 'unity\Sounds')) { Mirror (Join-Path $root 'unity\Sounds') (Join-Path $out 'Sounds') }
 Set-Content "$engine\package.txt" "MTG Fabric package $date. The game uses this folder as its engine (see ForgeServerSettings.FindRoot)."
 
 Write-Host "4/5 Licences and source (GPL) ..."
@@ -87,6 +88,8 @@ New-Item -ItemType Directory -Force $lic | Out-Null
 Copy-Item (Join-Path $root 'vendor\forge\LICENSE') (Join-Path $lic 'Forge-GPL-3.0.txt')
 Copy-Item (Join-Path $root 'unity\Assets\MTGFabric\Resources\Fonts\LICENSES.md') (Join-Path $lic 'Fonts.md')
 Copy-Item (Join-Path $root 'unity\Assets\MTGFabric\Resources\Audio\LICENSES.md') (Join-Path $lic 'Sounds.md')
+Copy-Item (Join-Path $root 'unity\Assets\MTGFabric\Resources\UI\LICENSES.md') (Join-Path $lic 'UI.md')
+Copy-Item (Join-Path $root 'unity\Assets\MTGFabric\Resources\Mats\LICENSES.md') (Join-Path $lic 'Mats.md')
 $forgeCommit = (Get-Content (Join-Path $root 'vendor\forge\.git\HEAD') -Raw).Trim()
 @"
 MTG Fabric is a free, non-commercial game made for friends. It is not affiliated with Wizards of the Coast.
@@ -96,7 +99,8 @@ from Scryfall (https://scryfall.com) on first use; none are included.
 Rules engine: Forge (https://github.com/Card-Forge/forge), GPL-3.0 (Forge-GPL-3.0.txt), commit $forgeCommit,
 with the small changes in ..\source\patches. Our bridge to Forge is in ..\source\bridge (also GPL-3.0).
 Java runtime in engine\runtime: OpenJDK, GPL-2.0 with the Classpath Exception (see engine\runtime\legal).
-Fonts and sounds: see Fonts.md and Sounds.md.
+Bundled fonts, sounds, UI art and playmats: see Fonts.md, Sounds.md, UI.md and Mats.md.
+Local sound overrides and developer test boards are not distributed.
 "@ | Set-Content (Join-Path $lic 'NOTICE.txt')
 $src = Join-Path $out 'source'
 Mirror (Join-Path $root 'patches') "$src\patches"
