@@ -13,6 +13,8 @@ namespace MTGFabric.UI
     {
         public string Text;
 
+        TMP_Text clippedLabel;
+        System.Func<bool> clippedLabelCurrent;
         static RectTransform box;
         static TextMeshProUGUI label;
         static Tooltip shownFor;
@@ -20,12 +22,36 @@ namespace MTGFabric.UI
         public static void Attach(Graphic g, string text)
         {
             g.raycastTarget = true;
-            Ui.GetOrAdd<Tooltip>(g.gameObject).Text = text;
+            var tip = Ui.GetOrAdd<Tooltip>(g.gameObject);
+            tip.Text = text;
+            tip.clippedLabel = null;
+            tip.clippedLabelCurrent = null;
+        }
+
+        // Shares the existing pointer tooltip without adding a hit area. Read only the text
+        // already bound to this row, once TMP knows whether it was actually truncated.
+        internal static void AttachClippedLabel(Graphic g, TMP_Text source, System.Func<bool> isCurrent)
+        {
+            var tip = Ui.GetOrAdd<Tooltip>(g.gameObject);
+            tip.clippedLabel = source;
+            tip.clippedLabelCurrent = isCurrent;
+        }
+
+        static string ClippedText(string text, bool clipped, bool current) => clipped && current ? text : null;
+
+        string CurrentText()
+        {
+            if (clippedLabelCurrent == null) return Text;
+            if (clippedLabel == null || !clippedLabel.isActiveAndEnabled) return null;
+            bool clipped = clippedLabel.isTextTruncated;
+            bool current = clipped && clippedLabelCurrent();
+            return ClippedText(current ? clippedLabel.text : null, clipped, current);
         }
 
         public void OnPointerEnter(PointerEventData e)
         {
-            if (string.IsNullOrEmpty(Text)) return;
+            string text = CurrentText();
+            if (string.IsNullOrEmpty(text)) return;
             var canvas = GetComponentInParent<Canvas>()?.rootCanvas;
             if (canvas == null) return;
             if (box == null)
@@ -43,9 +69,9 @@ namespace MTGFabric.UI
                 label.raycastTarget = false;
             }
             shownFor = this;
-            label.text = Text;
-            float width = Mathf.Min(340, label.GetPreferredValues(Text, 340, 0).x + 2);
-            float height = label.GetPreferredValues(Text, width, 0).y;
+            label.text = text;
+            float width = Mathf.Min(340, label.GetPreferredValues(text, 340, 0).x + 2);
+            float height = label.GetPreferredValues(text, width, 0).y;
             box.sizeDelta = new Vector2(width + 24, height + 16);
             box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
             Follow(e.position);
@@ -55,7 +81,9 @@ namespace MTGFabric.UI
 
         void Update()
         {
-            if (shownFor == this && box != null && box.gameObject.activeSelf) Follow(Input.mousePosition);
+            if (shownFor != this || box == null || !box.gameObject.activeSelf) return;
+            if (clippedLabelCurrent != null && CurrentText() != label.text) { Hide(this); return; }
+            Follow(Input.mousePosition);
         }
 
         /// <summary>Puts the box just below-right of the pointer (clear of the cursor), flipped at the screen edges.</summary>
@@ -78,13 +106,20 @@ namespace MTGFabric.UI
         /// <summary>Hides the tooltip whatever it belongs to (a screen redrawn under the pointer).</summary>
         public static void HideAll()
         {
-            if (box != null) box.gameObject.SetActive(false);
+            if (shownFor != null) Hide(shownFor);
+            else if (box != null) box.gameObject.SetActive(false);
             shownFor = null;
         }
 
         static void Hide(Tooltip from)
         {
-            if (box != null && shownFor == from) box.gameObject.SetActive(false);
+            if (box == null || shownFor != from) return;
+            box.gameObject.SetActive(false);
+            if (from.clippedLabelCurrent != null)
+            {
+                label.text = "";
+                shownFor = null;
+            }
         }
     }
 }

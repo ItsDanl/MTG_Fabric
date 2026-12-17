@@ -25,13 +25,17 @@ namespace MTGFabric.UI
         readonly Action<CardState> inspect;
         /// <summary>Preview beside a row (clear of the options); null = at the pointer.</summary>
         readonly Action<CardState, RectTransform> inspectBeside;
+        readonly Func<bool> commanderFocus, requestOnTop;
         int shownRequestId = -1;
 
-        public RequestDialog(Transform parent, GameSession session, Action<CardState> inspect, Action<CardState, RectTransform> inspectBeside = null)
+        public RequestDialog(Transform parent, GameSession session, Action<CardState> inspect,
+            Action<CardState, RectTransform> inspectBeside = null, Func<bool> commanderFocus = null, Func<bool> requestOnTop = null)
         {
             this.session = session;
             this.inspect = inspect;
             this.inspectBeside = inspectBeside;
+            this.commanderFocus = commanderFocus;
+            this.requestOnTop = requestOnTop;
             // Dimmed backdrop: blocks clicks on the board while Forge waits for this answer.
             var backdrop = Ui.Panel(parent, "Request Dialog", new Color(0, 0, 0, 0.78f));
             root = Stage.Layer(Ui.Stretch(backdrop.rectTransform));
@@ -290,16 +294,26 @@ namespace MTGFabric.UI
             Ui.Size(list.parent.GetComponent<Image>(), -1, -1, -1, 1);
             list.parent.GetComponent<Image>().color = Color.clear;
             ((VerticalLayoutGroup)list.GetComponent<VerticalLayoutGroup>()).spacing = 6;
+            var canReadClipped = infoOnly ? null : CurrentChoiceDescription(r);
 
             foreach (var o in r.options)
             {
                 int index = o.index;
                 var row = Ui.Round(Ui.Panel(list, "Option " + index, RowColor));
                 Ui.Size(row, -1, 52);
-                var t = Ui.Text(row.transform, Icons.Symbols(OptionLabel(o)), 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                string option = OptionLabel(o);
+                var t = Ui.Text(row.transform, Icons.Symbols(option), 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
                 Ui.Stretch(t.rectTransform, 18, 0, 18, 0);
+                if (canReadClipped != null && (o.kind == "ability" || o.kind == "text"))
+                {
+                    // Keep the existing row and a readable floor (12 screen units at 720p).
+                    t.enableAutoSizing = true;
+                    t.fontSizeMin = 18;
+                    t.fontSizeMax = 20;
+                    Tooltip.AttachClippedLabel(row, t, canReadClipped);
+                }
                 rows[index] = row;
-                words.Add((row.gameObject, OptionLabel(o) + "\u0001" + index));
+                words.Add((row.gameObject, option + "\u0001" + index));
                 Ui.Clickable(row.gameObject, () => Toggle(index));
                 AddHoverInspect(row.gameObject, o);
             }
@@ -307,6 +321,37 @@ namespace MTGFabric.UI
             Footer();
             Update();
         }
+
+        // Request options come to this seat only. Stay on the same live question and phase; a replay
+        // can have the same request id, so use object identity without reading any rejoin data.
+        Func<bool> CurrentChoiceDescription(RequestMessage built)
+        {
+            var opening = session.Hello;
+            var state = session.State;
+            int? owner = LiveCommanderChoiceOwner();
+            if (opening == null || opening.seat <= 0 || state == null || state.gameOver || !owner.HasValue) return null;
+            var hello = new WeakReference<HelloMessage>(opening);
+            int seat = opening.seat, turn = state.turn;
+            string phase = state.phase;
+            return () => hello.TryGetTarget(out var original) &&
+                SameChoiceDescription(built, session.PendingRequest, original, session.Hello,
+                    seat, owner, LiveCommanderChoiceOwner(), turn, phase, session.State) &&
+                requestOnTop?.Invoke() == true && root.gameObject.activeInHierarchy &&
+                (!root.TryGetComponent<CanvasGroup>(out var group) || group.alpha > 0);
+        }
+
+        int? LiveCommanderChoiceOwner()
+        {
+            if (commanderFocus?.Invoke() != true || !session.HasLivePublicSeatView || session.GameOver != null) return null;
+            var local = session.Me;
+            return local != null && !local.lost && local.id >= 0 ? local.id : (int?)null;
+        }
+
+        static bool SameChoiceDescription(RequestMessage built, RequestMessage current, HelloMessage opening,
+            HelloMessage live, int seat, int? owner, int? currentOwner, int turn, string phase, StateMessage state) =>
+            built != null && ReferenceEquals(built, current) && opening != null && ReferenceEquals(opening, live) &&
+            seat > 0 && live.seat == seat && owner >= 0 && currentOwner == owner &&
+            state?.gameOver == false && state.turn == turn && state.phase == phase;
 
         // order: rows with up/down buttons. First = top (as Forge lists it).
         void BuildOrder(RectTransform col, RequestMessage r)

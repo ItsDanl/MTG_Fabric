@@ -1,4 +1,7 @@
+using System.Reflection;
 using MTGFabric.Game;
+using MTGFabric.Protocol;
+using MTGFabric.UI;
 using NUnit.Framework;
 
 namespace MTGFabric.Tests
@@ -120,6 +123,75 @@ namespace MTGFabric.Tests
             var q = QuestionText.Describe("Do you want to sacrifice Ball Lightning (3)?");
             Assert.AreEqual("Sacrifice Ball Lightning?", q.Title);
             Assert.AreEqual("Yes", q.Yes);
+        }
+
+        [TestCase("same", true)]
+        [TestCase("new-request-same-id", false)]
+        [TestCase("no-request", false)]
+        [TestCase("reconnect-same-game", false)]
+        [TestCase("same-hello-different-player", false)]
+        [TestCase("same-hello-different-seat", false)]
+        [TestCase("missing-seat-default-zero", false)]
+        [TestCase("malformed-seat-zero", false)]
+        [TestCase("malformed-seat-negative", false)]
+        [TestCase("current-seat-zero", false)]
+        [TestCase("no-opening-player", false)]
+        [TestCase("no-current-player", false)]
+        [TestCase("no-player-either-side", false)]
+        [TestCase("invalid-player-either-side", false)]
+        [TestCase("local-player-zero", true)]
+        [TestCase("new-phase", false)]
+        [TestCase("new-turn", false)]
+        [TestCase("game-ended", false)]
+        [TestCase("no-state", false)]
+        public void ClippedChoiceDescriptionIsBoundToItsOwnLiveQuestion(string change, bool expected)
+        {
+            var built = new RequestMessage { requestId = 12, kind = "chooseAbility" };
+            var current = built;
+            int seat = 1;
+            var opening = new HelloMessage { gameType = "Commander", gameId = "fixture", seat = seat };
+            var live = opening;
+            int? owner = 7, currentOwner = 7;
+            var state = new StateMessage { turn = 5, phase = "MAIN1" };
+            switch (change)
+            {
+                case "new-request-same-id": current = new RequestMessage { requestId = 12, kind = "chooseAbility" }; break;
+                case "no-request": current = null; break;
+                case "reconnect-same-game": live = new HelloMessage { gameType = "Commander", gameId = "fixture", seat = seat }; break;
+                case "same-hello-different-player": currentOwner = 8; break;
+                case "same-hello-different-seat": live.seat++; break;
+                case "missing-seat-default-zero":
+                    opening = live = new HelloMessage { gameType = "Commander", gameId = "fixture" };
+                    seat = opening.seat;
+                    break;
+                case "malformed-seat-zero": seat = live.seat = 0; break;
+                case "malformed-seat-negative": seat = live.seat = -1; break;
+                case "current-seat-zero": live.seat = 0; break;
+                case "no-opening-player": owner = null; break;
+                case "no-current-player": currentOwner = null; break;
+                case "no-player-either-side": owner = currentOwner = null; break;
+                case "invalid-player-either-side": owner = currentOwner = -1; break;
+                case "local-player-zero": owner = currentOwner = 0; break;
+                case "new-phase": state.phase = "MAIN2"; break;
+                case "new-turn": state.turn++; break;
+                case "game-ended": state.gameOver = true; break;
+                case "no-state": state = null; break;
+            }
+            var check = typeof(RequestDialog).GetMethod("SameChoiceDescription", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(check.Invoke(null, new object[] { built, current, opening, live, seat, owner, currentOwner, 5, "MAIN1", state }),
+                Is.EqualTo(expected));
+        }
+
+        [TestCase(true, true)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public void OnlyCurrentClippedChoiceShowsItsExactDistinguishingText(bool clipped, bool current)
+        {
+            const string prefix = "Put a land from your hand onto the battlefield, then draw a card for each land you control. ";
+            var check = typeof(Tooltip).GetMethod("ClippedText", BindingFlags.Static | BindingFlags.NonPublic);
+            foreach (string text in new[] { prefix + "Pay {2}.", prefix + "Without paying its mana cost." })
+                Assert.That(check.Invoke(null, new object[] { text, clipped, current }), Is.EqualTo(clipped && current ? text : null));
         }
 
         [Test]
