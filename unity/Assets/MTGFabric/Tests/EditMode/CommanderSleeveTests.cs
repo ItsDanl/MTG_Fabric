@@ -75,7 +75,7 @@ namespace MTGFabric.Tests
                 id => CommanderSleeveChoice.Store(id, Read, Write, Flush, e => e is InvalidOperationException));
             Assert.That(choice.TryEquip(otherChoice), Is.False);
             Assert.That(choice.Selected, Is.EqualTo(otherChoice == "tideweave" ? "compass" : "tideweave"));
-            Assert.That(choice.SaveUncertain, Is.False);
+            Assert.That(choice.SaveUncertain, Is.EqualTo(!setterFailsAfterMutation));
             Assert.That(writes, Is.EqualTo(2));
             Assert.That(flushes, Is.EqualTo(setterFailsAfterMutation ? 0 : 1), "Never implicitly retry a failed save");
             Assert.That(Read(), Is.EqualTo(previous));
@@ -132,16 +132,55 @@ namespace MTGFabric.Tests
         }
 
         [Test]
-        public void NoReadbackCannotConfirmRollback()
+        public void NoReadbackCannotConfirmSetterRollback()
         {
-            int reads = 0;
+            int reads = 0, writes = 0;
             string slot = null;
             var result = CommanderSleeveChoice.Store("tideweave",
                 () => ++reads == 1 ? slot : throw new InvalidOperationException("verification unavailable"),
-                value => slot = value, () => throw new InvalidOperationException("save failed"),
+                value =>
+                {
+                    slot = value;
+                    if (++writes == 1) throw new InvalidOperationException("set failed");
+                },
+                () => Assert.Fail("Rejected setter must not flush"),
                 error => error is InvalidOperationException);
             Assert.That(slot, Is.Null);
             Assert.That(result, Is.EqualTo(Result.RollbackUnconfirmed));
+        }
+
+        [TestCase(null, "compass")]
+        [TestCase("old unrecognized value", "compass")]
+        [TestCase("tideweave", "tideweave")]
+        public void FlushCanCommitThenThrowAndTheStillEquippedChoiceCanExplicitlyRepair(string previous, string equipped)
+        {
+            string cache = previous, durable = previous;
+            int flushes = 0;
+            bool IsStoreError(Exception error) => error is InvalidOperationException;
+            void Flush()
+            {
+                durable = cache;
+                if (++flushes == 1) throw new InvalidOperationException("save committed then threw");
+            }
+
+            Result lastWrite = Result.Saved;
+            var choice = new CommanderSleeveChoice(previous,
+                id => lastWrite = CommanderSleeveChoice.Store(id, () => cache, value => cache = value, Flush, IsStoreError));
+            string attempted = equipped == "compass" ? "tideweave" : "compass";
+            Assert.That(choice.TryEquip(attempted), Is.False);
+            Assert.That(lastWrite, Is.EqualTo(Result.FlushUnconfirmed));
+            Assert.That(cache, Is.EqualTo(previous), "Restore the exact cached slot, including an absent key");
+            Assert.That(durable, Is.EqualTo(attempted), "Cache restoration doesn't prove what the failing flush stored");
+            Assert.That(flushes, Is.EqualTo(1));
+            Assert.That(choice.Selected, Is.EqualTo(equipped));
+            Assert.That(choice.SaveUncertain, Is.True);
+
+            Assert.That(choice.TryEquip(equipped), Is.True, "An explicit click on the equipped choice must flush");
+            Assert.That(flushes, Is.EqualTo(2));
+            Assert.That(durable, Is.EqualTo(equipped));
+            Assert.That(choice.SaveUncertain, Is.False);
+            Assert.That(choice.TryEquip(equipped), Is.True);
+            Assert.That(flushes, Is.EqualTo(2), "Once verified, reselecting the same choice is a no-op again");
         }
 
         [TestCase("Commander", 3, 1, true)]

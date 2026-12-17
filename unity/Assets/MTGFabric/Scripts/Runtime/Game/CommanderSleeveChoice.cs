@@ -8,7 +8,7 @@ namespace MTGFabric.Game
     public sealed class CommanderSleeveChoice
     {
         public const string Compass = "compass", Tideweave = "tideweave";
-        public enum WriteResult { Saved, NotSaved, RollbackUnconfirmed }
+        public enum WriteResult { Saved, NotSaved, RollbackUnconfirmed, FlushUnconfirmed }
         readonly Func<string, WriteResult> save;
         public string Selected { get; private set; }
         public bool SaveUncertain { get; private set; }
@@ -27,7 +27,7 @@ namespace MTGFabric.Game
             // Only a successful explicit retry clears uncertainty. The selected
             // appearance still won't change unless we got a normal Save return.
             SaveUncertain = result != WriteResult.Saved &&
-                (SaveUncertain || result == WriteResult.RollbackUnconfirmed);
+                (SaveUncertain || result == WriteResult.RollbackUnconfirmed || result == WriteResult.FlushUnconfirmed);
             if (result != WriteResult.Saved) return false;
             Selected = id;
             return true;
@@ -35,8 +35,8 @@ namespace MTGFabric.Game
 
         /// <summary>
         /// A string slot in a deferred-save store. Null represents an absent key, not
-        /// the default or an empty string. Restore the cached slot on a detected failure
-        /// so a later, unrelated Save cannot persist the rejected value.
+        /// the default or an empty string. Restore the cached slot on a detected failure,
+        /// but a flush that throws may already have committed the attempted value.
         /// </summary>
         public static WriteResult Store(string id, Func<string> read, Action<string> write,
             Action flush, Predicate<Exception> isStoreError)
@@ -46,24 +46,32 @@ namespace MTGFabric.Game
             try { previous = read(); }
             catch (Exception e) when (isStoreError(e)) { return WriteResult.NotSaved; }
 
-            try
-            {
-                write(id);
-                flush();
-                return WriteResult.Saved;
-            }
-            catch (Exception e) when (isStoreError(e))
+            void RestoreCachedSlot()
             {
                 try { write(previous); }
-                catch (Exception restore) when (isStoreError(restore))
-                {
-                    // A rejected setter can leave the previous value in place.
-                    // Check the cached slot before reporting whether it is known.
-                }
+                catch (Exception restore) when (isStoreError(restore)) { }
+            }
 
+            try { write(id); }
+            catch (Exception e) when (isStoreError(e))
+            {
+                RestoreCachedSlot();
+                // Unlike a flush, a rejected cache write cannot change the
+                // persisted value. Only the pending slot needs checking.
                 try { return read() == previous ? WriteResult.NotSaved : WriteResult.RollbackUnconfirmed; }
                 catch (Exception verify) when (isStoreError(verify)) { return WriteResult.RollbackUnconfirmed; }
             }
+
+            try { flush(); }
+            catch (Exception e) when (isStoreError(e))
+            {
+                RestoreCachedSlot();
+                // The flush may have committed and then thrown; a cache readback
+                // cannot verify the stored value, and we never flush twice.
+                return WriteResult.FlushUnconfirmed;
+            }
+
+            return WriteResult.Saved;
         }
 
         // Only a nonempty, unrevealed library proxy with an unambiguous local owner.
