@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Dist, [switch]$Prepare)
+param([Parameter(Mandatory)][string]$Dist, [switch]$Prepare, [switch]$PassThru)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $v = Get-Content -LiteralPath "$Dist\MTG Fabric\version.json" -Raw | ConvertFrom-Json
@@ -45,7 +45,11 @@ if ($Prepare) {
 } else {
     $saved = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
     foreach ($name in $archives.Keys) {
-        if ($saved.$name -ne $hashes[$name]) { throw "$name changed since packaging. Rebuild before publishing." }
+        if ($saved.$name -isnot [string] -or
+            ![string]::Equals($saved.$name, $hashes[$name], [StringComparison]::OrdinalIgnoreCase)) {
+            throw "$name changed since packaging. Rebuild before publishing."
+        }
     }
 }
 Write-Host "Checked game $($v.game), engine $($v.engine) and full installer."
+if ($PassThru) { return $hashes }
