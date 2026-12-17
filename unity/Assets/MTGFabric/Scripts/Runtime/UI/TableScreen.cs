@@ -6364,7 +6364,7 @@ namespace MTGFabric.UI
                     var line = Ui.Text(gameOverPanel, text, 26, Theme.TextDim, TextAlignmentOptions.Center, name);
                     line.richText = false;
                     line.parseCtrlCharacters = false;
-                    line.enableWordWrapping = false;
+                    line.textWrappingMode = TextWrappingModes.NoWrap;
                     line.overflowMode = TextOverflowModes.Ellipsis;
                     Ui.Anchor(line.rectTransform, 0.1f, low, 0.9f, high);
                 }
