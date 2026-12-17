@@ -21,6 +21,7 @@ namespace MTGFabric.UI
         const int InfoWidth = 380, InfoHeight = 36;
         readonly List<(PresenceSeat seat, TextMeshProUGUI text, bool clockOnly)> rows = new();
         PresenceMessage shown;
+        bool shownCommander;
 
         public AwayBanner(RectTransform table, GameSession session)
         {
@@ -39,13 +40,22 @@ namespace MTGFabric.UI
             root.gameObject.SetActive(false);
         }
 
-        /// <summary>Every frame: rebuilds when the engine sends new presence, and counts the away time up.</summary>
-        public void Tick()
+        /// <summary>Keep a live timer; rebuild only when the visible presence or its layout changes.</summary>
+        public void Tick() => Render(session.Presence, session.Hello, session.State, session.GameOver != null,
+            Time.realtimeSinceStartup - session.PresenceReceivedAt);
+
+        public static (PresenceMessage presence, bool commander) VisiblePresence(PresenceMessage presence,
+            HelloMessage hello, StateMessage state, bool ended)
         {
-            var presence = session.Presence;
-            if (!ReferenceEquals(presence, shown)) Rebuild(presence);
+            if (presence == null || ended || state?.gameOver == true) return (null, false);
+            return (presence, CommanderSeatInlay.Applies(hello, state));
+        }
+
+        void Render(PresenceMessage presence, HelloMessage hello, StateMessage state, bool ended, float since)
+        {
+            var (visible, commander) = VisiblePresence(presence, hello, state, ended);
+            if (!ReferenceEquals(visible, shown) || commander != shownCommander) Rebuild(visible, commander);
             if (rows.Count == 0) return;
-            float since = Time.realtimeSinceStartup - session.PresenceReceivedAt;
             foreach (var (seat, text, clockOnly) in rows)
             {
                 int s = seat.awaySeconds + (int)since;
@@ -55,23 +65,23 @@ namespace MTGFabric.UI
             }
         }
 
-        void Rebuild(PresenceMessage presence)
+        void Rebuild(PresenceMessage presence, bool commander)
         {
             shown = presence;
+            shownCommander = commander;
             rows.Clear();
             Ui.Clear(root);
-            var away = presence == null || session.GameOver != null
+            var away = presence == null
                 ? new List<PresenceSeat>()
                 : presence.seats.Where(s => !s.connected && !s.conceded && s.seat != presence.you).ToList();
             root.gameObject.SetActive(away.Count > 0);
             root.SetAsLastSibling(); // over the board (dialogs opened later still go on top)
-            bool commander = CommanderSeatInlay.Applies(session.Hello, session.State);
             foreach (var seat in away)
             {
                 var row = Ui.Rect(root, "Away " + seat.seat);
                 Ui.HRow(row, 14, 2, TextAnchor.MiddleCenter);
                 Ui.Size(row, -1, 40);
-                if (commander) rows.Add((seat, CommanderInfo(row, seat.name), true));
+                if (commander) rows.Add((seat, CommanderInfo(row, seat.name, seat.seat), true));
                 else
                 {
                     var text = Ui.Text(row, "", 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
@@ -81,12 +91,15 @@ namespace MTGFabric.UI
                 }
                 if (!presence.canConcedeAway) continue;
                 int number = seat.seat;
+                bool namedSeat = commander && number > 0;
+                string caption = namedSeat ? "Concede for seat " + number : "Concede for them";
+                string confirm = namedSeat ? "Really concede seat " + number + "?" : "Really concede?";
                 Button concede = null;
-                concede = Ui.Button(row, "Concede for them", () =>
+                concede = Ui.Button(row, caption, () =>
                 {
                     // The first click asks, the second concedes their seat (they lose; the game goes on without them).
                     var label = concede.GetComponentInChildren<TextMeshProUGUI>();
-                    if (label.text != "Really concede?") { label.text = "Really concede?"; return; }
+                    if (label.text != confirm) { label.text = confirm; return; }
                     session.ConcedeFor(number);
                     concede.interactable = false;
                 }, 15, "Concede for " + number);
@@ -96,13 +109,21 @@ namespace MTGFabric.UI
 
         // Preserve the 380-unit info slot; never borrow the concede button's room.
         // The name can shorten, but neither it nor any TMP markup it contains may hide the status or clock.
-        static TextMeshProUGUI CommanderInfo(Transform row, string displayName)
+        static TextMeshProUGUI CommanderInfo(Transform row, string displayName, int seatNumber)
         {
-            const int StatusWidth = 126, ClockWidth = 60, Gutter = 12;
+            const int StatusWidth = 126, ClockWidth = 60, Gutter = 12, SeatWidth = 46, SeatGap = 6;
             const int NameWidth = InfoWidth - StatusWidth - ClockWidth - 2 * Gutter;
             var info = Ui.Rect(row, "Commander rejoin info");
             Ui.Size(info, InfoWidth, InfoHeight);
 
+            // Keep the protocol's stable seat number outside the ellipsized name.
+            if (seatNumber > 0)
+            {
+                var seat = Ui.Text(info, "Seat " + seatNumber, 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Away seat");
+                seat.fontStyle = FontStyles.Bold;
+                seat.textWrappingMode = TextWrappingModes.NoWrap;
+                Ui.Stretch(seat.rectTransform, 0, 0, InfoWidth - SeatWidth, 0);
+            }
             var name = Ui.Text(info, "", 21, Theme.Text, TextAlignmentOptions.MidlineLeft, "Away player");
             name.fontStyle = FontStyles.Bold;
             name.richText = false;
@@ -110,7 +131,7 @@ namespace MTGFabric.UI
             name.textWrappingMode = TextWrappingModes.NoWrap;
             name.overflowMode = TextOverflowModes.Ellipsis;
             name.text = CommanderSeatType.EncodeName(displayName ?? "");
-            Ui.Stretch(name.rectTransform, 0, 0, InfoWidth - NameWidth, 0);
+            Ui.Stretch(name.rectTransform, seatNumber > 0 ? SeatWidth + SeatGap : 0, 0, InfoWidth - NameWidth, 0);
 
             var status = Ui.Text(info, "Waiting to rejoin", 18, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Rejoin status");
             status.textWrappingMode = TextWrappingModes.NoWrap;
