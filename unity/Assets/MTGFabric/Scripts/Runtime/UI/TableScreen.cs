@@ -739,6 +739,15 @@ namespace MTGFabric.UI
         // changes a Forge choice, splits a tapped card, or starts a new table animation.
         const float BoardCardInset = 0.95f;
 
+        // Each direction counts real cards, not pages. Keep the separate legal/combat
+        // cue and give the + prefix room within the same 42-wide button.
+        static (string text, int inset, bool dim) BoardPageLabel(bool focusCommander, string arrow, int count, int legal, bool marked)
+        {
+            string hidden = count > 0 ? (focusCommander ? "\n+" : "\n") + count : "";
+            string cue = legal > 0 ? "\n!" + legal : marked ? "\n!" : "";
+            return (arrow + hidden + cue, focusCommander ? 2 : 6, focusCommander && count == 0);
+        }
+
         sealed class BoardBand
         {
             const float Gap = 2, ButtonWidth = 42;
@@ -751,7 +760,7 @@ namespace MTGFabric.UI
             float stride;
             List<List<CardState>> piles;
             GameSession session;
-            bool paging;
+            bool paging, focusCommander;
 
             public BoardBand(RectTransform parent, string name, System.Action redraw)
             {
@@ -777,10 +786,11 @@ namespace MTGFabric.UI
             }
 
             public float Fit(List<List<CardState>> groups, float min, float max, TextAnchor alignment,
-                bool bottom, GameSession game, TextAnchor? unpagedAlignment = null)
+                bool bottom, GameSession game, bool focusCommander, TextAnchor? unpagedAlignment = null)
             {
                 piles = groups;
                 session = game;
+                this.focusCommander = focusCommander;
                 float width = Area.rect.width, height = Area.rect.height;
                 float scale = Mathf.Max(min, Mathf.Min(max, height / CardWidget.BaseHeight));
                 while (true)
@@ -841,9 +851,11 @@ namespace MTGFabric.UI
                 label.enableAutoSizing = true;
                 label.fontSizeMin = 11;
                 label.fontSizeMax = 16;
-                label.text = arrow + (count > 0 ? "\n" + count : "") +
-                    (legal > 0 ? "\n!" + legal : marked ? "\n!" : "");
-                label.color = legal > 0 ? Theme.Selectable : Theme.Text;
+                var caption = BoardPageLabel(focusCommander, arrow, count, legal, marked);
+                if (label.rectTransform.offsetMin.x != caption.inset)
+                    Ui.Stretch(label.rectTransform, caption.inset, 2, caption.inset, 2);
+                label.text = caption.text;
+                label.color = legal > 0 ? Theme.Selectable : caption.dim ? Theme.TextDim : Theme.Text;
             }
 
             // The pool assigns grid siblings in pile order. Use those slots even before
@@ -2233,7 +2245,8 @@ namespace MTGFabric.UI
                 area.offsetMax = new Vector2(-6, creatures && frontOnTop ? -CombatLane : 0);
                 var supportAlignment = groups.Count > 0 && (band == r.Lands || band == r.Other)
                     ? SparseSupportAlignment(sparseSupport, splitSupport, band == r.Lands) : null;
-                float scale = band.Fit(groups, minimum, limit, align, bottom, session, supportAlignment);
+                float scale = band.Fit(groups, minimum, limit, align, bottom, session,
+                    view == BoardView.Focus && CommanderSeats, supportAlignment);
                 foreach (var group in groups)
                 {
                     var w = PlacePile(band.Content, group, scale, mine);
