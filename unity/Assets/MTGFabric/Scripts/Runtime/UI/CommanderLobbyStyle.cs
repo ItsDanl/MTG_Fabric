@@ -6,7 +6,7 @@ namespace MTGFabric.UI
     /// <summary>Presentation only. These roles never change what the existing lobby controls can do.</summary>
     public static class CommanderLobbyStyle
     {
-        public enum SeatState { Waiting, ChoosingDeck, NotReady, Ready, Computer }
+        public enum SeatState { Waiting, ChoosingDeck, NotReady, Ready, Computer, Disconnected }
         public enum PrimaryAction { None, Ready, Start }
 
         public const string ReadyInk = "#9FE5EB";
@@ -17,8 +17,8 @@ namespace MTGFabric.UI
         public static bool AppliesTo(string lobbyMode) =>
             string.Equals(lobbyMode, "Commander", System.StringComparison.Ordinal);
 
-        public static SeatState SeatStatus(bool ai, bool vacant, bool ready, bool hasDeck) =>
-            ai ? SeatState.Computer : vacant ? SeatState.Waiting : ready ? SeatState.Ready :
+        public static SeatState SeatStatus(bool ai, bool vacant, bool ready, bool hasDeck, bool connected = true) =>
+            ai ? SeatState.Computer : vacant ? SeatState.Waiting : !connected ? SeatState.Disconnected : ready ? SeatState.Ready :
             hasDeck ? SeatState.NotReady : SeatState.ChoosingDeck;
 
         public static string StatusLabel(SeatState state) => state switch
@@ -27,8 +27,20 @@ namespace MTGFabric.UI
             SeatState.ChoosingDeck => "Choosing a deck",
             SeatState.NotReady => "Not ready",
             SeatState.Computer => "Computer",
+            SeatState.Disconnected => "Disconnected",
             _ => "Waiting to join",
         };
+
+        public static string ProgressLabel(bool canStart, bool host, int empty, int notReady, bool disconnected)
+        {
+            if (disconnected) return "A player disconnected. Waiting for the lobby to update.";
+            if (canStart && notReady == 0)
+                return empty == 0 ? "Everyone is ready. Starting..."
+                    : host ? "Everyone here is ready  ·  START now, or wait for more players"
+                           : "Everyone here is ready  ·  waiting for the host to start";
+            return notReady > 0 ? "Waiting for everyone to be ready  ·  " + notReady + " to go"
+                : "Waiting for players to join. Send them the invite code.";
+        }
 
         public static PrimaryAction Primary(bool ready, bool readyEnabled, bool startVisible, bool startEnabled) =>
             !ready && readyEnabled ? PrimaryAction.Ready :

@@ -29,6 +29,25 @@ namespace MTGFabric.Tests
             Assert.AreEqual(label, StatusLabel(state));
         }
 
+        [Test]
+        public void DisconnectedSeatDoesNotInheritStaleReadiness()
+        {
+            Assert.AreEqual(SeatState.Disconnected, SeatStatus(false, false, true, true, false));
+            Assert.AreEqual("Disconnected", StatusLabel(SeatState.Disconnected));
+            Assert.AreEqual(SeatState.Waiting, SeatStatus(false, true, false, false, false));
+            Assert.AreEqual(SeatState.Computer, SeatStatus(true, false, true, true, false));
+        }
+
+        [TestCase(false, true, 0, 0, true, "disconnected")]
+        [TestCase(false, true, 0, 0, false, "Waiting for players")]
+        [TestCase(false, true, 0, 1, false, "1 to go")]
+        [TestCase(true, true, 0, 0, false, "Starting")]
+        [TestCase(true, true, 1, 0, false, "START now")]
+        [TestCase(true, false, 1, 0, false, "waiting for the host")]
+        public void ProgressDoesNotImplyStartWithoutForgeReadiness(bool canStart, bool host, int empty,
+            int notReady, bool disconnected, string fragment) =>
+            StringAssert.Contains(fragment, ProgressLabel(canStart, host, empty, notReady, disconnected));
+
         [TestCase(false, true, false, false, PrimaryAction.Ready)]
         [TestCase(false, true, true, true, PrimaryAction.Ready)]
         [TestCase(true, true, true, true, PrimaryAction.Start)]
