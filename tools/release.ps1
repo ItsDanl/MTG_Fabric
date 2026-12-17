@@ -4,7 +4,8 @@ param(
     [switch]$Publish,
     [switch]$Interactive,
     [ValidatePattern('^[0-9]{8}-[0-9]{6}-[0-9]+$')][string]$Resume,
-    [string]$Unity = $env:MTGFABRIC_UNITY
+    [string]$Unity = $env:MTGFABRIC_UNITY,
+    [string]$PublishedEngineReceipt
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -70,7 +71,7 @@ try {
     if ($Interactive) {
         $Publish = (Read-Host 'Publish publicly to ItsDanl/MTG_Fabric on GitHub? Type YES to publish, or Enter to keep local') -eq 'YES'
     }
-    if ($Publish) { & "$PSScriptRoot\publish-update.ps1" -Dist $dist }
+    if ($Publish) { & "$PSScriptRoot\publish-update.ps1" -Dist $dist -PublishedEngineReceipt $PublishedEngineReceipt }
     else { Write-Host 'Local only. No update was published.' }
 } finally {
     $lock.Dispose()
