@@ -128,7 +128,7 @@ namespace MTGFabric.UI
 
             var tabletop = Ui.Round(Ui.Panel(list, "Commander tabletop", Theme.Panel));
             Ui.Size(tabletop, -1, 164);
-            index.Add(tabletop.gameObject, "commander tabletop playmat backdrop background surface stone astral preview reset default focus");
+            index.Add(tabletop.gameObject, CommanderBackdropRow.Search);
             tabletop.gameObject.AddComponent<CommanderBackdropRow>().Bind(Preferences.BackdropProfile, scroll.viewport,
                 () => Live?.PendingRequest != null, () => { reset.Cancel(); RefreshResetRows(); }, Live?.LocalDeckBackdrop);
 

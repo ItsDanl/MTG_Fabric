@@ -52,19 +52,35 @@ namespace MTGFabric.Tests
             Assert.That(profile.Selected, Is.EqualTo("stone"));
         }
 
-        [TestCase("stone", CommanderDeckBackdrop.Mat.Astral, true, true, "Deck override: Astral.", "Commander Focus")]
-        [TestCase("astral", CommanderDeckBackdrop.Mat.Astral, true, true, "Deck override: Astral.", "Commander Focus")]
-        [TestCase("astral", CommanderDeckBackdrop.Mat.Stone, true, false, "Deck override: Stone.", "Commander Focus")]
-        [TestCase("stone", CommanderDeckBackdrop.Mat.Astral, true, false, "Deck override: Astral.", "Stone fallback in Focus")]
-        [TestCase("astral", null, true, false, "For decks that inherit.", "Stone fallback in Focus")]
-        [TestCase("stone", null, true, false, "For decks that inherit.", "Commander Focus")]
-        [TestCase("astral", CommanderDeckBackdrop.Mat.Astral, false, true, "Deck override: Astral.", "Usual table in Focus")]
+        [TestCase("stone", CommanderDeckBackdrop.Mat.Astral, true, true, "Deck override: Astral.", "1 / 2 set the default.")]
+        [TestCase("astral", CommanderDeckBackdrop.Mat.Astral, true, true, "Deck override: Astral.", "1 / 2 set the default.")]
+        [TestCase("astral", CommanderDeckBackdrop.Mat.Stone, true, false, "Deck override: Stone.", "Astral art unavailable.")]
+        [TestCase("stone", CommanderDeckBackdrop.Mat.Astral, true, false, "Deck override: Astral.", "No Astral art. Uses Stone.")]
+        [TestCase("astral", null, true, false, "For decks that inherit.", "No Astral art. Uses Stone.")]
+        [TestCase("stone", null, true, false, "For decks that inherit.", "Astral art unavailable.")]
+        [TestCase("astral", CommanderDeckBackdrop.Mat.Astral, false, true, "Deck override: Astral.", "Usual table; no built-in art.")]
         public void ProfileScopeExplainsTheBoundDeckAndTheSameFallbackAsTheTable(string profile,
             CommanderDeckBackdrop.Mat? deck, bool stone, bool astral, string owner, string detail)
         {
-            string scope = CommanderBackdropRow.Scope(profile, deck, stone, astral);
-            Assert.That(scope, Does.StartWith(owner).And.Contain(detail));
-            Assert.That(scope.Split('\n').Length, Is.EqualTo(3));
+            var (scope, caption) = CommanderBackdropRow.Describe(profile, deck, stone, astral);
+            Assert.That(scope.Split('\n'), Is.EqualTo(new[] { owner, "Commander Focus (3+).", detail }));
+            if (!stone || !astral)
+            {
+                Assert.That(scope, Does.Not.Contain("1 / 2"));
+                Assert.That(caption, Is.EqualTo(profile == "astral" ? "Astral saved (no art)" : "Astral unavailable"));
+            }
+        }
+
+        [Test]
+        public void SearchCanFindTheProfileDefaultAndDeckOverrideWithoutFindingSleeves()
+        {
+            var search = new SettingsSearch<string>();
+            search.Section("Heading", "Personalization");
+            search.Add("Row", CommanderBackdropRow.Search);
+            Assert.IsTrue(search.Apply("profile tabletop", (_, _) => { }));
+            Assert.IsTrue(search.Apply("deck override", (_, _) => { }));
+            Assert.IsTrue(search.Apply("inherit default", (_, _) => { }));
+            Assert.IsFalse(search.Apply("sleeve", (_, _) => { }));
         }
 
         [TestCase("stone", true, true, "stone")]
