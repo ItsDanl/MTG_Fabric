@@ -127,6 +127,21 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
         'draft' { $fake.game.draft = $true }
         'digest-array' { $g.digest = @($g.digest) }
         'wrong-new-engine' { $e.digest = $bad }
+        'hashed-resume' {
+            $fake.manifest.game.sha256 = $g.digest.Substring(7).ToUpperInvariant()
+            $fake.manifest.engine.sha256 = $e.digest.Substring(7)
+        }
+        'wrong-hash-resume' {
+            $fake.manifest.game.sha256 = $g.digest.Substring(7)
+            $fake.manifest.engine.sha256 = $bad.Substring(7)
+        }
+        'partial-hashes' { $fake.manifest.game.sha256 = $g.digest.Substring(7) }
+        'present-null-hash' { $fake.manifest.engine.sha256 = $null }
+        'bad-hash-case-alias' { $fake.manifest.game.SHA256 = $g.digest.Substring(7) }
+        { $_ -in 'racing-hashed-pair','hashes-vanish-during-resume' } {
+            $fake.manifest.game.sha256 = $g.digest.Substring(7)
+            $fake.manifest.engine.sha256 = $e.digest.Substring(7)
+        }
     }
 
     function gh {
@@ -135,6 +150,7 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
         if ($args[0] -eq 'release' -and $args[1] -eq 'download' -and $args[2] -eq 'updates') {
             $fake.reads++
             if ($Case -eq 'concurrent' -and $fake.reads -eq 2) { $fake.manifest.engine.version = 'forge-other-java17' }
+            if ($Case -in 'racing-hashed-pair','hashes-vanish-during-resume' -and $fake.reads -eq 2) { $fake.manifest.engine.Remove('sha256'); $fake.manifest.game.Remove('sha256') }
             $destination = Join-Path $good 'published.json'
             if ($args -notcontains $destination) { throw 'Unexpected manifest destination.' }
             [IO.File]::WriteAllText($destination, ($fake.manifest | ConvertTo-Json))
@@ -184,6 +200,13 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
             $fake.uploads++
             if (!$fake.gameReads -or !$fake.engineReads) { throw 'Premature manifest upload.' }
             $fake.manifest = Get-Content -LiteralPath $args[3] -Raw | ConvertFrom-Json
+            $fake.uploadedGameHash = $fake.manifest.game.sha256
+            $fake.uploadedEngineHash = $fake.manifest.engine.sha256
+            if ($Case -eq 'wrong-checksum-readback') { $fake.manifest.engine.sha256 = $bad.Substring(7) }
+            if ($Case -eq 'missing-checksum-readback') {
+                $fake.manifest.game.PSObject.Properties.Remove('sha256')
+                $fake.manifest.engine.PSObject.Properties.Remove('sha256')
+            }
             return
         }
         throw 'Unexpected simulated write.'
@@ -206,10 +229,16 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
     if (($ExpectedError -and $problem -notlike $ExpectedError) -or (!$ExpectedError -and $problem)) {
         throw "Publisher $Case (resume=$Resume): expected '$ExpectedError', got '$problem'."
     }
-    if ($Resume -or $ExpectedError) {
+    $expectReadbackFailure = $Case -in 'wrong-checksum-readback','missing-checksum-readback'
+    if ($Resume -or ($ExpectedError -and !$expectReadbackFailure)) {
         if ($fake.uploads -or [IO.File]::ReadAllText($latestPath) -cne 'unchanged') { throw "$Case modified latest.json." }
         if (($Resume -or $Case -in 'new-override','wrong-engine') -and $fake.writes) { throw "$Case wrote a release." }
-    } elseif ($fake.uploads -ne 1) { throw "$Case did not publish exactly once." }
+    } else {
+        if ($fake.uploads -ne 1) { throw "$Case did not publish exactly once." }
+        if ($fake.uploadedGameHash -cne $g.digest.Substring(7) -or $fake.uploadedEngineHash -cne $e.digest.Substring(7)) {
+            throw "$Case did not publish the exact measured game/engine hashes."
+        }
+    }
     if ($ExistingGame -and $fake.gameCreates) { throw "$Case wrote an immutable game release." }
     if ($ExistingEngine -and $fake.engineCreates) { throw "$Case wrote an immutable engine release." }
     if (($Case -in 'existing-conflict','missing-full','unauthorized' -or $Case -like 'payload-*') -and $fake.writes) { throw "$Case wrote before preflight." }
@@ -274,6 +303,15 @@ try {
     Test-Publisher 'digest-array' '*SHA-256*'
     Test-Publisher 'wrong-new-engine' '*SHA-256*'
     Test-Publisher 'concurrent' '*engine.version differs*'
+    Test-Publisher 'hashed-resume' -Resume
+    Test-Publisher 'hashes-vanish-during-resume' '*checksum presence differs*' -Resume
+    Test-Publisher 'wrong-hash-resume' '*engine.sha256 differs*' -Resume
+    Test-Publisher 'partial-hashes' '*both update checksums or neither*' -Resume
+    Test-Publisher 'present-null-hash' '*Invalid live manifest: engine.sha256*' -Resume
+    Test-Publisher 'bad-hash-case-alias' '*Invalid live manifest: game.sha256*' -Resume
+    Test-Publisher 'racing-hashed-pair' '*checksum presence differs*' -ExistingGame -ExistingEngine
+    Test-Publisher 'wrong-checksum-readback' '*engine.sha256 differs*'
+    Test-Publisher 'missing-checksum-readback' '*checksum presence differs*'
 
     # Existing exact assets are reused, and one of two simultaneous creation
     # attempts may lose without re-uploading or advancing the mutable pointer.

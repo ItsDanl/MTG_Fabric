@@ -2,9 +2,10 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
-using System.Threading;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 namespace MTGFabric.Engine
@@ -23,7 +24,7 @@ namespace MTGFabric.Engine
         public const string Repository = "ItsDanl/MTG_Fabric";
         public static string ManifestUrl => $"https://github.com/{Repository}/releases/download/updates/latest.json";
 
-        public sealed class Part { public string version, url; public long size; }
+        public sealed class Part { public string version, url, sha256; public long size; }
         public sealed class Manifest { public Part game, engine; }
         sealed class Installed { public string game, engine; }
 
@@ -76,7 +77,7 @@ namespace MTGFabric.Engine
                 if (!http.DefaultRequestHeaders.Contains("User-Agent")) http.DefaultRequestHeaders.Add("User-Agent", "MTG-Fabric-updater");
                 string json = await http.GetStringAsync(ManifestUrl + "?t=" + DateTime.UtcNow.Ticks).ConfigureAwait(false);
                 // Windows PowerShell writes a UTF-8 byte-order mark ("\uFEFF") that Newtonsoft refuses: drop it.
-                Latest = JsonConvert.DeserializeObject<Manifest>(json.TrimStart('\uFEFF'));
+                Latest = ParseManifest(json);
                 Status = null;
             }
             catch (Exception e)
@@ -85,6 +86,81 @@ namespace MTGFabric.Engine
                 Status = quiet ? null : "Couldn't reach GitHub (" + (e.InnerException ?? e).Message + ")";
             }
             finally { Busy = false; }
+        }
+
+        // Only a manifest missing both optional digests is legacy. Inspect tokens
+        // first so an explicit null, duplicate, numeric value or case alias
+        // cannot be coerced into a missing/valid string by DTO deserialization.
+        internal static Manifest ParseManifest(string json)
+        {
+            var root = JObject.Parse(json.TrimStart('\uFEFF'), new JsonLoadSettings
+            {
+                DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error,
+            });
+            string gameHash = ReadChecksum(root, "game");
+            string engineHash = ReadChecksum(root, "engine");
+            if ((gameHash == null) != (engineHash == null))
+                throw new JsonSerializationException("Update manifest requires both checksums or neither.");
+            var manifest = root.ToObject<Manifest>();
+            if (gameHash != null)
+            {
+                if (manifest.game.size <= 0 || manifest.engine.size <= 0)
+                    throw new JsonSerializationException("Verified update downloads require positive sizes.");
+                manifest.game.sha256 = gameHash;
+                manifest.engine.sha256 = engineHash;
+            }
+            return manifest;
+        }
+
+        static JToken ExactProperty(JObject container, string name)
+        {
+            JToken token = null;
+            foreach (var property in container.Properties())
+            {
+                if (!string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.Equals(property.Name, name, StringComparison.Ordinal))
+                    throw new JsonSerializationException("Update manifest uses noncanonical " + name + ".");
+                token = property.Value;
+            }
+            return token;
+        }
+
+        static string ReadChecksum(JObject root, string name)
+        {
+            var part = ExactProperty(root, name) as JObject;
+            var token = part == null ? null : ExactProperty(part, "sha256");
+            if (token == null) return null;
+            string value = token.Type == JTokenType.String ? (string)token : null;
+            if (!IsSha256(value))
+                throw new JsonSerializationException("Invalid " + name + " update checksum.");
+            // A checked size must be an actual integer, not a coerced JSON value.
+            var size = ExactProperty(part, "size");
+            if (size?.Type != JTokenType.Integer)
+                throw new JsonSerializationException("Invalid " + name + " verified update size.");
+            return value;
+        }
+
+        static bool IsSha256(string value)
+        {
+            if (value == null || value.Length != 64) return false;
+            foreach (char c in value)
+                if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') && !(c >= 'A' && c <= 'F')) return false;
+            return true;
+        }
+
+        internal static void VerifyArchive(Stream archive, Part part, string name)
+        {
+            if (archive.Length == 0 || (part.size > 0 && archive.Length != part.size))
+                throw new IOException("Incomplete " + name + " download");
+            if (part.sha256 == null) return;
+            if (part.size <= 0 || !IsSha256(part.sha256))
+                throw new IOException("Invalid " + name + " update checksum or size");
+            using (var sha256 = SHA256.Create())
+            {
+                string actual = BitConverter.ToString(sha256.ComputeHash(archive)).Replace("-", "");
+                if (!string.Equals(actual, part.sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException(name + " download did not match its update checksum");
+            }
         }
 
         // The Settings click resumes on Unity's thread. The stream copy itself runs off-thread.
@@ -140,6 +216,15 @@ namespace MTGFabric.Engine
                         if (done == 0 || (part.size > 0 && done != part.size))
                             throw new IOException("Incomplete " + name + " download");
                     }
+                }
+                if (part.sha256 != null)
+                {
+                    Status = "Verifying " + name;
+                    await Task.Run(() =>
+                    {
+                        using (var archive = File.OpenRead(zip))
+                            VerifyArchive(archive, part, name);
+                    }).ConfigureAwait(false);
                 }
                 return zip;
             }

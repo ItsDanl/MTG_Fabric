@@ -90,17 +90,47 @@ function Confirm-Asset($assets, $tag, $name, [IO.FileInfo]$archive, $hashes) {
     return $asset.size
 }
 
-function Confirm-Manifest($actual, $expected) {
+# The old pointer may have no checksum fields. A new pointer carries both;
+# a present invalid or incomplete pair is never treated as legacy metadata.
+function Read-ManifestHashes($manifest) {
+    $hashes = @{}
+    foreach ($part in 'game','engine') {
+        $entry = $manifest.$part
+        $keys = if ($entry -is [Collections.IDictionary]) { @($entry.Keys) }
+            else { @($entry.PSObject.Properties.Name) }
+        $keysByName = @($keys | Where-Object { $_ -ieq 'sha256' })
+        if (!$keysByName.Count) { continue }
+        $hash = $entry.sha256
+        if ($keysByName.Count -ne 1 -or $keysByName[0] -cne 'sha256' -or
+            $hash -isnot [string] -or $hash -cnotmatch '\A[0-9A-Fa-f]{64}\z') {
+            throw "Invalid live manifest: $part.sha256."
+        }
+        $hashes[$part] = $hash
+    }
+    if ($hashes.Count -eq 1) { throw 'Live manifest requires both update checksums or neither.' }
+    return $hashes
+}
+
+function Confirm-Manifest($actual, $expected, [switch]$AllowLegacy) {
+    $actualHashes = Read-ManifestHashes $actual
+    $expectedHashes = Read-ManifestHashes $expected
+    if ($actualHashes.Count -ne $expectedHashes.Count -and !($AllowLegacy -and !$actualHashes.Count)) {
+        throw 'Check the live manifest: checksum presence differs.'
+    }
     foreach ($part in 'game','engine') {
         foreach ($field in 'version','url','size') {
             $value = $actual.$part.$field
             $valid = if ($field -eq 'size') { $value -is [long] -or $value -is [int] } else { $value -is [string] }
             if (!$valid -or $value -cne $expected.$part.$field) { throw "Check the live manifest: $part.$field differs." }
         }
+        if ($actualHashes.Count -and ![string]::Equals($actualHashes[$part], $expectedHashes[$part], [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Check the live manifest: $part.sha256 differs."
+        }
     }
 }
 
 $previous = Read-LiveManifest
+$previousHashes = Read-ManifestHashes $previous
 $alreadyLive = $previous.game.version -ceq $v.game
 if ($alreadyLive -and $previous.engine.version -cne $v.engine) { throw 'Version collision. Build again.' }
 $gameTag = "game-$($v.game)"
@@ -156,12 +186,12 @@ if (!$gameRelease -or !$engineRelease) {
 }
 
 $latest = [ordered]@{
-    game   = [ordered]@{ version = $v.game; url = "$base/$gameTag/$($gameArchive.Name)"; size = $gameSize }
-    engine = [ordered]@{ version = $v.engine; url = "$base/$engineTag/$($engineArchive.Name)"; size = $engineSize }
+    game   = [ordered]@{ version = $v.game; url = "$base/$gameTag/$($gameArchive.Name)"; size = $gameSize; sha256 = $hashes[$gameArchive.Name].ToLowerInvariant() }
+    engine = [ordered]@{ version = $v.engine; url = "$base/$engineTag/$($engineArchive.Name)"; size = $engineSize; sha256 = $engineHashes[$engineArchive.Name].ToLowerInvariant() }
 }
 $current = Read-LiveManifest
 if ($alreadyLive -or $current.game.version -ceq $v.game) {
-    Confirm-Manifest $current $latest
+    Confirm-Manifest $current $latest -AllowLegacy:(!$previousHashes.Count)
     Write-Host "Game $($v.game) is already live and verified."
     return
 }
