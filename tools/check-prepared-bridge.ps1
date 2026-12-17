@@ -1,3 +1,7 @@
+# release.ps1 -CommanderLocal -PreparedBridgeReceipt <external-prepared-inputs.json> -PreparedBridgeReceiptSha256 <independent-sha256>
+# The JSON's fixed sibling libraries.sha256 is independently pinned. Place only verified
+# prepared bridge inputs in the checkout. This is a point-in-time check, not process
+# isolation, hard-link detection, or a guarantee against subsequent changes.
 # Read-only verification. The receipt's staged paths are informational, not dereferenced.
 function Assert-PreparedBridge([string]$Root, [string]$Receipt, [string]$ReceiptSha256,
     [string]$ApprovedTree, [string]$ApprovedCommit, [string]$ApprovedJar, [string]$ApprovedPins) {
@@ -44,6 +48,44 @@ function Assert-PreparedBridge([string]$Root, [string]$Receipt, [string]$Receipt
     if ($LASTEXITCODE -ne 0) { throw 'Prepared bridge has modified tracked sources.' }
     $loose = @(& git -C $rootPath ls-files --others --exclude-standard -- bridge)
     if ($LASTEXITCODE -ne 0 -or $loose.Count -ne 0) { throw 'Unexpected untracked bridge sources.' }
+    # The packager mirrors these owned trees from disk, not from Git's index.
+    foreach ($prefix in 'bridge/src','bridge/test-decks') {
+        $folder = CheckedPath (Join-Path $rootPath $prefix) $true
+        $files = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $dirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $owned = @(& git -C $rootPath -c core.quotePath=false ls-tree -r HEAD -- $prefix)
+        if ($LASTEXITCODE -ne 0 -or !$owned.Count) { throw 'Missing tracked prepared bridge mirror tree.' }
+        foreach ($record in $owned) {
+            if ($record -cnotmatch '^100(?:644|755) blob [a-f0-9]{40}\t([A-Za-z0-9_./+ -]+)$') {
+                throw 'Unexpected tracked mirror path or file mode.'
+            }
+            $relative = $Matches[1]
+            if (!$relative.StartsWith($prefix + '/', [StringComparison]::Ordinal) -or !$files.Add($relative)) {
+                throw 'Invalid or duplicate tracked mirror path.'
+            }
+            $dir = $relative.Substring(0, $relative.LastIndexOf('/'))
+            while ($dir -cne $prefix) {
+                [void]$dirs.Add($dir)
+                $dir = $dir.Substring(0, $dir.LastIndexOf('/'))
+            }
+        }
+        $stack = [Collections.Generic.Stack[string]]::new()
+        $stack.Push($folder)
+        while ($stack.Count -gt 0) {
+            $parent = $stack.Pop()
+            foreach ($entry in (Get-ChildItem -LiteralPath $parent -Force)) {
+                if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    throw 'Reparse points are not supported in prepared bridge mirrors.'
+                }
+                $relative = $entry.FullName.Substring($rootPath.Length + 1).Replace('\','/')
+                if ($entry.PSIsContainer) {
+                    if (!$dirs.Remove($relative)) { throw 'Unexpected physical directory in prepared bridge mirror.' }
+                    $stack.Push($entry.FullName)
+                } elseif (!$files.Remove($relative)) { throw 'Unexpected physical file in prepared bridge mirror.' }
+            }
+        }
+        if ($files.Count -or $dirs.Count) { throw 'Missing tracked member in prepared bridge mirror.' }
+    }
     $pinsPath = CheckedPath (Join-Path (Split-Path -Parent $receiptPath) 'libraries.sha256') $false
     Assert-Sha $pinsPath $ApprovedPins
     $pins = @{}

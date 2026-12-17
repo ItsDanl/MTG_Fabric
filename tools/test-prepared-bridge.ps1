@@ -18,12 +18,15 @@ function Reject($expected, [scriptblock]$test) {
 }
 try {
     [void][IO.Directory]::CreateDirectory($lib)
-    Set-Content -LiteralPath (Join-Path $root '.gitignore') -Value 'bridge/target/'
-    $source = Join-Path $root 'bridge\Synthetic.java'
+    Set-Content -LiteralPath (Join-Path $root '.gitignore') -Value @('bridge/target/','*.ignore')
+    [void][IO.Directory]::CreateDirectory((Join-Path $root 'bridge\src'))
+    [void][IO.Directory]::CreateDirectory((Join-Path $root 'bridge\test-decks'))
+    [IO.File]::WriteAllText((Join-Path $root 'bridge\test-decks\stock.txt'),'1 Forest')
+    $source = Join-Path $root 'bridge\src\Synthetic.java'
     Set-Content -LiteralPath $source -Value 'class Synthetic {}'
     & git -C $root init -q
     if ($LASTEXITCODE) { throw 'Synthetic git init failed' }
-    & git -C $root add -- .gitignore bridge/Synthetic.java
+    & git -C $root add -- .gitignore bridge/src/Synthetic.java bridge/test-decks/stock.txt
     if ($LASTEXITCODE) { throw 'Synthetic git add failed' }
     & git -C $root -c core.hooksPath=NUL -c commit.gpgSign=false -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'Synthetic source'
     if ($LASTEXITCODE) { throw 'Synthetic git commit failed' }
@@ -51,12 +54,12 @@ try {
     Reject 'does not match the approved' { Assert-PreparedBridge $root $receipt $receiptHash ('0' * 40) $commit $jarHash $pinHash }
     [IO.File]::AppendAllText($source, 'changed')
     Reject 'modified tracked sources' { Verify $receiptHash }
-    & git -C $root restore -- bridge/Synthetic.java
+    & git -C $root restore -- bridge/src/Synthetic.java
     if ($LASTEXITCODE) { throw 'Synthetic restore failed' }
-    & git -C $root update-index --assume-unchanged bridge/Synthetic.java
+    & git -C $root update-index --assume-unchanged bridge/src/Synthetic.java
     if ($LASTEXITCODE) { throw 'Synthetic index setup failed' }
     Reject 'must be visible' { Verify $receiptHash }
-    & git -C $root update-index --no-assume-unchanged bridge/Synthetic.java
+    & git -C $root update-index --no-assume-unchanged bridge/src/Synthetic.java
     if ($LASTEXITCODE) { throw 'Synthetic index restore failed' }
     $extra = Join-Path $root 'bridge\Untracked.java'
     [IO.File]::WriteAllText($extra,'extra')
@@ -69,6 +72,18 @@ try {
     [IO.File]::AppendAllText($member,'changed')
     Reject 'SHA-256 mismatch' { Verify $receiptHash }
     [IO.File]::WriteAllText($member,'synthetic 1')
+    foreach ($treeName in 'src','test-decks') {
+        $extraMirror = Join-Path $root "bridge\$treeName\extra.ignore"
+        [IO.File]::WriteAllText($extraMirror,'ignored, still physically packaged')
+        Reject 'Unexpected physical file' { Verify $receiptHash }
+        [IO.File]::Delete($extraMirror)
+        $dirMirror = Join-Path $root "bridge\$treeName\empty.ignore"
+        [void][IO.Directory]::CreateDirectory($dirMirror)
+        Reject 'Unexpected physical directory' { Verify $receiptHash }
+        [IO.Directory]::Delete($dirMirror)
+    }
+    Verify $receiptHash
+    $count++
     $extraLib = Join-Path $lib 'extra.jar'
     [IO.File]::WriteAllText($extraLib,'extra')
     Reject 'dependency count' { Verify $receiptHash }
