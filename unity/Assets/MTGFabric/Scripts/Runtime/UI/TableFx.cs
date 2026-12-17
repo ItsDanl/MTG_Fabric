@@ -193,16 +193,31 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class MillFlight : MonoBehaviour
     {
-        bool respectReducedMotion;
+        System.Func<bool> commanderOwnerAlive;
+        bool visualSuppressed;
+        bool cuePlayed;
 
-        internal static bool Suppressed(bool commander, bool reduced) => commander && reduced;
-        bool StopForMotion => respectReducedMotion && Anim.Reduced;
+        internal static bool SkipVisual(bool previous, bool commander, bool reduced) =>
+            previous || (commander && reduced);
+        internal static bool CueDue(bool ownerAlive, bool alreadyPlayed) => ownerAlive && !alreadyPlayed;
+
+        bool OwnerAlive => commanderOwnerAlive?.Invoke() ?? true;
+        void ObserveMotion()
+        {
+            if (commanderOwnerAlive != null) visualSuppressed = SkipVisual(visualSuppressed, true, Anim.Reduced);
+        }
+
+        void PlayCue()
+        {
+            if (!CueDue(OwnerAlive, cuePlayed)) return;
+            cuePlayed = true;
+            Sfx.Play("draw");
+        }
 
         public static void Spawn(RectTransform layer, MTGFabric.Protocol.CardState card, RectTransform from, RectTransform to,
-            float delay, bool respectReducedMotion = false)
+            float delay, System.Func<bool> commanderOwnerAlive = null)
         {
-            if (layer == null || from == null || to == null || card == null ||
-                Suppressed(respectReducedMotion, respectReducedMotion && Anim.Reduced)) return;
+            if (layer == null || from == null || to == null || card == null || commanderOwnerAlive?.Invoke() == false) return;
             var rt = Ui.Rect(layer, "Mill " + card.id);
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = Vector2.zero;
@@ -211,15 +226,34 @@ namespace MTGFabric.UI
             group.interactable = false;
             group.alpha = 0;
             var f = rt.gameObject.AddComponent<MillFlight>();
-            f.respectReducedMotion = respectReducedMotion;
+            f.commanderOwnerAlive = commanderOwnerAlive;
             f.StartCoroutine(f.Fly(card, from, to, delay));
         }
 
         System.Collections.IEnumerator Fly(MTGFabric.Protocol.CardState card, RectTransform from, RectTransform to, float delay)
         {
-            float start = Anim.Now + delay;
-            while (delay > 0 && Anim.Now < start && !StopForMotion) yield return null;
-            if (StopForMotion || from == null || to == null) { Destroy(gameObject); yield break; }
+            ObserveMotion();
+            if (delay > 0)
+            {
+                if (commanderOwnerAlive == null) yield return Anim.Wait(delay);
+                else
+                {
+                    var wait = Anim.Wait(delay);
+                    while (OwnerAlive && wait.MoveNext())
+                    {
+                        ObserveMotion();
+                        yield return wait.Current;
+                    }
+                }
+            }
+            if (!OwnerAlive || from == null || to == null) { Destroy(gameObject); yield break; }
+            ObserveMotion();
+            if (visualSuppressed)
+            {
+                PlayCue();
+                Destroy(gameObject);
+                yield break;
+            }
             var rt = (RectTransform)transform;
             // As big as the library pile it leaves (a pile on the table, or a small zone button).
             float height = Mathf.Max(from.rect.height, 90);
@@ -232,14 +266,15 @@ namespace MTGFabric.UI
             frt.anchorMin = frt.anchorMax = new Vector2(0.5f, 0.5f);
             frt.anchoredPosition = Vector2.zero;
             face.gameObject.SetActive(false);
-            Sfx.Play("draw");
+            PlayCue();
 
             var group = GetComponent<CanvasGroup>();
             Vector3 a = from.TransformPoint(from.rect.center), b = to.TransformPoint(to.rect.center);
             const float time = 0.5f;
             for (float t = 0; t < time; t += Anim.Dt)
             {
-                if (StopForMotion || to == null) break;
+                ObserveMotion();
+                if (visualSuppressed || !OwnerAlive || to == null) break;
                 b = to.TransformPoint(to.rect.center);
                 float k = t / time, ease = 1 - (1 - k) * (1 - k);
                 var p = Vector3.Lerp(a, b, ease);
