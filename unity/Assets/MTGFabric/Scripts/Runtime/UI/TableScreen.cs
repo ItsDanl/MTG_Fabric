@@ -1142,14 +1142,19 @@ namespace MTGFabric.UI
         /// portrait and an hourglass on its corner. Gold still marks whose turn it is; blue moves to each player who
         /// gets the chance to respond to a spell or trigger. Rebuilt whenever the portraits are redrawn.
         /// </summary>
-        static int PriorityMarkerSeat(bool commander, bool fresh, int turn, bool over, int priority) =>
-            turn > 0 && !over && (!commander || fresh) ? priority : -1;
+        static int PriorityMarkerSeat(bool commander, bool liveView, StateMessage state, bool over)
+        {
+            if (state == null || state.turn <= 0 || over) return -1;
+            if (!commander) return state.priorityPlayerId;
+            return liveView && !state.gameOver && state.priorityPlayerId > 0 &&
+                state.players?.Any(p => p != null && p.id == state.priorityPlayerId && !p.lost) == true
+                ? state.priorityPlayerId : -1;
+        }
 
         void UpdatePriorityMark()
         {
             var s = session.State;
-            int id = PriorityMarkerSeat(CommanderSeats, session.HasFreshBoardHighlights,
-                s?.turn ?? 0, session.GameOver != null, s?.priorityPlayerId ?? -1);
+            int id = PriorityMarkerSeat(CommanderSeats, session.HasLivePublicSeatView, s, session.GameOver != null);
             RectTransform at = null;
             if (id >= 0) playerAnchors.TryGetValue(id, out at);
             bool show = at != null && at.gameObject.activeInHierarchy;
