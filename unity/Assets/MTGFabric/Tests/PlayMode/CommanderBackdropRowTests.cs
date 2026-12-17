@@ -13,10 +13,23 @@ namespace MTGFabric.Tests
 {
     public sealed class CommanderBackdropRowTests
     {
+        // Explicit cases are excluded from ordinary runs. Run by exact test name only
+        // after verifying a disposable native profile and capture/trace-disabled process.
+        // The real GameSession/TableScreen still read other Unity preferences; the
+        // in-memory slot and backdrop cache are not a substitute for profile isolation.
+        [Explicit("Requires a separately verified disposable Unity profile with capture and tracing disabled.")]
         [TestCase("astral", "stone")]
         [TestCase("stone", "astral")]
         public void FocusTableBindsSyntheticPersistedDeckMatAndFallsBack(string profileId, string deckId)
         {
+            // Refuse an already initialized capture/latency rig rather than trying
+            // to turn readonly flags off or depending on process environment for isolation.
+            const BindingFlags privateStatic = BindingFlags.Static | BindingFlags.NonPublic;
+            if (Latency.GameTime || (bool)typeof(Anim).GetField("capture", privateStatic).GetValue(null) ||
+                typeof(Anim).GetField("markers", privateStatic).GetValue(null) != null ||
+                !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MTGFABRIC_CAPTURE")) ||
+                !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                Assert.Ignore("Capture/latency rig must be off for the synthetic mat fixture.");
             var memory = new Dictionary<string, string>();
             string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Commander Mat Synthetic Slot");
             string file = System.IO.Path.Combine(folder, "Fixture.txt");
@@ -28,6 +41,11 @@ namespace MTGFabric.Tests
             var previousPlay = TableScreen.PlayFromHand;
             var previousCounters = CardWidget.CounterStyles;
             var previousBusy = Anim.BusyUntil;
+            var previousVolume = Sfx.Volume;
+            var sections = (Dictionary<string, double>)typeof(Latency).GetField("sections", privateStatic).GetValue(null);
+            var previousSections = new Dictionary<string, double>(sections);
+            int previousRedraws = Latency.Redraws;
+            double previousTotal = Latency.RedrawTotal, previousMax = Latency.RedrawMax;
             using var connection = new ForgeConnection(); // never connected
             var session = new GameSession(connection);
             session.MyPlayerIds.Add(1);
@@ -41,6 +59,7 @@ namespace MTGFabric.Tests
             TableScreen table = null;
             try
             {
+                Sfx.Volume = 0;
                 profileCache.SetValue(null, new CommanderBackdropChoice(profileId, _ => Assert.Fail("Profile must not be written")));
                 Assert.That(Slots().Set(file, deckId == "astral" ? CommanderDeckBackdrop.Mat.Astral : CommanderDeckBackdrop.Mat.Stone), Is.True);
                 Slots().BindLocal(session, arena); // reopen a fresh store over the saved local slot
@@ -55,7 +74,7 @@ namespace MTGFabric.Tests
                     { gameType = "Commander", protocolVersion = ProtocolParser.SupportedProtocolVersion });
                 connection.Incoming.Enqueue(new StateMessage
                 {
-                    turn = 1, phase = "MAIN1", activePlayerId = 1, priorityPlayerId = 1,
+                    turn = 0, phase = "MAIN1", activePlayerId = 1, priorityPlayerId = 1,
                     players =
                     {
                         new PlayerState { id = 1, name = "Local", life = 40, opponentIds = { 2, 3 } },
@@ -79,13 +98,22 @@ namespace MTGFabric.Tests
             }
             finally
             {
-                table?.Dispose();
-                profileCache.SetValue(null, previousBackdrop);
-                TableScreen.PlayFromHand = previousPlay;
-                CardWidget.CounterStyles = previousCounters;
-                Anim.BusyUntil = previousBusy;
-                canvas.SetActive(false);
-                Object.Destroy(canvas);
+                try { table?.Dispose(); }
+                finally
+                {
+                    profileCache.SetValue(null, previousBackdrop);
+                    TableScreen.PlayFromHand = previousPlay;
+                    CardWidget.CounterStyles = previousCounters;
+                    Anim.BusyUntil = previousBusy;
+                    Sfx.Volume = previousVolume;
+                    sections.Clear();
+                    foreach (var item in previousSections) sections.Add(item.Key, item.Value);
+                    Latency.Redraws = previousRedraws;
+                    Latency.RedrawTotal = previousTotal;
+                    Latency.RedrawMax = previousMax;
+                    canvas.SetActive(false);
+                    Object.Destroy(canvas);
+                }
             }
         }
 
