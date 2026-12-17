@@ -5,9 +5,13 @@ param(
     [switch]$Interactive,
     [ValidatePattern('^[0-9]{8}-[0-9]{6}-[0-9]+$')][string]$Resume,
     [string]$Unity = $env:MTGFABRIC_UNITY,
-    [string]$PublishedEngineReceipt
+    [string]$PublishedEngineReceipt,
+    [ValidateScript({ $_ -cmatch '\Ar[a-z0-9]{1,15}\z' })][string]$EngineRevision
 )
 $ErrorActionPreference = 'Stop'
+if ($EngineRevision -and ($Resume -or $Interactive -or $PublishedEngineReceipt)) {
+    throw '-EngineRevision requires a fresh non-interactive build and cannot use a retained engine receipt.'
+}
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 if ($Interactive -and !$Resume -and (Test-Path 'dist\releases')) {
@@ -63,7 +67,9 @@ try {
         Invoke-UnityTests PlayMode '-testFilter "SagittarsCanBlockTwice;FloatingManaAndIntruderAlarm;LongDecisionKeepsBothAnswersCompact;AttacksAndBlocksThroughTheUi"'
         Invoke-UnityStep Windows '-quit -executeMethod MTGFabric.EditorTools.BuildWindows.Run'
         if (!(Select-String -SimpleMatch '[MTG Fabric] Build Succeeded' -Path "$logs\Windows.log" -Quiet)) { throw 'No successful Windows build recorded.' }
-        & "$PSScriptRoot\package-windows.ps1" -RunId $run
+        $packageArgs = @{ RunId = $run }
+        if ($EngineRevision) { $packageArgs.EngineRevision = $EngineRevision }
+        & "$PSScriptRoot\package-windows.ps1" @packageArgs
     }
     & "$PSScriptRoot\check-package.ps1" -Dist $dist -Prepare:(!$Resume)
     Write-Host "Verified release $run in $dist"
