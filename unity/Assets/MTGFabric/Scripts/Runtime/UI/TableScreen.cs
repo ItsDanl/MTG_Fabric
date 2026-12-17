@@ -2411,7 +2411,8 @@ namespace MTGFabric.UI
         void UpdateLibrarySleeve()
         {
             if (myLibraryBack == null) return;
-            var id = CommanderSleeveChoice.Applies(session.Hello, session.State, session.MyPlayerIds, myLibraryOwner)
+            var id = CommanderSleeveChoice.Applies(session.Hello, session.State, session.MyPlayerIds, myLibraryOwner,
+                session.HasLivePublicSeatView, session.GameOver != null)
                 ? Preferences.SleeveProfile.Selected : CommanderSleeveChoice.Compass;
             var next = CommanderSleeveArt.For(id);
             if (myLibraryBack.sprite != next) myLibraryBack.sprite = next;
