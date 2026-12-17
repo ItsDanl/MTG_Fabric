@@ -12,7 +12,7 @@ namespace MTGFabric.Tests
     public sealed class CommanderBackdropRowTests
     {
         [Test]
-        public void RealTilesUseTheSameSpritesAsTheTableAndResetWithoutAnotherProfileWrite()
+        public void TilesPreviewAndResetTheProfileWithoutChangingTheBoundDeck()
         {
             // Deliberately bind an in-memory store rather than touching a player's preferences.
             var saved = new List<string>();
@@ -24,7 +24,10 @@ namespace MTGFabric.Tests
                 var tile = Ui.Panel(view, "Commander tabletop", Color.black);
                 tile.rectTransform.sizeDelta = new Vector2(800, 164);
                 int callbacks = 0;
-                tile.gameObject.AddComponent<CommanderBackdropRow>().Bind(profile, view, () => false, () => callbacks++);
+                tile.gameObject.AddComponent<CommanderBackdropRow>().Bind(profile, view, () => false, () => callbacks++,
+                    CommanderDeckBackdrop.Mat.Stone);
+                var scope = tile.transform.Find("Scope").GetComponent<TMP_Text>();
+                Assert.That(scope.text, Does.Contain("Deck override: Stone"));
                 var stone = tile.transform.Find("Equip Stone").GetComponent<Button>();
                 var astral = tile.transform.Find("Equip Astral").GetComponent<Button>();
                 var draw = typeof(CommanderTableSurface).GetMethod("Backdrop", BindingFlags.Static | BindingFlags.NonPublic);
@@ -37,6 +40,8 @@ namespace MTGFabric.Tests
                 Assert.That(saved, Is.Empty);
                 astral.onClick.Invoke();
                 Assert.That(Selected(), Is.SameAs(Preview(astral).sprite));
+                Assert.That(scope.text, Does.Contain("Deck override: Stone"));
+                Assert.That(astral.GetComponentInChildren<TMP_Text>().text, Does.Contain("Astral default"));
                 Assert.That(stone.GetComponentInChildren<TMP_Text>().text, Does.Contain("Reset to Stone"));
                 astral.onClick.Invoke();
                 tile.gameObject.SetActive(false);
