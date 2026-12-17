@@ -284,17 +284,22 @@ namespace MTGFabric.Tests
 {
     public sealed partial class CommanderVisualScopeTests
     {
-        [TestCase(true, false, 5, false, 7, -1)]
-        [TestCase(true, true, 5, false, 7, 7)]
-        [TestCase(false, false, 5, false, 7, 7)]
-        [TestCase(true, true, 0, false, 7, -1)]
-        [TestCase(true, true, 5, true, 7, -1)]
-        [TestCase(true, true, 5, false, -1, -1)]
-        public void CommanderPriorityMarkerRequiresTheCurrentConnection(bool commander, bool fresh,
-            int turn, bool over, int priority, int expected)
+        [TestCase(true, false, 5, false, false, 7, 7, false, -1)]
+        [TestCase(true, true, 5, false, false, 7, 7, false, 7)]
+        [TestCase(false, false, 5, true, false, 0, -1, true, 0)]
+        [TestCase(true, true, 0, false, false, 7, 7, false, -1)]
+        [TestCase(true, true, 5, false, true, 7, 7, false, -1)]
+        [TestCase(true, true, 5, true, false, 7, 7, false, -1)]
+        [TestCase(true, true, 5, false, false, 0, 0, false, -1)]
+        [TestCase(true, true, 5, false, false, 7, 8, false, -1)]
+        [TestCase(true, true, 5, false, false, 7, 7, true, -1)]
+        public void CommanderPriorityMarkerRequiresALivePublicSeat(bool commander, bool liveView,
+            int turn, bool endedState, bool endMessage, int priority, int owner, bool lost, int expected)
         {
+            var state = new MTGFabric.Protocol.StateMessage { turn = turn, gameOver = endedState, priorityPlayerId = priority };
+            if (owner >= 0) state.players.Add(new MTGFabric.Protocol.PlayerState { id = owner, lost = lost });
             var helper = typeof(TableScreen).GetMethod("PriorityMarkerSeat", BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.That(helper.Invoke(null, new object[] { commander, fresh, turn, over, priority }), Is.EqualTo(expected));
+            Assert.That(helper.Invoke(null, new object[] { commander, liveView, state, endMessage }), Is.EqualTo(expected));
         }
     }
 }
