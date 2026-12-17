@@ -4,6 +4,7 @@ using MTGFabric.Game;
 using MTGFabric.Protocol;
 using MTGFabric.UI;
 using NUnit.Framework;
+using Result = MTGFabric.Game.CommanderSleeveChoice.WriteResult;
 
 namespace MTGFabric.Tests
 {
@@ -26,19 +27,121 @@ namespace MTGFabric.Tests
         public void EquipSaveRefreshResetAndFailedWrite()
         {
             var writes = new List<string>();
-            var choice = new CommanderSleeveChoice(null, id => { writes.Add(id); return writes.Count != 2; });
+            var choice = new CommanderSleeveChoice(null, id => { writes.Add(id); return writes.Count != 2 ? Result.Saved : Result.NotSaved; });
             foreach (string invalid in new[] { null, "", "COMPASS", "card.jpg" })
                 Assert.That(choice.TryEquip(invalid), Is.False);
             Assert.That(choice.TryEquip("compass"), Is.True);
             Assert.That(writes, Is.Empty);
             Assert.That(choice.TryEquip("tideweave"), Is.True);
             Assert.That(choice.TryEquip("tideweave"), Is.True);
-            Assert.That(new CommanderSleeveChoice(writes[0], _ => false).Selected, Is.EqualTo("tideweave"));
+            Assert.That(new CommanderSleeveChoice(writes[0], _ => Result.NotSaved).Selected, Is.EqualTo("tideweave"));
             Assert.That(choice.TryEquip("compass"), Is.False);
             Assert.That(choice.Selected, Is.EqualTo("tideweave"));
             Assert.That(choice.TryEquip("compass"), Is.True);
             Assert.That(choice.Selected, Is.EqualTo("compass"));
             CollectionAssert.AreEqual(new[] { "tideweave", "compass", "compass" }, writes);
+        }
+
+        [TestCase(null, false)]
+        [TestCase("", false)]
+        [TestCase("compass", false)]
+        [TestCase("tideweave", false)]
+        [TestCase("old unrecognized value", false)]
+        [TestCase(null, true)]
+        [TestCase("tideweave", true)]
+        public void FailedWriteRestoresRawSlotBeforeAnUnrelatedFlush(string previous, bool setterFailsAfterMutation)
+        {
+            var cache = new Dictionary<string, string> { ["other"] = "unrelated" };
+            if (previous != null) cache["sleeve"] = previous;
+            var persisted = new Dictionary<string, string>(cache);
+            string Read() => cache.TryGetValue("sleeve", out var v) ? v : null;
+            int writes = 0, flushes = 0;
+            void Write(string value)
+            {
+                ++writes;
+                if (value == null) cache.Remove("sleeve");
+                else cache["sleeve"] = value;
+                if (setterFailsAfterMutation && writes == 1) throw new InvalidOperationException("set");
+            }
+
+            void Flush()
+            {
+                if (++flushes == 1 && !setterFailsAfterMutation) throw new InvalidOperationException("save");
+                persisted = new Dictionary<string, string>(cache);
+            }
+
+            string otherChoice = previous == "tideweave" ? "compass" : "tideweave";
+            var choice = new CommanderSleeveChoice(previous,
+                id => CommanderSleeveChoice.Store(id, Read, Write, Flush, e => e is InvalidOperationException));
+            Assert.That(choice.TryEquip(otherChoice), Is.False);
+            Assert.That(choice.Selected, Is.EqualTo(otherChoice == "tideweave" ? "compass" : "tideweave"));
+            Assert.That(choice.SaveUncertain, Is.False);
+            Assert.That(writes, Is.EqualTo(2));
+            Assert.That(flushes, Is.EqualTo(setterFailsAfterMutation ? 0 : 1), "Never implicitly retry a failed save");
+            Assert.That(Read(), Is.EqualTo(previous));
+            Flush(); // next normal or quit-time PlayerPrefs.Save
+            Assert.That(persisted.ContainsKey("sleeve"), Is.EqualTo(previous != null));
+            if (previous != null) Assert.That(persisted["sleeve"], Is.EqualTo(previous));
+            Assert.That(persisted["other"], Is.EqualTo("unrelated"));
+        }
+
+        [Test]
+        public void UnavailableSnapshotAndRejectedSetterDoNotFlush()
+        {
+            bool IsStoreError(Exception error) => error is InvalidOperationException;
+            var unknown = CommanderSleeveChoice.Store("tideweave", () => throw new InvalidOperationException(),
+                _ => Assert.Fail("Write without snapshot"), () => Assert.Fail("Unexpected flush"), IsStoreError);
+            Assert.That(unknown, Is.EqualTo(Result.NotSaved));
+
+            var rejected = CommanderSleeveChoice.Store("tideweave", () => "compass", _ => throw new InvalidOperationException(),
+                () => Assert.Fail("Flush after refused write"), IsStoreError);
+            Assert.That(rejected, Is.EqualTo(Result.NotSaved)); // old value confirmed despite refused rollback
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UnconfirmedRollbackDoesNotClaimTheSavedChoiceAndAllowsExplicitRepair(bool refuseRollback)
+        {
+            bool firstWrite = true, firstSave = true;
+            string slot = "compass";
+            int flushes = 0;
+            var choice = new CommanderSleeveChoice(slot, id => CommanderSleeveChoice.Store(id, () => slot, next =>
+            {
+                if (flushes == 1 && firstWrite)
+                {
+                    firstWrite = false;
+                    if (refuseRollback) throw new InvalidOperationException("rollback rejected");
+                    return; // simulated refusal without an exception; readback catches it
+                }
+                slot = next;
+            }, () =>
+            {
+                ++flushes;
+                if (firstSave) { firstSave = false; throw new InvalidOperationException("save"); }
+            }, error => error is InvalidOperationException));
+
+            Assert.That(choice.TryEquip("tideweave"), Is.False);
+            Assert.That(choice.Selected, Is.EqualTo("compass"));
+            Assert.That(choice.SaveUncertain, Is.True);
+            Assert.That(slot, Is.EqualTo("tideweave"));
+            Assert.That(flushes, Is.EqualTo(1));
+            Assert.That(choice.TryEquip("compass"), Is.True, "A click on the still-equipped choice is an explicit repair");
+            Assert.That(choice.SaveUncertain, Is.False);
+            Assert.That(slot, Is.EqualTo("compass"));
+            Assert.That(flushes, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void NoReadbackCannotConfirmRollback()
+        {
+            int reads = 0;
+            string slot = null;
+            var result = CommanderSleeveChoice.Store("tideweave",
+                () => ++reads == 1 ? slot : throw new InvalidOperationException("verification unavailable"),
+                value => slot = value, () => throw new InvalidOperationException("save failed"),
+                error => error is InvalidOperationException);
+            Assert.That(slot, Is.Null);
+            Assert.That(result, Is.EqualTo(Result.RollbackUnconfirmed));
         }
 
         [TestCase("Commander", 3, 1, true)]
