@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MTGFabric.Game;
+using MTGFabric.UI;
 using NUnit.Framework;
 
 namespace MTGFabric.Tests
@@ -49,6 +50,21 @@ namespace MTGFabric.Tests
             var profile = new CommanderBackdropChoice("stone", _ => throw new InvalidOperationException());
             Assert.Throws<InvalidOperationException>(() => profile.Equip("astral"));
             Assert.That(profile.Selected, Is.EqualTo("stone"));
+        }
+
+        [TestCase("stone", CommanderDeckBackdrop.Mat.Astral, true, true, "Deck override: Astral.", "Commander Focus")]
+        [TestCase("astral", CommanderDeckBackdrop.Mat.Astral, true, true, "Deck override: Astral.", "Commander Focus")]
+        [TestCase("astral", CommanderDeckBackdrop.Mat.Stone, true, false, "Deck override: Stone.", "Commander Focus")]
+        [TestCase("stone", CommanderDeckBackdrop.Mat.Astral, true, false, "Deck override: Astral.", "Stone fallback in Focus")]
+        [TestCase("astral", null, true, false, "For decks that inherit.", "Stone fallback in Focus")]
+        [TestCase("stone", null, true, false, "For decks that inherit.", "Commander Focus")]
+        [TestCase("astral", CommanderDeckBackdrop.Mat.Astral, false, true, "Deck override: Astral.", "Usual table in Focus")]
+        public void ProfileScopeExplainsTheBoundDeckAndTheSameFallbackAsTheTable(string profile,
+            CommanderDeckBackdrop.Mat? deck, bool stone, bool astral, string owner, string detail)
+        {
+            string scope = CommanderBackdropRow.Scope(profile, deck, stone, astral);
+            Assert.That(scope, Does.StartWith(owner).And.Contain(detail));
+            Assert.That(scope.Split('\n').Length, Is.EqualTo(3));
         }
 
         [TestCase("stone", true, true, "stone")]

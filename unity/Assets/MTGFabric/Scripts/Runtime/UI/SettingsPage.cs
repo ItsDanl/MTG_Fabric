@@ -130,7 +130,7 @@ namespace MTGFabric.UI
             Ui.Size(tabletop, -1, 164);
             index.Add(tabletop.gameObject, "commander tabletop playmat backdrop background surface stone astral preview reset default focus");
             tabletop.gameObject.AddComponent<CommanderBackdropRow>().Bind(Preferences.BackdropProfile, scroll.viewport,
-                () => Live?.PendingRequest != null, () => { reset.Cancel(); RefreshResetRows(); });
+                () => Live?.PendingRequest != null, () => { reset.Cancel(); RefreshResetRows(); }, Live?.LocalDeckBackdrop);
 
             var sleeve = Ui.Round(Ui.Panel(list, "Your library sleeve", Theme.Panel));
             Ui.Size(sleeve, -1, 164);

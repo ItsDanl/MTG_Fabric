@@ -18,13 +18,17 @@ namespace MTGFabric.UI
         Button stone, astral;
         TextMeshProUGUI hint;
         bool hasStone, hasAstral;
+        CommanderDeckBackdrop.Mat? deckOverride;
 
-        public void Bind(CommanderBackdropChoice choice, RectTransform view, Func<bool> blocked, Action onChanged)
+        public void Bind(CommanderBackdropChoice choice, RectTransform view, Func<bool> blocked, Action onChanged,
+            CommanderDeckBackdrop.Mat? deckOverride = null)
         {
             profile = choice;
             viewport = view;
             requestOpen = blocked;
             changed = onChanged;
+            // The session chooses its local deck before a match. Settings only describes that choice.
+            this.deckOverride = deckOverride;
 
             var title = Ui.Text(transform, "Profile tabletop default", 22, Theme.Text, TextAlignmentOptions.MidlineLeft);
             title.fontStyle = FontStyles.Bold;
@@ -62,18 +66,35 @@ namespace MTGFabric.UI
             return button;
         }
 
+        // "In Focus" is conditional: the overlay can also be open in Table or Windows view.
+        public static string Scope(string profile, CommanderDeckBackdrop.Mat? deck, bool hasStone, bool hasAstral)
+        {
+            var specific = deck switch
+            {
+                CommanderDeckBackdrop.Mat.Stone => CommanderBackdropChoice.Stone,
+                CommanderDeckBackdrop.Mat.Astral => CommanderBackdropChoice.Astral,
+                _ => null,
+            };
+            string requested = specific ?? profile;
+            string effective = CommanderBackdropChoice.Effective(requested, hasStone, hasAstral);
+            string owner = specific == null ? "For decks that inherit."
+                : specific == CommanderBackdropChoice.Astral ? "Deck override: Astral." : "Deck override: Stone.";
+            string detail = effective == null ? "Usual table in Focus.\nBuilt-in mats unavailable."
+                : requested == CommanderBackdropChoice.Astral && effective != requested
+                    ? "Stone fallback in Focus.\nAstral art unavailable."
+                    : "Commander Focus (3+).\n1 / 2 set the default.";
+            return owner + "\n" + detail;
+        }
+
         void Refresh()
         {
             bool pickedAstral = profile.Selected == CommanderBackdropChoice.Astral;
-            bool showAstral = hasAstral && pickedAstral;
-            hint.text = !hasStone ? "Built-in surfaces unavailable.\nYour table is unchanged."
-                : !hasAstral ? "Astral unavailable.\nUsing Stone in Focus view."
-                : "For decks that inherit.\nLocal Commander Focus, 3+.\nPress 1 or 2 to equip.";
+            hint.text = Scope(profile.Selected, deckOverride, hasStone, hasAstral);
             stone.interactable = hasStone || pickedAstral; // reset a saved Astral even without the assets
             astral.interactable = hasAstral;
-            Style(stone, pickedAstral ? "1   Reset to Stone" : hasStone ? "1   Stone equipped" : "Stone unavailable",
-                hasStone && !showAstral);
-            Style(astral, !hasAstral ? "Astral unavailable" : showAstral ? "2   Astral equipped" : "2   Astral", showAstral);
+            Style(stone, pickedAstral ? "1   Reset to Stone" : hasStone ? "1   Stone default" : "Stone default", !pickedAstral);
+            Style(astral, pickedAstral ? hasAstral ? "2   Astral default" : "Astral default"
+                : hasAstral ? "2   Astral" : "Astral unavailable", pickedAstral);
         }
 
         static void Style(Button button, string text, bool selected)
