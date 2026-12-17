@@ -531,7 +531,11 @@ namespace MTGFabric.App
             autopilot = Showcase.Enabled ? new Autopilot(session) : null;
             if (campaign != null) table.Continue = ReturnToCampaign;
             table.OpenMenu = OpenGameMenu; // a campaign fight: back to the map after it
-            if (lastSetup?.dev == true && host == "127.0.0.1")
+            // Hosting also connects to its own engine over loopback; the owned launch must be offline.
+            // This only controls panel visibility. Forge independently enforces developer access.
+            if (lastSetup?.dev == true && server != null && settings != null &&
+                settings.Bind == null && settings.JoinCode == null && joinMessage == null && greeting == null &&
+                host == "127.0.0.1")
                 table.EnableDevTools(lastSetup.board,
                     Path.Combine(ForgeServerSettings.FindRoot(Application.dataPath), "content", "devtests", "saved"));
             statusScreen.SetAsLastSibling();
@@ -1046,7 +1050,6 @@ namespace MTGFabric.App
                 fightReported = false;
                 var setup = Campaign.CampaignFight.Build(run, ContentRoot, Path.Combine(Application.persistentDataPath, "Campaign", "decks"));
                 setup.HostPort = LobbyPort + 1;
-                setup.dev = Game.Preferences.DevMode; // the host's test tools (F2), only on the host's screen
                 setup.HostClaim = host.MyHeroId;
                 setup.JoinCode = campaignCode;
                 campaignScreen.Hide();
