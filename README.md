@@ -28,6 +28,22 @@ Logs and test reports live in `build/release/<run-id>`. Each build stays in
 if your editor is outside the default install locations. Publishing updates GitHub
 Releases only. It does not commit or push source code.
 
+### Commander friends-build checks (opt-in)
+
+On an authorized disposable, graphics-capable Windows profile with Unity licensed and dependencies
+already available, use `.\tools\release.ps1 -CommanderLocal`. It builds locally and runs the four
+stock PlayMode checks plus the named Commander lifecycle, 1280x720 and 1920x1080 inspector and local UI cases in
+one graphical PlayMode run. It requires all 20 named cases to pass in
+`build/release/<run-id>/PlayMode-CommanderLocal.xml`; it does not publish or resume old results.
+Do not run this preset on your everyday profile. Monitor the test processes and network
+independently; neither the switch nor a passing XML establishes isolation.
+
+The lifecycle is **one human with three bots**. The avatar fixture checks a simulated stale/fresh
+view, not a real reconnect. Before publishing, separately verify four human clients (lobby,
+privacy, decisions, disconnect/rejoin and game finish), a separately authorized visual capture
+or live review, physical keyboard input, and the real Windows install/update. NUnit Explicit
+screenshot and developer-only tests are not part of this preset.
+
 ## Folder layout
 
 | Folder | What's in it | Do we edit it? |
