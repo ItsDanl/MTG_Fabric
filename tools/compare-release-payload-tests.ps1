@@ -101,6 +101,12 @@ try {
     })
     $first = $lib + 'fixture-01.jar'
     Compare-Fixture 'repacked-identical'
+    Compare-Fixture 'canonical-opposite-directory-placeholder' -replaceIn game -replaceName 'unused' -replaceItem (Item ($tag+'engine/runtime/') '')
+    Compare-Fixture 'game-dir-shadows-engine-file' '*File/directory collision across game/engine*' game 'unused' (Item ($java+'/') '')
+    Compare-Fixture 'engine-dir-shadows-game-file' '*File/directory collision across game/engine*' engine 'unused' (Item ($bridge+'/') '')
+    Compare-Fixture 'game-parent-shadows-engine-file' '*File/directory collision across game/engine*' game 'unused' (Item ($java+'/empty/') '')
+    Compare-Fixture 'engine-dir-aliases-game-file' '*Aliased Windows member or parent across game/engine*' engine 'unused' (Item ($bridge.Replace('mtg-bridge.jar','MTG-Bridge.jar')+'/') '')
+    Compare-Fixture 'game-dir-aliases-engine-parent' '*Aliased Windows member or parent across game/engine*' game 'unused' (Item ($tag+'engine/runtime/Bin/') '')
     Compare-Fixture 'wrong-bridge-pin' '*bridge SHA-256 differs*' -WrongPin
     Compare-Fixture 'wrong-receipt-pin' '*receipt SHA-256 differs*' -WrongReceipt
     Compare-Fixture 'duplicate-pins' '*Duplicate Windows dependency*' -ReceiptShape duplicate
@@ -112,7 +118,7 @@ try {
     Compare-Fixture 'aliased-relative-parent' '*Aliased Windows parent*' full 'unused' (Item ($tag+'licenses/Contents.txt') 'canonical notice')
 
     Compare-Fixture 'duplicate-lib' '*Duplicate Windows member*' full 'unused' (Item $first 'duplicate')
-    Compare-Fixture 'wrong-case-lib' '*Noncanonical, unpinned*' game $first (Item ($lib+'Fixture-01.jar') 'library payload fixture-01.jar')
+    Compare-Fixture 'wrong-case-lib' '*Aliased Windows member or parent across full/game*' game $first (Item ($lib+'Fixture-01.jar') 'library payload fixture-01.jar')
     Compare-Fixture 'changed-java-same-length' '*Full and split ZIP payloads differ*' engine $java (Item $java 'java payloae')
     Compare-Fixture 'changed-cards-same-length' '*Full and split ZIP payloads differ*' engine $cards (Item $cards 'card payloae')
     Compare-Fixture 'missing-legal' '*Missing required nonempty*' engine ($tag+'engine/runtime/legal/java.base/LICENSE')

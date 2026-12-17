@@ -3,6 +3,9 @@
 # and dependency receipt SHA-256, not measurements sourced from the candidate ZIPs.
 # Dependency receipt format: 74 UTF-8/ASCII lines of "64 hex digits  bare-name.jar".
 # Included source/notices and Java legal files are compared as bytes, not certified.
+# Match the three emitted ZIP digests to the approved check-package receipt and
+# recheck those exact archives immediately before upload. This read-only proof
+# does not lock files after returning or make publishing atomic.
 param(
     [Parameter(Mandatory)][string]$FullZip,
     [Parameter(Mandatory)][string]$GameZip,
@@ -105,6 +108,7 @@ function Read-Zip([string]$path, [string]$part) {
                 if (!$paths.Add($member)) { throw "Duplicate Windows member in $part ZIP." }
                 $scope = Scope-Of $member
                 if ($directory) {
+                    $null = $parents.Add($member)
                     if ($entry.Length -ne 0) { throw "Directory record unexpectedly contains data in $part ZIP." }
                     continue
                 }
@@ -127,15 +131,32 @@ function Read-Zip([string]$path, [string]$part) {
             if ($part -ne 'engine' -and (!$files.ContainsKey($bridge) -or $zip.GetEntry($bridge).Length -le 0)) {
                 throw "Missing required nonempty $part bridge."
             }
-            return @{ Digest = $digest; Entries = $files }
+            return @{ Digest = $digest; Entries = $files; Spelling = $spelling; Directories = $parents }
         } finally { $zip.Dispose() }
     } finally { $handle.Dispose() }
 }
 
+function Confirm-ComparablePaths($left, $right, [string]$roles) {
+    # The updater expands the splits separately, then copies into one Windows
+    # tree. A zero-byte directory record is not harmless if it shadows a file
+    # written by the other split (or a canonical file in the full installer).
+    foreach ($path in $left.Spelling.Keys) {
+        if (!$right.Spelling.ContainsKey($path)) { continue }
+        if ($left.Spelling[$path] -cne $right.Spelling[$path]) {
+            throw "Aliased Windows member or parent across $roles ZIPs: $path."
+        }
+        if ($left.Directories.Contains($path) -ne $right.Directories.Contains($path)) {
+            throw "File/directory collision across $roles ZIPs: $path."
+        }
+    }
+}
 $pins = Read-Pins $DependencyReceipt
 $full = Read-Zip $FullZip 'full'
 $game = Read-Zip $GameZip 'game'
 $engine = Read-Zip $EngineZip 'engine'
+Confirm-ComparablePaths $game $engine 'game/engine'
+Confirm-ComparablePaths $full $game 'full/game'
+Confirm-ComparablePaths $full $engine 'full/engine'
 
 foreach ($package in @($full,$game)) {
     if (!(Same-Digest $package.Entries[$bridge] $BridgeSha256)) {
