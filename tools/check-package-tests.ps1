@@ -378,6 +378,10 @@ try {
     # and verified.json. The full validator rejects it; the publisher still checks the engine.
     Expect-Failed $retained '*version.json*'
     Test-Publisher 'earlier-engine-only' -Reuse -ExistingGame -ExistingEngine
+    $legacy = New-EngineFixture 'minute-engine' $enginePaths ($priorVersion.Replace('235959','0047'))
+    Test-Publisher 'minute-engine' -Reuse -RetainedFolder $legacy
+    $invalidTime = New-EngineFixture 'bad-minute-engine' $enginePaths ($priorVersion.Replace('235959','2460'))
+    Test-Publisher 'bad-minute-engine' '*version mismatch*' -Reuse -RetainedFolder $invalidTime
 
     $missingPayload = @($enginePaths | Where-Object { $_ -cne 'engine/runtime/release' })
     $casePayload = @($enginePaths | ForEach-Object { $_ -creplace '/release\z','/Release' })
