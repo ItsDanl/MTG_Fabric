@@ -1020,8 +1020,7 @@ namespace MTGFabric.App
                 try
                 {
                     campaignInvite = InviteCode.ForThisPc(LobbyPort, campaignCode, campaignNet?.External);
-                    var decoded = InviteCode.Decode(campaignInvite, out _);
-                    NetLog.Write("Campaign invite " + campaignInvite + " = " + string.Join(", ", decoded?.Addresses ?? new List<System.Net.IPAddress>()) + " port " + LobbyPort);
+                    NetLog.Write("Campaign invite generated");
                 }
                 catch (Exception e) { Debug.LogWarning("[MTG Fabric] Invite code: " + e.Message); }
             }
