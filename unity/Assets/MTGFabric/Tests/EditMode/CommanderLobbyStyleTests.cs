@@ -39,14 +39,36 @@ namespace MTGFabric.Tests
         }
 
         [TestCase(false, true, 0, 0, true, "disconnected")]
-        [TestCase(false, true, 0, 0, false, "Waiting for players")]
+        [TestCase(false, true, 0, 0, false, "Waiting for the lobby to confirm readiness.")]
+        [TestCase(false, true, 1, 0, false, "Waiting for players to join. Send them the invite code.")]
+        [TestCase(false, false, 1, 0, false, "Waiting for players to join.")]
         [TestCase(false, true, 0, 1, false, "1 to go")]
         [TestCase(true, true, 0, 0, false, "Starting")]
         [TestCase(true, true, 1, 0, false, "START now")]
         [TestCase(true, false, 1, 0, false, "waiting for the host")]
         public void ProgressDoesNotImplyStartWithoutForgeReadiness(bool canStart, bool host, int empty,
             int notReady, bool disconnected, string fragment) =>
-            StringAssert.Contains(fragment, ProgressLabel(canStart, host, empty, notReady, disconnected));
+                        Assert.That(ProgressLabel(canStart, host, empty, notReady, disconnected), !canStart && notReady == 0 && !disconnected
+                ? Is.EqualTo(fragment) : Does.Contain(fragment));
+
+        [TestCase("Waiting for a player", false, false, false, null, null, 0, true)]
+        [TestCase("WaitingGame", false, false, false, null, null, 0, false)]
+        [TestCase("waiting for a player", false, false, false, null, null, 0, false)]
+        [TestCase("Waiting for a player", false, false, true, null, null, 0, false)]
+        [TestCase("Waiting for a player", false, false, false, "Saved deck", null, 0, false)]
+        [TestCase("Waiting for a player", false, false, false, null, "Commander", 0, false)]
+        [TestCase("Waiting for a player", false, false, false, null, null, 2, false)]
+        [TestCase("Waiting for a player", false, true, false, null, null, 0, false)]
+        [TestCase("Waiting for a player", true, false, false, null, null, 0, false)]
+        public void OnlyTheExactUnoccupiedServerPlaceholderIsVacant(string name, bool ai, bool connected,
+            bool ready, string deck, string commander, int bracket, bool expected)
+        {
+            var seat = new MTGFabric.Protocol.LobbySeat { name = name, ai = ai, connected = connected,
+                ready = ready, deckName = deck, commander = commander, bracket = bracket };
+            Assert.AreEqual(expected, IsVacant(seat));
+            if (!expected && !ai && !connected) Assert.AreEqual(SeatState.Disconnected,
+                SeatStatus(ai, IsVacant(seat), ready, !string.IsNullOrEmpty(deck), connected));
+        }
 
         [TestCase(false, true, false, false, PrimaryAction.Ready)]
         [TestCase(false, true, true, true, PrimaryAction.Ready)]

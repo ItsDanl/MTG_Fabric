@@ -31,6 +31,11 @@ namespace MTGFabric.UI
             _ => "Waiting to join",
         };
 
+        public static bool IsVacant(MTGFabric.Protocol.LobbySeat seat) =>
+            !seat.ai && !seat.connected && !seat.ready && string.IsNullOrEmpty(seat.deckName) &&
+            string.IsNullOrEmpty(seat.commander) && seat.bracket == 0 &&
+            string.Equals(seat.name, "Waiting for a player", System.StringComparison.Ordinal);
+
         public static string ProgressLabel(bool canStart, bool host, int empty, int notReady, bool disconnected)
         {
             if (disconnected) return "A player disconnected. Waiting for the lobby to update.";
@@ -39,7 +44,9 @@ namespace MTGFabric.UI
                     : host ? "Everyone here is ready  ·  START now, or wait for more players"
                            : "Everyone here is ready  ·  waiting for the host to start";
             return notReady > 0 ? "Waiting for everyone to be ready  ·  " + notReady + " to go"
-                : "Waiting for players to join. Send them the invite code.";
+                                : empty == 0 ? "Waiting for the lobby to confirm readiness."
+                : host ? "Waiting for players to join. Send them the invite code."
+                       : "Waiting for players to join.";
         }
 
         public static PrimaryAction Primary(bool ready, bool readyEnabled, bool startVisible, bool startEnabled) =>

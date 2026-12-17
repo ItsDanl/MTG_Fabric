@@ -216,8 +216,8 @@ namespace MTGFabric.UI
             int empty = lobby.seats.Count(x => !x.ai && !x.connected && (x.name ?? "").StartsWith("Waiting"));
             int notReady = lobby.seats.Count(x => !x.ai && x.connected && !x.ready);
             if (commanderPaint)
-                hint.text = CommanderLobbyStyle.ProgressLabel(lobby.canStart, host, empty, notReady,
-                    lobby.seats.Any(x => !x.ai && !x.connected && !(x.name ?? "").StartsWith("Waiting")));
+                hint.text = CommanderLobbyStyle.ProgressLabel(lobby.canStart, host, lobby.seats.Count(CommanderLobbyStyle.IsVacant), notReady,
+                    lobby.seats.Any(x => !x.ai && !x.connected && !CommanderLobbyStyle.IsVacant(x)));
             else if (notReady == 0 && empty == 0) hint.text = "Everyone is ready. Starting...";
             else if (lobby.canStart)
                 hint.text = host ? "Everyone here is ready  ·  START now, or wait for more players"
@@ -394,7 +394,7 @@ namespace MTGFabric.UI
             const float width = 210, height = 312, portrait = 142;
             var cell = Ui.Rect(seats, "Seat " + s.seat);
             Ui.Size(cell, width, height);
-            bool empty = !s.ai && !s.connected && (s.name ?? "").StartsWith("Waiting");
+            bool empty = CommanderLobbyStyle.IsVacant(s);
             var state = CommanderLobbyStyle.SeatStatus(s.ai, empty, s.ready, !string.IsNullOrEmpty(s.deckName), s.connected);
             bool seatReady = state == CommanderLobbyStyle.SeatState.Ready;
             Color readyInk = Theme.Hex(CommanderLobbyStyle.ReadyInk);
