@@ -48,6 +48,12 @@ one graphical PlayMode run. It requires all 20 named cases to pass in
 Do not run this preset on your everyday profile. Monitor the test processes and network
 independently; neither the switch nor a passing XML establishes isolation.
 
+For an independently verified prepared local bridge, keep its receipt outside the checkout and
+invoke the same local preset with both `-PreparedBridgeReceipt <absolute-receipt-path>` and
+`-PreparedBridgeReceiptSha256 <independently-approved-64-hex-digest>`. The prepared files and
+physical mirror inventory must already match the receipt. This skips only Maven; native QA,
+build, and packaging checks still run. It does not authorize a run or support publication.
+
 The lifecycle is **one human with three bots**. The avatar fixture checks a simulated stale/fresh
 view, not a real reconnect. Before publishing, separately verify four human clients (lobby,
 privacy, decisions, disconnect/rejoin and game finish), a separately authorized visual capture
