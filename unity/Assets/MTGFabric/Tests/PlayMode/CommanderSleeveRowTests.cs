@@ -5,6 +5,7 @@ using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Result = MTGFabric.Game.CommanderSleeveChoice.WriteResult;
 
 namespace MTGFabric.Tests
 {
@@ -14,7 +15,7 @@ namespace MTGFabric.Tests
         public void LibraryPreviewsAndResetKeepStockBackUnchanged()
         {
             var writes = new List<string>();
-            var profile = new CommanderSleeveChoice(null, id => { writes.Add(id); return writes.Count != 2; });
+            var profile = new CommanderSleeveChoice(null, id => { writes.Add(id); return writes.Count != 2 ? Result.Saved : Result.NotSaved; });
             var row = Ui.Rect(null, "Sleeve test");
             var stock = TableArt.CardBack;
             try

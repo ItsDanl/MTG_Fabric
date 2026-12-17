@@ -26,10 +26,15 @@ namespace MTGFabric.Game
         static CommanderSleeveChoice sleeves;
         internal static CommanderSleeveChoice SleeveProfile => sleeves ??= new CommanderSleeveChoice(
             PlayerPrefs.GetString(SleeveKey, CommanderSleeveChoice.Compass), id =>
-            {
-                try { PlayerPrefs.SetString(SleeveKey, id); PlayerPrefs.Save(); return true; }
-                catch (PlayerPrefsException) { return false; }
-            });
+                CommanderSleeveChoice.Store(id,
+                    () => PlayerPrefs.HasKey(SleeveKey) ? PlayerPrefs.GetString(SleeveKey) : null,
+                    prior =>
+                    {
+                        if (prior == null) PlayerPrefs.DeleteKey(SleeveKey);
+                        else PlayerPrefs.SetString(SleeveKey, prior);
+                    },
+                    PlayerPrefs.Save,
+                    e => e is PlayerPrefsException || e is System.IO.IOException || e is System.UnauthorizedAccessException));
 
         /// <summary>Sound effects volume, 0..1.</summary>
         public static float Volume

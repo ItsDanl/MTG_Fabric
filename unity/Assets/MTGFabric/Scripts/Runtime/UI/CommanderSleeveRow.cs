@@ -53,10 +53,12 @@ namespace MTGFabric.UI
                 button.GetComponent<Image>().color = equipped ? Theme.PanelActive : Theme.Background;
             }
 
+            const string Uncertain = "Couldn't verify the saved sleeve.\nChoose again to retry.";
+
             void Refresh()
             {
                 bool alternate = profile.Selected == CommanderSleeveChoice.Tideweave;
-                scope.text = "Commander, 3+ players.\nOnly you see this on your library.";
+                scope.text = profile.SaveUncertain ? Uncertain : "Commander, 3+ players.\nOnly you see this on your library.";
                 Style(compass, alternate ? "Reset to Compass" : "Compass equipped", !alternate);
                 Style(tide, alternate ? "Tideweave equipped" : "Tideweave", alternate);
             }
@@ -68,7 +70,7 @@ namespace MTGFabric.UI
                 if (key == null || !key.isActiveAndEnabled || !key.IsInteractable()) return;
                 if (!profile.TryEquip(id))
                 {
-                    scope.text = "Couldn't save this sleeve.\nYour selection is unchanged.";
+                    scope.text = profile.SaveUncertain ? Uncertain : "Couldn't save this sleeve.\nYour equipped sleeve is unchanged.";
                     return;
                 }
                 Refresh();
