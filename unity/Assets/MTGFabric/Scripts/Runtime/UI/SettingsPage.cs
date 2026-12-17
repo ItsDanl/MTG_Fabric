@@ -13,6 +13,10 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class SettingsPage
     {
+        public const string PersonalizationTitle = "PERSONALIZATION";
+        public const string PersonalizationNote = "Local Commander cosmetics. Changes only affect your view.";
+        public const string PersonalizationAliases = "appearance";
+
         readonly RectTransform list;
         readonly ScrollRect scroll;
         readonly TMP_InputField search;
@@ -117,27 +121,7 @@ namespace MTGFabric.UI
             Section("UPDATES");
             UpdateRow();
 
-            Section("PERSONALIZATION");
-            var badge = Ui.Round(Ui.Panel(list, "Hero badge icon", Theme.Panel));
-            Ui.Size(badge, -1, 136);
-            index.Add(badge.gameObject, CommanderHeroIconRow.Search);
-            CommanderHeroIconRow.Bind(badge.rectTransform, Preferences.HeroIconProfile,
-                () => { reset.Cancel(); RefreshResetRows(); },
-                Live == null ? scroll.viewport : null,
-                () => Live == null && !reset.Pending.HasValue && !search.isFocused && search.text.Length == 0, settingsTab);
-
-            var tabletop = Ui.Round(Ui.Panel(list, "Commander tabletop", Theme.Panel));
-            Ui.Size(tabletop, -1, 164);
-            index.Add(tabletop.gameObject, CommanderBackdropRow.Search);
-            tabletop.gameObject.AddComponent<CommanderBackdropRow>().Bind(Preferences.BackdropProfile, scroll.viewport,
-                () => Live?.PendingRequest != null, () => { reset.Cancel(); RefreshResetRows(); }, Live?.LocalDeckBackdrop);
-
-            var sleeve = Ui.Round(Ui.Panel(list, "Your library sleeve", Theme.Panel));
-            Ui.Size(sleeve, -1, 164);
-            index.Add(sleeve.gameObject, CommanderSleeveRow.Search);
-            CommanderSleeveRow.Bind(sleeve.rectTransform, Preferences.SleeveProfile,
-                () => { reset.Cancel(); RefreshResetRows(); }, scroll.viewport,
-                () => reset.Pending.HasValue || Live?.PendingRequest != null, settingsTab);
+            DrawPersonalization(Preferences.HeroIconProfile, Preferences.BackdropProfile, Preferences.SleeveProfile);
 
             Section("SOUND");
             VolumeSlider("Sound effects");
@@ -212,6 +196,32 @@ namespace MTGFabric.UI
             noMatches = empty.gameObject;
             RefreshResetRows();
             ApplySearch();
+        }
+
+        void DrawPersonalization(CommanderHeroIconChoice hero, CommanderBackdropChoice backdrop, CommanderSleeveChoice sleeves)
+        {
+            Section(PersonalizationTitle);
+            Note(PersonalizationNote, PersonalizationAliases);
+            var badge = Ui.Round(Ui.Panel(list, "Hero badge icon", Theme.Panel));
+            Ui.Size(badge, -1, 136);
+            index.Add(badge.gameObject, CommanderHeroIconRow.Search);
+            CommanderHeroIconRow.Bind(badge.rectTransform, hero,
+                () => { reset.Cancel(); RefreshResetRows(); },
+                Live == null ? scroll.viewport : null,
+                () => Live == null && !reset.Pending.HasValue && !search.isFocused && search.text.Length == 0, settingsTab);
+
+            var tabletop = Ui.Round(Ui.Panel(list, "Commander tabletop", Theme.Panel));
+            Ui.Size(tabletop, -1, 164);
+            index.Add(tabletop.gameObject, CommanderBackdropRow.Search);
+            tabletop.gameObject.AddComponent<CommanderBackdropRow>().Bind(backdrop, scroll.viewport,
+                () => Live?.PendingRequest != null, () => { reset.Cancel(); RefreshResetRows(); }, Live?.LocalDeckBackdrop);
+
+            var sleeve = Ui.Round(Ui.Panel(list, "Your library sleeve", Theme.Panel));
+            Ui.Size(sleeve, -1, 164);
+            index.Add(sleeve.gameObject, CommanderSleeveRow.Search);
+            CommanderSleeveRow.Bind(sleeve.rectTransform, sleeves,
+                () => { reset.Cancel(); RefreshResetRows(); }, scroll.viewport,
+                () => reset.Pending.HasValue || Live?.PendingRequest != null, settingsTab);
         }
 
         void RefreshResetRows()
@@ -457,11 +467,11 @@ namespace MTGFabric.UI
             index.Section(t.gameObject, title);
         }
 
-        void Note(string text)
+        void Note(string text, string aliases = "")
         {
             var t = Ui.Text(list, text, 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
             Ui.Size(t, -1, 34);
-            index.Note(t.gameObject, text);
+            index.Note(t.gameObject, aliases.Length == 0 ? text : text + " " + aliases);
         }
 
         /// <summary>A labelled row of choices (the menu's segmented style); picking one saves and redraws.</summary>
