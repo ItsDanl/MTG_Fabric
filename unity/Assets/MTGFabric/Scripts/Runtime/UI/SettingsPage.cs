@@ -39,8 +39,11 @@ namespace MTGFabric.UI
         /// <summary>Developer mode was switched (the menu shows or hides the Test table).</summary>
         public event System.Action DevModeChanged;
 
-        public SettingsPage(RectTransform page)
+        readonly Button settingsTab;
+
+        public SettingsPage(RectTransform page, Button settingsTab = null)
         {
+            this.settingsTab = settingsTab;
             var head = Ui.Text(page, "SETTINGS", 30, Theme.Gold, TextAlignmentOptions.MidlineLeft);
             if (Theme.Display != null) head.font = Theme.Display;
             head.characterSpacing = 10;
@@ -125,7 +128,8 @@ namespace MTGFabric.UI
             Ui.Size(sleeve, -1, 164);
             index.Add(sleeve.gameObject, CommanderSleeveRow.Search);
             CommanderSleeveRow.Bind(sleeve.rectTransform, Preferences.SleeveProfile,
-                () => { reset.Cancel(); RefreshResetRows(); });
+                () => { reset.Cancel(); RefreshResetRows(); }, scroll.viewport,
+                () => reset.Pending.HasValue || Live?.PendingRequest != null, settingsTab);
 
             Section("SOUND");
             VolumeSlider("Sound effects");

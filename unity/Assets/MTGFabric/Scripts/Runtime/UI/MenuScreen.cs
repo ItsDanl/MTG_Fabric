@@ -462,7 +462,7 @@ namespace MTGFabric.UI
             settingsPage = Ui.Rect(root, "Settings page");
             Juice.Appear(settingsPage.gameObject, 0.985f);
             Ui.Stretch(settingsPage, 300, 0, 20, 0);
-            settings = new SettingsPage(settingsPage);
+            settings = new SettingsPage(settingsPage, navButtons["Settings"]);
             settings.DevModeChanged += () => { Reload(); RedrawTiles(); }; // dev test decks show only in developer mode
 
             ShowPage(playPage);

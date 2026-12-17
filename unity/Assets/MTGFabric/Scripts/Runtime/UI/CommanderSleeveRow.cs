@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using MTGFabric.Game;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace MTGFabric.UI
@@ -11,7 +13,8 @@ namespace MTGFabric.UI
     {
         public const string Search = "commander your local library sleeve sleeves card back compass tideweave preview reset default";
 
-        public static void Bind(RectTransform row, CommanderSleeveChoice profile, Action changed)
+        public static void Bind(RectTransform row, CommanderSleeveChoice profile, Action changed,
+            RectTransform viewport = null, Func<bool> blocked = null, Button settingsTab = null)
         {
             var title = Ui.Text(row, "Your library sleeve", 22, Theme.Text, TextAlignmentOptions.MidlineLeft);
             title.fontStyle = FontStyles.Bold;
@@ -42,6 +45,15 @@ namespace MTGFabric.UI
 
             compass = Tile("Compass", CommanderSleeveChoice.Compass, .4f, .7f);
             tide = Tile("Tideweave", CommanderSleeveChoice.Tideweave, .7f, 1);
+            if (viewport != null)
+            {
+                var keys = row.gameObject.AddComponent<SleeveKeys>();
+                keys.view = viewport;
+                keys.blocked = blocked;
+                keys.tab = settingsTab;
+                keys.compass = compass;
+                keys.tide = tide;
+            }
             Refresh();
 
             void Style(Button button, string text, bool equipped)
@@ -58,9 +70,10 @@ namespace MTGFabric.UI
             void Refresh()
             {
                 bool alternate = profile.Selected == CommanderSleeveChoice.Tideweave;
-                scope.text = profile.SaveUncertain ? Uncertain : "Commander, 3+ players.\nOnly you see this on your library.";
-                Style(compass, alternate ? "Reset to Compass" : "Compass equipped", !alternate);
-                Style(tide, alternate ? "Tideweave equipped" : "Tideweave", alternate);
+                scope.text = profile.SaveUncertain ? Uncertain : "Commander, 3+ players.\nOnly you see this on your library."
+                    + (viewport != null ? "\nPress 5 or 6 to equip." : "");
+                Style(compass, (viewport != null ? "5   " : "") + (alternate ? "Reset to Compass" : "Compass equipped"), !alternate);
+                Style(tide, (viewport != null ? "6   " : "") + (alternate ? "Tideweave equipped" : "Tideweave"), alternate);
             }
 
             void Choose(string id)
@@ -75,6 +88,68 @@ namespace MTGFabric.UI
                 }
                 Refresh();
                 changed?.Invoke();
+            }
+        }
+
+        // Do not claim the mat's 1/2, the editor's 1–3, gameplay keys, or modified chords.
+        public static string Shortcut(Func<KeyCode, bool> down, Func<KeyCode, bool> held)
+        {
+            bool five = down(KeyCode.Alpha5) || down(KeyCode.Keypad5);
+            bool six = down(KeyCode.Alpha6) || down(KeyCode.Keypad6);
+            if (five == six) return null;
+            bool Active(KeyCode key) => held(key) || down(key);
+            if (Active(KeyCode.LeftControl) || Active(KeyCode.RightControl) || Active(KeyCode.LeftAlt) || Active(KeyCode.RightAlt) ||
+                Active(KeyCode.LeftShift) || Active(KeyCode.RightShift) || Active(KeyCode.LeftCommand) || Active(KeyCode.RightCommand) ||
+                Active(KeyCode.LeftWindows) || Active(KeyCode.RightWindows) || Active(KeyCode.Escape) || Active(KeyCode.Return) ||
+                Active(KeyCode.KeypadEnter) || Active(KeyCode.Space) || Active(KeyCode.Tab) || Active(KeyCode.F2) ||
+                Active(KeyCode.Mouse0) || Active(KeyCode.Mouse1) || Active(KeyCode.Mouse2)) return null;
+            for (int i = 0; i < 10; i++)
+                if (i != (five ? 5 : 6) && (Active(KeyCode.Alpha0 + i) || Active(KeyCode.Keypad0 + i))) return null;
+            return five ? CommanderSleeveChoice.Compass : CommanderSleeveChoice.Tideweave;
+        }
+
+        sealed class SleeveKeys : MonoBehaviour
+        {
+            public RectTransform view;
+            public Button compass, tide, tab;
+            public Func<bool> blocked;
+            static readonly Func<KeyCode, bool> Down = Input.GetKeyDown, Held = Input.GetKey;
+
+            // Run after the EventSystem's pointer and text handling, not behind a closing popup.
+            void LateUpdate()
+            {
+                var id = Shortcut(Down, Held);
+                if (id == null || Input.GetMouseButtonUp(0) || Input.GetMouseButtonUp(1) || Input.GetMouseButtonUp(2) ||
+                    !Application.isFocused || Ui.Typing() || EscapeMenu.HasKeyboard || CardDetails.IsOpen ||
+                    PrintingPicker.IsOpen || blocked?.Invoke() == true) return;
+
+                var events = EventSystem.current;
+                if (events == null || view == null || !view.gameObject.activeInHierarchy) return;
+                var focus = events.currentSelectedGameObject;
+                // Menu navigation lives beside the page. Nothing else (even a search
+                // field whose caret just went away) may surrender focus to this row.
+                if (focus != null && (focus.GetComponentInParent<TMP_InputField>(true) != null ||
+                    (focus.activeInHierarchy && focus != compass.gameObject && focus != tide.gameObject &&
+                    (tab == null || focus != tab.gameObject)))) return;
+
+                var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(view, transform);
+                if (bounds.min.y < view.rect.yMin || bounds.max.y > view.rect.yMax ||
+                    bounds.min.x < view.rect.xMin || bounds.max.x > view.rect.xMax) return;
+                var hits = new List<RaycastResult>();
+                var pointer = new PointerEventData(events);
+                bool OnTop(Button button)
+                {
+                    if (!button.isActiveAndEnabled || !button.IsInteractable()) return false;
+                    var rect = (RectTransform)button.transform;
+                    pointer.position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+                    events.RaycastAll(pointer, hits);
+                    return hits.Count > 0 && hits[0].gameObject == button.gameObject;
+                }
+
+                if (!OnTop(compass) || !OnTop(tide)) return;
+                var target = id == CommanderSleeveChoice.Compass ? compass : tide;
+                target.Select();
+                if (events.currentSelectedGameObject == target.gameObject) target.onClick.Invoke();
             }
         }
     }
