@@ -324,9 +324,9 @@ public class HumanGameServer {
             match.setStartGameHook(() -> {
                 try {
                     DevTools.loadBoard(match.getGame(), boardText);
-                    System.out.println("Board placed: " + setup.board);
+                    System.out.println("Board placed");
                 } catch (Exception e) {
-                    System.out.println("Board could not be placed: " + e.getMessage());
+                    System.out.println("Board could not be placed");
                 }
             });
         }
