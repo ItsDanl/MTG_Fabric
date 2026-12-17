@@ -55,6 +55,8 @@ namespace MTGFabric.UI
         readonly Dictionary<(bool myTurn, string phase), Image> stopMarkers = new Dictionary<(bool myTurn, string phase), Image>();
         RectTransform historyContent;
         ScrollRect historyScroll;
+        Image historyGrain;
+        bool triedHistoryGrain;
         RectTransform opponentsArea;
         RectTransform myInfoBar, myHand, myPiles;
         CommanderHeroIcon myHeroIcon;
@@ -452,6 +454,7 @@ namespace MTGFabric.UI
             {
                 historyPanel.gameObject.SetActive(!historyPanel.gameObject.activeSelf);
                 historyPanel.SetAsLastSibling();
+                UpdateHistoryGrain();
             }, 22, "History Toggle");
             var hb = (RectTransform)historyButton.transform;
             hb.anchorMin = hb.anchorMax = hb.pivot = new Vector2(0, 1);
@@ -1037,6 +1040,7 @@ namespace MTGFabric.UI
             RefreshGameOver();
             CheckBlock();
             UpdatePlaymat();
+            UpdateHistoryGrain();
             UpdateLibrarySleeve();
             awayBanner.Tick();
             // The socket can close before a paced queue triggers Session.Changed.
@@ -1459,6 +1463,17 @@ namespace MTGFabric.UI
         }
 
         int historyResets = -1;
+
+        void UpdateHistoryGrain()
+        {
+            bool visible = historyPanel.gameObject.activeInHierarchy && QuietCommanderActions;
+            if (visible && !triedHistoryGrain)
+            {
+                triedHistoryGrain = true;
+                historyGrain = CommanderUiMaterial.ApplyMatchLog(historyPanel.GetComponent<Image>());
+            }
+            if (historyGrain != null && historyGrain.enabled != visible) historyGrain.enabled = visible;
+        }
 
         /// <summary>
         /// The history column: plays ("Player › Card", yours in blue), Forge's game log (lands, combat, damage, life,
@@ -2078,6 +2093,7 @@ namespace MTGFabric.UI
             view = v;
             ApplyView();
             Refresh();
+            UpdateHistoryGrain();
             UpdateHeroIcon();
         }
 

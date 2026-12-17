@@ -64,6 +64,17 @@ namespace MTGFabric.UI
             return grain;
         }
 
+        // Match Log text stays on the original flat fill, darkened only by the existing
+        // shared tile. Preserve its rounded edge and do not use the bright lobby finish.
+        internal static Image ApplyMatchLog(Image plate)
+        {
+            var grain = Apply(plate, inset: 10f);
+            if (grain != null) grain.color = MatchLogTint(plate.color.a);
+            return grain;
+        }
+
+        static Color MatchLogTint(float fillAlpha) => new Color(0f, 0f, 0f, .12f * Mathf.Clamp01(fillAlpha));
+
         /// <summary>Hide the decoration without touching the plate's visuals or interactions.</summary>
         public static void Clear(Image plate)
         {
