@@ -39,8 +39,11 @@ namespace MTGFabric.UI
         /// <summary>Developer mode was switched (the menu shows or hides the Test table).</summary>
         public event System.Action DevModeChanged;
 
-        public SettingsPage(RectTransform page)
+        readonly Button settingsTab;
+
+        public SettingsPage(RectTransform page, Button settingsTab = null)
         {
+            this.settingsTab = settingsTab;
             var head = Ui.Text(page, "SETTINGS", 30, Theme.Gold, TextAlignmentOptions.MidlineLeft);
             if (Theme.Display != null) head.font = Theme.Display;
             head.characterSpacing = 10;
@@ -121,7 +124,7 @@ namespace MTGFabric.UI
             CommanderHeroIconRow.Bind(badge.rectTransform, Preferences.HeroIconProfile,
                 () => { reset.Cancel(); RefreshResetRows(); },
                 Live == null ? scroll.viewport : null,
-                () => Live == null && !reset.Pending.HasValue && !search.isFocused && search.text.Length == 0);
+                () => Live == null && !reset.Pending.HasValue && !search.isFocused && search.text.Length == 0, settingsTab);
 
             var tabletop = Ui.Round(Ui.Panel(list, "Commander tabletop", Theme.Panel));
             Ui.Size(tabletop, -1, 164);

@@ -3,6 +3,7 @@ using MTGFabric.Game;
 using MTGFabric.Protocol;
 using MTGFabric.UI;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace MTGFabric.Tests
 {
@@ -165,6 +166,45 @@ namespace MTGFabric.Tests
                 new HelloMessage { gameType = "Commander" }, Table(), new HashSet<int> { 2 }, 2));
         }
 
+
+        [TestCase(KeyCode.Alpha7, "plain")]
+        [TestCase(KeyCode.Keypad7, "plain")]
+        [TestCase(KeyCode.Alpha8, "owl")]
+        [TestCase(KeyCode.Keypad8, "owl")]
+        public void OneUnmodifiedMenuDigitChoosesAnIcon(KeyCode key, string expected)
+        {
+            Assert.AreEqual(expected, CommanderHeroIconRow.Shortcut(k => k == key, _ => false));
+            Assert.IsNull(CommanderHeroIconRow.Shortcut(_ => false, k => k == key), "holding cannot repeat a save");
+        }
+
+        [TestCase(KeyCode.Alpha2)]
+        [TestCase(KeyCode.Keypad1)]
+        [TestCase(KeyCode.Keypad5)]
+        [TestCase(KeyCode.Alpha6)]
+        [TestCase(KeyCode.Alpha7)]
+        [TestCase(KeyCode.Keypad0)]
+        [TestCase(KeyCode.LeftWindows)]
+        [TestCase(KeyCode.RightCommand)]
+        [TestCase(KeyCode.RightShift)]
+        [TestCase(KeyCode.Return)]
+        [TestCase(KeyCode.Escape)]
+        [TestCase(KeyCode.Mouse0)]
+        public void MixedChordsNeverSaveAnIcon(KeyCode conflict)
+        {
+            Assert.IsNull(CommanderHeroIconRow.Shortcut(k => k == KeyCode.Keypad8 || k == conflict, _ => false));
+            Assert.IsNull(CommanderHeroIconRow.Shortcut(k => k == KeyCode.Alpha8, k => k == conflict));
+        }
+
+        [TestCase(false, false, false, false, true)] // Nothing owns focus.
+        [TestCase(false, true, true, false, true)] // This row's tile.
+        [TestCase(false, true, false, true, true)] // The Settings tab.
+        [TestCase(false, true, false, false, false)] // Another tile or another page's navigation.
+        [TestCase(true, true, false, false, false)] // A search/caret.
+        [TestCase(true, false, false, false, false)] // A search that just lost focus.
+        public void MenuShortcutDoesNotStealFocus(bool editable, bool active, bool ownTile, bool tab, bool expected)
+        {
+            Assert.AreEqual(expected, CommanderHeroIconRow.AllowsShortcutFocus(editable, active, ownTile, tab));
+        }
 
         static StateMessage Table(int seats = 4)
         {

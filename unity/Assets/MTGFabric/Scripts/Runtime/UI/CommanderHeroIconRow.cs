@@ -13,7 +13,7 @@ namespace MTGFabric.UI
         public const string Search = "commander focus local hero badge icon avatar mascot owl pin plain preview reset default";
 
         public static void Bind(RectTransform row, CommanderHeroIconChoice profile, Action changed,
-            RectTransform shortcutViewport = null, Func<bool> allowShortcuts = null)
+            RectTransform shortcutViewport = null, Func<bool> allowShortcuts = null, Button settingsTab = null)
         {
             var title = Ui.Text(row, "Hero badge icon", 22, Theme.Text, TextAlignmentOptions.MidlineLeft);
             title.fontStyle = FontStyles.Bold;
@@ -31,7 +31,7 @@ namespace MTGFabric.UI
             plain = Tile("Plain", CommanderHeroIconChoice.Plain, .4f, .7f);
             owl = Tile("Owl", CommanderHeroIconChoice.Owl, .7f, 1);
             if (shortcuts)
-                row.gameObject.AddComponent<KeyboardPick>().Bind(shortcutViewport, allowShortcuts, plain, owl);
+                row.gameObject.AddComponent<KeyboardPick>().Bind(shortcutViewport, allowShortcuts, plain, owl, settingsTab);
             Refresh();
 
             bool HasOwl() => previewPin != null && previewPin.sprite != null && previewPin.sprite.texture != null;
@@ -97,37 +97,61 @@ namespace MTGFabric.UI
             }
         }
 
+        // A second digit (including a held tabletop/sleeve key) or a modified key
+        // must not equip an icon. Keypad and keyboard digits are equivalent.
+        public static string Shortcut(Func<KeyCode, bool> down, Func<KeyCode, bool> held)
+        {
+            bool seven = down(KeyCode.Alpha7) || down(KeyCode.Keypad7);
+            bool eight = down(KeyCode.Alpha8) || down(KeyCode.Keypad8);
+            if (seven == eight) return null;
+            bool Active(KeyCode key) => held(key) || down(key);
+            if (Active(KeyCode.LeftControl) || Active(KeyCode.RightControl) || Active(KeyCode.LeftAlt) || Active(KeyCode.RightAlt) ||
+                Active(KeyCode.LeftShift) || Active(KeyCode.RightShift) || Active(KeyCode.LeftCommand) || Active(KeyCode.RightCommand) ||
+                Active(KeyCode.LeftWindows) || Active(KeyCode.RightWindows) || Active(KeyCode.Escape) || Active(KeyCode.Return) ||
+                Active(KeyCode.KeypadEnter) || Active(KeyCode.Space) || Active(KeyCode.Tab) || Active(KeyCode.F2) ||
+                Active(KeyCode.Mouse0) || Active(KeyCode.Mouse1) || Active(KeyCode.Mouse2)) return null;
+            for (int i = 0; i < 10; i++)
+                if (i != (seven ? 7 : 8) && (Active(KeyCode.Alpha0 + i) || Active(KeyCode.Keypad0 + i))) return null;
+            return seven ? CommanderHeroIconChoice.Plain : CommanderHeroIconChoice.Owl;
+        }
+
+        public static bool AllowsShortcutFocus(bool editable, bool active, bool isOwnTile, bool isSettingsTab) =>
+            !editable && (!active || isOwnTile || isSettingsTab);
+
         // The menu's row alone owns these shortcuts. No event-system or game-input changes.
         sealed class KeyboardPick : MonoBehaviour
         {
             readonly List<RaycastResult> hits = new();
             RectTransform viewport;
             Func<bool> permitted;
-            Button plain, owl;
+            Button plain, owl, settingsTab;
+            static readonly Func<KeyCode, bool> Down = Input.GetKeyDown, Held = Input.GetKey;
 
-            internal void Bind(RectTransform viewport, Func<bool> permitted, Button plain, Button owl)
+            internal void Bind(RectTransform viewport, Func<bool> permitted, Button plain, Button owl, Button settingsTab)
             {
                 this.viewport = viewport;
                 this.permitted = permitted;
                 this.plain = plain;
                 this.owl = owl;
+                this.settingsTab = settingsTab;
             }
 
-            void Update()
+            // Read the selected control after this frame's pointer/text routing.
+            void LateUpdate()
             {
-                bool seven = Input.GetKeyDown(KeyCode.Alpha7) || Input.GetKeyDown(KeyCode.Keypad7);
-                bool eight = Input.GetKeyDown(KeyCode.Alpha8) || Input.GetKeyDown(KeyCode.Keypad8);
-                if (seven == eight || !Application.isFocused || viewport == null || permitted?.Invoke() != true ||
-                    Ui.Typing() || EscapeMenu.HasKeyboard || CardDetails.IsOpen || PrintingPicker.IsOpen ||
-                    Input.GetKeyDown(KeyCode.Escape) || Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) ||
-                    Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) ||
-                    Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) return;
+                var id = Shortcut(Down, Held);
+                if (id == null || Input.GetMouseButtonUp(0) || Input.GetMouseButtonUp(1) || Input.GetMouseButtonUp(2) ||
+                    !Application.isFocused || viewport == null || !viewport.gameObject.activeInHierarchy ||
+                    permitted?.Invoke() != true || Ui.Typing() || EscapeMenu.HasKeyboard || CardDetails.IsOpen || PrintingPicker.IsOpen)
+                    return;
 
-                var button = seven ? plain : owl;
+                var button = id == CommanderHeroIconChoice.Plain ? plain : owl;
                 var events = EventSystem.current;
                 if (events == null || button == null || !button.isActiveAndEnabled || !button.IsInteractable()) return;
                 var selected = events.currentSelectedGameObject;
-                if (selected != null && selected.GetComponentInParent<TMP_InputField>() != null) return;
+                if (selected != null && !AllowsShortcutFocus(selected.GetComponentInParent<TMP_InputField>(true) != null,
+                    selected.activeInHierarchy, selected == plain.gameObject || selected == owl.gameObject,
+                    settingsTab != null && selected == settingsTab.gameObject)) return;
                 var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(viewport, transform);
                 var clip = viewport.rect;
                 if (bounds.min.y < clip.yMin || bounds.max.y > clip.yMax ||
@@ -135,7 +159,9 @@ namespace MTGFabric.UI
                 var rect = (RectTransform)button.transform;
                 var point = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
                 events.RaycastAll(new PointerEventData(events) { position = point }, hits);
-                if (hits.Count != 0 && hits[0].gameObject == button.gameObject) button.onClick.Invoke();
+                if (hits.Count == 0 || hits[0].gameObject != button.gameObject) return;
+                button.Select();
+                if (events.currentSelectedGameObject == button.gameObject) button.onClick.Invoke();
             }
         }
     }
