@@ -110,11 +110,12 @@ try {
         & "$PSScriptRoot\package-windows.ps1" @packageArgs
     }
     & "$PSScriptRoot\check-package.ps1" -Dist $dist -Prepare:(!$Resume)
-    Write-Host "Verified release $run in $dist"
     if ($CommanderLocal) {
-        Write-Host 'CommanderLocal completed controlled graphical tests only. This is not approval to distribute.'
+        Write-Host 'Local candidate built and checked; no release acceptance or authorization.'
+        Write-Host "Local candidate $run in $dist"
         Write-Host 'Release still requires four-human Commander acceptance, native visual review, package and update verification, and separate authorization.'
     } else {
+        Write-Host "Verified release $run in $dist"
         Write-Host "To publish this exact package: .\tools\release.ps1 -Resume $run -Publish"
     }
     if ($Interactive) {
