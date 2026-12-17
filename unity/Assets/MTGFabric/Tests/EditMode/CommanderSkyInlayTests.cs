@@ -55,6 +55,28 @@ namespace MTGFabric.Tests
         }
 
         [Test]
+        public void DuplicateOpponentCannotQualifyADuelAsMultiplayer()
+        {
+            var s = Board(3, "day");
+            s.players[2].id = s.players[0].id;
+            Assert.AreEqual(Sky.None, CommanderSkyInlay.Select(commander, s, owner, true));
+            s.players[2].id = 0;
+            Assert.AreEqual(Sky.Sun, CommanderSkyInlay.Select(commander, s, owner, true));
+        }
+
+        [Test]
+        public void MissingAndNegativeSeatsDoNotCountButEliminatedSeatsDo()
+        {
+            var s = Board(4, "night");
+            s.players[2] = null;
+            s.players[3].id = -1;
+            Assert.AreEqual(Sky.None, CommanderSkyInlay.Select(commander, s, owner, true));
+            s.players[3].id = 14;
+            s.players[3].lost = true;
+            Assert.AreEqual(Sky.Crescent, CommanderSkyInlay.Select(commander, s, owner, true));
+        }
+
+        [Test]
         public void NoImpliedTransitionOrCarryover()
         {
             var s = Board(3, "day");

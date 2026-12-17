@@ -1040,7 +1040,7 @@ namespace MTGFabric.UI
                 playmat != null && playmat.isActiveAndEnabled && playmat.sprite != null &&
                 (playmat.sprite == CommanderTableSurface.Stone || playmat.sprite == CommanderTableSurface.Astral) &&
                 session.GameOver == null &&
-                !covered && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard && !PrintingPicker.IsOpen;
+                !covered && endTurnAsk == null && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard && !PrintingPicker.IsOpen;
             var mark = CommanderSkyInlay.Select(session.Hello, s, session.MyPlayerIds, visible);
             skyInlay = CommanderSkyInlay.Place(skyInlay, mat, mark);
         }
