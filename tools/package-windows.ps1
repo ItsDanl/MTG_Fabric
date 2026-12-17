@@ -17,9 +17,19 @@
 #   MTG Fabric\engine\content\               our custom cards and boss emblems
 #   MTG Fabric\engine\package.txt            marker: "this is a packaged game"
 #   MTG Fabric\source\ and LICENSES\         GPL: Forge's licence, our Forge patches and bridge source
-param([string]$Jdk = $env:JAVA_HOME, [ValidatePattern('^[0-9]{8}-[0-9]{6}-[0-9]+$')][string]$RunId)
+param(
+    [string]$Jdk = $env:JAVA_HOME,
+    [ValidatePattern('^[0-9]{8}-[0-9]{6}-[0-9]+$')][string]$RunId,
+    [ValidateScript({ $_ -cmatch '\Ar[a-z0-9]{1,15}\z' })][string]$EngineRevision
+)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if ($EngineRevision -and !$RunId) {
+    throw '-EngineRevision requires a new -RunId, not the reusable default dist folder.'
+}
+if ($EngineRevision -and (Test-Path -LiteralPath (Join-Path $root "dist\releases\$RunId"))) {
+    throw '-EngineRevision requires an unused release output directory.'
+}
 Set-Location $root
 
 $game = Join-Path $root 'unity\Builds\Windows'
@@ -45,6 +55,11 @@ if ($newestCs.LastWriteTime -gt (Get-Item "$game\MTG Fabric_Data\Managed\MTGFabr
 $date = Get-Date -Format 'yyyy-MM-dd'
 $dist = Join-Path $root 'dist'
 if ($RunId) { $dist = Join-Path $dist "releases\$RunId" }
+if ($EngineRevision) {
+    # Reserve the fresh run even if another process created only an archive, not a staging tree.
+    New-Item -ItemType Directory -Path (Split-Path -Parent $dist) -Force | Out-Null
+    New-Item -ItemType Directory -Path $dist -ErrorAction Stop | Out-Null
+}
 $out = Join-Path $dist 'MTG Fabric'
 $engine = Join-Path $out 'engine'
 # Only ever deletes inside dist\ (a fresh package every time).
@@ -114,19 +129,22 @@ Copy-Item (Join-Path $PSScriptRoot 'Collect logs.cmd') (Join-Path $out 'Collect 
 
 # Versions (Settings > Updates compares them with the newest release; see Updater.cs and publish-update.ps1):
 #   game   = when this package was made (UTC), sortable: 2026.12.08.093000
-#   engine = what the engine zip holds: Forge's commit + the Java runtime's version
+#   engine = Forge's commit + optional immutable artifact revision + the actual Java runtime's version
 $gameVersion = [DateTime]::UtcNow.ToString('yyyy.MM.dd.HHmmss')
 $javaVersion = ((Get-Content (Join-Path $engine 'runtime\release') | Where-Object { $_ -like 'JAVA_VERSION=*' }) -replace 'JAVA_VERSION=|"', '')
-$engineVersion = "forge-$($forgeCommit.Substring(0, 7))-java$javaVersion"
-@{ game = $gameVersion; engine = $engineVersion } | ConvertTo-Json | Set-Content (Join-Path $out 'version.json')
+. "$PSScriptRoot\package-identity.ps1"
+$identityArgs = @{ Date = $date; GameVersion = $gameVersion; ForgeCommit = $forgeCommit; JavaVersion = $javaVersion }
+if ($EngineRevision) { $identityArgs.EngineRevision = $EngineRevision }
+$identity = Get-FabricPackageIdentity @identityArgs
+$identity.Version | ConvertTo-Json | Set-Content (Join-Path $out 'version.json')
 
 Write-Host "5/5 Zipping ..."
 # Three zips: the full game (new friends), and the two update parts (Settings > Updates):
 #   game   = everything but the Java runtime and Forge's card data
 #   engine = exactly those two folders (+ version.json)
-$zip = Join-Path $dist "MTG-Fabric-$date.zip"
-$gameZip = Join-Path $dist "MTG-Fabric-game-$gameVersion.zip"
-$engineZip = Join-Path $dist "MTG-Fabric-engine-$engineVersion.zip"
+$zip = Join-Path $dist $identity.FullArchive
+$gameZip = Join-Path $dist $identity.GameArchive
+$engineZip = Join-Path $dist $identity.EngineArchive
 # Windows' built-in tar writes standard zip files (-a picks the format from the .zip name) and is much faster than Compress-Archive.
 Push-Location $dist
 tar.exe -a -c -f $zip 'MTG Fabric'
@@ -137,4 +155,4 @@ Pop-Location
 if ($code -ne 0) { throw "Zipping failed (exit $code)." }
 
 foreach ($z in $zip, $gameZip, $engineZip) { Write-Host ("  {0} ({1} MB)" -f (Split-Path -Leaf $z), [math]::Round((Get-Item $z).Length / 1MB)) }
-Write-Host "OK: game $gameVersion, engine $engineVersion. Test it: unzip somewhere else, run MTG Fabric.exe, start a game."
+Write-Host "OK: game $gameVersion, engine $($identity.Version.engine). Test it: unzip somewhere else, run MTG Fabric.exe, start a game."

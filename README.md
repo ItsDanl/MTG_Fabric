@@ -23,6 +23,16 @@ From PowerShell in this folder, use `.\tools\release.ps1` for a local build or a
 verified build or retry an upload without rebuilding. The command prints the run ID.
 Resume uses the original files even if you have since edited the project.
 
+If the published engine's exact retained receipt/archive is unavailable, or its runtime/data
+payload changes, use a deliberately new immutable engine ID for the next fresh local build:
+`.\tools\release.ps1 -EngineRevision r20261217a`. Pick an unused label beginning with `r`
+followed by 1–15 lowercase ASCII letters or digits. It preserves the real Forge/Java versions and
+does not replace an old tag. Omit the switch when resuming an already verified run. It is not
+accepted with interactive retry or a retained-engine receipt.
+This makes existing players download the engine again (about 226 MB). Verify the full and update
+packages on Windows before publishing. Use a newer verified game release to repair a bad update;
+reverting only the update pointer can leave newer game files paired with an older engine.
+
 Logs and test reports live in `build/release/<run-id>`. Each build stays in
 `dist/releases/<run-id>` until you remove it. Set `MTGFABRIC_UNITY` to Unity.exe
 if your editor is outside the default install locations. Publishing updates GitHub

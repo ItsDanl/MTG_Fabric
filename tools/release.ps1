@@ -8,9 +8,13 @@ param(
     [string]$PublishedEngineReceipt,
     [string]$PreparedBridgeReceipt,
     [ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$PreparedBridgeReceiptSha256,
-    [switch]$CommanderLocal
+    [switch]$CommanderLocal,
+    [ValidateScript({ $_ -cmatch '\Ar[a-z0-9]{1,15}\z' })][string]$EngineRevision
 )
 $ErrorActionPreference = 'Stop'
+if ($EngineRevision -and ($Resume -or $Interactive -or $PublishedEngineReceipt)) {
+    throw '-EngineRevision requires a fresh non-interactive build and cannot use a retained engine receipt.'
+}
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 if ($CommanderLocal) {
@@ -101,7 +105,9 @@ try {
         }
         Invoke-UnityStep Windows '-quit -executeMethod MTGFabric.EditorTools.BuildWindows.Run'
         if (!(Select-String -SimpleMatch '[MTG Fabric] Build Succeeded' -Path "$logs\Windows.log" -Quiet)) { throw 'No successful Windows build recorded.' }
-        & "$PSScriptRoot\package-windows.ps1" -RunId $run
+        $packageArgs = @{ RunId = $run }
+        if ($EngineRevision) { $packageArgs.EngineRevision = $EngineRevision }
+        & "$PSScriptRoot\package-windows.ps1" @packageArgs
     }
     & "$PSScriptRoot\check-package.ps1" -Dist $dist -Prepare:(!$Resume)
     Write-Host "Verified release $run in $dist"
