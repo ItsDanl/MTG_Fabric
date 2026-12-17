@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -31,6 +32,7 @@ namespace MTGFabric.Engine
         StreamWriter log;
         volatile ServerStatus status = ServerStatus.NotStarted;
         volatile int exitCode;
+        volatile bool monitoringFailed;
         DateTime startedAt;
         /// <summary>Forge reads loose card files (slow); used to explain a startup timeout.</summary>
         bool looseCardFiles;
@@ -52,6 +54,7 @@ namespace MTGFabric.Engine
         public void Start(ForgeServerSettings settings, int port, string logDirectory)
         {
             if (process != null) throw new InvalidOperationException("Server already started.");
+            monitoringFailed = false;
             Port = port;
             startedAt = DateTime.Now;
             looseCardFiles = settings.UsesLooseCardFiles;
@@ -95,22 +98,34 @@ namespace MTGFabric.Engine
             // The command and working directory include private paths and may expose the join code in logs and Tail.
             WriteLog("> starting Forge server");
 
+            bool started = false;
             try
             {
                 process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-                process.OutputDataReceived += (_, e) => OnLine(e.Data);
-                process.ErrorDataReceived += (_, e) => OnLine(e.Data);
-                process.Exited += (_, __) => OnExited();
+                process.OutputDataReceived += (sender, e) => OnLine((Process)sender, e.Data);
+                process.ErrorDataReceived += (sender, e) => OnLine((Process)sender, e.Data);
+                process.Exited += (sender, _) => OnExited((Process)sender);
                 status = ServerStatus.Starting;
-                process.Start();
+                started = process.Start();
+                if (!started) throw new InvalidOperationException("No Java process was started.");
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
             }
             catch (Exception e)
             {
-                // Typically: java.exe not found (Win32Exception).
-                Fail("Could not start Java (" + settings.JavaExecutable + "): " + e.Message +
-                     "\nInstall a JDK 17+ and set JAVA_HOME, or set MTGFABRIC_JAVA to java.exe.");
+                if (started)
+                {
+                    Fail("Java started, but its output could not be monitored.\nTry again, or restart MTG Fabric if it keeps happening.", true);
+                    // Do not hold logLock during Stop. Keep this handle for Dispose, including if Stop times out.
+                    Stop();
+                    return;
+                }
+
+                // The OS exception and executable can contain private launch paths. Keep only a numeric OS code.
+                string summary = e is Win32Exception win32
+                    ? "Could not start Java (system error " + win32.NativeErrorCode + ")."
+                    : "Could not start Java.";
+                Fail(summary + "\nCheck that Java can run. Install a JDK 17+ and set JAVA_HOME, or set MTGFABRIC_JAVA to the Java executable.");
                 process = null;
             }
         }
@@ -129,27 +144,39 @@ namespace MTGFabric.Engine
             }
         }
 
-        void OnLine(string line)
+        void OnLine(Process sender, string line)
         {
             if (line == null) return;
-            WriteLog(line);
-            if (status == ServerStatus.Starting && line.Contains(ReadyMarker)) status = ServerStatus.Ready;
+            lock (logLock)
+            {
+                if (monitoringFailed || !ReferenceEquals(sender, process)) return;
+                WriteLog(line);
+                if (status == ServerStatus.Starting && line.Contains(ReadyMarker)) status = ServerStatus.Ready;
+            }
         }
 
-        void OnExited()
+        void OnExited(Process sender)
         {
-            try { exitCode = process.ExitCode; } catch (Exception) { exitCode = -1; }
-            WriteLog("> server process exited with code " + exitCode);
-            if (status == ServerStatus.Starting && FailureReason == null)
-                FailureReason = "The Forge server stopped during startup (exit code " + exitCode + ").";
-            if (status != ServerStatus.FailedToStart) status = ServerStatus.Exited;
+            lock (logLock)
+            {
+                if (monitoringFailed || !ReferenceEquals(sender, process)) return;
+                try { exitCode = sender.ExitCode; } catch (Exception) { exitCode = -1; }
+                WriteLog("> server process exited with code " + exitCode);
+                if (status == ServerStatus.Starting && FailureReason == null)
+                    FailureReason = "The Forge server stopped during startup (exit code " + exitCode + ").";
+                if (status != ServerStatus.FailedToStart) status = ServerStatus.Exited;
+            }
         }
 
-        void Fail(string reason)
+        void Fail(string reason, bool outputMonitoringFailed = false)
         {
-            FailureReason = reason;
-            status = ServerStatus.FailedToStart;
-            WriteLog("> FAILED: " + reason);
+            lock (logLock)
+            {
+                monitoringFailed = outputMonitoringFailed;
+                FailureReason = reason;
+                status = ServerStatus.FailedToStart;
+                WriteLog("> FAILED: " + reason);
+            }
         }
 
         void WriteLog(string line)
@@ -160,6 +187,7 @@ namespace MTGFabric.Engine
                 while (tail.Count > TailLines) tail.RemoveFirst();
                 try { log?.WriteLine(line); }
                 catch (ObjectDisposedException) { /* log closed during shutdown; line is still in the tail */ }
+                catch (IOException) when (monitoringFailed) { /* keep the failure in the tail and continue cleanup */ }
             }
         }
 
@@ -176,13 +204,14 @@ namespace MTGFabric.Engine
                 {
                     WriteLog("> stopping server");
                     p.Kill();
-                    p.WaitForExit(3000);
+                    if (!p.WaitForExit(3000) && monitoringFailed)
+                        WriteLog("> could not confirm the server stopped");
                 }
             }
             catch (Exception e)
             {
                 // Already exited between the check and Kill(), or access denied. Log it; nothing else to do.
-                WriteLog("> stop: " + e.Message);
+                WriteLog(monitoringFailed ? "> could not confirm the server stopped" : "> stop: " + e.Message);
             }
         }
 
