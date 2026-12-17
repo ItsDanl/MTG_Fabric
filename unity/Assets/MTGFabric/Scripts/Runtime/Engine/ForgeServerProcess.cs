@@ -92,8 +92,8 @@ namespace MTGFabric.Engine
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
-            WriteLog("> " + psi.FileName + " " + psi.Arguments);
-            WriteLog("> working directory: " + psi.WorkingDirectory);
+            // The command and working directory include private paths and may expose the join code in logs and Tail.
+            WriteLog("> starting Forge server");
 
             try
             {
