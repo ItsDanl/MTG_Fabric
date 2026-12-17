@@ -45,6 +45,14 @@ already available, use `.\tools\release.ps1 -CommanderLocal`. It builds locally 
 stock PlayMode checks plus the named Commander lifecycle, 1280x720 and 1920x1080 inspector and local UI cases in
 one graphical PlayMode run. It requires all 20 named cases to pass in
 `build/release/<run-id>/PlayMode-CommanderLocal.xml`; it does not publish or resume old results.
+
+CommanderLocal is local verification only. A timeout stops the script but does
+not guarantee that Unity or its helpers exited. Before reusing the disposable
+host, verify that the exact run's editor and helpers are closed using the logged
+run, PID and host isolation. If you cannot establish that they are closed, retire
+the disposable environment. Do not resume or publish a timed-out run. A release
+still requires four-human Commander acceptance, native visual review, verified
+package and updater evidence, and separate publication authorization.
 Do not run this preset on your everyday profile. Monitor the test processes and network
 independently; neither the switch nor a passing XML establishes isolation.
 
