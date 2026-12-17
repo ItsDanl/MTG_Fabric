@@ -130,7 +130,7 @@ public class ClientConnection {
             try {
                 actionHandler.accept(concede);
             } catch (Exception e) {
-                System.out.println("[" + label + "] concede failed: " + e);
+                System.out.println("[" + label + "] concede failed");
             }
         });
         presenceChanged.run();
@@ -148,7 +148,7 @@ public class ClientConnection {
             out.write('\n');
             out.flush();
         } catch (IOException e) {
-            markDisconnected("connection lost while sending: " + e.getMessage());
+            markDisconnected("connection lost while sending");
         }
     }
 
