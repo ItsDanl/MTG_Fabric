@@ -8,6 +8,8 @@ namespace MTGFabric.Tests
 {
     public sealed class CommanderHeroIconTests
     {
+        const CommanderHeroIconChoice.WriteResult Saved = CommanderHeroIconChoice.WriteResult.Saved;
+
         [TestCase(null, "plain")]
         [TestCase("", "plain")]
         [TestCase("OWL", "plain")]
@@ -18,22 +20,22 @@ namespace MTGFabric.Tests
         {
             var profile = new CommanderHeroIconChoice(stored, _ => throw new System.Exception("read must not save"));
             Assert.AreEqual(expected, profile.Selected);
-            Assert.IsFalse(profile.TryEquip("other"));
-            Assert.IsFalse(profile.TryEquip(null));
-            Assert.IsTrue(profile.TryEquip(expected));
+            Assert.IsFalse(profile.TryEquip("other", true));
+            Assert.IsFalse(profile.TryEquip(null, true));
+            Assert.IsTrue(profile.TryEquip(expected, true));
         }
 
         [Test]
         public void EquipAndResetRoundTripWithOnlyTwoWrites()
         {
             var saved = new List<string>();
-            bool Save(string value) { saved.Add(value); return true; }
+            CommanderHeroIconChoice.WriteResult Save(string value) { saved.Add(value); return Saved; }
             var profile = new CommanderHeroIconChoice(null, Save);
-            Assert.IsTrue(profile.TryEquip("owl"));
-            Assert.IsTrue(profile.TryEquip("owl"));
+            Assert.IsTrue(profile.TryEquip("owl", true));
+            Assert.IsTrue(profile.TryEquip("owl", true));
             var next = new CommanderHeroIconChoice(saved[0], Save);
             Assert.AreEqual("owl", next.Selected);
-            Assert.IsTrue(next.TryEquip("plain"));
+            Assert.IsTrue(next.TryEquip("plain", true));
             Assert.AreEqual("plain", next.Selected);
             CollectionAssert.AreEqual(new[] { "owl", "plain" }, saved);
         }
@@ -41,8 +43,8 @@ namespace MTGFabric.Tests
         [Test]
         public void StorageFailureKeepsThePreviousChoice()
         {
-            var profile = new CommanderHeroIconChoice("owl", _ => false);
-            Assert.IsFalse(profile.TryEquip("plain"));
+            var profile = new CommanderHeroIconChoice("owl", _ => CommanderHeroIconChoice.WriteResult.NotSaved);
+            Assert.IsFalse(profile.TryEquip("plain", true));
             Assert.AreEqual("owl", profile.Selected);
         }
 
@@ -57,6 +59,112 @@ namespace MTGFabric.Tests
             Assert.IsFalse(index.Apply("sleeve", (_, _) => { }));
             Assert.IsFalse(index.Apply("playmat", (_, _) => { }));
         }
+
+        static bool IsIo(System.Exception e) => e is System.IO.IOException;
+
+        [Test]
+        public void UnreadableInitialPreferenceIsPlainAndNeverWrittenUntilExplicitlyRetried()
+        {
+            bool readable = false;
+            int writes = 0, flushes = 0;
+            var profile = CommanderHeroIconChoice.Open(
+                () => readable ? null : throw new System.IO.IOException(),
+                _ => ++writes, () => ++flushes, IsIo);
+            Assert.AreEqual("plain", profile.Selected);
+            Assert.IsTrue(profile.SaveUncertain);
+            Assert.AreEqual(0, writes);
+            Assert.IsFalse(profile.TryEquip("owl", true));
+            Assert.IsTrue(profile.SaveUncertain);
+            Assert.AreEqual(0, writes);
+            Assert.AreEqual(0, flushes);
+            readable = true;
+            Assert.IsTrue(profile.TryEquip("plain", false)); // explicitly save even the shown fallback
+            Assert.IsFalse(profile.SaveUncertain);
+            Assert.AreEqual(1, writes);
+            Assert.AreEqual(1, flushes);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("legacy")]
+        public void SetterFailureRestoresExactlyThePreviousCachedSlotWithoutFlushing(string prior)
+        {
+            string slot = prior;
+            var writes = new List<string>();
+            int flushes = 0;
+            var profile = CommanderHeroIconChoice.Open(() => slot, id =>
+            {
+                slot = id;
+                writes.Add(id);
+                if (id == "owl") throw new System.IO.IOException(); // setter failed after updating the cache
+            }, () => ++flushes, IsIo);
+            Assert.IsFalse(profile.TryEquip("owl", true));
+            Assert.IsFalse(profile.SaveUncertain);
+            Assert.AreEqual(prior, slot);
+            Assert.AreEqual("plain", profile.Selected);
+            Assert.AreEqual(0, flushes);
+            CollectionAssert.AreEqual(new[] { "owl", prior }, writes);
+        }
+
+        [Test]
+        public void AFlushCanCommitThenThrow_KeepOldSelectionAndRequireAnExplicitRetry()
+        {
+            string cache = "owl", disk = "owl";
+            int flushes = 0;
+            bool fail = true;
+            var profile = CommanderHeroIconChoice.Open(() => cache, id => cache = id, () =>
+            {
+                ++flushes;
+                disk = cache;
+                if (fail) throw new System.IO.IOException();
+            }, IsIo);
+            Assert.IsFalse(profile.TryEquip("plain", false));
+            Assert.AreEqual(1, flushes, "rollback never triggers a second Save");
+            Assert.AreEqual("owl", profile.Selected);
+            Assert.AreEqual("owl", cache);
+            Assert.AreEqual("plain", disk, "this failure can leave disk and cache different");
+            Assert.IsTrue(profile.SaveUncertain);
+            fail = false;
+            Assert.IsTrue(profile.TryEquip("owl", true));
+            Assert.AreEqual("owl", disk);
+            Assert.AreEqual(2, flushes);
+            Assert.IsFalse(profile.SaveUncertain);
+        }
+
+        [Test]
+        public void SetterAndRollbackFailureLeavesTheEquippedIconUnchangedAndUncertain()
+        {
+            string slot = null;
+            var profile = CommanderHeroIconChoice.Open(() => slot, id =>
+            {
+                if (id == "owl") slot = id;
+                throw new System.IO.IOException();
+            }, () => Assert.Fail("setter failure must not flush"), IsIo);
+            Assert.IsFalse(profile.TryEquip("owl", true));
+            Assert.AreEqual("plain", profile.Selected);
+            Assert.IsTrue(profile.SaveUncertain);
+        }
+
+        [Test]
+        public void AnUnavailableOwlCannotBeSavedButPlainCanResetASavedOwl()
+        {
+            var calls = new List<string>();
+            var profile = new CommanderHeroIconChoice("owl", id => { calls.Add(id); return Saved; });
+            Assert.IsFalse(profile.TryEquip("owl", false));
+            Assert.IsTrue(profile.TryEquip("plain", false));
+            CollectionAssert.AreEqual(new[] { "plain" }, calls);
+        }
+
+        [TestCase(BoardView.Focus, false, false)]
+        [TestCase(BoardView.Table, true, false)]
+        [TestCase(BoardView.Windows, true, false)]
+        [TestCase(BoardView.Focus, true, true)]
+        public void RequiresActualFocusAndAConnectedFreshPublicSeatView(BoardView view, bool live, bool visible)
+        {
+            Assert.AreEqual(visible, CommanderHeroIcon.Applies(view, live,
+                new HelloMessage { gameType = "Commander" }, Table(), new HashSet<int> { 2 }, 2));
+        }
+
 
         static StateMessage Table(int seats = 4)
         {
@@ -77,10 +185,10 @@ namespace MTGFabric.Tests
             var hello = new HelloMessage { gameType = type };
             var state = Table(seats);
             var local = new HashSet<int> { 1 };
-            Assert.AreEqual(applies, CommanderHeroIcon.Applies(hello, state, local, 1));
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 0));
-            Assert.IsFalse(CommanderHeroIcon.Applies(null, state, local, 1));
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, null, local, 1));
+            Assert.AreEqual(applies, CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 1));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 0));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, null, state, local, 1));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, null, local, 1));
         }
 
         [Test]
@@ -89,17 +197,17 @@ namespace MTGFabric.Tests
             var hello = new HelloMessage { gameType = "Commander" };
             var state = Table();
             var local = new HashSet<int>();
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, null, 0));
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 0));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, null, 0));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 0));
             local.Add(0);
-            Assert.IsTrue(CommanderHeroIcon.Applies(hello, state, local, 0));
+            Assert.IsTrue(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 0));
             local.Add(1);
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 0));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 0));
             local.Remove(0);
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 0));
-            Assert.IsTrue(CommanderHeroIcon.Applies(hello, state, local, 1));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 0));
+            Assert.IsTrue(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 1));
             state.players.RemoveAt(1);
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 1));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 1));
         }
 
         [Test]
@@ -109,9 +217,9 @@ namespace MTGFabric.Tests
             var state = Table(3);
             var local = new HashSet<int> { 2 };
             state.players[0].lost = true;
-            Assert.IsTrue(CommanderHeroIcon.Applies(hello, state, local, 2));
+            Assert.IsTrue(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 2));
             state.players[2].lost = true;
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 2));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 2));
         }
 
         [Test]
@@ -121,13 +229,13 @@ namespace MTGFabric.Tests
             var state = Table();
             var local = new HashSet<int> { 2 };
             state.players[1].id = 2;
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 2));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 2));
             state.players[1].id = 3;
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 2));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 2));
             state.players[1].id = -1;
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 2));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 2));
             state.players[1] = null;
-            Assert.IsFalse(CommanderHeroIcon.Applies(hello, state, local, 2));
+            Assert.IsFalse(CommanderHeroIcon.Applies(BoardView.Focus, true, hello, state, local, 2));
         }
 
         [TestCase(138, 54, 46, 27, true)]

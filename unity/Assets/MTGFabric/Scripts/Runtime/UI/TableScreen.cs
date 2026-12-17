@@ -971,7 +971,7 @@ namespace MTGFabric.UI
             UpdatePlaymat();
             awayBanner.Tick();
             UpdatePriorityMark();
-            myHeroIcon?.Refresh(session.Hello, session.State, session.MyPlayerIds, Preferences.HeroIconProfile.Selected);
+            UpdateHeroIcon();
             if (stackArrowsDirty)
             {
                 stackArrowsDirty = false;
@@ -1965,11 +1965,16 @@ namespace MTGFabric.UI
         //  Views: the same boards arranged three ways
         // ------------------------------------------------------------------
 
+        void UpdateHeroIcon() =>
+            myHeroIcon?.Refresh(view, session.HasLivePublicSeatView, session.Hello, session.State,
+                session.MyPlayerIds, Preferences.HeroIconProfile.Selected);
+
         void SetView(BoardView v)
         {
             view = v;
             ApplyView();
             Refresh();
+            UpdateHeroIcon();
         }
 
         void ApplyView()

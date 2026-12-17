@@ -16,7 +16,7 @@ namespace MTGFabric.Tests
         public void SettingsTilesPaintOnlyTheLocalPinWithoutRebuildingOrChangingTheLabel()
         {
             var saved = new List<string>();
-            var profile = new CommanderHeroIconChoice(null, id => { saved.Add(id); return true; });
+            var profile = new CommanderHeroIconChoice(null, id => { saved.Add(id); return CommanderHeroIconChoice.WriteResult.Saved; });
             var root = Ui.Rect(null, "Badge fixture");
             try
             {
@@ -44,12 +44,12 @@ namespace MTGFabric.Tests
                 var name = (TextMeshProUGUI)format.Invoke(null, new object[] { details, "You" });
                 string counts = details.text;
                 var badge = new CommanderHeroIcon(details, name, 2);
-                void Draw()
+                void Draw(BoardView view = BoardView.Focus, bool live = true)
                 {
                     Canvas.ForceUpdateCanvases();
                     name.ForceMeshUpdate();
                     details.ForceMeshUpdate();
-                    badge.Refresh(hello, state, local, profile.Selected);
+                    badge.Refresh(view, live, hello, state, local, profile.Selected);
                 }
                 Draw();
                 Assert.IsNull(rt.Find("Owl pin"));
@@ -65,6 +65,14 @@ namespace MTGFabric.Tests
                 Assert.AreEqual(counts, details.text);
                 Assert.AreEqual(new Vector2(138, 54), rt.sizeDelta);
 
+                Draw(BoardView.Table);
+                Assert.IsFalse(pin.enabled);
+                Draw(BoardView.Windows);
+                Assert.IsFalse(pin.enabled);
+                Draw(live: false); // an old board may remain visible during rejoin
+                Assert.IsFalse(pin.enabled);
+                Draw();
+                Assert.IsTrue(pin.enabled);
                 local.Add(0);
                 Draw();
                 Assert.IsFalse(pin.enabled);
@@ -84,6 +92,13 @@ namespace MTGFabric.Tests
                 Assert.IsFalse(pin.enabled);
                 CollectionAssert.AreEqual(new[] { "owl", "plain" }, saved);
                 Assert.AreEqual(2, changes);
+
+                preview.sprite = null;
+                owl.onClick.Invoke();
+                Assert.IsFalse(owl.IsInteractable());
+                Assert.IsFalse(preview.enabled);
+                Assert.AreEqual("plain", profile.Selected);
+                Assert.AreEqual(2, saved.Count, "unavailable art must not be saved");
             }
             finally
             {

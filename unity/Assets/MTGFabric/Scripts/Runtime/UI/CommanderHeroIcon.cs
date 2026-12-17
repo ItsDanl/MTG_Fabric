@@ -17,6 +17,7 @@ namespace MTGFabric.UI
         readonly int owner;
         Image pin;
         static Sprite owl;
+        static bool owlAttempted;
 
         public CommanderHeroIcon(TextMeshProUGUI details, TextMeshProUGUI name, int owner)
         {
@@ -27,9 +28,11 @@ namespace MTGFabric.UI
 
         // Check the current seat set even when the badge itself was reused. Never guess from
         // display names, board position, a lobby, or the first member of a multi-seat client.
-        public static bool Applies(HelloMessage hello, StateMessage state, HashSet<int> local, int owner)
+        public static bool Applies(BoardView view, bool livePublicSeatView, HelloMessage hello,
+            StateMessage state, HashSet<int> local, int owner)
         {
-            if (!CommanderSeatInlay.Applies(hello, state) || owner < 0 || local == null ||
+            if (view != BoardView.Focus || !livePublicSeatView || !CommanderSeatInlay.Applies(hello, state) ||
+                owner < 0 || local == null ||
                 local.Count != 1 || !local.Contains(owner)) return false;
             bool found = false;
             for (int i = 0; i < state.players.Count; ++i)
@@ -59,24 +62,39 @@ namespace MTGFabric.UI
             return Fits(row.width, row.height, label.max.x - name.rectTransform.rect.xMin, row.yMax - counts.max.y);
         }
 
-        public void Refresh(HelloMessage hello, StateMessage state, HashSet<int> local, string choice)
+        public void Refresh(BoardView view, bool livePublicSeatView, HelloMessage hello, StateMessage state,
+            HashSet<int> local, string choice)
         {
-            bool visible = choice == CommanderHeroIconChoice.Owl && Applies(hello, state, local, owner) && HasRoom();
+            bool visible = choice == CommanderHeroIconChoice.Owl &&
+                Applies(view, livePublicSeatView, hello, state, local, owner) && HasRoom();
             if (visible && pin == null) pin = Pin(details.rectTransform);
-            if (pin != null && pin.enabled != visible) pin.enabled = visible;
+            if (pin == null) return;
+            bool painted = visible && pin.sprite != null && pin.sprite.texture != null;
+            if (pin.enabled != painted) pin.enabled = painted;
         }
 
         internal static Image Pin(RectTransform parent)
         {
+            var sprite = OwlSprite();
+            if (sprite == null || sprite.texture == null) return null;
             var image = Ui.Panel(parent, "Owl pin", Color.white, false);
+            image.sprite = sprite;
             var rt = image.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = Vector2.one;
             rt.anchoredPosition = new Vector2(-Inset, -Top);
             rt.sizeDelta = new Vector2(Size, Size);
-            if (owl == null)
+            return image;
+        }
+
+        static Sprite OwlSprite()
+        {
+            if (owlAttempted) return owl;
+            owlAttempted = true;
+            Texture2D texture = null;
+            try
             {
                 var pixels = Raster(out int side);
-                var texture = new Texture2D(side, side, TextureFormat.RGBA32, false)
+                texture = new Texture2D(side, side, TextureFormat.RGBA32, false)
                 {
                     name = "Owl enamel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
                 };
@@ -84,8 +102,16 @@ namespace MTGFabric.UI
                 texture.Apply(false, true);
                 owl = Sprite.Create(texture, new Rect(0, 0, side, side), Vector2.one * .5f, 100, 0, SpriteMeshType.FullRect);
             }
-            image.sprite = owl;
-            return image;
+            catch (Exception e) when (e is UnityException || e is ArgumentException)
+            {
+                // The optional cosmetic must not replace missing art with a flat white Image.
+                // Do not build it every frame, log profile contents, or touch the stock badge.
+            }
+            finally
+            {
+                if (owl == null && texture != null) UnityEngine.Object.Destroy(texture);
+            }
+            return owl;
         }
 
         // Original cut-violet enamel owl: silver brows, ink pupils and a folded diamond breast.

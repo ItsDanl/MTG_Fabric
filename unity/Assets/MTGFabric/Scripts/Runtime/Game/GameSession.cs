@@ -82,6 +82,12 @@ namespace MTGFabric.Game
 
         public bool IsConnected => connection.Status == ConnectionStatus.Connected && FatalError == null;
 
+        // Presentation may keep drawing the last board during rejoin, but a personalized
+        // local-seat ornament needs ownership and a board applied from the current connection.
+        bool appliedOpenViewOnConnection, appliedBoardOnConnection;
+        [Newtonsoft.Json.JsonIgnore]
+        internal bool HasLivePublicSeatView => IsConnected && appliedOpenViewOnConnection && appliedBoardOnConnection;
+
         /// <summary>The connection dropped during the game, and the server gave this seat a token to come back with.</summary>
         /// <summary>Messages received but not applied yet (the table is pacing them).</summary>
         public bool HasUnread => !connection.Incoming.IsEmpty;
@@ -98,6 +104,7 @@ namespace MTGFabric.Game
         {
             connection.Dispose();
             connection = newConnection;
+            appliedOpenViewOnConnection = appliedBoardOnConnection = false;
             FatalError = null;
             AddHistory("[connection] reconnected");
         }
@@ -211,6 +218,7 @@ namespace MTGFabric.Game
                 case OpenViewMessage ov:
                     MyPlayerIds.Clear();
                     foreach (int id in ov.myPlayerIds) MyPlayerIds.Add(id);
+                    appliedOpenViewOnConnection = true;
                     // The player's settings for this game (Settings page): yields, opponent speed, auto-pass.
                     SendYieldOptions();
                     Send(ProtocolParser.Action("setPacing", o => o["readTimeMs"] = Preferences.ReadTimeMs));
@@ -224,6 +232,7 @@ namespace MTGFabric.Game
                         recentStack[item.id] = item;
                     }
                     State = s;
+                    appliedBoardOnConnection = true;
                     // History = what was played: every spell or ability the first time it appears on the stack.
                     foreach (var item in s.stack)
                         if (seenStackIds.Add(item.id))
