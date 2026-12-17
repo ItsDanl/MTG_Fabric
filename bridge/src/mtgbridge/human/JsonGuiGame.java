@@ -940,7 +940,7 @@ public class JsonGuiGame extends AbstractGuiGame {
         String action = a.get("action").getAsString();
         IGameController controller = getGameController();
         if (controller == null && !action.equals("setPhaseStops")) {
-            System.out.println("Action before the game started, ignored: " + a);
+            System.out.println("Action before the game started, ignored");
             return;
         }
         if (ANSWERS.contains(action)) clearWhenIdle(controller);

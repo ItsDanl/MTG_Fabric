@@ -213,7 +213,7 @@ public class ClientConnection {
                         try {
                             actionHandler.accept(action);
                         } catch (Exception e) {
-                            System.out.println("[" + label + "] action failed: " + action + " -> " + e);
+                            System.out.println("[" + label + "] action failed");
                         }
                     });
                 }
