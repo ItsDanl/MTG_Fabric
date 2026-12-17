@@ -149,7 +149,7 @@ public class HumanGameServer {
                         s.close();
                     }
                 } catch (Exception e) {
-                    if (!server.isClosed()) System.out.println("Rejoin attempt failed: " + e.getMessage());
+                    if (!server.isClosed()) System.out.println("Rejoin attempt failed");
                 }
             }
         }, "rejoin-acceptor");
@@ -485,7 +485,7 @@ public class HumanGameServer {
                         System.out.println("Lobby: " + (seat == hostSeat ? "the host" : "a player") + " joined (seat " + (setup.seats.indexOf(seat) + 1) + ")");
                         broadcast.run();
                     } catch (Exception e) {
-                        System.out.println("Lobby: a join failed: " + e.getMessage());
+                        System.out.println("Lobby: a join failed");
                     }
                 }, "lobby-join");
                 join.setDaemon(true);
