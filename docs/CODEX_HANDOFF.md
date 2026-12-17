@@ -1,5 +1,16 @@
 # MTG Fabric development handoff — 2026-12-15
 
+## 2026-12-17 UTC — Windows update 2026.12.17.025937
+
+Dan authorized merging and publishing the latest compatible work. In .worktrees/m0-1, claude/integration-m0-1 advanced from edb7440 through 89a20cb to 4bc7d7e and merged 47e1f74 + 2b34e38 at c91c895. This is the game tag, not a blanket merge of independent prototypes. 57e708c changes tools/check-retained-engine.ps1 and tools/check-package-tests.ps1 to validate legacy minute-precision game dates on retained archives. New packages still require seconds.
+
+- `.\tools\release.ps1` passed 996 EditMode, 4 PlayMode, Windows build and package validation. Run 20261217-025559-95512. `.\tools\check-package-tests.ps1` passed 118 checks. The original published engine had game date 2026.12.09.0047. All 22,077 engine files matched.
+- `$l="$PWD/build/release/20261217-025559-95512"; $d="$PWD/dist/releases/20261217-025559-95512"; $env:MTGFABRIC_SCREENSHOTS="$l/shots"; $env:MTGFABRIC_QA_CACHE_ONLY_ART='1'; Start-Process -WindowStyle Hidden -FilePath 'D:/Unity/6000.3.2f1/Editor/Unity.exe' -ArgumentList "-projectPath $PWD/unity -runTests -testPlatform PlayMode -testResults $l/Visual.xml -logFile $l/Visual.log -testFilter TableLookScreenshots"` passed 4/4. Reviewed 720p crowded board and 1080p targeting. Next fix the fallback targeting prompt obscuring some phase controls on a crowded board.
+- `python -B build/release/20261217-025559-95512/four.py "dist/releases/20261217-025559-95512/MTG Fabric/engine"` passed with four scripted loopback clients using the packaged runtime. Initial harness stalled awaiting buttons. Supporting player selection and using ordinary Commander decks enabled lobby, private-hand, rejoin, decision and game-over checks. Harness and logs are local build artifacts. No four-person session or physical keyboard test.
+- `$eng='MTG-Fabric-engine-forge-24b9d96-java25.0.1.zip'; .\tools\compare-release-payload.ps1 -FullZip "$d/MTG-Fabric-2026-12-16.zip" -GameZip "$d/MTG-Fabric-game-2026.12.17.025937.zip" -EngineZip "$d/$eng" -BridgeSha256 (Get-FileHash bridge/target/mtg-bridge.jar).Hash -DependencyReceipt "$l/deps.txt" -DependencyReceiptSha256 (Get-FileHash "$l/deps.txt").Hash` matched 74 built libraries and the bridge. Prior installer from 91f9c0e upgraded an isolated copy from 2026.12.16.035548, preserving the engine and test sound. Relaunch omitted.
+- `.\tools\release.ps1 -Resume 20261217-025559-95512 -PublishedEngineReceipt "$PWD/build/retained-c91c895/verified.json" -Publish` used the original GitHub engine archive and independently checked digest. Public feed, anonymous game and full downloads, sizes and hashes verified.
+
+
 ## 2026-12-16 UTC — Windows release 2026.12.16.035548
 
 Dan requested public distribution. Built and tagged 91f9c0e on claude/integration-m0-1. Main unchanged. Linked ignored vendor/forge to the existing pinned checkout after missing pom.xml. No tracked build changes. Claude audited compatibility, identified a missing Forge library check and drafted player notes.
