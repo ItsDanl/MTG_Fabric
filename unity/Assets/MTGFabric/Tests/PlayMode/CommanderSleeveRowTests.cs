@@ -16,16 +16,20 @@ namespace MTGFabric.Tests
         {
             var writes = new List<string>();
             var profile = new CommanderSleeveChoice(null, id => { writes.Add(id); return writes.Count != 2 ? Result.Saved : Result.NotSaved; });
-            var row = Ui.Rect(null, "Sleeve test");
+            var view = Ui.Rect(null, "Sleeve viewport");
+            var row = Ui.Rect(view, "Sleeve test");
             var stock = TableArt.CardBack;
             try
             {
                 row.sizeDelta = new Vector2(800, 164);
                 int equipped = 0;
-                CommanderSleeveRow.Bind(row, profile, () => equipped++);
+                CommanderSleeveRow.Bind(row, profile, () => equipped++, view, () => false);
                 var first = row.Find("Equip Compass").GetComponent<Button>();
                 var second = row.Find("Equip Tideweave").GetComponent<Button>();
                 Image Preview(Button button) => button.transform.Find("Preview").GetComponent<Image>();
+                Assert.That(first.GetComponentInChildren<TMP_Text>().text, Does.StartWith("5"));
+                Assert.That(second.GetComponentInChildren<TMP_Text>().text, Does.StartWith("6"));
+                Assert.That(row.Find("Scope").GetComponent<TMP_Text>().text, Does.Contain("5 or 6"));
                 Assert.That(Preview(first).sprite, Is.SameAs(stock));
                 Assert.That(Preview(first).raycastTarget || Preview(second).raycastTarget, Is.False);
                 second.onClick.Invoke();
@@ -46,8 +50,8 @@ namespace MTGFabric.Tests
             }
             finally
             {
-                row.gameObject.SetActive(false);
-                Object.Destroy(row.gameObject);
+                view.gameObject.SetActive(false);
+                Object.Destroy(view.gameObject);
             }
         }
     }
