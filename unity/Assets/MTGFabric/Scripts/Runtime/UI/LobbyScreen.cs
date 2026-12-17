@@ -422,21 +422,13 @@ namespace MTGFabric.UI
             face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             face.rectTransform.sizeDelta = new Vector2(portrait - 6, portrait - 6);
             face.gameObject.AddComponent<Mask>();
-            var placeholder = Ui.Text(face.transform, empty ? "?" : s.ai ? "AI" : Icons.Game(Icons.Cards),
-                40, Theme.TextDim, TextAlignmentOptions.Center);
-            Ui.Stretch(placeholder.rectTransform);
+            var placeholder = SeatPortraitFallback(face.transform, s, empty);
             var art = Ui.Rect(face.transform, "Art").gameObject.AddComponent<RawImage>();
             Ui.Stretch(art.rectTransform);
             art.raycastTarget = false;
             art.enabled = false;
             if (!string.IsNullOrEmpty(s.commander))
-                CardImages.Instance.Get(s.commander, null, tex =>
-                {
-                    if (art == null || tex == null) return;
-                    art.texture = tex;
-                    art.uvRect = new Rect(0.19f, 0.445f, 0.62f, 0.445f);
-                    art.enabled = true;
-                });
+                CardImages.Instance.Get(s.commander, null, tex => ApplySeatPortrait(art, placeholder, tex));
 
             string player = me ? "You" : CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat);
             var name = LiteralText(plate, player, 24, Theme.Text, TextAlignmentOptions.MidlineLeft, "Player name");
@@ -460,6 +452,39 @@ namespace MTGFabric.UI
                 var bracket = LiteralText(plate, $"Est. B{s.bracket}", 16, Theme.TextDim, TextAlignmentOptions.BaselineRight, "Bracket estimate");
                 TopSpan(bracket.rectTransform, 145, 13, 271, 30);
             }
+        }
+
+        static TextMeshProUGUI SeatPortraitFallback(Transform face, LobbySeat seat, bool empty)
+        {
+            string name = empty ? "" : CommanderLobbyStyle.DisplayLabel(seat.commander);
+            if (name.Length == 0)
+            {
+                var glyph = Ui.Text(face, empty ? "?" : seat.ai ? "AI" : Icons.Game(Icons.Cards),
+                    40, Theme.TextDim, TextAlignmentOptions.Center);
+                Ui.Stretch(glyph.rectTransform);
+                return glyph;
+            }
+
+            // Show the public commander identity until we actually have artwork. This doesn't
+            // claim whether the art is loading or permanently absent. Keep ink inside the circle.
+            var label = LiteralText(face, name, 18, Theme.Text, TextAlignmentOptions.Center, "Commander fallback");
+            label.fontStyle = FontStyles.Bold;
+            label.textWrappingMode = TextWrappingModes.Normal;
+            var bounds = label.rectTransform;
+            bounds.anchorMin = bounds.anchorMax = bounds.pivot = Vector2.one * .5f;
+            bounds.anchoredPosition = Vector2.zero;
+            bounds.sizeDelta = new Vector2(114, 44);
+            return label;
+        }
+
+        static void ApplySeatPortrait(RawImage art, TextMeshProUGUI fallback, Texture2D texture)
+        {
+            // Ui.Clear can deactivate an old row one frame before its objects are destroyed.
+            if (art == null || !art.gameObject.activeInHierarchy || texture == null) return;
+            art.texture = texture;
+            art.uvRect = new Rect(0.19f, 0.445f, 0.62f, 0.445f);
+            art.enabled = true;
+            if (fallback != null) fallback.enabled = false;
         }
 
         void LegacySeat(LobbySeat s, bool me)
