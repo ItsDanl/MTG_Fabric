@@ -552,7 +552,8 @@ namespace MTGFabric.UI
             {
                 if (c == null) preview.Hide();
                 else preview.ShowBeside(c, row, LiveInfo(c));
-            });
+            }, () => QuietCommanderActions, () => requestDialog != null && TopView() == requestDialog.Root &&
+                !CardDetails.IsOpen && !PrintingPicker.IsOpen && !EscapeMenu.HasKeyboard && endTurnAsk == null);
             noticeLayer = Ui.Rect(root, "Notices");
             Ui.Stretch(noticeLayer);
             Stage.Layer(noticeLayer, Stage.ToastLayer);
