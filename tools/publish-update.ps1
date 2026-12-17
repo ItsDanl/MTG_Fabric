@@ -39,13 +39,79 @@ $base = "https://github.com/$Repo/releases/download"
 # succeeded. So gh's real result is its exit code; its messages are shown as plain text.
 function Run-Gh { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & gh.exe @args 2>&1 | ForEach-Object { Write-Host "  $_" }; $code = $LASTEXITCODE; $ErrorActionPreference = $old; $global:LASTEXITCODE = $code }
 
-function Read-LiveManifest {
+# Windows PowerShell's ConvertFrom-Json can collapse repeated JSON names. Read
+# the built-in .NET JSON XML infoset instead: one element per original property,
+# preserving case, duplicates, and string/number/null before conversion.
+Add-Type -AssemblyName System.Runtime.Serialization
+function Read-ManifestObject([Xml.XmlElement]$node, [string[]]$allowed, [string]$label) {
+    if (!$node -or $node.GetAttribute('type') -cne 'object') { throw "Invalid live manifest object: $label." }
+    $members = @{}
+    foreach ($member in $node.ChildNodes) {
+        if ($member -isnot [Xml.XmlElement]) { throw "Invalid live manifest member: $label." }
+        $name = if ($member.NamespaceURI -ceq 'item' -and $member.LocalName -ceq 'item') { $member.GetAttribute('item') }
+            else { $member.LocalName }
+        if ($allowed -cnotcontains $name) { throw "Unexpected or noncanonical live manifest key: $label.$name." }
+        if ($members.ContainsKey($name)) { throw "Duplicate live manifest key: $label.$name." }
+        $members.Add($name, $member)
+    }
+    return $members
+}
+
+function Parse-LiveManifest([byte[]]$bytes) {
+    # This manifest contains two small objects. Bound input and use strict UTF-8;
+    # the legacy publisher may include one UTF-8 BOM or different formatting.
+    if (!$bytes.Length -or $bytes.Length -gt 65536) { throw 'Unexpected live manifest length.' }
+    $encoding = [Text.UTF8Encoding]::new($false, $true)
+    $text = $encoding.GetString($bytes)
+    if ($text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+    if (!$text) { throw 'Empty live manifest.' }
+    $quota = [Xml.XmlDictionaryReaderQuotas]::new()
+    $quota.MaxDepth = 8
+    $quota.MaxStringContentLength = 65536
+    $reader = [Runtime.Serialization.Json.JsonReaderWriterFactory]::CreateJsonReader($encoding.GetBytes($text), $quota)
+    try {
+        $document = [Xml.XmlDocument]::new()
+        $document.XmlResolver = $null
+        $document.Load($reader)
+    } finally { $reader.Dispose() }
+
+    $root = Read-ManifestObject $document.DocumentElement @('game','engine') 'root'
+    $result = @{}
+    foreach ($part in 'game','engine') {
+        $fields = Read-ManifestObject $root[$part] @('version','url','size','sha256') $part
+        $item = [ordered]@{}
+        foreach ($field in 'version','url','sha256') {
+            if ($field -ceq 'sha256' -and !$fields.ContainsKey($field)) { continue }
+            $value = $fields[$field]
+            if (!$value -or $value.GetAttribute('type') -cne 'string' -or !$value.InnerText) {
+                throw "Invalid live manifest field: $part.$field."
+            }
+            $item[$field] = $value.InnerText
+        }
+        $size = 0L
+        $number = $fields['size']
+        if (!$number -or $number.GetAttribute('type') -cne 'number' -or
+            ![long]::TryParse($number.InnerText, [Globalization.NumberStyles]::None, [Globalization.CultureInfo]::InvariantCulture, [ref]$size) -or $size -le 0) {
+            throw "Invalid live manifest field: $part.size."
+        }
+        $item['size'] = $size
+        $result[$part] = [pscustomobject]$item
+    }
+    return [pscustomobject]$result
+}
+
+function Read-LiveManifest([byte[]]$ExpectedUpload = $null) {
     $path = Join-Path $dist 'published.json'
     & gh release download updates --repo $Repo --pattern latest.json --output $path --clobber
     if ($LASTEXITCODE) { throw 'Cannot check the current update. Retry when GitHub is available.' }
-    $data = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
-    if ($data.game.version -isnot [string] -or $data.engine.version -isnot [string] -or
-        !$data.game.version -or !$data.engine.version) { throw 'Incomplete live manifest.' }
+    $bytes = [IO.File]::ReadAllBytes($path)
+    if ($ExpectedUpload) {
+        if ($bytes.Length -ne $ExpectedUpload.Length) { throw 'Live latest.json differs from the exact uploaded bytes.' }
+        for ($i = 0; $i -lt $bytes.Length; $i++) {
+            if ($bytes[$i] -ne $ExpectedUpload[$i]) { throw 'Live latest.json differs from the exact uploaded bytes.' }
+        }
+    }
+    $data = Parse-LiveManifest $bytes
     if ([string]::CompareOrdinal($data.game.version, $v.game) -gt 0) { throw 'A newer update is already live. Build again.' }
     return $data
 }
@@ -90,17 +156,47 @@ function Confirm-Asset($assets, $tag, $name, [IO.FileInfo]$archive, $hashes) {
     return $asset.size
 }
 
-function Confirm-Manifest($actual, $expected) {
+# The old pointer may have no checksum fields. A new pointer carries both;
+# a present invalid or incomplete pair is never treated as legacy metadata.
+function Read-ManifestHashes($manifest) {
+    $hashes = @{}
+    foreach ($part in 'game','engine') {
+        $entry = $manifest.$part
+        $keys = if ($entry -is [Collections.IDictionary]) { @($entry.Keys) }
+            else { @($entry.PSObject.Properties.Name) }
+        $keysByName = @($keys | Where-Object { $_ -ieq 'sha256' })
+        if (!$keysByName.Count) { continue }
+        $hash = $entry.sha256
+        if ($keysByName.Count -ne 1 -or $keysByName[0] -cne 'sha256' -or
+            $hash -isnot [string] -or $hash -cnotmatch '\A[0-9A-Fa-f]{64}\z') {
+            throw "Invalid live manifest: $part.sha256."
+        }
+        $hashes[$part] = $hash
+    }
+    if ($hashes.Count -eq 1) { throw 'Live manifest requires both update checksums or neither.' }
+    return $hashes
+}
+
+function Confirm-Manifest($actual, $expected, [switch]$AllowLegacy) {
+    $actualHashes = Read-ManifestHashes $actual
+    $expectedHashes = Read-ManifestHashes $expected
+    if ($actualHashes.Count -ne $expectedHashes.Count -and !($AllowLegacy -and !$actualHashes.Count)) {
+        throw 'Check the live manifest: checksum presence differs.'
+    }
     foreach ($part in 'game','engine') {
         foreach ($field in 'version','url','size') {
             $value = $actual.$part.$field
             $valid = if ($field -eq 'size') { $value -is [long] -or $value -is [int] } else { $value -is [string] }
             if (!$valid -or $value -cne $expected.$part.$field) { throw "Check the live manifest: $part.$field differs." }
         }
+        if ($actualHashes.Count -and ![string]::Equals($actualHashes[$part], $expectedHashes[$part], [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Check the live manifest: $part.sha256 differs."
+        }
     }
 }
 
 $previous = Read-LiveManifest
+$previousHashes = Read-ManifestHashes $previous
 $alreadyLive = $previous.game.version -ceq $v.game
 if ($alreadyLive -and $previous.engine.version -cne $v.engine) { throw 'Version collision. Build again.' }
 $gameTag = "game-$($v.game)"
@@ -156,12 +252,12 @@ if (!$gameRelease -or !$engineRelease) {
 }
 
 $latest = [ordered]@{
-    game   = [ordered]@{ version = $v.game; url = "$base/$gameTag/$($gameArchive.Name)"; size = $gameSize }
-    engine = [ordered]@{ version = $v.engine; url = "$base/$engineTag/$($engineArchive.Name)"; size = $engineSize }
+    game   = [ordered]@{ version = $v.game; url = "$base/$gameTag/$($gameArchive.Name)"; size = $gameSize; sha256 = $hashes[$gameArchive.Name].ToLowerInvariant() }
+    engine = [ordered]@{ version = $v.engine; url = "$base/$engineTag/$($engineArchive.Name)"; size = $engineSize; sha256 = $engineHashes[$engineArchive.Name].ToLowerInvariant() }
 }
 $current = Read-LiveManifest
 if ($alreadyLive -or $current.game.version -ceq $v.game) {
-    Confirm-Manifest $current $latest
+    Confirm-Manifest $current $latest -AllowLegacy:(!$previousHashes.Count)
     Write-Host "Game $($v.game) is already live and verified."
     return
 }
@@ -171,10 +267,11 @@ Confirm-Manifest $current $previous
 Write-Host "3/3 latest.json ..."
 $file = Join-Path $dist 'latest.json'
 # Without a byte-order mark: Windows PowerShell's "-Encoding utf8" adds one, which JSON readers may refuse.
-[System.IO.File]::WriteAllText($file, ($latest | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
+$uploadBytes = [Text.UTF8Encoding]::new($false).GetBytes(($latest | ConvertTo-Json))
+[IO.File]::WriteAllBytes($file, $uploadBytes)
 Run-Gh release upload updates $file --repo $Repo --clobber
 if ($LASTEXITCODE -ne 0) { throw "Couldn't upload latest.json." }
-Confirm-Manifest (Read-LiveManifest) $latest
+Confirm-Manifest (Read-LiveManifest -ExpectedUpload $uploadBytes) $latest
 
 Write-Host "OK: published game $($v.game) (engine $($v.engine)). Friends: Settings > Update."
 Write-Host "New players: https://github.com/$Repo/releases/tag/game-$($v.game)"
