@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Reflection;
 using MTGFabric.Game;
+using MTGFabric.Engine;
+using MTGFabric.Protocol;
 using MTGFabric.UI;
 using NUnit.Framework;
 using TMPro;
@@ -11,6 +13,82 @@ namespace MTGFabric.Tests
 {
     public sealed class CommanderBackdropRowTests
     {
+        [TestCase("astral", "stone")]
+        [TestCase("stone", "astral")]
+        public void FocusTableBindsSyntheticPersistedDeckMatAndFallsBack(string profileId, string deckId)
+        {
+            var memory = new Dictionary<string, string>();
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Commander Mat Synthetic Slot");
+            string file = System.IO.Path.Combine(folder, "Fixture.txt");
+            CommanderDeckBackdrop Slots() => new CommanderDeckBackdrop(folder,
+                key => memory.TryGetValue(key, out string value) ? value : null,
+                (key, value) => { if (value == null) memory.Remove(key); else memory[key] = value; });
+            var profileCache = typeof(Preferences).GetField("backdrop", BindingFlags.Static | BindingFlags.NonPublic);
+            var previousBackdrop = profileCache.GetValue(null);
+            var previousPlay = TableScreen.PlayFromHand;
+            var previousCounters = CardWidget.CounterStyles;
+            var previousBusy = Anim.BusyUntil;
+            using var connection = new ForgeConnection(); // never connected
+            var session = new GameSession(connection);
+            session.MyPlayerIds.Add(1);
+            var canvas = new GameObject("Synthetic Commander mat", typeof(RectTransform), typeof(Canvas));
+            canvas.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            var viewport = (RectTransform)canvas.transform;
+            viewport.sizeDelta = new Vector2(1920, 1080);
+            var arena = GameSetup.Commander(file, new[] { file, file });
+            var backdrop = typeof(CommanderTableSurface).GetMethod("Backdrop", BindingFlags.Static | BindingFlags.NonPublic);
+            Sprite Bundled(string id) => (Sprite)backdrop.Invoke(null, new object[] { id });
+            TableScreen table = null;
+            try
+            {
+                profileCache.SetValue(null, new CommanderBackdropChoice(profileId, _ => Assert.Fail("Profile must not be written")));
+                Assert.That(Slots().Set(file, deckId == "astral" ? CommanderDeckBackdrop.Mat.Astral : CommanderDeckBackdrop.Mat.Stone), Is.True);
+                Slots().BindLocal(session, arena); // reopen a fresh store over the saved local slot
+                var profileArt = Bundled(profileId);
+                var deckArt = Bundled(deckId);
+                Assert.That(profileArt, Is.Not.Null);
+                Assert.That(deckArt, Is.Not.Null.And.Not.SameAs(profileArt));
+
+                table = new TableScreen(viewport, session, () => { }, () => { });
+                session.Pace = null;
+                connection.Incoming.Enqueue(new HelloMessage
+                    { gameType = "Commander", protocolVersion = ProtocolParser.SupportedProtocolVersion });
+                connection.Incoming.Enqueue(new StateMessage
+                {
+                    turn = 1, phase = "MAIN1", activePlayerId = 1, priorityPlayerId = 1,
+                    players =
+                    {
+                        new PlayerState { id = 1, name = "Local", life = 40, opponentIds = { 2, 3 } },
+                        new PlayerState { id = 2, name = "East", life = 40 },
+                        new PlayerState { id = 3, name = "West", life = 40 }
+                    }
+                });
+                session.Pump();
+                table.Tick();
+                var bound = viewport.Find("Table/Playmat").GetComponent<Image>();
+                Assert.That(bound.isActiveAndEnabled, Is.True);
+                Assert.That(bound.sprite, Is.SameAs(deckArt));
+
+                // Persisted but unrecognized ID: refuse the override and repaint the same retained art element.
+                string key = System.Linq.Enumerable.Single(memory.Keys);
+                memory[key] = "unavailable-fixture-id";
+                Slots().BindLocal(session, arena);
+                table.Tick();
+                Assert.That(viewport.Find("Table/Playmat").GetComponent<Image>(), Is.SameAs(bound));
+                Assert.That(bound.sprite, Is.SameAs(profileArt));
+            }
+            finally
+            {
+                table?.Dispose();
+                profileCache.SetValue(null, previousBackdrop);
+                TableScreen.PlayFromHand = previousPlay;
+                CardWidget.CounterStyles = previousCounters;
+                Anim.BusyUntil = previousBusy;
+                canvas.SetActive(false);
+                Object.Destroy(canvas);
+            }
+        }
+
         [Test]
         public void TilesPreviewAndResetTheProfileWithoutChangingTheBoundDeck()
         {
