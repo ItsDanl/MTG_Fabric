@@ -20,14 +20,20 @@ namespace MTGFabric.UI
                 state.turn <= 0 || local == null || local.Count != 1) return Mark.None;
             Mark mark = state.dayTime == "day" ? Mark.Sun : state.dayTime == "night" ? Mark.Crescent : Mark.None;
             if (mark == Mark.None) return mark;
-            bool mine = false;
+            bool mine = false, hasSecondOpponent = false;
+            int firstOpponent = -1;
             foreach (var p in state.players)
             {
-                if (p == null || !local.Contains(p.id)) continue;
-                if (mine || p.id < 0 || p.lost) return Mark.None;
-                mine = true;
+                if (p == null || p.id < 0) continue;
+                if (local.Contains(p.id))
+                {
+                    if (mine || p.lost) return Mark.None;
+                    mine = true;
+                }
+                else if (firstOpponent < 0) firstOpponent = p.id;
+                else if (p.id != firstOpponent) hasSecondOpponent = true;
             }
-            return mine ? mark : Mark.None;
+            return mine && hasSecondOpponent ? mark : Mark.None;
         }
 
         // One image below cards on a stock local mat only. Shared art is lazy: most games have no day/night.
