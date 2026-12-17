@@ -40,6 +40,11 @@ Chosen by the project owner on 2026-12-08. The source is inferred from the file 
 | `swing` | `universfield-swoosh-*` |
 | `win` | `universfield-brass-fanfare-*` |
 
-## Source not recorded
+## Legacy clips excluded from release inputs (source not recorded)
 
-`click/click_001.mp3`, `confirm/confirm-1.mp3` (added 2026-12-08 with the files above).
+The legacy `click/click_001.mp3` and `confirm/confirm-1.mp3` were part of the December
+2026 sound set, first tracked in `cb85dbd`. Their sources and redistribution terms
+were not recorded. They remain only in prior repository history, not in the current
+Unity import tree. The project-original `Table/click-0.wav` and `Table/confirm-0.wav`
+remain the built-in sounds. This exclusion makes no new provenance claim for the
+other assets listed above.
