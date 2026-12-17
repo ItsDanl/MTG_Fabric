@@ -43,6 +43,25 @@ namespace MTGFabric.Tests
                 Is.EqualTo((plate, inner)));
         }
 
+        [TestCase(true, ">", 10, 0, false, ">\n+10", false)]
+        [TestCase(true, "<", 5, 0, false, "<\n+5", false)]
+        [TestCase(true, "<", 0, 0, false, "<", true)]
+        [TestCase(true, ">", 0, 0, false, ">", true)]
+        [TestCase(true, ">", 1, 0, true, ">\n+1\n!", false)]
+        [TestCase(true, "<", 103, 12, true, "<\n+103\n!12", false)]
+        [TestCase(true, ">", 10000, 10000, false, ">\n+10000\n!10000", false)]
+        [TestCase(false, ">", 10, 2, true, ">\n10\n!2", false)]
+        [TestCase(false, "<", 5, 0, true, "<\n5\n!", false)]
+        [TestCase(false, ">", 0, 0, false, ">", false)]
+        public void OnlyFocusCommanderAddsTheHiddenCardPrefixAndDimsEmptyEdges(
+            bool focus, string arrow, int count, int legal, bool marked, string expected, bool dim)
+        {
+            var label = typeof(TableScreen).GetMethod("BoardPageLabel", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(label, Is.Not.Null);
+            Assert.That(label.Invoke(null, new object[] { focus, arrow, count, legal, marked }),
+                Is.EqualTo((expected, focus ? 2 : 6, dim)));
+        }
+
         [TestCase(0, 2)]
         [TestCase(1, 171)]
         [TestCase(7, 171)]
