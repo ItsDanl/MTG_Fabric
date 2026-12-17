@@ -193,9 +193,16 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class MillFlight : MonoBehaviour
     {
-        public static void Spawn(RectTransform layer, MTGFabric.Protocol.CardState card, RectTransform from, RectTransform to, float delay)
+        bool respectReducedMotion;
+
+        internal static bool Suppressed(bool commander, bool reduced) => commander && reduced;
+        bool StopForMotion => respectReducedMotion && Anim.Reduced;
+
+        public static void Spawn(RectTransform layer, MTGFabric.Protocol.CardState card, RectTransform from, RectTransform to,
+            float delay, bool respectReducedMotion = false)
         {
-            if (layer == null || from == null || to == null || card == null) return;
+            if (layer == null || from == null || to == null || card == null ||
+                Suppressed(respectReducedMotion, respectReducedMotion && Anim.Reduced)) return;
             var rt = Ui.Rect(layer, "Mill " + card.id);
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = Vector2.zero;
@@ -204,13 +211,15 @@ namespace MTGFabric.UI
             group.interactable = false;
             group.alpha = 0;
             var f = rt.gameObject.AddComponent<MillFlight>();
+            f.respectReducedMotion = respectReducedMotion;
             f.StartCoroutine(f.Fly(card, from, to, delay));
         }
 
         System.Collections.IEnumerator Fly(MTGFabric.Protocol.CardState card, RectTransform from, RectTransform to, float delay)
         {
-            if (delay > 0) yield return Anim.Wait(delay);
-            if (from == null || to == null) { Destroy(gameObject); yield break; }
+            float start = Anim.Now + delay;
+            while (delay > 0 && Anim.Now < start && !StopForMotion) yield return null;
+            if (StopForMotion || from == null || to == null) { Destroy(gameObject); yield break; }
             var rt = (RectTransform)transform;
             // As big as the library pile it leaves (a pile on the table, or a small zone button).
             float height = Mathf.Max(from.rect.height, 90);
@@ -230,7 +239,7 @@ namespace MTGFabric.UI
             const float time = 0.5f;
             for (float t = 0; t < time; t += Anim.Dt)
             {
-                if (to == null) break;
+                if (StopForMotion || to == null) break;
                 b = to.TransformPoint(to.rect.center);
                 float k = t / time, ease = 1 - (1 - k) * (1 - k);
                 var p = Vector3.Lerp(a, b, ease);

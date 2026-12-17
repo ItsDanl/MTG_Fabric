@@ -2884,7 +2884,7 @@ namespace MTGFabric.UI
                     var to = Get(zoneAnchors, (p.id, "graveyard"));
                     foreach (var c in milled)
                     {
-                        MillFlight.Spawn(fxLayer, c, from, to, delay);
+                        MillFlight.Spawn(fxLayer, c, from, to, delay, respectReducedMotion: CommanderSeats);
                         delay += 0.12f;
                     }
                 }
