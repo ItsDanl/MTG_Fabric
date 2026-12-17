@@ -6,6 +6,8 @@ param(
     [ValidatePattern('^[0-9]{8}-[0-9]{6}-[0-9]+$')][string]$Resume,
     [string]$Unity = $env:MTGFABRIC_UNITY,
     [string]$PublishedEngineReceipt,
+    [string]$PreparedBridgeReceipt,
+    [ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$PreparedBridgeReceiptSha256,
     [switch]$CommanderLocal
 )
 $ErrorActionPreference = 'Stop'
@@ -16,6 +18,11 @@ if ($CommanderLocal) {
         throw '-CommanderLocal is a fresh local build only. Publication requires separate multiplayer and release verification.'
     }
     Write-Warning 'Use an authorized disposable graphical Windows profile. This preset does not isolate the processes or verify online multiplayer.'
+}
+$prepared = $PSBoundParameters.ContainsKey('PreparedBridgeReceipt') -or
+    $PSBoundParameters.ContainsKey('PreparedBridgeReceiptSha256')
+if ($prepared -and (!$CommanderLocal -or !$PreparedBridgeReceipt -or !$PreparedBridgeReceiptSha256)) {
+    throw 'Prepared bridge verification requires -CommanderLocal, an external receipt and its independently supplied SHA-256.'
 }
 if ($Interactive -and !$Resume -and (Test-Path 'dist\releases')) {
     $recent = Get-ChildItem -LiteralPath 'dist\releases' -Directory |
@@ -54,7 +61,18 @@ function Invoke-UnityTests([string]$Mode, [string]$Filter = '') {
 
 New-Item -ItemType Directory -Force -Path "$root\build" | Out-Null
 $lock = [IO.File]::Open("$root\build\release.lock",'OpenOrCreate','ReadWrite','None')
+$priorArt = [Environment]::GetEnvironmentVariable('MTGFABRIC_QA_CACHE_ONLY_ART', 'Process')
 try {
+    if ($CommanderLocal) { $env:MTGFABRIC_QA_CACHE_ONLY_ART = '1' }
+    if ($prepared) {
+        . "$PSScriptRoot\check-prepared-bridge.ps1"
+        $bridgeArgs = @($root, $PreparedBridgeReceipt, $PreparedBridgeReceiptSha256,
+            '33e7e7a2d10366549f6831517b05c3be9d0c912d', 'b171c43485e07cc0153585ef4a66e63555d120a2',
+            '12ADF9CC70AA8FB58174C7EB662A4C5F73BA8D02A379DD92CB43A7BB8B363864',
+            '1AE0BDA22CBA5E64D551DCE95BF119BB8F22435C5958974253CA568980CBDE1E')
+        Assert-PreparedBridge @bridgeArgs
+        Write-Host 'Verified local prepared bridge: Maven skipped; Unity QA, build and package verification are unchanged.'
+    }
     if ($Publish) {
         & gh auth status --active --hostname github.com
         if ($LASTEXITCODE) { throw 'Sign in with gh auth login first.' }
@@ -68,7 +86,7 @@ try {
         if (!$Unity -or !(Test-Path -LiteralPath $Unity)) { throw "Set MTGFABRIC_UNITY to the Unity $version executable." }
         New-Item -ItemType Directory -Path $logs -Force | Out-Null
         $env:MTGFABRIC_SCREENSHOTS = ''
-        & "$PSScriptRoot\build-bridge.ps1"
+        if (!$prepared) { & "$PSScriptRoot\build-bridge.ps1" }
         Invoke-UnityTests EditMode
         if ($CommanderLocal) {
             . "$PSScriptRoot\commander-release-plan.ps1"
@@ -94,5 +112,6 @@ try {
     if ($Publish) { & "$PSScriptRoot\publish-update.ps1" -Dist $dist -PublishedEngineReceipt $PublishedEngineReceipt }
     else { Write-Host 'Local only. No update was published.' }
 } finally {
-    $lock.Dispose()
+    try { if ($CommanderLocal) { [Environment]::SetEnvironmentVariable('MTGFABRIC_QA_CACHE_ONLY_ART', $priorArt, 'Process') } }
+    finally { $lock.Dispose() }
 }
