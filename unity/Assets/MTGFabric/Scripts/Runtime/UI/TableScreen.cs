@@ -2858,6 +2858,8 @@ namespace MTGFabric.UI
         }
 
         StateMessage millSeen;
+        bool millOwnerClosed;
+        bool MillOwnerAlive() => !millOwnerClosed && session.GameOver == null && session.State?.gameOver != true;
         readonly HashSet<int> millVisible = new HashSet<int>();
         readonly Dictionary<int, int> millLibrary = new Dictionary<int, int>();
 
@@ -2884,7 +2886,7 @@ namespace MTGFabric.UI
                     var to = Get(zoneAnchors, (p.id, "graveyard"));
                     foreach (var c in milled)
                     {
-                        MillFlight.Spawn(fxLayer, c, from, to, delay);
+                        MillFlight.Spawn(fxLayer, c, from, to, delay, CommanderSeats ? MillOwnerAlive : null);
                         delay += 0.12f;
                     }
                 }
@@ -3692,6 +3694,7 @@ namespace MTGFabric.UI
 
         public void Dispose()
         {
+            millOwnerClosed = true;
             comparison.Clear();
             CardWidget.HoverStarted -= ShowPreview;
             CardWidget.HoverEnded -= HidePreview;
