@@ -315,9 +315,12 @@ public class HumanGameServer {
         }
 
         // 5) Start the match through Forge's HostedMatch (wires PlayerControllerHuman to our screens)
-        // Never on a game other computers can join, except a Campaign fight whose host has Developer mode on
-        // (the host's table, the host's choice; only the host's screen shows the tools).
-        DevTools.enabled = setup.dev && (bind == null || setup.isCampaign());
+        // Developer tools are a one-screen local workflow. A mode or client cannot grant access.
+        InetAddress listenerAddress = server.getInetAddress();
+        boolean boundLoopback = server.isBound() && !server.isClosed()
+                && listenerAddress != null && listenerAddress.isLoopbackAddress();
+        DevTools.enabled = DevTools.allowedInOfflineSession(setup.dev, bind != null, boundLoopback,
+                code != null, claims, humans);
         HostedMatch match = GuiBase.getInterface().hostMatch();
         if (DevTools.enabled && setup.board != null) {
             // Test table: Forge's start-of-game hook (as its puzzles do) puts the board in place when the first turn
