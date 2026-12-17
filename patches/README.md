@@ -11,11 +11,26 @@ Every changed line in Forge has a `MTG_Fabric patch 000X` comment, so you can se
 
 Real Two-Headed Giant games are unaffected: `getLifeTeam()` returns the whole team there, exactly like before.
 
-## Applying (after downloading Forge at the pinned commit)
-```bash
-bash tools/apply-forge-patches.sh
-```
-This runs `git apply` for each patch in order, inside `vendor/forge/`.
+## Applying the patches shipped with the game
+
+Start with a clean checkout of the [official Card-Forge source tree at commit
+24b9d9660371331996bd8e8b897072e05f9962cc](https://github.com/Card-Forge/forge/tree/24b9d9660371331996bd8e8b897072e05f9962cc).
+From the extracted **MTG Fabric** directory containing **source**, set **$forge**
+to that separate Forge checkout and apply the three included patches in order:
+
+~~~powershell
+$forge = 'C:\path\to\clean\forge-checkout'
+$patches = (Resolve-Path -LiteralPath '.\source\patches').Path
+foreach ($name in 'forge-0001-shared-turns-individual-life.patch',
+                  'forge-0002-max-life-loss-per-turn.patch',
+                  'forge-0003-free-mulligan-commander.patch') {
+    git -C $forge apply (Join-Path $patches $name)
+    if ($LASTEXITCODE -ne 0) { throw "Forge patch failed: $name" }
+}
+~~~
+
+In the MTG Fabric development checkout only, the helper **tools/apply-forge-patches.sh**
+applies the same patches in order inside **vendor/forge/**.
 
 ## When updating to a newer Forge
 1. Download the new Forge version into `vendor/forge/`.
