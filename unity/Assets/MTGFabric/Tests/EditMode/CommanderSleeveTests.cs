@@ -200,7 +200,51 @@ namespace MTGFabric.Tests
             var hello = new HelloMessage { gameType = mode };
             var local = new HashSet<int> { 1 };
             foreach (var p in state.players)
-                Assert.That(CommanderSleeveChoice.Applies(hello, state, local, p.id), Is.EqualTo(p.id == 1 && applied));
+                Assert.That(CommanderSleeveChoice.Applies(hello, state, local, p.id, liveView: true, ended: false),
+                    Is.EqualTo(p.id == 1 && applied));
+        }
+
+        [Test]
+        public void RetainedBoardFallsBackUntilTheCurrentConnectionHasAppliedItsView()
+        {
+            var hello = new HelloMessage { gameType = "Commander", seat = 1 };
+            var local = new HashSet<int> { 0 };
+            var state = new StateMessage { players =
+                { new PlayerState { id = 0, libraryCount = 90 }, new PlayerState { id = 1 }, new PlayerState { id = 2 } } };
+
+            string Draw(bool live) => CommanderSleeveChoice.Applies(hello, state, local, 0, live, ended: false)
+                ? CommanderSleeveChoice.Tideweave : CommanderSleeveChoice.Compass;
+
+            Assert.That(Draw(true), Is.EqualTo(CommanderSleeveChoice.Tideweave));
+            // GameSession retains this same State/ownership while disconnected and while
+            // the replacement connection is waiting for its applied OpenView and State.
+            Assert.That(Draw(false), Is.EqualTo(CommanderSleeveChoice.Compass));
+            Assert.That(Draw(true), Is.EqualTo(CommanderSleeveChoice.Tideweave));
+        }
+
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void EitherGameEndSignalDisablesPersonalizedBack(bool endedSnapshot, bool endedMessage)
+        {
+            var hello = new HelloMessage { gameType = "Commander" };
+            var state = new StateMessage { gameOver = endedSnapshot, players =
+                { new PlayerState { id = 0, libraryCount = 90 }, new PlayerState { id = 1 }, new PlayerState { id = 2 } } };
+
+            Assert.That(CommanderSleeveChoice.Applies(hello, state, new HashSet<int> { 0 }, 0, true, endedMessage),
+                Is.False);
+        }
+
+        [Test]
+        public void NegotiatedLocalOwnershipWinsOverHostOrSpectatorLabels()
+        {
+            var hello = new HelloMessage { gameType = "Commander", seat = 1 };
+            var state = new StateMessage { players =
+                { new PlayerState { id = 0, libraryCount = 90 }, new PlayerState { id = 1, libraryCount = 80 },
+                    new PlayerState { id = 2, libraryCount = 70 } } };
+
+            Assert.That(CommanderSleeveChoice.Applies(hello, state, new HashSet<int>(), 0, true, false), Is.False);
+            Assert.That(CommanderSleeveChoice.Applies(hello, state, new HashSet<int> { 2 }, 0, true, false), Is.False);
+            Assert.That(CommanderSleeveChoice.Applies(hello, state, new HashSet<int> { 2 }, 2, true, false), Is.True);
         }
 
         [Test]
@@ -210,7 +254,7 @@ namespace MTGFabric.Tests
             var me = new PlayerState { id = 0, libraryCount = 90 };
             var local = new HashSet<int> { 0 };
             var state = new StateMessage { players = { me, new PlayerState { id = 1 }, new PlayerState { id = 2 } } };
-            bool Shown() => CommanderSleeveChoice.Applies(hello, state, local, 0);
+            bool Shown() => CommanderSleeveChoice.Applies(hello, state, local, 0, liveView: true, ended: false);
             Assert.That(Shown(), Is.True);
             me.libraryTopId = 0; // existence, never identity, controls the veto
             Assert.That(Shown(), Is.False);
@@ -231,8 +275,8 @@ namespace MTGFabric.Tests
             state.players.RemoveAt(3);
             me.id = 9;
             Assert.That(Shown(), Is.False);
-            Assert.That(CommanderSleeveChoice.Applies(hello, null, local, 0), Is.False);
-            Assert.That(CommanderSleeveChoice.Applies(null, state, local, 0), Is.False);
+            Assert.That(CommanderSleeveChoice.Applies(hello, null, local, 0, liveView: true, ended: false), Is.False);
+            Assert.That(CommanderSleeveChoice.Applies(null, state, local, 0, liveView: true, ended: false), Is.False);
         }
 
         [Test]

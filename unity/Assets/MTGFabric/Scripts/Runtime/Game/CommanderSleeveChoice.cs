@@ -75,10 +75,14 @@ namespace MTGFabric.Game
         }
 
         // Only a nonempty, unrevealed library proxy with an unambiguous local owner.
+        // A retained board during rejoin cannot personalize this image until the new
+        // connection has applied both its owned view and board. This is paint only.
         // No card, deck, player name or card identity is used to select the drawing.
-        public static bool Applies(HelloMessage hello, StateMessage state, HashSet<int> local, int owner)
+        public static bool Applies(HelloMessage hello, StateMessage state, HashSet<int> local, int owner,
+            bool liveView, bool ended)
         {
-            if (hello?.gameType != "Commander" || state?.players == null || state.players.Count < 3 ||
+            if (!liveView || ended || state == null || state.gameOver ||
+                hello?.gameType != "Commander" || state.players == null || state.players.Count < 3 ||
                 local == null || local.Count != 1 || !local.Contains(owner) || owner < 0) return false;
             bool found = false;
             foreach (var p in state.players)
