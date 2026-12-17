@@ -350,6 +350,20 @@ try {
     $qa = New-Fixture 'local-qa' -Archive $fullName -Include 'engine/content/DEVTESTS/saved/fixture.txt'
     Expect-Failed $qa "$fullName contains excluded folder engine/content/devtests*" -Prepare
 
+    # Distinct ZIP spellings can refer to the same Windows destination. Reject ambiguity before a receipt.
+    $duplicate = New-Fixture 'duplicate-notice' -Archive $fullName -Include 'LICENSES/UI.md'
+    Expect-Failed $duplicate "$fullName contains duplicate Windows member names*" -Prepare
+    $duplicateCase = New-Fixture 'duplicate-notice-case' -Archive $gameName -Include 'licenses/MATS.md'
+    Expect-Failed $duplicateCase "$gameName contains duplicate Windows member names*" -Prepare
+    $duplicateSeparator = New-Fixture 'duplicate-notice-separator' -Archive $fullName -Include 'LICENSES\Fonts.md'
+    Expect-Failed $duplicateSeparator "$fullName contains duplicate Windows member names*" -Prepare
+    $noncanonical = New-Fixture 'noncanonical-source' -Archive $gameName -Omit 'source/bridge/pom.xml' -Include 'source/bridge/POM.XML'
+    Expect-Failed $noncanonical "$gameName uses noncanonical spelling for source/bridge/pom.xml*" -Prepare
+    $noncanonicalDirectory = New-Fixture 'noncanonical-directory' -Archive $gameName -Omit 'engine/package.txt' -Include 'engine/package.txt/'
+    Expect-Failed $noncanonicalDirectory "$gameName uses noncanonical spelling for engine/package.txt*" -Prepare
+    $javaAlias = New-Fixture 'unintended-java' -Archive $gameName -Include 'engine/RUNTIME/bin/JAVA.EXE'
+    Expect-Failed $javaAlias 'Game download unexpectedly contains the Java runtime*' -Prepare
+
     # The engine archive intentionally need not include Forge JARs. The old hash check still rejects
     # an otherwise-valid game archive changed after -Prepare.
     $changedGame = [IO.Compression.ZipFile]::Open((Join-Path $good $gameName), [IO.Compression.ZipArchiveMode]::Update)

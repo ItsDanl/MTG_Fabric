@@ -43,24 +43,27 @@ $archives = [ordered]@{
 }
 $receipt = "$Dist\verified.json"
 $hashes = [ordered]@{}
+$windowsSuffix = [char[]]@(' ', '.')
+
+function WindowsMemberName([string]$name) {
+    $parts = foreach ($part in $name.Replace([char]92, [char]47).Split('/')) {
+        if (!$part -or $part -eq '.') { continue }
+        $normalized = $part.TrimEnd($windowsSuffix)
+        if (!$normalized) { throw 'Invalid Windows archive member path.' }
+        $normalized
+    }
+    return $parts -join '/'
+}
 foreach ($name in $archives.Keys) {
     $path = Join-Path $Dist $name
     $zip = [IO.Compression.ZipFile]::OpenRead($path)
     try {
-        foreach ($file in $archives[$name]) {
-            $entry = $zip.GetEntry("MTG Fabric/$file")
-            if (!$entry) { throw "$name missing $file" }
-            if ($entry.Length -le 0) { throw "$name has empty $file" }
-            if ($noticeHashes.ContainsKey($file)) {
-                $stream = $entry.Open()
-                try { $actual = (Get-FileHash -Algorithm SHA256 -InputStream $stream).Hash }
-                finally { $stream.Dispose() }
-                if ($actual -ne $noticeHashes[$file]) { throw "$name does not match repository notice $file" }
-            }
-        }
+        # Index using the Windows destination name, not ZIP's first exact-spelling match.
+        $entries = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($entry in $zip.Entries) {
-            # Windows paths are case-insensitive, including archives written with backslashes.
-            $member = $entry.FullName.Replace([char]92, [char]47).TrimEnd('/')
+            $member = WindowsMemberName $entry.FullName
+            if ($entries.ContainsKey($member)) { throw "$name contains duplicate Windows member names." }
+            $entries.Add($member, $entry)
             foreach ($folder in $excludedFolders) {
                 $prefix = "MTG Fabric/$folder"
                 if ($member.Equals($prefix, [StringComparison]::OrdinalIgnoreCase) -or
@@ -69,10 +72,23 @@ foreach ($name in $archives.Keys) {
                 }
             }
         }
-        if ($name -like 'MTG-Fabric-game-*' -and $zip.GetEntry('MTG Fabric/engine/runtime/bin/java.exe')) {
+        foreach ($file in @($archives[$name]) + 'version.json') {
+            $canonical = "MTG Fabric/$file"
+            $entry = $null
+            if (!$entries.TryGetValue($canonical, [ref]$entry)) { throw "$name missing $file" }
+            if ($entry.FullName -cne $canonical) { throw "$name uses noncanonical spelling for $file" }
+            if ($entry.Length -le 0) { throw "$name has empty $file" }
+            if ($noticeHashes.ContainsKey($file)) {
+                $stream = $entry.Open()
+                try { $actual = (Get-FileHash -Algorithm SHA256 -InputStream $stream).Hash }
+                finally { $stream.Dispose() }
+                if ($actual -ne $noticeHashes[$file]) { throw "$name does not match repository notice $file" }
+            }
+        }
+        if ($name -like 'MTG-Fabric-game-*' -and $entries.ContainsKey('MTG Fabric/engine/runtime/bin/java.exe')) {
             throw 'Game download unexpectedly contains the Java runtime.'
         }
-        $reader = [IO.StreamReader]::new($zip.GetEntry('MTG Fabric/version.json').Open())
+        $reader = [IO.StreamReader]::new($entries['MTG Fabric/version.json'].Open())
         try { $inside = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
         if ($inside.game -ne $v.game -or $inside.engine -ne $v.engine) { throw "$name version mismatch" }
     } finally { $zip.Dispose() }
