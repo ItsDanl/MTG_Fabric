@@ -18,7 +18,8 @@ namespace MTGFabric.UI
     {
         readonly GameSession session;
         readonly RectTransform root;
-        readonly List<(PresenceSeat seat, TextMeshProUGUI text)> rows = new List<(PresenceSeat, TextMeshProUGUI)>();
+        const int InfoWidth = 380, InfoHeight = 36;
+        readonly List<(PresenceSeat seat, TextMeshProUGUI text, bool clockOnly)> rows = new();
         PresenceMessage shown;
 
         public AwayBanner(RectTransform table, GameSession session)
@@ -45,10 +46,12 @@ namespace MTGFabric.UI
             if (!ReferenceEquals(presence, shown)) Rebuild(presence);
             if (rows.Count == 0) return;
             float since = Time.realtimeSinceStartup - session.PresenceReceivedAt;
-            foreach (var (seat, text) in rows)
+            foreach (var (seat, text, clockOnly) in rows)
             {
                 int s = seat.awaySeconds + (int)since;
-                text.text = "Waiting for <b>" + Escape(seat.name) + "</b> to rejoin  <color=#8A93A6>" + (s / 60) + ":" + (s % 60).ToString("00") + "</color>";
+                string clock = (s / 60) + ":" + (s % 60).ToString("00");
+                text.text = clockOnly ? clock
+                    : "Waiting for <b>" + Escape(seat.name) + "</b> to rejoin  <color=#8A93A6>" + clock + "</color>";
             }
         }
 
@@ -62,15 +65,20 @@ namespace MTGFabric.UI
                 : presence.seats.Where(s => !s.connected && !s.conceded && s.seat != presence.you).ToList();
             root.gameObject.SetActive(away.Count > 0);
             root.SetAsLastSibling(); // over the board (dialogs opened later still go on top)
+            bool commander = CommanderSeatInlay.Applies(session.Hello, session.State);
             foreach (var seat in away)
             {
                 var row = Ui.Rect(root, "Away " + seat.seat);
                 Ui.HRow(row, 14, 2, TextAnchor.MiddleCenter);
                 Ui.Size(row, -1, 40);
-                var text = Ui.Text(row, "", 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
-                text.textWrappingMode = TextWrappingModes.NoWrap;
-                Ui.Size(text, 380, 36);
-                rows.Add((seat, text));
+                if (commander) rows.Add((seat, CommanderInfo(row, seat.name), true));
+                else
+                {
+                    var text = Ui.Text(row, "", 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                    text.textWrappingMode = TextWrappingModes.NoWrap;
+                    Ui.Size(text, InfoWidth, InfoHeight);
+                    rows.Add((seat, text, false));
+                }
                 if (!presence.canConcedeAway) continue;
                 int number = seat.seat;
                 Button concede = null;
@@ -84,6 +92,38 @@ namespace MTGFabric.UI
                 }, 15, "Concede for " + number);
                 Ui.Size(concede, 170, 36);
             }
+        }
+
+        // Preserve the 380-unit info slot; never borrow the concede button's room.
+        // The name can shorten, but neither it nor any TMP markup it contains may hide the status or clock.
+        static TextMeshProUGUI CommanderInfo(Transform row, string displayName)
+        {
+            const int StatusWidth = 126, ClockWidth = 60, Gutter = 12;
+            const int NameWidth = InfoWidth - StatusWidth - ClockWidth - 2 * Gutter;
+            var info = Ui.Rect(row, "Commander rejoin info");
+            Ui.Size(info, InfoWidth, InfoHeight);
+
+            var name = Ui.Text(info, "", 21, Theme.Text, TextAlignmentOptions.MidlineLeft, "Away player");
+            name.fontStyle = FontStyles.Bold;
+            name.richText = false;
+            name.parseCtrlCharacters = true;
+            name.textWrappingMode = TextWrappingModes.NoWrap;
+            name.overflowMode = TextOverflowModes.Ellipsis;
+            name.text = CommanderSeatType.EncodeName(displayName ?? "");
+            Ui.Stretch(name.rectTransform, 0, 0, InfoWidth - NameWidth, 0);
+
+            var status = Ui.Text(info, "Waiting to rejoin", 18, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Rejoin status");
+            status.textWrappingMode = TextWrappingModes.NoWrap;
+            Ui.Stretch(status.rectTransform, NameWidth + Gutter, 0, ClockWidth + Gutter, 0);
+
+            var elapsed = Ui.Text(info, "", 21, Theme.Text, TextAlignmentOptions.MidlineRight, "Elapsed time");
+            elapsed.fontStyle = FontStyles.Bold;
+            elapsed.textWrappingMode = TextWrappingModes.NoWrap;
+            elapsed.enableAutoSizing = true;
+            elapsed.fontSizeMax = 21;
+            elapsed.fontSizeMin = 11; // Keep the exact existing m:ss format even after 99 minutes.
+            Ui.Stretch(elapsed.rectTransform, InfoWidth - ClockWidth, 0, 0, 0);
+            return elapsed;
         }
 
         static string Escape(string s) => (s ?? "").Replace("<", "<noparse><</noparse>");
