@@ -1,3 +1,5 @@
 *.patch text eol=lf
 *.sh text eol=lf
 *.java text eol=lf
+# Unity rewrites this font with LF on every Windows build; CRLF here made the release checkout look edited.
+LiberationSans?SDF?-?Fallback.asset text eol=lf
