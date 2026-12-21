@@ -43,6 +43,8 @@ function Run-Gh { $old = $ErrorActionPreference; $ErrorActionPreference = 'Conti
 # the built-in .NET JSON XML infoset instead: one element per original property,
 # preserving case, duplicates, and string/number/null before conversion.
 Add-Type -AssemblyName System.Runtime.Serialization
+. "$PSScriptRoot\verify-release-source.ps1"
+$expectedCommit = Read-PackageSourceCommit (Join-Path $Dist 'verified.json')
 function Read-ManifestObject([Xml.XmlElement]$node, [string[]]$allowed, [string]$label) {
     if (!$node -or $node.GetAttribute('type') -cne 'object') { throw "Invalid live manifest object: $label." }
     $members = @{}
@@ -201,6 +203,7 @@ $alreadyLive = $previous.game.version -ceq $v.game
 if ($alreadyLive -and $previous.engine.version -cne $v.engine) { throw 'Version collision. Build again.' }
 $gameTag = "game-$($v.game)"
 $engineTag = "engine-$($v.engine)"
+Assert-GameSourceTag $Repo $gameTag $expectedCommit
 $gameArchive = Get-Item -LiteralPath $gameZip
 $engineArchive = Get-Item -LiteralPath $engineZip
 $engineHashes = $hashes
@@ -232,7 +235,8 @@ if ($engineRelease) {
 if (!$gameRelease) {
     Write-Host "1/3 Game $($v.game) ..."
     Copy-Item -LiteralPath $fullZip.FullName -Destination (Join-Path $dist $full) -Force
-    Run-Gh release create $gameTag $gameZip (Join-Path $dist $full) --repo $Repo --title "Game $($v.game)" `
+    Assert-GameSourceTag $Repo $gameTag $expectedCommit
+    Run-Gh release create $gameTag $gameZip (Join-Path $dist $full) --repo $Repo --verify-tag --title "Game $($v.game)" `
         --notes "In Settings, click Update. Older versions may show Check first on the Game row. New players: download $full, unzip, run MTG Fabric.exe."
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the game release. A conflicting or incomplete tag requires a new version; existing assets were not replaced.' }
 }
@@ -258,6 +262,7 @@ $latest = [ordered]@{
 $current = Read-LiveManifest
 if ($alreadyLive -or $current.game.version -ceq $v.game) {
     Confirm-Manifest $current $latest -AllowLegacy:(!$previousHashes.Count)
+    Assert-GameSourceTag $Repo $gameTag $expectedCommit
     Write-Host "Game $($v.game) is already live and verified."
     return
 }
@@ -268,10 +273,13 @@ Write-Host "3/3 latest.json ..."
 $file = Join-Path $dist 'latest.json'
 # Without a byte-order mark: Windows PowerShell's "-Encoding utf8" adds one, which JSON readers may refuse.
 $uploadBytes = [Text.UTF8Encoding]::new($false).GetBytes(($latest | ConvertTo-Json))
+Assert-GameSourceTag $Repo $gameTag $expectedCommit
 [IO.File]::WriteAllBytes($file, $uploadBytes)
+Assert-GameSourceTag $Repo $gameTag $expectedCommit
 Run-Gh release upload updates $file --repo $Repo --clobber
 if ($LASTEXITCODE -ne 0) { throw "Couldn't upload latest.json." }
 Confirm-Manifest (Read-LiveManifest -ExpectedUpload $uploadBytes) $latest
+Assert-GameSourceTag $Repo $gameTag $expectedCommit
 
 Write-Host "OK: published game $($v.game) (engine $($v.engine)). Friends: Settings > Update."
 Write-Host "New players: https://github.com/$Repo/releases/tag/game-$($v.game)"

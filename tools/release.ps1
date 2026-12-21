@@ -43,6 +43,16 @@ $run = if ($Resume) { $Resume } else { [DateTime]::UtcNow.ToString('yyyyMMdd-HHm
 $dist = Join-Path $root "dist\releases\$run"
 $logs = Join-Path $root "build\release\$run"
 
+# A local dirty build still works, but cannot produce a publishable source pin.
+function Read-CleanSourceCommit {
+    if (!(Get-Command git -ErrorAction SilentlyContinue)) { return }
+    $commit = @(git rev-parse --verify HEAD 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $commit.Count -ne 1 -or $commit[0] -cnotmatch '^[a-f0-9]{40}$') { return }
+    $changes = @(git status --porcelain=v1 --untracked-files=normal)
+    if ($LASTEXITCODE -ne 0 -or $changes.Count) { return }
+    return $commit[0]
+}
+
 function Invoke-UnityStep([string]$Name, [string]$Options, [switch]$Windowed) {
     Write-Host "Running $Name ... See $logs\$Name.log"
     $arguments = "-projectPath ""$root\unity"" -logFile ""$logs\$Name.log"" $Options"
@@ -82,6 +92,7 @@ try {
         if ($LASTEXITCODE) { throw 'Sign in with gh auth login first.' }
     }
     if (!$Resume) {
+        $sourceCommit = Read-CleanSourceCommit
         $version = (Get-Content unity\ProjectSettings\ProjectVersion.txt -First 1).Split(' ')[-1]
         if (!$Unity) {
             $Unity = @("D:\Unity\$version\Editor\Unity.exe", "$env:ProgramFiles\Unity\Hub\Editor\$version\Editor\Unity.exe") |
@@ -109,7 +120,11 @@ try {
         if ($EngineRevision) { $packageArgs.EngineRevision = $EngineRevision }
         & "$PSScriptRoot\package-windows.ps1" @packageArgs
     }
-    & "$PSScriptRoot\check-package.ps1" -Dist $dist -Prepare:(!$Resume)
+    $receiptArgs = @{ Dist = $dist; Prepare = !$Resume }
+    if (!$Resume -and $sourceCommit -and (Read-CleanSourceCommit) -ceq $sourceCommit) {
+        $receiptArgs.SourceCommit = $sourceCommit
+    }
+    & "$PSScriptRoot\check-package.ps1" @receiptArgs
     if ($CommanderLocal) {
         Write-Host 'Local candidate built and checked; no release acceptance or authorization.'
         Write-Host "Local candidate $run in $dist"

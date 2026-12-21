@@ -11,6 +11,8 @@ $parent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $prefix = 'mtgfabric-check-package-'
 $work = Join-Path $parent ($prefix + [Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($work) | Out-Null
+$fixtureCommit = 'a' * 40
+$fixtureTagObject = 'c' * 40
 $gameVersion = '2026.12.31.235959'
 $engineVersion = 'forge-fixture-java25.0.1'
 $fullName = 'MTG-Fabric-2026-12-31.zip'
@@ -178,6 +180,12 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
         if ($args[0] -eq 'auth' -and $args[1] -eq 'status') { return }
         if ($args[0] -eq 'release' -and $args[1] -eq 'download' -and $args[2] -eq 'updates') {
             $fake.reads++
+            if ($Case -eq 'source-live-concurrent' -and $fake.reads -eq 2) {
+                $fake.manifest.game.version = $gameVersion
+                $fake.manifest.engine.version = $engineVersion
+                $fake.manifest.game.sha256 = $g.digest.Substring(7)
+                $fake.manifest.engine.sha256 = $e.digest.Substring(7)
+            }
             if ($Case -eq 'concurrent' -and $fake.reads -eq 2) { $fake.manifest.engine.version = 'forge-other-java17' }
             if ($Case -in 'racing-hashed-pair','hashes-vanish-during-resume' -and $fake.reads -eq 2) { $fake.manifest.engine.Remove('sha256'); $fake.manifest.game.Remove('sha256') }
             $destination = Join-Path $good 'published.json'
@@ -195,6 +203,21 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
             if ($mutation -and $sent -ceq $raw) { throw "Fixture mutation did not alter input: $mutation." }
             [IO.File]::WriteAllText($destination, $sent, [Text.UTF8Encoding]::new($false))
             return
+        }
+        if ($args[0] -eq 'api' -and $args[2] -eq 'github.com') {
+            if ($args[3] -ceq "repos/$repoName/git/ref/tags/game-$gameVersion") {
+                if ($Case -eq 'source-missing') { $global:LASTEXITCODE = 1; return }
+                if ($Case -eq 'source-annotated') {
+                    return @{ ref = "refs/tags/game-$gameVersion"; object = @{ type = 'tag'; sha = $fixtureTagObject } } | ConvertTo-Json
+                }
+                $ref = if ($Case -eq 'source-default') { 'refs/heads/main' } else { "refs/tags/game-$gameVersion" }
+                $commit = if ($Case -eq 'source-wrong' -or ($Case -eq 'source-race' -and $fake.writes) -or
+                    ($Case -in 'source-live-relabel','source-live-concurrent' -and $fake.reads -ge 2)) { 'b' * 40 } else { $fixtureCommit }
+                return @{ ref = $ref; object = @{ type = 'commit'; sha = $commit } } | ConvertTo-Json
+            }
+            if ($args[3] -ceq "repos/$repoName/git/tags/$fixtureTagObject" -and $Case -eq 'source-annotated') {
+                return @{ sha = $fixtureTagObject; object = @{ type = 'commit'; sha = $fixtureCommit } } | ConvertTo-Json
+            }
         }
         if ($args[0] -eq 'api' -and $args[2] -eq 'github.com' -and $args[3] -eq '--include') {
             $record = $null
@@ -223,6 +246,7 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
         if ($args[0] -eq 'release' -and $args[1] -eq 'create') {
             if ($args -contains '--clobber') { throw 'Immutable artifact clobber.' }
             if ($args[2] -ceq "game-$gameVersion") {
+                if ($args -notcontains '--verify-tag') { throw 'Game creation must not invent a tag.' }
                 $fake.gameCreates++
                 if ($fake.gameExists) { throw 'Attempted to replace an existing game release.' }
                 $fake.gameExists = $true
@@ -279,7 +303,7 @@ function Test-Publisher($Case, $ExpectedError, [switch]$Resume, [switch]$Reuse, 
     }
     if ($ExistingGame -and $fake.gameCreates) { throw "$Case wrote an immutable game release." }
     if ($ExistingEngine -and $fake.engineCreates) { throw "$Case wrote an immutable engine release." }
-    if (($Case -in 'existing-conflict','missing-full','unauthorized' -or $Case -like 'payload-*') -and $fake.writes) { throw "$Case wrote before preflight." }
+    if (($Case -in 'existing-conflict','missing-full','unauthorized','source-missing','source-default','source-wrong','source-live-relabel','source-live-concurrent' -or $Case -like 'payload-*') -and $fake.writes) { throw "$Case wrote before preflight." }
     if ($Case -eq 'create-race' -and ($fake.gameCreates -ne 1 -or $fake.engineCreates -ne 0 -or $fake.writes -ne 1)) {
         throw 'Creation race did not fail without mutating existing assets.'
     }
@@ -302,7 +326,7 @@ function Expect-Failed($Dist, $MessagePattern, [switch]$Prepare) {
 
 try {
     $good = New-Fixture 'complete'
-    & $validator -Dist $good -Prepare
+    & $validator -Dist $good -Prepare -SourceCommit $fixtureCommit
     & $validator -Dist $good
     $checks += 2
 
@@ -368,6 +392,13 @@ try {
 
     # Existing exact assets are reused, and one of two simultaneous creation
     # attempts may lose without re-uploading or advancing the mutable pointer.
+    Test-Publisher 'source-missing' '*Cannot verify remote source tag*'
+    Test-Publisher 'source-default' '*Unexpected remote source ref*'
+    Test-Publisher 'source-wrong' '*does not match the verified build commit*'
+    Test-Publisher 'source-annotated'
+    Test-Publisher 'source-race' '*does not match the verified build commit*'
+    Test-Publisher 'source-live-relabel' '*does not match the verified build commit*' -Resume
+    Test-Publisher 'source-live-concurrent' '*does not match the verified build commit*' -ExistingGame -ExistingEngine
     Test-Publisher 'existing-match' -ExistingGame -ExistingEngine
     Test-Publisher 'existing-conflict' '*SHA-256*' -ExistingGame -ExistingEngine
     Test-Publisher 'missing-full' '*exactly one*' -ExistingGame -ExistingEngine

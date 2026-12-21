@@ -18,21 +18,20 @@ namespace MTGFabric.EditorTools
         static bool running;
 
         [MenuItem("MTG Fabric/Make zip for friends", priority = 0)]
-        public static void Run() => Make(false);
+        public static void Run() => Make();
 
-        /// <summary>
-        /// Menu: MTG Fabric ▸ Publish update. Everything "Make zip" does, then tools/publish-update.ps1 puts it on
-        /// GitHub (public releases): friends get it from Settings › Updates. Needs the GitHub CLI, signed in.
-        /// </summary>
+        /// <summary>Direct publishers to the clean-checkout CLI before starting a build.</summary>
         [MenuItem("MTG Fabric/Publish update", priority = 1)]
         public static void Publish()
         {
-            if (!EditorUtility.DisplayDialog("Publish update",
-                    "Build, package and upload this version to GitHub? Friends get it from Settings › Updates.", "Publish", "Cancel")) return;
-            Make(true);
+            EditorUtility.DisplayDialog("Publish update",
+                "No build or upload was started. Close Unity and use a clean checkout. " +
+                "From the project root, run .\\tools\\release.ps1 without -Publish. " +
+                "After verifying the exact package and remote game tag, publish that run with " +
+                ".\\tools\\release.ps1 -Resume <run-id> -Publish.", "OK");
         }
 
-        static void Make(bool publish)
+        static void Make()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
@@ -63,24 +62,17 @@ namespace MTGFabric.EditorTools
             string commands = "& '.\\tools\\build-bridge.ps1'; if ($LASTEXITCODE) { exit $LASTEXITCODE }; "
                 + $"& '.\\tools\\package-windows.ps1' -RunId {run}; "
                 + $"& '.\\tools\\check-package.ps1' -Dist {folder} -Prepare";
-            if (publish) commands += $"; & '.\\tools\\publish-update.ps1' -Dist {folder}";
             BuildBridge.PowerShell(commands, (code, log) =>
             {
                 running = false;
                 string dist = Path.Combine(BuildBridge.Root, "dist", "releases", run);
                 if (code != 0)
                 {
-                    Debug.LogError("[MTG Fabric] " + (publish ? "Publishing" : "Making the zip") + " FAILED (exit " + code + ").\n" + log);
+                    Debug.LogError("[MTG Fabric] " + "Making the zip FAILED (exit " + code + ").\n" + log);
                     // The reason, right in the dialog (the Console is cleared when Play starts, so it can be gone by then).
                     var tail = (log ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Reverse().Take(6).Reverse();
-                    EditorUtility.DisplayDialog(publish ? "Publish update" : "Make zip for friends",
+                    EditorUtility.DisplayDialog("Make zip for friends",
                         "Something failed:\n\n" + string.Join("\n", tail) + "\n\nThe Console has the full log.", "OK");
-                    return;
-                }
-                if (publish)
-                {
-                    Debug.Log("[MTG Fabric] Update published.\n" + log);
-                    EditorUtility.DisplayDialog("Publish update", "Published. Friends: Settings › Updates › Check.\n\nThe Console has the release links.", "OK");
                     return;
                 }
                 Debug.Log("[MTG Fabric] Zip ready.\n" + log);

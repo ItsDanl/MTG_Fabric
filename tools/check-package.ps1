@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Dist, [switch]$Prepare, [switch]$PassThru)
+param([Parameter(Mandatory)][string]$Dist, [switch]$Prepare, [switch]$PassThru, [ValidatePattern('\A[a-f0-9]{40}\z')][string]$SourceCommit)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $v = Get-Content -LiteralPath "$Dist\MTG Fabric\version.json" -Raw | ConvertFrom-Json
@@ -95,7 +95,10 @@ foreach ($name in $archives.Keys) {
     $hashes[$name] = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash
 }
 if ($Prepare) {
-    $hashes | ConvertTo-Json | Set-Content -LiteralPath $receipt -Encoding UTF8 -ErrorAction Stop
+    $record = [ordered]@{}
+    foreach ($name in $hashes.Keys) { $record[$name] = $hashes[$name] }
+    if ($SourceCommit) { $record['sourceCommit'] = $SourceCommit }
+    $record | ConvertTo-Json | Set-Content -LiteralPath $receipt -Encoding UTF8 -ErrorAction Stop
 } else {
     $saved = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
     foreach ($name in $archives.Keys) {
