@@ -34,6 +34,27 @@ namespace MTGFabric.UI
         /// <summary>At most this many printings at first (a basic land has hundreds); "Show all" adds the rest.</summary>
         const int FirstPage = 40;
 
+        internal static RectTransform Header(RectTransform root, string name, string hint)
+        {
+            var band = Ui.Panel(root, "Choose art", Theme.Panel, false).rectTransform;
+            Ui.Anchor(band, 0, 0.865f, 1, 1);
+            var title = SecondaryPopupChrome.ReadingPane(band, "Printing name", name, 32, Theme.Text,
+                TextAlignmentOptions.TopLeft, out var titleView);
+            title.richText = false;
+            if (Theme.Display != null) title.font = Theme.Display;
+            Ui.Anchor(titleView, 0.04f, 0.36f, 0.55f, 0.92f);
+            DeckPopupFrame.IndicateOverflow(titleView.GetComponent<ScrollRect>());
+            var help = Ui.Text(band, hint, 18, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
+            Ui.Anchor(help.rectTransform, 0.04f, 0.09f, 0.55f, 0.38f);
+            var edge = Ui.Panel(band, "Divider", Theme.GoldDeep, false);
+            Ui.Anchor(edge.rectTransform, 0.04f, 0, 0.96f, 0);
+            edge.rectTransform.offsetMax = new Vector2(0, 2);
+            var bar = Ui.Rect(root, "Bar");
+            Ui.Anchor(bar, 0.56f, 0.905f, 0.96f, 0.965f);
+            Ui.HRow(bar, 10, 0, TextAnchor.MiddleRight, true);
+            return bar;
+        }
+
         public static void Show(Transform canvas, string cardName, bool all = false)
         {
             if (string.IsNullOrEmpty(cardName)) return;
@@ -53,23 +74,14 @@ namespace MTGFabric.UI
             var sheet = PopupSurface.Style(Ui.Panel(root, "Printing surface", Theme.Panel)).rectTransform;
             owner.controls = sheet;
             DeckPopupFrame.Fit(sheet,new Vector2(.93f,.95f),true);
-            var title = SecondaryPopupChrome.ReadingPane(sheet, "Printing name", name, 34, Theme.Text,
-                TextAlignmentOptions.Top, out var titleView);
-            title.richText = false;
-            if (Theme.Display != null) title.font = Theme.Display;
-            Ui.Anchor(titleView, .08f, .86f, .92f, .95f);
-
-            DeckPopupFrame.IndicateOverflow(titleView.GetComponent<ScrollRect>());
-            var bar = Ui.Rect(sheet, "Bar");
-            Ui.Anchor(bar, .19f, .785f, .81f, .852f);
-            Ui.HRow(bar, 8, 0, TextAnchor.MiddleCenter, true);
+            var bar = Header(sheet, name, "Choose art for this card everywhere. Default restores the original printing.");
             MenuScreen.Choice(bar, "Default", PreferredPrintings.Get(name) == null, () => { PreferredPrintings.Set(name, null); Close(); });
             MenuScreen.Choice(bar, "Close", false, Close);
             owner.safeClose = bar.GetChild(bar.childCount-1).GetComponent<Button>();
 
             var grid = Ui.ScrollList(sheet, "Printings", out var scroll);
             var view = (RectTransform)grid.parent;
-            Ui.Anchor(view, .055f, .045f, .945f, .765f);
+            Ui.Anchor(view, 0.04f, 0.04f, 0.96f, 0.84f);
             view.GetComponent<Image>().color = Color.clear;
             UnityEngine.Object.DestroyImmediate(grid.GetComponent<VerticalLayoutGroup>());
             var g = grid.gameObject.AddComponent<GridLayoutGroup>();
@@ -105,7 +117,7 @@ namespace MTGFabric.UI
                     string printing = CardImages.Printing(p.set, p.collector_number);
                     bool current = string.Equals(printing, mine, StringComparison.OrdinalIgnoreCase);
                     var cell = Ui.Rect(grid, printing);
-                    var frame = Ui.Panel(cell, "Frame", new Color(0.05f, 0.06f, 0.08f, 1));
+                    var frame = Ui.Panel(cell, "Frame", new Color(0.055f, 0.063f, 0.059f, 1));
                     frame.rectTransform.anchorMin = Vector2.zero;
                     frame.rectTransform.anchorMax = Vector2.one;
                     frame.rectTransform.offsetMin = new Vector2(0, 26);
@@ -117,7 +129,7 @@ namespace MTGFabric.UI
                     img.enabled = false;
                     CardImages.Instance.BindPrintingThumbnail(p, img);
                     if (current) Ui.Glow(frame.rectTransform, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.9f), 10).sprite = Theme.Soft;
-                    var label = Ui.Text(cell, p.set.ToUpperInvariant() + " · " + p.collector_number, 13, current ? Theme.Gold : Theme.TextDim, TextAlignmentOptions.Center);
+                    var label = Ui.Text(cell, (current ? "Selected  ·  " : "") + p.set.ToUpperInvariant() + " · " + p.collector_number, 16, current ? Theme.Gold : Theme.TextDim, TextAlignmentOptions.Center);
                     label.rectTransform.anchorMin = Vector2.zero;
                     label.rectTransform.anchorMax = new Vector2(1, 0);
                     label.rectTransform.pivot = new Vector2(0.5f, 0);

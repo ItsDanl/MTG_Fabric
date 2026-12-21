@@ -35,14 +35,14 @@ namespace MTGFabric.UI
             this.saveFolder = saveFolder;
 
             tab = Ui.Button(root, "DEV", Toggle, 13, "Dev tab").GetComponent<RectTransform>();
-            tab.GetComponent<Image>().color = new Color(0.36f, 0.27f, 0.1f, 0.9f);
+            tab.GetComponent<Image>().color = new Color(0.08f, 0.3f, 0.21f, 0.9f);
             tab.GetComponentInChildren<TextMeshProUGUI>().color = Theme.Gold;
             tab.anchorMin = tab.anchorMax = tab.pivot = new Vector2(0, 0.5f);
             tab.sizeDelta = new Vector2(44, 28);
             tab.anchoredPosition = new Vector2(6, 120);
-            Tooltip.Attach(tab.GetComponent<Image>(), "<b>Developer tools</b>\n<color=#C9CED8>F2</color>");
+            Tooltip.Attach(tab.GetComponent<Image>(), "<b>Developer tools</b>\n<color=#D6CEBF>F2</color>");
 
-            panel = Ui.Round(Ui.Panel(root, "Dev panel", new Color(0.03f, 0.04f, 0.06f, 0.94f))).rectTransform;
+            panel = Ui.Round(Ui.Panel(root, "Dev panel", new Color(0.036f, 0.042f, 0.039f, 0.94f))).rectTransform;
             panel.anchorMin = new Vector2(0, 0.5f);
             panel.anchorMax = new Vector2(0, 0.5f);
             panel.pivot = new Vector2(0, 0.5f);
@@ -152,7 +152,7 @@ namespace MTGFabric.UI
                 string zz = z;
                 MenuScreen.Choice(zoneRow, z == "Battlefield" ? "Field" : z == "Graveyard" ? "Grave" : z == "Library" ? "Top" : z,
                     zone == z, () => { zone = zz; Redraw(); },
-                    z == "Library" ? "<b>Library</b>\n<color=#C9CED8>On top: the next draw.</color>" : null);
+                    z == "Library" ? "<b>Library</b>\n<color=#D6CEBF>On top: the next draw.</color>" : null);
             }
             Ui.Clear(countRow);
             foreach (int n in Counts)
@@ -164,7 +164,7 @@ namespace MTGFabric.UI
             optionRow.gameObject.SetActive(zone == "Battlefield");
             MenuScreen.Choice(optionRow, "Tapped", tapped, () => { tapped = !tapped; Redraw(); });
             MenuScreen.Choice(optionRow, "Summoning sick", sick, () => { sick = !sick; Redraw(); },
-                "<b>Summoning sick</b>\n<color=#C9CED8>Off: creatures can attack and tap right away.</color>");
+                "<b>Summoning sick</b>\n<color=#D6CEBF>Off: creatures can attack and tap right away.</color>");
             Ui.Clear(lifeRow);
             var who = session.FindPlayer(Player());
             int life = who?.life ?? 0;
@@ -197,7 +197,7 @@ namespace MTGFabric.UI
                 {
                     string name = CardData.Front(c.name);
                     var b = Ui.Button(results, "", () => Add(name), 15, "Result " + name);
-                    b.GetComponent<Image>().color = new Color(0.08f, 0.1f, 0.13f, 0.8f);
+                    b.GetComponent<Image>().color = new Color(0.09f, 0.103f, 0.096f, 0.8f);
                     var t = b.GetComponentInChildren<TextMeshProUGUI>();
                     t.text = name + "  <color=#6B7280><size=12>" + (c.type_line ?? "") + "</size></color>";
                     t.alignment = TextAlignmentOptions.MidlineLeft;

@@ -3,6 +3,8 @@
     "rootNamespace": "MTGFabric.Tests",
     "references": [
         "MTGFabric.Runtime",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

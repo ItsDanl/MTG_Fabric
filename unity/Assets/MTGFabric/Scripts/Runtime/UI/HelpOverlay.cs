@@ -33,37 +33,48 @@ namespace MTGFabric.UI
 
         public HelpOverlay(Transform parent)
         {
-            var dim = Ui.Panel(parent, "Help", new Color(0.01f, 0.015f, 0.02f, 0.95f));
+            var dim = Ui.Panel(parent, "Help", new Color(0.01f, 0.013f, 0.012f, 0.95f));
             root = Stage.Layer(Ui.Stretch(dim.rectTransform));
             Juice.Appear(root.gameObject);
             Ui.Clickable(dim.gameObject, Hide);
-            var title = Ui.Text(root, "HOW TO PLAY", 34, Theme.Gold, TextAlignmentOptions.Center);
+            // STRUCTURE: the topics grouped by what you are doing, in three columns read left to right: the cards,
+            // acting on your turn, the rest of the table. Flat rows with an icon and a hairline between them.
+            var title = Ui.Text(root, "HOW TO PLAY", 34, Theme.Text, TextAlignmentOptions.BottomLeft);
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 8;
-            Ui.Anchor(title.rectTransform, 0.1f, 0.88f, 0.9f, 0.96f);
-            Ui.Flourishes(title, 220);
-            var grid = Ui.ScrollList(root, "Topics", out var scroll);
-            var viewport = Ui.Anchor(scroll.viewport, .06f, .075f, .94f, .86f);
-            viewport.GetComponent<Image>().color = Color.clear;
-            UnityEngine.Object.DestroyImmediate(grid.GetComponent<VerticalLayoutGroup>());
-            var g = grid.gameObject.AddComponent<GridLayoutGroup>();
-            g.cellSize = new Vector2(500, 182);
-            g.spacing = new Vector2(16, 10);
-            g.childAlignment = TextAnchor.UpperCenter;
-            foreach (var (icon, head, text) in Topics)
+            Ui.Anchor(title.rectTransform, 0.06f, 0.9f, 0.94f, 0.96f);
+            var rule = Ui.Panel(root, "Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false).rectTransform;
+            Ui.Anchor(rule, 0.06f, 0.893f, 0.94f, 0.893f);
+            rule.sizeDelta = new Vector2(0, 1);
+            var groups = new[] { ("CARDS", new[] { 0, 1, 2, 8 }), ("ON YOUR TURN", new[] { 3, 4, 5, 6, 7, 9, 10 }), ("THE TABLE", new[] { 11, 12, 13, 14 }) };
+            for (int c = 0; c < groups.Length; c++)
             {
-                var card = PopupSurface.Style(Ui.Panel(grid, head, Theme.Panel, false)).rectTransform;
-                var i = Ui.Text(card, icon == Icons.Tap ? Icons.Mana(icon) : Icons.Game(icon), 30, Theme.Gold, TextAlignmentOptions.Center);
-                i.rectTransform.anchorMin = new Vector2(0, 0);
-                i.rectTransform.anchorMax = new Vector2(0, 1);
-                i.rectTransform.pivot = new Vector2(0, 0.5f);
-                i.rectTransform.sizeDelta = new Vector2(64, 0);
-                var t = Ui.Text(card, "<b>" + head + "</b>\n<size=18><color=#CED9E3>" + text + "</color></size>", 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
-                Ui.Stretch(t.rectTransform, 68, 8, 14, 8);
+                var (name, topics) = groups[c];
+                var col = Ui.Rect(root, "Topics " + name);
+                Ui.Anchor(col, 0.06f + c * 0.3f, 0.07f, 0.06f + c * 0.3f + 0.28f, 0.87f);
+                var v = Ui.VCol(col, 0, 0);
+                v.childForceExpandHeight = false;
+                var head = Ui.Text(col, name, 14, Theme.Gold, TextAlignmentOptions.BottomLeft, "Heading");
+                head.characterSpacing = 6;
+                head.fontStyle = FontStyles.Bold;
+                Ui.Size(head, -1, 32);
+                foreach (int k in topics)
+                {
+                    var (icon, topic, text) = Topics[k];
+                    var row = Ui.Rect(col, topic);
+                    var t = Ui.Text(row, "<b>" + topic + "</b>\n<size=14><color=#D6CEBF>" + text + "</color></size>", 17, Theme.Text, TextAlignmentOptions.TopLeft);
+                    float h = t.GetPreferredValues(t.text, 0.28f * 1920 - 50, 0).y + 18;
+                    Ui.Size(row, -1, h);
+                    Ui.Stretch(t.rectTransform, 44, 9, 0, 9);
+                    var i = Ui.Text(row, icon == Icons.Tap ? Icons.Mana(icon) : Icons.Game(icon), 22, Theme.Gold, TextAlignmentOptions.TopLeft);
+                    Ui.Stretch(i.rectTransform, 4, 9, 0, 9);
+                    var line = Ui.Panel(row, "Line", new Color(1, 1, 1, 0.08f), false).rectTransform;
+                    Ui.Anchor(line, 0, 0, 1, 0);
+                    line.sizeDelta = new Vector2(0, 1);
+                }
             }
-            Ui.CenterGrid(g, viewport);
-            var hint = Ui.Text(root, "Click anywhere or press Esc to close  ·  F1 opens this page", 14, Theme.TextDim, TextAlignmentOptions.Center);
-            Ui.Anchor(hint.rectTransform, 0.1f, 0.01f, 0.9f, 0.05f);
+            var hint = Ui.Text(root, "Click anywhere or press Esc to close  ·  F1 opens this page", 14, Theme.TextDim, TextAlignmentOptions.Left);
+            Ui.Anchor(hint.rectTransform, 0.06f, 0.01f, 0.94f, 0.05f);
             root.gameObject.SetActive(false);
         }
 

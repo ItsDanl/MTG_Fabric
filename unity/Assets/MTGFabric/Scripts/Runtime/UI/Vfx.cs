@@ -151,7 +151,7 @@ namespace MTGFabric.UI
     public sealed class Motes : MonoBehaviour
     {
         public int Count = 40;
-        public Color Tint = new Color(1f, 0.85f, 0.55f, 0.35f);
+        public Color Tint = new Color(0.86f, 0.98f, 0.9f, 0.35f); // ECLIPSE: pale jade light
         RectTransform[] motes;
         Vector2[] speed;
         float[] phase, size;
@@ -230,8 +230,8 @@ namespace MTGFabric.UI
     public sealed class ImpactRing : MonoBehaviour
     {
         public float Delay, Size = 160;
-        /// <summary>Ring colour (alpha is animated); gold by default.</summary>
-        public Color Tint = new Color(1f, 0.85f, 0.5f, 1);
+        /// <summary>Ring colour (alpha is animated); emerald by default (ECLIPSE).</summary>
+        public Color Tint = new Color(0.44f, 0.86f, 0.66f, 1);
         UnityEngine.UI.Image img;
         float age;
 
@@ -246,7 +246,7 @@ namespace MTGFabric.UI
 
         static ImpactRing SpawnRing(RectTransform layer, Vector3 world, float size, float delay)
         {
-            var i = Ui.Panel(layer, "Impact", new Color(1f, 0.85f, 0.5f, 0), false);
+            var i = Ui.Panel(layer, "Impact", new Color(0.44f, 0.86f, 0.66f, 0), false);
             i.sprite = Theme.Ring;
             i.transform.position = world;
             var r = i.gameObject.AddComponent<ImpactRing>();
@@ -417,7 +417,7 @@ namespace MTGFabric.UI
             if (age > 5.5f)
             {
                 index = (index + 1) % Tips.Length;
-                text.text = "<color=#E8B85A>Tip</color>  " + Tips[index];
+                text.text = "<color=#6FDCA8>Tip</color>  " + Tips[index];
                 shownAt = Anim.Now;
                 age = 0;
             }

@@ -49,17 +49,21 @@ namespace MTGFabric.UI
             root = Ui.Stretch(bg.rectTransform);
             Stage.Layer(root, 85); // over the table and its views until the game starts (under the Esc menu)
 
-            title = Ui.Text(root, "LOBBY", 40, Theme.Gold, TextAlignmentOptions.Center);
+            // STRUCTURE: a header band like the menu's pages: what this table is (title and mode) on the left, the
+            // invite to share on the right; then the seats; then your deck; then the action bar (leave, hint, ready).
+            title = Ui.Text(root, "LOBBY", 40, Theme.Text, TextAlignmentOptions.BottomLeft);
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 14;
-            Ui.Anchor(title.rectTransform, 0, 0.88f, 1, 0.97f);
-            Ui.Flourishes(title, 220);
-            sub = Ui.Text(root, "", 18, Theme.TextDim, TextAlignmentOptions.Center);
-            Ui.Anchor(sub.rectTransform, 0, 0.84f, 1, 0.885f);
+            Ui.Anchor(title.rectTransform, 0.04f, 0.9f, 0.52f, 0.97f);
+            sub = Ui.Text(root, "", 18, Theme.TextDim, TextAlignmentOptions.TopLeft);
+            Ui.Anchor(sub.rectTransform, 0.04f, 0.85f, 0.52f, 0.895f);
+            var headerRule = Ui.Panel(root, "Header rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false).rectTransform;
+            Ui.Anchor(headerRule, 0.04f, 0.835f, 0.96f, 0.835f);
+            headerRule.sizeDelta = new Vector2(0, 1);
 
             // Start with the shared baseline; the authoritative Commander invite may opt into its own paint.
-            inviteRow = Ui.Round(Ui.Panel(root, "Invite", new Color(0.03f, 0.04f, 0.06f, 0.9f))).rectTransform;
-            Ui.Anchor(inviteRow, 0.3f, 0.75f, 0.7f, 0.83f);
+            inviteRow = Ui.Round(Ui.Panel(root, "Invite", new Color(0.036f, 0.042f, 0.039f, 0.9f))).rectTransform;
+            Ui.Anchor(inviteRow, 0.56f, 0.86f, 0.96f, 0.96f);
             inviteEdge = inviteRow.gameObject.AddComponent<Outline>();
             inviteEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
             inviteLabel = LiteralText(inviteRow, "Private invite", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Invite label");
@@ -89,9 +93,9 @@ namespace MTGFabric.UI
             Ui.HRow(seats, 30, 0, TextAnchor.MiddleCenter);
 
             // Your deck: tiles in a row you can scroll.
-            var head = Ui.Text(root, "YOUR DECK", 14, Theme.TextDim, TextAlignmentOptions.Bottom, "Heading");
+            var head = Ui.Text(root, "YOUR DECK", 14, Theme.TextDim, TextAlignmentOptions.BottomLeft, "Heading");
             head.characterSpacing = 10;
-            Ui.Anchor(head.rectTransform, 0, 0.36f, 1, 0.39f);
+            Ui.Anchor(head.rectTransform, 0.04f, 0.36f, 0.96f, 0.39f);
             var view = Ui.Rect(root, "Decks View");
             Ui.Anchor(view, 0.04f, 0.13f, 0.96f, 0.36f);
             view.gameObject.AddComponent<RectMask2D>();
@@ -110,15 +114,16 @@ namespace MTGFabric.UI
 
             // Bottom action rail: visual separation only; the existing controls keep their hit areas.
             actionRail = Ui.Round(Ui.Panel(root, "Lobby action rail", Theme.Panel, false));
-            Ui.Anchor(actionRail.rectTransform, 0.012f, 0.015f, 0.988f, 0.113f);
-            actionRail.gameObject.SetActive(false);
+            Ui.Anchor(actionRail.rectTransform, 0, 0, 1, 0.12f);
+            actionRail.sprite = null; // flat bar across the foot, always shown
+            actionRail.color = new Color(Theme.Panel.r, Theme.Panel.g, Theme.Panel.b, 0.92f);
             var back = Ui.Button(root, "Leave", () => leave?.Invoke(), 20, "Leave lobby");
             Theme.Ghost(back);
             var brt = (RectTransform)back.transform;
             brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0);
             brt.sizeDelta = new Vector2(180, 64);
             brt.anchoredPosition = new Vector2(40, 30);
-            hint = Ui.Text(root, "", 17, Theme.TextDim, TextAlignmentOptions.Center);
+            hint = Ui.Text(root, "", 17, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
             Ui.Anchor(hint.rectTransform, 0.25f, 0.03f, 0.75f, 0.11f);
             readyButton = Ui.Primary(Ui.Button(root, "READY", ToggleReady, 30, "Ready"));
             var rrt = (RectTransform)readyButton.transform;
@@ -142,7 +147,7 @@ namespace MTGFabric.UI
             srt.sizeDelta = new Vector2(300, 84);
             srt.anchoredPosition = new Vector2(-360, 30);
             startButton.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
-            Tooltip.Attach(startButton.GetComponent<Image>(), "<b>Start with the players here</b>\n<color=#C9CED8>Empty seats are left out. Without it, the game starts by itself when every seat is taken and everyone is ready.</color>");
+            Tooltip.Attach(startButton.GetComponent<Image>(), "<b>Start with the players here</b>\n<color=#D6CEBF>Empty seats are left out. Without it, the game starts by itself when every seat is taken and everyone is ready.</color>");
             startButton.gameObject.SetActive(false);
             root.gameObject.SetActive(false);
         }
@@ -288,18 +293,16 @@ namespace MTGFabric.UI
             commanderPaint = enabled;
             actionEmphasis = CommanderLobbyStyle.PrimaryAction.None;
             title.text = enabled ? "Lobby" : "LOBBY";
-            title.color = enabled ? Theme.Text : Theme.Gold;
+            title.color = Theme.Text;
             title.fontSize = enabled ? 52 : 40;
             title.characterSpacing = enabled ? 0 : 14;
             SetCommanderKerning(title, enabled);
             SetCommanderKerning(sub, enabled);
             SetCommanderKerning(hint, enabled);
-            Ui.Flourishes(title, enabled ? 152 : 220, enabled ? 18 : 22);
-
-            actionRail.gameObject.SetActive(enabled);
+            actionRail.gameObject.SetActive(true);
             inviteLabel.gameObject.SetActive(enabled);
             var inviteFace = inviteRow.GetComponent<Image>();
-            inviteFace.color = enabled ? Theme.Panel : new Color(0.03f, 0.04f, 0.06f, 0.9f);
+            inviteFace.color = enabled ? Theme.Panel : new Color(0.036f, 0.042f, 0.039f, 0.9f);
             if (enabled) CommanderUiMaterial.Apply(inviteFace, inset: 8f);
             else CommanderUiMaterial.Clear(inviteFace);
             inviteEdge.effectColor = enabled ? Theme.Steel : new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
@@ -309,7 +312,7 @@ namespace MTGFabric.UI
             inviteText.color = enabled ? Theme.Text : Theme.Gold;
 
             hint.fontSize = enabled ? 21 : 17;
-            hint.alignment = enabled ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Center;
+            hint.alignment = TextAlignmentOptions.MidlineLeft;
             var readyLabel = readyButton.GetComponentInChildren<TextMeshProUGUI>();
             var startLabel = startButton.GetComponentInChildren<TextMeshProUGUI>();
             readyLabel.fontSize = startLabel.fontSize = enabled ? 26 : 30;
@@ -351,7 +354,7 @@ namespace MTGFabric.UI
             text.characterSpacing = primary ? 2 : 1;
             // Retain a distinct selected/keyboard tint, independent of the progression role.
             var colors = button.colors;
-            colors.selectedColor = primary ? new Color(1f, 0.98f, 0.91f) : new Color(0.90f, 0.97f, 1f);
+            colors.selectedColor = primary ? new Color(1f, 0.98f, 0.91f) : new Color(0.99f, 0.952f, 0.886f);
             button.colors = colors;
         }
 
@@ -406,7 +409,7 @@ namespace MTGFabric.UI
             var state = CommanderLobbyStyle.SeatStatus(s.ai, empty, s.ready, !string.IsNullOrEmpty(s.deckName), s.connected);
             bool seatReady = state == CommanderLobbyStyle.SeatState.Ready;
             Color readyInk = Theme.Hex(CommanderLobbyStyle.ReadyInk);
-            Color edge = seatReady ? Theme.Hex("#436872") : me ? Theme.Hex("#6A5D46") : Theme.Steel;
+            Color edge = seatReady ? Theme.Hex("#3F7A62") : me ? Theme.Hex("#3B4A44") : Theme.Steel;
 
             var rim = Ui.Round(Ui.Panel(cell, "Seat rim", edge, false)).rectTransform;
             rim.anchorMin = rim.anchorMax = rim.pivot = new Vector2(0.5f, 0.5f);
@@ -507,7 +510,7 @@ namespace MTGFabric.UI
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(ring, ring);
             rt.anchoredPosition = new Vector2(0, 40);
-            var face = Ui.Panel(r.transform, "Face", new Color(0.08f, 0.1f, 0.13f), false);
+            var face = Ui.Panel(r.transform, "Face", new Color(0.09f, 0.103f, 0.096f), false);
             face.sprite = Theme.Circle;
             face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             face.rectTransform.sizeDelta = new Vector2(ring - 10, ring - 10);
@@ -534,7 +537,7 @@ namespace MTGFabric.UI
                 : empty ? "<color=#8A93A6>Waiting to join</color>"
                 : s.ready ? "<color=#4CC38A>Ready</color>"
                 : string.IsNullOrEmpty(s.deckName) ? "<color=#E5A04D>Choosing a deck</color>" : "<color=#E5A04D>Not ready</color>";
-            var label = Ui.Text(cell, "<b>" + (me ? "You" : s.name) + "</b>\n<size=15><color=#C9CED8>" + (s.deckName ?? "") + "</color></size>\n<size=15>" + state + (s.bracket > 0 ? $"  /  Est. B{s.bracket}" : "") + "</size>",
+            var label = Ui.Text(cell, "<b>" + (me ? "You" : s.name) + "</b>\n<size=15><color=#D6CEBF>" + (s.deckName ?? "") + "</color></size>\n<size=15>" + state + (s.bracket > 0 ? $"  /  Est. B{s.bracket}" : "") + "</size>",
                 18, me ? Theme.Gold : Theme.Text, TextAlignmentOptions.Top, "Label");
             label.rectTransform.anchorMin = new Vector2(0, 0.5f);
             label.rectTransform.anchorMax = new Vector2(1, 0.5f);
@@ -562,7 +565,7 @@ namespace MTGFabric.UI
                 accent.a = commanderPaint ? 0.29f : 0.8f;
                 Ui.Glow(glow, accent, commanderPaint ? 9 : 18).sprite = Theme.Soft;
             }
-            var frame = Ui.Panel(cell, "Frame", commanderPaint ? Theme.Panel : new Color(0.1f, 0.12f, 0.16f));
+            var frame = Ui.Panel(cell, "Frame", commanderPaint ? Theme.Panel : new Color(0.11f, 0.126f, 0.117f));
             Ui.RoundCorners(frame, w);
             var fr = frame.rectTransform;
             fr.anchorMin = fr.anchorMax = fr.pivot = new Vector2(0.5f, 1);
@@ -582,7 +585,7 @@ namespace MTGFabric.UI
                     if (!selected) art.color = new Color(0.72f, 0.72f, 0.75f);
                 });
             var estimate = CommanderBracket.Estimate(model);
-            var chip = Ui.Round(Ui.Panel(frame.transform, "Bracket", Theme.Hex("#112635"))).rectTransform;
+            var chip = Ui.Round(Ui.Panel(frame.transform, "Bracket", Theme.Hex("#1F2321"))).rectTransform;
             Ui.Anchor(chip, 0, 0, 1, 0);
             chip.offsetMin = new Vector2(4, 4);
             chip.offsetMax = new Vector2(-4, 30);

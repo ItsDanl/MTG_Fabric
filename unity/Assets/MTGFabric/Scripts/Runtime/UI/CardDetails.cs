@@ -40,7 +40,7 @@ namespace MTGFabric.UI
         {
             if (card == null || card.faceDown || string.IsNullOrEmpty(card.name)) return;
             Close();
-            var scrim = Ui.Panel(canvas, "Card Details", new Color(0.01f, 0.01f, 0.02f, 0.84f));
+            var scrim = Ui.Panel(canvas, "Card Details", new Color(0.01f, 0.013f, 0.012f, 0.84f));
             var root = Ui.Stretch(scrim.rectTransform);
             var c = scrim.gameObject.AddComponent<Canvas>();
             c.overrideSorting = true;
@@ -58,7 +58,7 @@ namespace MTGFabric.UI
             // The card, large, on the left.
             var picture = Ui.Rect(s, "Picture");
             Ui.Anchor(picture, 0.03f, 0.08f, 0.36f, 0.94f);
-            var frame = Ui.Panel(picture, "Frame", new Color(0.05f, 0.06f, 0.08f, 1), false);
+            var frame = Ui.Panel(picture, "Frame", new Color(0.055f, 0.063f, 0.059f, 1), false);
             var fit = frame.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fit.aspectRatio = 488f / 680f;
@@ -96,7 +96,7 @@ namespace MTGFabric.UI
                 waiting.text = "From Scryfall, " + (DateTime.UtcNow - fetched > TimeSpan.FromDays(1)
                     ? "saved " + fetched.ToLocalTime().ToString("yyyy-MM-dd") : "today") + ". The game itself follows Forge's rules engine.";
                 foreach (var r in rulings)
-                    Line(list, "<color=#B0BDCE><size=14>" + r.date + "  ·  " + (r.source == "wotc" ? "Wizards of the Coast" : "Scryfall")
+                    Line(list, "<color=#C2BBAE><size=14>" + r.date + "  ·  " + (r.source == "wotc" ? "Wizards of the Coast" : "Scryfall")
                         + "</size></color>\n" + Icons.Symbols(r.text ?? ""), 16, Theme.Text);
             });
 

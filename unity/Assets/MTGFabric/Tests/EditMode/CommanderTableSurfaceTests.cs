@@ -122,5 +122,100 @@ namespace MTGFabric.Tests
             Assert.That(CommanderTableSurface.MatchesStockSamples(0, 720, 720, Sample), Is.False);
             Assert.That(CommanderTableSurface.MatchesStockSamples(0, 1280, 720, _ => new Color32(60, 26, 17, 255)), Is.False);
         }
+
+        // ---- ECLIPSE: every player keeps a visible mat ----
+
+        [Test]
+        public void EclipseMatIsADarkSolidMatWithAnInsetLineAndASoftShadow()
+        {
+            const int n = CommanderTableSurface.EclipseMatSize;
+            var px = CommanderTableSurface.PaintEclipseMat();
+            Color middle = px[n / 2 * n + n / 2];
+            Assert.That(middle.a, Is.GreaterThan(0.9f), "the middle is not a see-through zone");
+            Assert.That(0.2126f * middle.r + 0.7152f * middle.g + 0.0722f * middle.b, Is.LessThan(0.2f), "dark against the pale stone");
+            Assert.That(middle.g, Is.GreaterThan(middle.r), "jade, not navy");
+            Assert.That(middle.g, Is.GreaterThan(middle.b));
+            Assert.That(px[n / 2 * n + 6].a, Is.InRange(1, 120), "a short shadow just outside the nine-pixel inset");
+            Assert.That(px[n / 2 * n + 2].a, Is.Zero, "no broad halo on the stone");
+            Assert.That(px[0].a, Is.LessThan(30));
+            // The inset line, brighter than the face beside it, along the middle of every side.
+            Color line = px[n / 2 * n + 9 + 9], beside = px[n / 2 * n + 9 + 20];
+            Assert.That(line.g, Is.GreaterThan(beside.g + 0.05f));
+        }
+
+        static readonly System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+
+        sealed class SeatProbe : System.IDisposable
+        {
+            public readonly UnityEngine.UI.Image Paint, Light;
+            readonly object seat;
+            readonly GameObject go;
+
+            public SeatProbe(Sprite mat, int number)
+            {
+                go = new GameObject("seat probe", typeof(RectTransform));
+                Paint = new GameObject("Mat", typeof(RectTransform)).AddComponent<UnityEngine.UI.Image>();
+                Paint.transform.SetParent(go.transform, false);
+                Paint.sprite = mat;
+                Light = new GameObject("Light", typeof(RectTransform)).AddComponent<UnityEngine.UI.Image>();
+                Light.transform.SetParent(Paint.transform, false);
+                var type = typeof(CommanderTableSurface).GetNestedType("Seat", Any);
+                seat = System.Activator.CreateInstance(type, Any, null, new object[] { Paint, Light, number }, null);
+            }
+
+            public void Call(string method, bool on) => seat.GetType().GetMethod(method, Any).Invoke(seat, new object[] { on });
+            public static Sprite Eclipse => (Sprite)typeof(CommanderTableSurface).GetProperty("EclipseMat", Any).GetValue(null);
+            public void Dispose() => Object.DestroyImmediate(go);
+        }
+
+        [Test]
+        public void StockSeatShowsTheEclipseMatAndGetsItsOwnMatBack()
+        {
+            var stock = TableArt.Mat(5); // no picture for seat 5: our generated stock mat
+            using (var seat = new SeatProbe(stock, 5))
+            {
+                seat.Call("UseEclipse", true);
+                Assert.AreSame(SeatProbe.Eclipse, seat.Paint.sprite);
+                Assert.IsFalse(seat.Light.enabled, "the old mat light over the Eclipse mat");
+                seat.Call("ShowCuePerimeter", true); // a target or turn cue keeps the mat
+                Assert.AreSame(SeatProbe.Eclipse, seat.Paint.sprite);
+                seat.Call("UseEclipse", false);
+                Assert.AreSame(stock, seat.Paint.sprite);
+                Assert.IsTrue(seat.Light.enabled);
+            }
+        }
+
+        [Test]
+        public void SharedStoneFrameComesBackAfterEclipse()
+        {
+            var stock = TableArt.Mat(5);
+            using (var seat = new SeatProbe(stock, 5))
+            {
+                seat.Call("UseSharedStone", true);
+                var frame = seat.Paint.sprite;
+                Assert.AreNotSame(stock, frame);
+                seat.Call("UseEclipse", true);
+                Assert.AreSame(SeatProbe.Eclipse, seat.Paint.sprite);
+                seat.Call("UseEclipse", false);
+                Assert.AreSame(frame, seat.Paint.sprite);
+            }
+        }
+
+        [Test]
+        public void CustomMatArtStaysVisibleUnderEclipse()
+        {
+            var texture = new Texture2D(64, 64);
+            var custom = Sprite.Create(texture, new Rect(0, 0, 64, 64), Vector2.one * .5f);
+            using (var seat = new SeatProbe(custom, 2))
+            {
+                seat.Call("UseSharedStone", true);
+                seat.Call("UseEclipse", true);
+                Assert.AreSame(custom, seat.Paint.sprite, "a player's own mat replaced");
+                seat.Call("UseEclipse", false);
+                Assert.AreSame(custom, seat.Paint.sprite);
+            }
+            Object.DestroyImmediate(texture);
+        }
     }
 }

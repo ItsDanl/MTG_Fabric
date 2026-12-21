@@ -237,7 +237,7 @@ namespace MTGFabric.UI
             for (int p = 0; p < piles.Count; p++)
             {
                 var (head, cards) = piles[p];
-                var frame = Ui.Round(Ui.Panel(row, "Pile " + (p + 1), new Color(0.06f, 0.08f, 0.11f, 0.92f)));
+                var frame = Ui.Round(Ui.Panel(row, "Pile " + (p + 1), new Color(0.072f, 0.082f, 0.077f, 0.92f)));
                 var edge = frame.gameObject.AddComponent<Outline>();
                 edge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.6f);
                 edge.effectDistance = new Vector2(1, -1);
@@ -602,7 +602,7 @@ namespace MTGFabric.UI
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
                 rt.sizeDelta = new Vector2(46, 46);
                 rt.anchoredPosition = new Vector2(0, -10);
-                var t = Ui.Text(badge.transform, "", 24, Theme.Hex("#2A1606"), TextAlignmentOptions.Center);
+                var t = Ui.Text(badge.transform, "", 24, Theme.Hex("#06120D"), TextAlignmentOptions.Center);
                 t.fontStyle = FontStyles.Bold;
                 Ui.Stretch(t.rectTransform);
                 badges[index] = t;
@@ -732,7 +732,7 @@ namespace MTGFabric.UI
                 }
                 else
                 {
-                    var plate = Ui.Round(Ui.Panel(slot, "Plate", new Color(0.06f, 0.08f, 0.11f, 0.95f)));
+                    var plate = Ui.Round(Ui.Panel(slot, "Plate", new Color(0.072f, 0.082f, 0.077f, 0.95f)));
                     Ui.Size(plate, cardW, cardH);
                     // A player: a nameplate the size of a card, "You" for yourself, no deck name.
                     string who = name == session.Me?.name ? "You" : System.Text.RegularExpressions.Regex.Replace(name ?? "", @" \(.*\)$", "");
@@ -980,8 +980,8 @@ namespace MTGFabric.UI
             return string.Join(" ", parts.Where(x => !string.IsNullOrEmpty(x)));
         }
 
-        static readonly Color RowColor = new Color(0.06f, 0.08f, 0.11f, 0.92f);
-        static readonly Color PickedColor = new Color(0.36f, 0.27f, 0.1f, 0.95f);
+        static readonly Color RowColor = new Color(0.072f, 0.082f, 0.077f, 0.92f);
+        static readonly Color PickedColor = new Color(0.08f, 0.3f, 0.21f, 0.95f); // ECLIPSE: jade
 
         /// <summary>
         /// Options that are cards, shown as cards: one overlapping row (hover lifts a card and previews it) while they

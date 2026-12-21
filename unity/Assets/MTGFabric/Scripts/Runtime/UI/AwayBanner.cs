@@ -26,7 +26,7 @@ namespace MTGFabric.UI
         public AwayBanner(RectTransform table, GameSession session)
         {
             this.session = session;
-            root = Ui.Round(Ui.Panel(table, "Away banner", new Color(0.05f, 0.07f, 0.1f, 0.92f))).rectTransform;
+            root = Ui.Round(Ui.Panel(table, "Away banner", new Color(0.063f, 0.071f, 0.067f, 0.92f))).rectTransform;
             root.anchorMin = root.anchorMax = new Vector2(0.5f, 1);
             root.pivot = new Vector2(0.5f, 1);
             root.anchoredPosition = new Vector2(0, -70);

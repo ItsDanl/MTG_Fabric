@@ -384,11 +384,11 @@ namespace MTGFabric.UI
                 {
                     // Exile's signature: a white-gold flare as the light takes it (death is dark red, warp violet).
                     flared = true;
-                    ImpactRing.Spawn(fxLayer, from, FromHeight * 1.5f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0f, new Color(1f, 0.9f, 0.6f));
+                    ImpactRing.Spawn(fxLayer, from, FromHeight * 1.5f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0f, new Color(0.86f, 1f, 0.92f));
                     ImpactRing.Spawn(fxLayer, from, FromHeight * 0.9f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.06f, Color.white);
-                    ImpactRing.Spawn(fxLayer, from, FromHeight * 2.1f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.12f, new Color(1f, 0.82f, 0.4f));
+                    ImpactRing.Spawn(fxLayer, from, FromHeight * 2.1f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.12f, new Color(0.44f, 0.86f, 0.66f));
                     // Gold motes rise into the light with it.
-                    Sparks.Burst(fxLayer, from, new Color(1f, 0.85f, 0.4f, 1f), 18, 40f, 150f, 12f);
+                    Sparks.Burst(fxLayer, from, new Color(0.62f, 0.95f, 0.78f, 1f), 18, 40f, 150f, 12f);
                 }
                 if (!sentSpark && local >= 0.32f && Target != null)
                 {

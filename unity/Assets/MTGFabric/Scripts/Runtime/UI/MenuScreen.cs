@@ -74,13 +74,14 @@ namespace MTGFabric.UI
             {
                 settingsDot = update;
                 var label = nav.GetComponentInChildren<TextMeshProUGUI>();
-                label.text = label.text.Replace("  <color=#E8B85A>●</color>", "") + (update ? "  <color=#E8B85A>●</color>" : "");
+                label.text = label.text.Replace("  <color=#6FDCA8>●</color>", "") + (update ? "  <color=#6FDCA8>●</color>" : "");
             }
         }
 
         bool settingsDot;
         RectTransform opponents, countRow, difficultyRow, playPage, decksPage, tiles, importPopup;
         RawImage backdrop;
+        bool useCommanderArt;
         readonly Dictionary<string, DeckModel> models = new Dictionary<string, DeckModel>();
         readonly Dictionary<string, Button> navButtons = new Dictionary<string, Button>();
         DeckEditor editor;
@@ -130,7 +131,7 @@ namespace MTGFabric.UI
         /// <summary>Under the navigation: "GAME IN PROGRESS", what it is, REJOIN, and Forget (asks once).</summary>
         void BuildRejoinBox(RectTransform rail)
         {
-            rejoinBox = Ui.Round(Ui.Panel(rail, "Rejoin", new Color(0.05f, 0.07f, 0.1f, 0.9f))).rectTransform;
+            rejoinBox = Ui.Round(Ui.Panel(rail, "Rejoin", new Color(0.063f, 0.071f, 0.067f, 0.9f))).rectTransform;
             Ui.Anchor(rejoinBox, 0, 0.1f, 1, 0.38f, 24);
             var hairline = rejoinBox.gameObject.AddComponent<Outline>();
             hairline.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
@@ -254,29 +255,55 @@ namespace MTGFabric.UI
             (deckChooser != null || (importPopup != null && importPopup.gameObject.activeSelf) || EditorOwnsPopupInput);
         bool EditorOwnsPopupInput => editor != null && (editor.OverlayOpen || editor.PersonalPageOpen);
 
+        static Sprite leftShade;
+
+        /// <summary>Obsidian at the left edge (behind the navigation) falling off to clear by the middle of the screen.</summary>
+        static Sprite LeftShade()
+        {
+            if (leftShade != null) return leftShade;
+            const int w = 256;
+            var tex = new Texture2D(w, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < w; x++)
+            {
+                float u = x / (w - 1f), a = Mathf.Lerp(0.85f, 0.5f, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.12f, 0.62f, u))); // enough for text on the sunlit side
+                tex.SetPixel(x, 0, new Color(0.02f, 0.03f, 0.025f, a));
+            }
+            tex.Apply(false, true);
+            return leftShade = Sprite.Create(tex, new Rect(0, 0, w, 1), Vector2.one * .5f);
+        }
+
         void Build()
         {
-            // Backdrop: the selected deck's commander art, blown up (soft) and darkened, behind everything.
+            // Backdrop (ECLIPSE): the sunlit eclipse hall (Resources/UI/EclipseHome, replaceable). Its dark left carries
+            // the navigation; a shade falls from the left so the menu reads, and the sunlit right stays clear.
             backdrop = Ui.Rect(root, "Backdrop").gameObject.AddComponent<RawImage>();
             Ui.Stretch(backdrop.rectTransform);
             backdrop.raycastTarget = false;
-            backdrop.enabled = false;
+            backdrop.texture = Resources.Load<Texture2D>("UI/EclipseHome");
+            backdrop.enabled = backdrop.texture != null;
             var shade = Ui.Panel(root, "Shade", Color.white, false);
-            shade.sprite = Theme.TableSurface();
-            shade.color = new Color(1, 1, 1, 0.78f);
+            shade.sprite = backdrop.enabled ? LeftShade() : Theme.TableSurface();
+            shade.color = new Color(1, 1, 1, backdrop.enabled ? 1 : 0.78f);
             Ui.Stretch(shade.rectTransform);
-            backdrop.gameObject.AddComponent<KenBurns>();
+            useCommanderArt = !backdrop.enabled;
+            if (useCommanderArt) backdrop.gameObject.AddComponent<KenBurns>();
+            else
+            {
+                var fit = backdrop.gameObject.AddComponent<AspectRatioFitter>();
+                fit.aspectRatio = (float)backdrop.texture.width / backdrop.texture.height;
+                fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            }
             Ui.Stretch(Ui.Rect(root, "Motes")).gameObject.AddComponent<Motes>();
 
-            // Navigation rail: dark glass, the name in carved gold capitals.
-            var rail = Ui.Panel(root, "Nav", new Color(0.025f, 0.055f, 0.095f, 0.94f)).rectTransform;
+            // Navigation rail: obsidian glass over the hall's dark left, the name in carved ivory capitals.
+            var rail = Ui.Panel(root, "Nav", new Color(0.047f, 0.053f, 0.05f, 0.62f)).rectTransform;
             Ui.Anchor(rail, 0, 0, 0, 1);
             rail.offsetMax = new Vector2(280, 0);
-            var divider = Ui.Panel(rail, "Divider", Theme.Hex("#8F734E"), false).rectTransform;
+            var divider = Ui.Panel(rail, "Divider", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false).rectTransform;
             Ui.Anchor(divider, 1, 0, 1, 1);
             divider.sizeDelta = new Vector2(1, 0);
             Ui.Anchor(MenuTrim.Add(rail, MenuTrim.Style.Seal).rectTransform, .05f, .855f, .95f, .97f);
-            var title = Ui.Text(rail, "<size=23>MTG</size>\nFABRIC", 40, Theme.Hex("#F6DAA5"), TextAlignmentOptions.Center);
+            var title = Ui.Text(rail, "<size=23>MTG</size>\nFABRIC", 40, Theme.Text, TextAlignmentOptions.Center);
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 8;
             title.lineSpacing = -20;
@@ -290,6 +317,7 @@ namespace MTGFabric.UI
             NavButton(nav, "Decks", Icons.Cards, () => ShowPage(decksPage));
             NavButton(nav, "Settings", Icons.Cog, () => ShowPage(settingsPage));
             BuildRejoinBox(rail);
+            FpsCounter.SetMenuRail(rail);
 
             BuildModeHub();
             playPage = Ui.Stretch(Ui.Rect(root, "Play page"), 320, 0, 40, 0);
@@ -302,12 +330,15 @@ namespace MTGFabric.UI
             countRow = Strip(aiPane, 0.694f, 0.747f, 0.39f, 0.61f);
             countRow.name = "Commander opponent count";
             opponents = Ui.Rect(aiPane, "Opponent seats");
-            Ui.Anchor(opponents, 0, 0.21f, 1, 0.68f);
+            Ui.Anchor(opponents, 0, 0.15f, 1, 0.67f);
             Ui.HRow(opponents, 22, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
-            var instruction = Ui.Text(aiPane, "Select an opponent’s portrait to change its deck.", 24, Theme.Text, TextAlignmentOptions.Center);
-            Ui.Anchor(instruction.rectTransform, 0, 0.161f, 1, 0.206f);
+            // The hint lives in the action bar, beside the button it leads to (BigButton).
+            var instruction = Ui.Text(aiPane, "Select a portrait to change its deck.", 21, Theme.Text, TextAlignmentOptions.MidlineLeft, "Action Summary");
+            Ui.Anchor(instruction.rectTransform, 0, 0, 1, 0);
+            instruction.rectTransform.offsetMin = new Vector2(24, 40);
+            instruction.rectTransform.offsetMax = new Vector2(-340, 124);
             var start = Ui.Primary(Ui.Button(aiPane, "Start match", Start, 30, "Start game"));
-            BigButton(start, ornaments: false);
+            BigButton(start);
             start.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 0;
 
             // OVERLORD: the boss (always the Overlord deck), its difficulty, and your allies.
@@ -336,16 +367,13 @@ namespace MTGFabric.UI
             Ui.Anchor(allies, .455f, .222f, .917f, .635f);
             Ui.HRow(allies, 24, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
             var fight = Ui.Primary(Ui.Button(overlordPane, "Start battle", Start, 28, "Start Overlord"));
-            BigButton(fight, ornaments: false);
-            var fightAction = (RectTransform)fight.transform;
-            fightAction.anchorMin = fightAction.anchorMax = fightAction.pivot = new Vector2(.5f, 0);
-            fightAction.anchoredPosition = new Vector2(0, 102);
+            BigButton(fight);
             fight.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 0;
 
             // ONLINE: host (mode, friends, AI) on the left, join (invite code, name) on the right.
             onlinePane = Ui.Stretch(Ui.Rect(playPage, "Online"));
             var host = Card(onlinePane, "Host", 0, 0.485f);
-            Ui.Anchor(host, 0, 0.3f, 0.485f, 0.78f);
+            Ui.Anchor(host, 0, 0.22f, 0.485f, 0.74f);
             CardText(host, "HOST", null);
             hostFriendsRow = CardRow(host, 64);
             hostFriendsRow.name = "Online friend seats";
@@ -360,7 +388,7 @@ namespace MTGFabric.UI
             onlineHostSummary.rectTransform.offsetMax = new Vector2(-24, -234);
             onlineHostLabel = hostB.GetComponentInChildren<TextMeshProUGUI>();
             var join = Card(onlinePane, "Join", 0.515f, 1);
-            Ui.Anchor(join, 0.515f, 0.3f, 1, 0.78f);
+            Ui.Anchor(join, 0.515f, 0.22f, 1, 0.74f);
             CardText(join, "JOIN A FRIEND", null);
             SetupFieldLabel(join, "Invite code", 65);
             inviteField = Input(join, "Paste the code from your friend", false);
@@ -387,7 +415,7 @@ namespace MTGFabric.UI
             // TEST (Developer mode): pick a saved board (content/devtests) and start a table with the tools on.
             testPane = Ui.Stretch(Ui.Rect(playPage, "Test table"));
             var boards = Card(testPane, "Boards", 0, 0.7f);
-            Ui.Anchor(boards, 0, 0.04f, 0.7f, 0.8f);
+            Ui.Anchor(boards, 0, 0.15f, 1, 0.8f);
             boardList = Ui.ScrollList(boards, "Board list", out _);
             Ui.Stretch((RectTransform)boardList.parent, 16, 16, 16, 16);
             boardList.parent.GetComponent<Image>().color = Color.clear;
@@ -406,7 +434,7 @@ namespace MTGFabric.UI
             campaignBack = AddModeBack(campaignPage);
 
             var library = Card(campaignPage, "Adventure saves", 0, 0.54f);
-            Ui.Anchor(library, 0, 0.06f, 0.54f, 0.80f);
+            Ui.Anchor(library, 0, 0.06f, 0.54f, 0.83f);
             CardText(library, "ADVENTURE SAVES", null);
             var refreshSaves = Ui.Button(library, "Refresh", DrawCampaignSaves, 16, "Refresh adventure saves");
             Theme.Ghost(refreshSaves);
@@ -424,9 +452,15 @@ namespace MTGFabric.UI
             campaignLibraryNotice.rectTransform.offsetMax = new Vector2(-24, 58);
 
             var hostRun = Card(campaignPage, "Host", 0.565f, 1);
-            Ui.Anchor(hostRun, 0.565f, 0.48f, 1, 0.80f);
+            Ui.Anchor(hostRun, 0.565f, 0.48f, 1, 0.83f);
             campaignAbout = CardText(hostRun, "NEW ADVENTURE", " ");
-            campaignDifficultyRow = CardRow(hostRun, 134);
+            var difficultyTitle = Ui.Text(hostRun, "Difficulty", 20, Theme.Text, TextAlignmentOptions.MidlineLeft, "Difficulty");
+            Ui.Anchor(difficultyTitle.rectTransform, 0, 1, 1, 1);
+            difficultyTitle.rectTransform.offsetMin = new Vector2(24, -164);
+            difficultyTitle.rectTransform.offsetMax = new Vector2(-24, -124);
+            Tooltip.Attach(difficultyTitle, Tip("Difficulty", "Starting health for every hero and the number of fights the team can lose. A lost fight gives no reward. Saved runs keep their difficulty."));
+            campaignDifficultyRow = CardRow(hostRun, 174);
+            campaignDifficultyRow.offsetMin = new Vector2(24, -230);
             FillCampaignDifficulty();
             newRun = Ui.Primary(Ui.Button(hostRun, "CREATE RUN", () =>
             {
@@ -460,7 +494,7 @@ namespace MTGFabric.UI
             head.offsetMin = new Vector2(16, -70);
             head.offsetMax = new Vector2(-16, -14);
             Ui.HRow(head, 12, 0, TextAnchor.MiddleLeft);
-            var decksTitle = Ui.Text(head, "DECKS", 30, Theme.Gold, TextAlignmentOptions.MidlineLeft);
+            var decksTitle = Ui.Text(head, "DECKS", 30, Theme.Text, TextAlignmentOptions.MidlineLeft);
             if (Theme.Display != null) decksTitle.font = Theme.Display;
             decksTitle.characterSpacing = 10;
             decksTitle.fontStyle = FontStyles.Bold;
@@ -485,6 +519,10 @@ namespace MTGFabric.UI
             Ui.Size(newDeck, 160);
             emptyDecks = Ui.Text(decksPage, "", 22, Theme.TextDim, TextAlignmentOptions.Center, "Empty deck library");
             Ui.Stretch(emptyDecks.rectTransform, 16, 16, 16, 84);
+            var decksRule = Ui.Panel(decksPage, "Page Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false).rectTransform;
+            Ui.Anchor(decksRule, 0, 1, 1, 1);
+            decksRule.offsetMin = new Vector2(16, -78);
+            decksRule.offsetMax = new Vector2(-16, -77);
             tiles = Ui.ScrollList(decksPage, "Tiles", out deckScroll);
             Ui.Stretch((RectTransform)tiles.parent, 16, 16, 16, 84);
             tiles.parent.GetComponent<Image>().color = Color.clear;
@@ -532,7 +570,7 @@ namespace MTGFabric.UI
         /// <summary>A section heading centred over part of the page (x0-x1).</summary>
         static void CentredHeading(RectTransform page, string text, float y, float x0 = 0, float x1 = 1, bool setup = false)
         {
-            var t = Ui.Text(page, text, setup ? 24 : 17, Theme.Hex("#EBD2A6"), TextAlignmentOptions.Bottom, "Heading");
+            var t = Ui.Text(page, text, setup ? 24 : 17, Theme.Hex("#E6DECB"), TextAlignmentOptions.Bottom, "Heading");
             t.characterSpacing = setup ? 1 : 10;
             Ui.Anchor(t.rectTransform, x0, y, x1, y);
             t.rectTransform.sizeDelta = new Vector2(0, setup ? 32 : 24);
@@ -588,7 +626,7 @@ namespace MTGFabric.UI
             Ui.Size(cell, w + 20, h + 70);
             if (selected) Ui.Glow(Holder(cell, w, h, selected), new Color(0.37f, 0.86f, 0.80f, 0.52f), 12).sprite = Theme.Soft;
             var shadow = Ui.Glow(Holder(cell, w, h, selected), new Color(0, 0, 0, 0.7f), 14, new Vector2(4, -8));
-            var frame = Ui.Round(Ui.Panel(cell, "Frame", new Color(0.1f, 0.12f, 0.16f)));
+            var frame = Ui.Round(Ui.Panel(cell, "Frame", new Color(0.11f, 0.126f, 0.117f)));
             frame.pixelsPerUnitMultiplier = 2.5f;
             var rt = frame.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
@@ -617,7 +655,7 @@ namespace MTGFabric.UI
             // Forge's verdict: development decks and unchecked or illegal decks say so; legal decks need no tag.
             bool dev = DeckLegality.IsDevDeck(file, repoRoot);
             bool? legal = DeckLegality.IsLegal(file);
-            string tag = dev ? "<color=#B8A06A>DEV TEST DECK</color>"
+            string tag = dev ? "<color=#BDB7A8>DEV TEST DECK</color>"
                 : legal == false ? "<color=#F87171>Not legal</color>"
                 : legal == null ? "<color=#8A93A6>Checking with Forge…</color>" : $"<color=#80E3D2>{CommanderBracket.Label(CommanderBracket.Estimate(model).level)}</color>";
             var label = Ui.Text(cell, "<b>" + model.Name + "</b>" + NLS + "<size=13><color=#8A93A6>" + (commander?.Name ?? "no commander") + "</color>"
@@ -730,7 +768,7 @@ namespace MTGFabric.UI
             float ringCenterY = boss ? 55 : 25;
             r.anchoredPosition = new Vector2(0, ringCenterY);
             Ui.Glow(r, new Color(0, 0, 0, 0.6f), 18, new Vector2(0, -6)).sprite = Theme.Dot; // a round shadow
-            var face = Ui.Panel(ring.transform, "Face", new Color(0.1f, 0.12f, 0.16f), false);
+            var face = Ui.Panel(ring.transform, "Face", new Color(0.11f, 0.126f, 0.117f), false);
             face.sprite = Theme.Circle;
             face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             face.rectTransform.sizeDelta = new Vector2(ringSize - 8, ringSize - 8);
@@ -748,8 +786,8 @@ namespace MTGFabric.UI
                     art.uvRect = new Rect(0.19f, 0.445f, 0.62f, 0.445f);
                     art.enabled = true;
                 });
-            var label = Ui.Text(cell, "<b>" + role.ToUpperInvariant() + "</b>" + NLS + "<size=24><color=#F1F3F7>" + (model?.Name ?? "-") + "</color></size>"
-                + (commander != null ? NLS + "<size=21><color=#DCE5EE>" + commander.Name + "</color></size>" : ""),
+            var label = Ui.Text(cell, "<b>" + role.ToUpperInvariant() + "</b>" + NLS + "<size=24><color=#F4EFE3>" + (model?.Name ?? "-") + "</color></size>"
+                + (commander != null ? NLS + "<size=21><color=#D6CEBF>" + commander.Name + "</color></size>" : ""),
                 24, boss ? Theme.Hex("#F87171") : Theme.Gold, TextAlignmentOptions.Top, "Label");
             label.characterSpacing = .5f;
             label.rectTransform.anchorMin = new Vector2(0, 0.5f);
@@ -783,13 +821,24 @@ namespace MTGFabric.UI
             {
                 bool on = (kv.Key == "Play" && (page == audienceHub || page == modeHub || page == playPage || page == campaignPage || page == standardPage)) || (kv.Key == "Decks" && page == decksPage)
                           || (kv.Key == "Settings" && page == settingsPage);
-                // The chooser reserves bright enamel for its primary decisions, while the
-                // active rail keeps its selection trim and selected label.
-                bool playChooser = kv.Key == "Play" && (page == audienceHub || page == modeHub);
-                if (on) Metalwork.Apply(kv.Value, playChooser ? Metalwork.Finish.Steel : Metalwork.Finish.Jade);
-                else kv.Value.GetComponent<Image>().color = Color.clear;
-                kv.Value.GetComponentInChildren<MenuTrim>(true).enabled = on;
-                kv.Value.GetComponentInChildren<TextMeshProUGUI>().color = on ? Theme.Hex("#FFE0A4") : Theme.Hex("#CCD4D6");
+                // STRUCTURE: the current page is a flat jade row with an emerald bar on its left edge (the rail
+                // reads as a list of places, the bar says where you are), not a raised plate.
+                var plate = kv.Value.GetComponent<Image>();
+                plate.sprite = null;
+                plate.color = on ? new Color(0.08f, 0.3f, 0.21f, 0.55f) : Color.clear;
+                var bar = kv.Value.transform.Find("Current Bar");
+                if (bar == null)
+                {
+                    var img = Ui.Panel(kv.Value.transform, "Current Bar", Theme.Gold, false);
+                    Ui.Anchor(img.rectTransform, 0, 0, 0, 1);
+                    img.rectTransform.sizeDelta = new Vector2(4, 0);
+                    img.rectTransform.anchoredPosition = new Vector2(2, 0);
+                    img.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                    bar = img.transform;
+                }
+                bar.gameObject.SetActive(on);
+                kv.Value.GetComponentInChildren<MenuTrim>(true).enabled = false; // the bar is the cue now
+                kv.Value.GetComponentInChildren<TextMeshProUGUI>().color = on ? Theme.Hex("#F4EFE3") : Theme.Hex("#CCD4D6");
             }
             if (page == decksPage) RedrawTiles();
             if (page == settingsPage) settings.Redraw();
@@ -824,7 +873,7 @@ namespace MTGFabric.UI
                     rt.anchorMin = rt.anchorMax = new Vector2(1, 1);
                     rt.sizeDelta = new Vector2(30, 30);
                     rt.anchoredPosition = new Vector2(-20, -20);
-                    var bin = Ui.Panel(del.transform, "Trash", new Color(0.85f, 0.87f, 0.9f), false);
+                    var bin = Ui.Panel(del.transform, "Trash", new Color(0.902f, 0.867f, 0.807f), false);
                     bin.sprite = Theme.Trash;
                     bin.preserveAspect = true;
                     Ui.Stretch(bin.rectTransform, 6, 6, 6, 6);
@@ -958,7 +1007,7 @@ namespace MTGFabric.UI
             bg.sprite = Metalwork.Plate(Metalwork.Finish.Iron);
             bg.type = Image.Type.Sliced;
             bg.pixelsPerUnitMultiplier = 1.5f;
-            bg.color = new Color(.67f, .7f, .76f);
+            bg.color = new Color(0.726f, 0.698f, 0.649f);
             input.textComponent.color = Theme.Text;
             ph.color = new Color(Theme.TextDim.r, Theme.TextDim.g, Theme.TextDim.b, 0.7f);
             ph.fontStyle = FontStyles.Italic;
@@ -1003,14 +1052,13 @@ namespace MTGFabric.UI
         void Redraw()
         {
             if (opponents == null) return;
-            // Behind everything: your deck's commander (the one you last played).
+            // Behind everything: the eclipse hall (ECLIPSE); without it, your deck's commander as before.
             var mine = myDeck == null ? null : Model(myDeck).Commanders.FirstOrDefault();
-            backdrop.enabled = false;
-            if (mine != null)
+            if (mine != null && useCommanderArt)
                 CardImages.Instance.Get(mine.Name, mine.Printing, tex =>
                 {
                     backdrop.texture = tex;
-                    backdrop.color = new Color(0.55f, 0.55f, 0.6f);
+                    backdrop.color = new Color(0.578f, 0.556f, 0.517f);
                     backdrop.enabled = true;
                 });
 
@@ -1031,9 +1079,11 @@ namespace MTGFabric.UI
                 PlayerPrefs.SetString("MyDeck", d);
                 Redraw();
             }));
-            var versus = Ui.Text(opponents, "VS", 32, Theme.Gold, TextAlignmentOptions.Center);
+            var badge = Ui.Panel(opponents, "Versus", Theme.Glass, false);
+            Ui.Size(badge, 72, 64, 0, 0);
+            var versus = Ui.Text(badge.transform, "VS", 30, Theme.Gold, TextAlignmentOptions.Center);
             if (Theme.Display != null) versus.font = Theme.Display;
-            Ui.Size(versus, 68, 64, 0, 0);
+            Ui.Stretch(versus.rectTransform);
             for (int i = 0; i < aiDecks.Count; i++)
             {
                 int index = i;
@@ -1195,7 +1245,7 @@ namespace MTGFabric.UI
         void DeckPicker(string title, string current, string go, Action<string> chosen)
         {
             if (deckChooser != null) UnityEngine.Object.Destroy(deckChooser.gameObject);
-            var dim = Ui.Panel(root, "Deck chooser", new Color(0.01f, 0.015f, 0.02f, 0.94f));
+            var dim = Ui.Panel(root, "Deck chooser", new Color(0.01f, 0.013f, 0.012f, 0.94f));
             deckChooser = Ui.Stretch(dim.rectTransform);
             Juice.Appear(deckChooser.gameObject, 0.97f);
             var sheet = PopupSurface.Style(Ui.Panel(deckChooser, "Deck gallery", Theme.Panel, false)).rectTransform;
@@ -1369,17 +1419,17 @@ namespace MTGFabric.UI
             bool resumable = checkpoint.Availability == Campaign.RunCheckpointAvailability.Resumable;
             string title = checkpoint.IsLegacy ? "Legacy adventure" : $"Adventure {checkpoint.Id.Substring(0, 8).ToUpperInvariant()}";
             var row = Ui.Round(Ui.Panel(campaignSaveList, "Adventure " + checkpoint.Id, Theme.Panel)).rectTransform;
-            Ui.Size(row, -1, 126);
+            Ui.Size(row, -1, 142);
             SaveLine(row, title, 21, Theme.Gold, 0.72f, 0.95f);
             string detail = checkpoint.Availability == Campaign.RunCheckpointAvailability.Unavailable
                 ? CheckpointProblem(checkpoint.Problem)
                 : $"Act {checkpoint.Act} · {checkpoint.Floor} cleared · {checkpoint.Difficulty ?? "Original difficulty"} · {CheckpointStage(checkpoint)}";
-            SaveLine(row, detail, 16, Theme.Text, 0.44f, 0.71f);
+            SaveLine(row, detail, 18, Theme.Text, 0.44f, 0.71f);
             if (checkpoint.Party.Count > 0)
                 SaveLine(row, string.Join(", ", checkpoint.Party.Select(hero => hero.Name + (hero.IsAi ? " (AI)" : ""))),
-                    16, Theme.TextDim, 0.25f, 0.45f);
+                    18, Theme.TextDim, 0.25f, 0.45f);
             if (checkpoint.LastWriteUtc.HasValue)
-                SaveLine(row, $"Last saved {checkpoint.LastWriteUtc.Value.ToLocalTime():g}", 14, Theme.TextDim, 0.05f, 0.25f);
+                SaveLine(row, $"Last saved {checkpoint.LastWriteUtc.Value.ToLocalTime():g}", 16, Theme.TextDim, 0.05f, 0.25f);
 
             string action = resumable ? "Resume" : checkpoint.Availability == Campaign.RunCheckpointAvailability.Completed ? "Completed" : "Unavailable";
             var button = Ui.Button(row, action, () =>
@@ -1472,9 +1522,9 @@ namespace MTGFabric.UI
         {
             bool selected = board == file;
             var b = Ui.Button(boardList, "", () => { board = file; DrawBoards(); }, 16, "Board " + name);
-            b.GetComponent<Image>().color = selected ? new Color(0.36f, 0.27f, 0.1f, 0.95f) : new Color(0.08f, 0.1f, 0.13f, 0.6f);
+            b.GetComponent<Image>().color = selected ? new Color(0.08f, 0.3f, 0.21f, 0.95f) : new Color(0.09f, 0.103f, 0.096f, 0.6f);
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            t.text = "<b>" + name + "</b>" + (string.IsNullOrEmpty(about) ? "" : "\n<size=14><color=#9AA3B5>" + about + "</color></size>");
+            t.text = "<b>" + name + "</b>" + (string.IsNullOrEmpty(about) ? "" : "\n<size=14><color=#A9A297>" + about + "</color></size>");
             t.color = selected ? Theme.Gold : Theme.Text;
             t.alignment = TextAlignmentOptions.MidlineLeft;
             t.rectTransform.offsetMin = new Vector2(16, 0);
@@ -1526,7 +1576,7 @@ namespace MTGFabric.UI
         // ---- Play page pieces ----
 
         /// <summary>Tooltip text: a bold name, then one short line on what it does.</summary>
-        static string Tip(string title, string body) => "<b>" + title + "</b>\n<color=#C9CED8>" + body + "</color>";
+        static string Tip(string title, string body) => "<b>" + title + "</b>\n<color=#D6CEBF>" + body + "</color>";
 
         /// <summary>What a difficulty actually changes: the boss emblems it starts with.</summary>
         static string TipDifficulty(string level)
@@ -1538,26 +1588,28 @@ namespace MTGFabric.UI
         }
 
         /// <summary>The page's main button, bottom right.</summary>
-        static void BigButton(Button b, bool ornaments = true)
+        static void BigButton(Button b)
         {
             var rt = (RectTransform)b.transform;
+            var bar = Ui.Panel(rt.parent, "Action Bar", new Color(Theme.Panel.r, Theme.Panel.g, Theme.Panel.b, 0.9f), false).rectTransform;
+            Ui.Anchor(bar, 0, 0, 1, 0);
+            bar.offsetMin = new Vector2(0, 28);
+            bar.offsetMax = new Vector2(0, 136);
+            var rule = Ui.Panel(bar, "Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.5f), false).rectTransform;
+            Ui.Anchor(rule, 0, 1, 1, 1);
+            rule.sizeDelta = new Vector2(0, 1);
+            bar.SetAsFirstSibling();
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0);
-            rt.sizeDelta = new Vector2(300, 84);
-            if (ornaments) MenuTrim.Add(rt, MenuTrim.Style.Action);
-            else Ui.Stretch(b.GetComponentInChildren<TextMeshProUGUI>().rectTransform, 24, 2, 24, 2);
-            rt.anchoredPosition = new Vector2(0, 40);
+            rt.sizeDelta = new Vector2(300, 76);
+            rt.anchoredPosition = new Vector2(-16, 44);
             b.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
-            Ui.Glow(rt, new Color(0, 0, 0, 0.6f), 16, new Vector2(0, -6));
         }
 
-        /// <summary>A dark glass card (host / join) across part of the lower page; its button names it.</summary>
         /// <summary>New run's difficulty (saved): each hero's starting health. A resumed run keeps its own.</summary>
         void FillCampaignDifficulty()
         {
             Ui.Clear(campaignDifficultyRow);
             string current = PlayerPrefs.GetString("CampaignDifficulty", "Medium");
-            RowLabel(campaignDifficultyRow, "Difficulty", Tip("Difficulty", "Starting health for every hero, and lives: fights the team can lose " +
-                "(a lost fight gives no reward). Resuming keeps the run's own."));
             foreach (string d in Campaign.CampaignRules.Difficulties)
             {
                 string level = d;
@@ -1618,7 +1670,7 @@ namespace MTGFabric.UI
         /// <summary>A card's heading (and an optional line under it), top left inside it.</summary>
         static TextMeshProUGUI CardText(RectTransform card, string title, string about)
         {
-            var t = Ui.Text(card, title, 22, Theme.Hex("#F6DAA5"), TextAlignmentOptions.TopLeft, "Title");
+            var t = Ui.Text(card, title, 22, Theme.Hex("#EDE6D3"), TextAlignmentOptions.TopLeft, "Title");
             t.characterSpacing = 6;
             Ui.Anchor(t.rectTransform, 0, 1, 1, 1);
             t.rectTransform.offsetMin = new Vector2(24, -50);
@@ -1646,10 +1698,9 @@ namespace MTGFabric.UI
         {
             var rt = (RectTransform)b.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0);
-            rt.sizeDelta = new Vector2(220, 64);
-            MenuTrim.Add(rt, MenuTrim.Style.Action);
+            rt.sizeDelta = new Vector2(260, 64);
             rt.anchoredPosition = new Vector2(-24, 24);
-            b.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 12;
+            b.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 8;
         }
     }
 }

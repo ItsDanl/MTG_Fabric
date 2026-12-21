@@ -70,7 +70,7 @@ namespace MTGFabric.Tests
             foreach (var span in spans)
                 Assert.That(span.right - span.left, Is.EqualTo(spans[0].right - spans[0].left).Within(1f));
             for (int i = 1; i < spans.Length; i++)
-                Assert.That(spans[i].left, Is.GreaterThanOrEqualTo(spans[i - 1].right));
+                Assert.That(spans[i].left, Is.GreaterThanOrEqualTo(spans[i - 1].right - 0.01f), "mats may touch, never overlap (allowing float rounding)");
         }
     }
 }

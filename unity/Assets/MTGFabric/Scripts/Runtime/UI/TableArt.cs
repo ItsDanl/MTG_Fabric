@@ -163,8 +163,9 @@ namespace MTGFabric.UI
             {
                 if (cardBack != null) return cardBack;
                 const int w = 252, h = 352, radius = 14;
-                Color border = Theme.Hex("#0E0A07"), fieldIn = Theme.Hex("#5A3A1E"), fieldOut = Theme.Hex("#241508");
-                Color gold = Theme.Hex("#D9A54A"), goldDark = Theme.Hex("#7A5222");
+                // ECLIPSE: obsidian and jade (a chosen or custom sleeve still replaces it).
+                Color border = Theme.Hex("#070908"), fieldIn = Theme.Hex("#1F3A30"), fieldOut = Theme.Hex("#0B1512");
+                Color gold = Theme.Hex("#8FD9B5"), goldDark = Theme.Hex("#2C5E4A");
                 var tex = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
                 var px = new Color32[w * h];
                 var box = new Vector4(0.5f, 0.5f, w - 0.5f, h - 0.5f);

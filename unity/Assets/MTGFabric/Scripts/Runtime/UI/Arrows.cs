@@ -86,7 +86,7 @@ namespace MTGFabric.UI
             ClearDrag();
             RectTransformUtility.ScreenPointToLocalPointInRectangle(dragLayer, screenPoint, cam, out var local);
             pointer.anchoredPosition = local;
-            Draw(from, pointer, new Color(1f, 0.85f, 0.3f, 0.95f), dragLayer, "pointer");
+            Draw(from, pointer, new Color(0.36f, 0.9f, 0.6f, 0.95f), dragLayer, "pointer");
         }
 
         public void ClearDrag() { if (dragLayer) Hide("pointer"); }
@@ -98,7 +98,13 @@ namespace MTGFabric.UI
         /// </summary>
         /// <paramref name="delay"/>: a new arrow waits this long before growing out (e.g. until the spell has
         /// arrived in the spotlight, so cause comes before effect).
-        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false, float delay = 0, string id = null, Vector2 headShift = default, bool portrait = false, bool dashed = false)
+        public void StackLink(RectTransform from, RectTransform to, RectTransform rail, Color color, float delay)
+        {
+            if (from == null || to == null || !rail.gameObject.activeInHierarchy) return;
+            Draw(from, to, color, delay: delay, rail: rail);
+        }
+
+        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false, float delay = 0, string id = null, Vector2 headShift = default, bool portrait = false, bool dashed = false, RectTransform rail = null)
         {
             if (from == null || to == null) return;
             // By what it means (attacker > defender) when the caller says so: widgets can be rebuilt between states.
@@ -107,7 +113,7 @@ namespace MTGFabric.UI
             if (!born.TryGetValue(key, out float t)) { born[key] = t = Anim.Now + delay; lastDrawn[key] = Anim.Now; }
             pendingBorn = t;
             pendingShift = headShift;
-            Draw(from, to, color, layer, key, bend, flow, portrait, dashed);
+            Draw(from, to, color, layer, key, bend, flow, portrait, dashed, rail);
             pendingBorn = -1;
             pendingShift = Vector2.zero;
         }
@@ -135,13 +141,22 @@ namespace MTGFabric.UI
             return pill.rectTransform;
         }
 
-        void Draw(RectTransform from, RectTransform to, Color color, RectTransform layer, string key, float bend = 0.16f, bool flow = false, bool portrait = false, bool dashed = false)
+        void Draw(RectTransform from, RectTransform to, Color color, RectTransform layer, string key, float bend = 0.16f, bool flow = false, bool portrait = false, bool dashed = false, RectTransform rail = null)
         {
             if (from == null || to == null) return;
             Vector2 a = layer.InverseTransformPoint(from.TransformPoint(from.rect.center));
             Vector2 b = layer.InverseTransformPoint(to.TransformPoint(to.rect.center));
             if ((b - a).magnitude < 30) return;
-            // Work in the target's own axes so tapped cards, scaled UI and portrait rings land on
+            if (rail != null)
+            {
+                // Join stack objects in the left gutter. Never cross another entry's text.
+                float edge = layer.InverseTransformPoint(rail.TransformPoint(rail.rect.min)).x;
+                a.x = b.x = edge + 2;
+                float dy = b.y - a.y;
+                if (Mathf.Abs(dy) < 1) return;
+                bend = 20 / dy;
+            }
+            else // Work in the target's own axes so tapped cards, scaled UI and portrait rings land on
             // their real visible edge. Zero-area pointer anchors are intentionally unchanged.
             if (useOrreryTracers && to.rect.width > 1 && to.rect.height > 1)
             {
@@ -169,10 +184,11 @@ namespace MTGFabric.UI
             }
             // The tracer has a narrow dark underlay for separation; legacy modes keep their existing glow.
             ribbons.TryGetValue(key, out var previous);
-            var glow = Ribbon(previous.glow, layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), 18, 46, bend, false);
-            var line = Ribbon(previous.line, layer, a, b, color, 6, 18, bend, flow);
+            var glow = Ribbon(previous.glow, layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), rail ? 4 : 18, rail ? 6 : 46, bend, false);
+            var line = Ribbon(previous.line, layer, a, b, color, rail ? 2 : 6, rail ? 4 : 18, bend, flow);
             glow.Dashed = line.Dashed = dashed;
             Paint(glow, line);
+            if (rail) glow.Tracer = line.Tracer = ArrowGraphic.TracerPass.Off;
             ribbons[key] = (glow, line);
             glow.Born = line.Born = pendingBorn;
         }

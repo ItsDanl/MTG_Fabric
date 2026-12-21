@@ -35,6 +35,9 @@ namespace MTGFabric.UI
             return view;
         }
 
+        /// <summary>Where the table's decision column sits (TableScreen's rail): width and the action dock's top.</summary>
+        public const float DockWidth = 288, DockBottom = 26;
+
         // A transparent input shield prevents accidental game actions. The log has its own layer.
         // Keep the footer outside the scroll view so even long rules never push the choices away.
         public static RectTransform Question(RectTransform root, string title, string detail, string commander = null,
@@ -44,9 +47,89 @@ namespace MTGFabric.UI
             return PopupQuestionSheet.Create(root, Clean(title), Clean(detail), commander, addArt);
         }
 
+        // DECISION COLUMN (structural pass): a short Forge question (two or three answers) docks in the table's
+        // right rail over the action dock, exactly where the table's own questions and instructions sit: one place
+        // to read and answer, flat, left aligned, the answers stacked full width (long labels stay whole). The text
+        // scrolls inside its own block so the answers never move.
+        public static RectTransform DockQuestion(RectTransform root, string title, string detail)
+        {
+            root.GetComponent<Image>().color = Color.clear;
+            var panel = Ui.Panel(root, "Question", new Color(Theme.Panel.r, Theme.Panel.g, Theme.Panel.b, 1f)).rectTransform;
+            panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1, 0);
+            float width = DockWidth;
+            var body = Ui.ScrollList(panel, "Question text", out var scroll);
+            body.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
+            var kind = Ui.Text(body, "YOUR DECISION", 12, Theme.Gold, TextAlignmentOptions.Left, "Kind");
+            kind.characterSpacing = 5;
+            kind.fontStyle = FontStyles.Bold;
+            var heading = Ui.Text(body, Icons.Symbols(Clean(title)), 21, Color.white, TextAlignmentOptions.Left);
+            heading.fontStyle = FontStyles.Bold;
+            float height = 22 + heading.GetPreferredValues(heading.text, width - 28, 0).y;
+            if (!string.IsNullOrWhiteSpace(detail))
+            {
+                var rules = Ui.Text(body, Icons.Symbols(Clean(detail)), 16, Theme.TextDim, TextAlignmentOptions.Left);
+                height += rules.GetPreferredValues(rules.text, width - 28, 0).y + 8;
+            }
+            float textLimit = Mathf.Max(120, root.rect.height - DockBottom - 120 - 3 * 56 - 40);
+            float textHeight = Mathf.Min(height, textLimit);
+            var row = Ui.Rect(panel, "Choices");
+            Ui.Anchor(row, 0, 0, 1, 0);
+            row.offsetMin = new Vector2(14, 14);
+            var v = Ui.VCol(row, 8, 0);
+            v.childForceExpandHeight = false;
+            v.childControlHeight = true;
+            // Three answers at most: room for each, stacked.
+            row.offsetMax = new Vector2(-14, 14 + 3 * 60);
+            panel.sizeDelta = new Vector2(width, textHeight + 28 + 3 * 60 + 14);
+            Ui.Stretch(scroll.viewport, 14, 3 * 60 + 28, 14, 14);
+            if (height > textLimit)
+            {
+                var marker = Ui.Panel(panel, "Scroll position", Theme.Accent, false).rectTransform;
+                marker.anchorMin = marker.anchorMax = new Vector2(1, 1);
+                marker.pivot = new Vector2(1, 1);
+                marker.sizeDelta = new Vector2(3, Mathf.Max(18, textLimit * textLimit / height));
+                void Track(float position) => marker.anchoredPosition = new Vector2(-4, -14 - (1 - Mathf.Clamp01(position)) * (textLimit - marker.sizeDelta.y));
+                Track(1);
+                scroll.onValueChanged.AddListener(p => Track(p.y));
+            }
+            var line = Ui.Panel(panel, "Accent", Tokens.Main(UiState.Priority), false).rectTransform;
+            Ui.Anchor(line, 0, 1, 1, 1);
+            line.sizeDelta = new Vector2(0, 2);
+            line.anchoredPosition = new Vector2(0, -1);
+            panel.anchoredPosition = new Vector2(-12, DockBottom);
+            row.gameObject.AddComponent<FitQuestion>().panel = panel;
+            return row;
+        }
+
+        /// <summary>Shrinks the docked question to the answers it really has (two leave a gap otherwise).</summary>
+        sealed class FitQuestion : MonoBehaviour
+        {
+            public RectTransform panel;
+            bool done;
+            void LateUpdate()
+            {
+                if (done || panel == null) return;
+                done = true;
+                int n = 0;
+                foreach (Transform c in transform) if (c.gameObject.activeSelf) n++;
+                float spare = (3 - Mathf.Clamp(n, 1, 3)) * 60;
+                if (spare <= 0) return;
+                var rt = (RectTransform)transform;
+                rt.offsetMax -= new Vector2(0, spare);
+                panel.sizeDelta -= new Vector2(0, spare);
+                var view = panel.GetComponentInChildren<ScrollRect>()?.viewport;
+                if (view != null) view.offsetMin -= new Vector2(0, spare);
+            }
+        }
+
         public static void Answer(Button button, bool primary)
         {
-            PopupSurface.Action(button, primary);
+            if (button.GetComponentInParent<FitQuestion>() != null)
+            {
+                Ui.TableAction(button, primary);
+                Ui.Size(button, -1, 52, 1, 0);
+            }
+            else PopupSurface.Action(button, primary);
             var label = button.GetComponentInChildren<TextMeshProUGUI>();
             Ui.Stretch(label.rectTransform, 16, 7, 16, 7);
             if (label.richText && label.text.Length > 24) Tooltip.Attach(button.GetComponent<Image>(), label.text);
@@ -310,7 +393,7 @@ namespace MTGFabric.UI
             track.rectTransform.anchorMin = track.rectTransform.anchorMax = track.rectTransform.pivot = new Vector2(1, 0.5f);
             track.rectTransform.sizeDelta = new Vector2(46, 24);
             track.rectTransform.anchoredPosition = new Vector2(-18, 0);
-            var knob = Ui.Panel(track.transform, "Knob", on ? Theme.Hex("#2A1606") : Theme.Text, false);
+            var knob = Ui.Panel(track.transform, "Knob", on ? Theme.Hex("#06120D") : Theme.Text, false);
             knob.sprite = Theme.Circle;
             knob.rectTransform.anchorMin = knob.rectTransform.anchorMax = knob.rectTransform.pivot = new Vector2(on ? 1 : 0, 0.5f);
             knob.rectTransform.sizeDelta = new Vector2(18, 18);
@@ -322,7 +405,7 @@ namespace MTGFabric.UI
         public static RectTransform Footer(RectTransform col)
         {
             var row = Ui.Rect(col, "Footer");
-            Ui.HRow(row, 16, 4, TextAnchor.MiddleCenter);
+            Ui.HRow(row, 16, 4, TextAnchor.MiddleRight);
             Ui.Size(row, -1, 76, -1, 0); // fixed height: no share of leftover space
             return row;
         }

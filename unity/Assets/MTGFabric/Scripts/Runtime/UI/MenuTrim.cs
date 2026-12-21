@@ -9,8 +9,8 @@ namespace MTGFabric.UI
     {
         public enum Style { Seal, Frame, Action, Rule, Current }
         Style style;
-        static readonly Color Bronze = Theme.Hex("#906B43");
-        static readonly Color Light = Theme.Hex("#FFE1A1");
+        static readonly Color Bronze = Theme.Hex("#3D7A62");
+        static readonly Color Light = Theme.Hex("#F4EFE3");
         static readonly Color Jade = Theme.Hex("#83E7D5");
 
         public static MenuTrim Add(Transform parent, Style kind)

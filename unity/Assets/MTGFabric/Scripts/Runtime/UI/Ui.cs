@@ -9,17 +9,18 @@ namespace MTGFabric.UI
     /// <summary>Colours and sizes shared by every screen (one visual language, see docs/design/ui-ux-decisions.md).</summary>
     public static class Theme
     {
-        // Astral Table (M1.2, docs/design/DESIGN_SYSTEM.md): obsidian and blue-black surfaces, so card art carries the colour.
-        public static readonly Color Background = Hex("#0B111B");
-        public static readonly Color Panel = Hex("#141E2B");
-        public static readonly Color PanelLight = Hex("#202D40");   // raised: dialogs, inspectors
-        public static readonly Color PanelActive = Hex("#29384A");
-        public static readonly Color AllyPanel = Hex("#172633");
-        public static readonly Color Text = Hex("#F0F3F8");
-        public static readonly Color TextDim = Hex("#B0BDCE");
-        /// <summary>Antique gold: the one accent, for the active player and the main action. Dark text on it (<see cref="OnGold"/>).</summary>
-        public static readonly Color Accent = Hex("#EAC46E");
-        public static readonly Color OnGold = Hex("#0B111B");
+        // ECLIPSE (approved 2026-12-21, docs/ui_review/eclipse): obsidian and graphite surfaces with a faint jade cast,
+        // ivory type, one emerald accent. Card art and the gameplay state colours (Tokens) carry the other colour.
+        public static readonly Color Background = Hex("#0A0D0C");
+        public static readonly Color Panel = Hex("#131816");
+        public static readonly Color PanelLight = Hex("#1C2421");   // raised: dialogs, inspectors
+        public static readonly Color PanelActive = Hex("#26332E");
+        public static readonly Color AllyPanel = Hex("#152420");
+        public static readonly Color Text = Hex("#F4EFE3");
+        public static readonly Color TextDim = Hex("#BDB7A8");
+        /// <summary>Emerald: the one accent, for focus and the main action. Dark text on it (<see cref="OnGold"/>).</summary>
+        public static readonly Color Accent = Hex("#6FDCA8");
+        public static readonly Color OnGold = Hex("#06120D");
 
         // Gameplay state colours live in Tokens (one meaning, one place); these two names stay for existing callers.
         public static Color AutoTap => Tokens.Main(UiState.AutoTap);
@@ -66,11 +67,11 @@ namespace MTGFabric.UI
             return asset;
         }
 
-        // Warm metal for the main action and the active player (the one accent colour of the table).
-        public static readonly Color Gold = Hex("#EAC46E");
-        public static readonly Color GoldDeep = Hex("#8A5420");
-        public static readonly Color Steel = Hex("#3A4452");
-        public static readonly Color Glass = new Color(0.04f, 0.09f, 0.14f, 0.94f);
+        // The accent (kept under its old name for its many callers): ECLIPSE emerald, with deep jade and graphite.
+        public static readonly Color Gold = Hex("#6FDCA8");
+        public static readonly Color GoldDeep = Hex("#1F5E45");
+        public static readonly Color Steel = Hex("#3B4441");
+        public static readonly Color Glass = new Color(0.035f, 0.05f, 0.045f, 0.94f);
 
         /// <summary>A quiet secondary button: dark glass with a hairline edge.</summary>
         public static void Ghost(Button b)
@@ -88,7 +89,7 @@ namespace MTGFabric.UI
             if (tableSurface != null) return tableSurface;
             const int w = 512, h = 288;
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false) { wrapMode = TextureWrapMode.Clamp };
-            Color centre = Hex("#1D2A3C"), mid = Hex("#121B27"), edge = Hex("#06080D");
+            Color centre = Hex("#1E2725"), mid = Hex("#131917"), edge = Hex("#060807");
             var rng = new System.Random(7);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -125,7 +126,7 @@ namespace MTGFabric.UI
             playmatZones = zones;
 
             // Astral Table: blue-black mat, zones a touch lighter toward their centre (was slate teal).
-            Color bgCentre = Hex("#111A27"), bgEdge = Hex("#05070B"), zoneEdge = Hex("#152133"), zoneCentre = Hex("#22324A");
+            Color bgCentre = Hex("#141B19"), bgEdge = Hex("#050706"), zoneEdge = Hex("#17211E"), zoneCentre = Hex("#22302B");
             Color gold = Gold;
             float margin = w * 0.012f, radius = h * 0.045f;
             // Play areas in pixels (y up): x0, y0, x1, y1.
@@ -179,7 +180,7 @@ namespace MTGFabric.UI
                     // The seam: a soft astral-blue glow and a thin gold line fading toward the sides.
                     float sd = Mathf.Abs(y - seamPx);
                     float glow = Mathf.Exp(-(sd / (h * 0.03f)) * (sd / (h * 0.03f)));
-                    c = Color.Lerp(c, Hex("#2E4A73"), glow * 0.22f);
+                    c = Color.Lerp(c, Hex("#2E6B55"), glow * 0.22f);
                     float fade = Mathf.Pow(Mathf.Clamp01(1 - Mathf.Abs(dx)), 0.6f);
                     if (sd < 1.4f) c = Color.Lerp(c, gold, (1 - sd / 1.4f) * 0.5f * fade);
 
@@ -205,7 +206,8 @@ namespace MTGFabric.UI
         }
 
         /// <summary>White rounded rectangle (radius 12), 9-sliced: tint it for panels and buttons.</summary>
-        public static Sprite Rounded => rounded != null ? rounded : rounded = Shape(48, 12, 1.2f, (x, y) => Color.white);
+        /// <summary>ECLIPSE (flat, precise): panels keep a small crisp 4 px corner instead of a soft 12 px round.</summary>
+        public static Sprite Rounded => rounded != null ? rounded : rounded = Shape(48, 4, 1f, (x, y) => Color.white);
 
         /// <summary>Soft blurred rectangle, 9-sliced: tinted black it is a drop shadow, tinted bright it is a glow.</summary>
         public static Sprite Soft => soft != null ? soft : soft = Shape(64, 24, 24f, (x, y) => Color.white);
@@ -248,11 +250,67 @@ namespace MTGFabric.UI
 
         static Sprite vignette, ornateFrame, flourish;
 
-        /// <summary>Kenney's knotted-corner frame (CC0, Resources/UI): white, 9-sliced (corners 32 px); tint it.</summary>
-        public static Sprite OrnateFrame => ornateFrame != null ? ornateFrame : ornateFrame = RawSprite("UI/frame-ornate", 32);
+        /// <summary>
+        /// ECLIPSE frame (generated, replaces the knotted Kenney frame): a fine double hairline with chamfered,
+        /// faceted corners and a small diamond on each; white, 96 px, 9-sliced at 32 px; tint it.
+        /// </summary>
+        public static Sprite OrnateFrame => ornateFrame != null ? ornateFrame : ornateFrame = EclipseFrame();
 
-        /// <summary>Kenney's fading divider with a knot at its right end (CC0): flourishes beside titles.</summary>
-        public static Sprite Flourish => flourish != null ? flourish : flourish = RawSprite("UI/divider-flourish", 0);
+        /// <summary>
+        /// ECLIPSE divider (generated, replaces the knotted flourish): a hairline fading in from the left to a small
+        /// eclipse (a ring round a dark disc, with an orbit through it) at its right end. White, 192 x 36; tint it.
+        /// </summary>
+        public static Sprite Flourish => flourish != null ? flourish : flourish = EclipseDivider();
+
+        static float Line(float d, float width) => Mathf.Clamp01(width / 2 + 0.6f - Mathf.Abs(d));
+
+        static Sprite EclipseDivider()
+        {
+            const int w = 192, h = 36;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            Vector2 sun = new Vector2(w - 19, h / 2f);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float a = 0;
+                    var p = new Vector2(x + .5f, y + .5f);
+                    float r = Vector2.Distance(p, sun);
+                    // The hairline, fading in from the left, stopping short of the eclipse.
+                    if (x < sun.x - 15) a = Mathf.Max(a, Line(p.y - h / 2f, 1.2f) * Mathf.SmoothStep(0, 1, x / (w * .7f)));
+                    a = Mathf.Max(a, Line(r - 9.5f, 1.6f));                       // the corona ring
+                    a = Mathf.Max(a, Mathf.Clamp01(6.2f - r) * .35f);             // the dark disc, faintly filled
+                    // An orbit: a flat ellipse through the eclipse.
+                    float ex = (p.x - sun.x) / 17f, ey = (p.y - sun.y) / 5f;
+                    a = Mathf.Max(a, Line((Mathf.Sqrt(ex * ex + ey * ey) - 1) * 5f, 1f) * .8f);
+                    px[y * w + x] = new Color(1, 1, 1, a);
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite EclipseFrame()
+        {
+            const int n = 96, chamfer = 14;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = Mathf.Min(x, n - 1 - x) + .5f, dy = Mathf.Min(y, n - 1 - y) + .5f;
+                    // Distance inward from a box with chamfered corners.
+                    float d = Mathf.Min(Mathf.Min(dx, dy), (dx + dy - chamfer) * .7071f);
+                    float a = Mathf.Max(Line(d - 3, 1.4f), Line(d - 7, .9f) * .55f);
+                    // A small faceted diamond on each corner's chamfer.
+                    float cx = Mathf.Abs(dx - 9), cy = Mathf.Abs(dy - 9);
+                    if (cx + cy < 4.2f) a = Mathf.Max(a, Mathf.Clamp01(4.2f - (cx + cy)));
+                    px[y * n + x] = new Color(1, 1, 1, a);
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, Vector4.one * 32);
+        }
 
         /// <summary>
         /// A PNG kept as raw bytes in Resources (so no import settings can blur or compress it) made into a sprite
@@ -400,11 +458,11 @@ namespace MTGFabric.UI
 
         public static Button Button(Transform parent, string label, UnityAction onClick, float fontSize = 18, string name = null)
         {
-            var img = Panel(parent, name ?? ("Button " + label), new Color(0.12f, 0.22f, 0.30f, 0.97f));
+            var img = Panel(parent, name ?? ("Button " + label), new Color(0.12f, 0.16f, 0.15f, 0.97f));
             Round(img);
             var b = img.gameObject.AddComponent<Button>();
             var colors = b.colors;
-            colors.highlightedColor = new Color(1.15f, 1.4f, 1.4f);
+            colors.highlightedColor = new Color(1.25f, 1.45f, 1.35f);
             colors.fadeDuration = 0.09f;
             colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
             colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.5f);
@@ -448,15 +506,10 @@ namespace MTGFabric.UI
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null)
             {
-                // Warm white on enamel, lifted by a soft dark underlay.
-                t.color = Theme.Hex("#FFF4E0");
+                // Ivory on flat emerald: no underlay (flat type on a flat plate).
+                t.color = Theme.Hex("#F4EFE3");
                 t.fontStyle = FontStyles.Bold;
                 if (Theme.Display != null) t.font = Theme.Display;
-                var m = t.fontMaterial;
-                m.EnableKeyword(ShaderUtilities.Keyword_Underlay);
-                m.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.2f, 0.08f, 0, 0.85f));
-                m.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.6f);
-                m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.4f);
             }
             return b;
         }
@@ -476,19 +529,15 @@ namespace MTGFabric.UI
                 t.fontStyle = primary ? FontStyles.Bold : FontStyles.Normal;
                 if (primary && Theme.Display != null) t.font = Theme.Display;
                 t.characterSpacing = primary ? 3 : 1;
-                // Engraved: dark type gets a faint light edge below it; light type a soft dark one.
-                var m = t.fontMaterial;
-                m.EnableKeyword(ShaderUtilities.Keyword_Underlay);
-                m.SetColor(ShaderUtilities.ID_UnderlayColor, primary ? new Color(1f, 0.95f, 0.8f, 0.45f) : new Color(0, 0, 0, 0.7f));
-                m.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.5f);
-                m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, primary ? 0.15f : 0.35f);
+                // Flat: no engraved underlay; a material that had one (a relabelled button) drops it.
+                t.fontMaterial.DisableKeyword(ShaderUtilities.Keyword_Underlay);
             }
             return b;
         }
 
         /// <summary>A soft shadow (black) or glow (colour) behind <paramref name="target"/>, as its previous sibling.</summary>
         /// <summary>
-        /// A gold ornamental frame (knotted corners) just outside a panel's edge. Draws over the panel's edge, never
+        /// An ornamental frame (ECLIPSE: faceted chamfered corners, emerald) just outside a panel's edge. Draws over the panel's edge, never
         /// takes clicks or a layout slot. <paramref name="corner"/> = how big the corner knots are drawn.
         /// </summary>
         public static Image Ornament(RectTransform panel, float corner = 24, float alpha = 0.8f, float outset = 5)
@@ -505,7 +554,7 @@ namespace MTGFabric.UI
             return img;
         }
 
-        /// <summary>Gold flourishes either side of a centred title; they follow its text and hide if there's no room.</summary>
+        /// <summary>Eclipse dividers either side of a centred title; they follow its text and hide if there's no room.</summary>
         public static void Flourishes(TextMeshProUGUI title, float length = 140, float gap = 22, float alpha = 0.75f)
         {
             if (Theme.Flourish == null || title == null) return;
@@ -515,6 +564,9 @@ namespace MTGFabric.UI
         public static Image Glow(RectTransform target, Color color, float spread, Vector2 offset = default)
         {
             var g = Panel(target.parent, "Glow", color, false);
+            // ECLIPSE (flat): no soft drop shadows. A dark "glow" is a shadow: it is kept (callers may hold it) but
+            // never drawn. Coloured glows are state cues (selected, legal) and stay.
+            if (color.r + color.g + color.b < 0.3f) g.enabled = false;
             g.sprite = Theme.Soft;
             g.type = Image.Type.Sliced;
             var rt = g.rectTransform;

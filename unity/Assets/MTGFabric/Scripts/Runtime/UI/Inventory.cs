@@ -210,32 +210,36 @@ namespace MTGFabric.UI
         public static void Show(Transform parent, Pack pack, Action tear)
         {
             Close();
-            var dim = Ui.Panel(parent, "Pack Opening", new Color(0.01f, 0.015f, 0.02f, 0.94f));
+            var dim = Ui.Panel(parent, "Pack Opening", new Color(0.01f, 0.013f, 0.012f, 0.94f));
             open = Ui.Stretch(dim.rectTransform);
             Stage.Layer(open);
             Juice.Appear(open.gameObject);
 
             SecondaryPopupChrome.Backplate(open, "Pack surface", .02f, .015f, .98f, .98f);
-            var title = Ui.Text(open, pack.setName + "  <color=#8A93A6>" + pack.set + "</color>", 30, Theme.Gold, TextAlignmentOptions.Center);
+            var title = Ui.Text(open, pack.setName + "  <color=#6FDCA8>" + pack.set + "</color>", 32, Theme.Text, TextAlignmentOptions.MidlineLeft);
             if (Theme.Display != null) title.font = Theme.Display;
-            Ui.Anchor(title.rectTransform, 0.1f, 0.88f, 0.9f, 0.96f);
-            title.characterSpacing = 0;
+            Ui.Anchor(title.rectTransform, 0.04f, 0.88f, 0.86f, 1);
+            var edge = Ui.Panel(open, "Divider", Theme.GoldDeep, false);
+            Ui.Anchor(edge.rectTransform, 0.04f, 0.88f, 0.96f, 0.88f);
+            edge.rectTransform.offsetMax = new Vector2(0, 2);
 
             var close = Ui.Button(open, "Close", Close, 19, "Close Pack");
             Theme.Ghost(close);
             var crt = (RectTransform)close.transform;
             crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 1);
-            crt.sizeDelta = new Vector2(120, 48);
-            crt.anchoredPosition = new Vector2(-54, -38);
+            Ui.Anchor(crt, 0.88f, 0.915f, 0.96f, 0.965f);
 
             // The sealed pack: click to tear it open.
-            var sealedPack = Wrapper(open, pack, 260);
+            var hint = Ui.Text(open, "Click the pack to open it", 24, Theme.Text, TextAlignmentOptions.Center);
+            Ui.Anchor(hint.rectTransform, 0.2f, 0.2f, 0.8f, 0.28f);
+            var sealedPack = Wrapper(open, pack, 400);
             sealedPack.anchorMin = sealedPack.anchorMax = new Vector2(0.5f, 0.5f);
             sealedPack.gameObject.AddComponent<Pulse>();
             Ui.Clickable(sealedPack.gameObject, () =>
             {
                 tear();
                 Sfx.Play("open");
+                UnityEngine.Object.Destroy(hint.gameObject);
                 UnityEngine.Object.Destroy(sealedPack.gameObject);
                 Reveal(pack);
             });
@@ -277,7 +281,7 @@ namespace MTGFabric.UI
         static int RarityOrder(string r) => r == "M" ? 3 : r == "R" ? 2 : r == "U" ? 1 : 0;
 
         static Color RarityGlow(string r) =>
-            r == "M" ? Theme.Hex("#F08A3C") : r == "R" ? Theme.Hex("#E2C275") : r == "U" ? Theme.Hex("#9FB7C9") : new Color(1, 1, 1, 0);
+            r == "M" ? Theme.Hex("#F08A3C") : r == "R" ? Theme.Hex("#E2C275") : r == "U" ? Theme.Hex("#B9B2A5") : new Color(1, 1, 1, 0);
 
         static void Reveal(Pack pack)
         {
@@ -295,19 +299,17 @@ namespace MTGFabric.UI
                 flips.Add(FlipCard.Create(rows, card, RarityGlow(card.rarity)));
             scroll.viewport.gameObject.AddComponent<PackRevealGrid>().Setup(grid, flips.Count);
 
-            var all = Ui.Primary(Ui.Button(open, "Open all", () => { foreach (var f in flips) f.Flip(); }, 20, "Open All"));
-            var art = (RectTransform)all.transform;
-            art.anchorMin = art.anchorMax = new Vector2(0.5f, 0.04f);
-            art.pivot = new Vector2(0.5f, 0);
-            art.sizeDelta = new Vector2(200, 52);
-            art.anchoredPosition = new Vector2(-110, 0);
-            var done = Ui.Button(open, "Done", Close, 20, "Pack Done");
+            var footer = Ui.Panel(open, "Pack actions", Theme.Panel, false).rectTransform;
+            Ui.Anchor(footer, 0, 0, 1, 0.11f);
+            var row = Ui.Rect(footer, "Actions");
+            Ui.Anchor(row, 0.04f, 0.25f, 0.96f, 0.75f);
+            Ui.HRow(row, 14, 0);
+            Ui.Size(Ui.Text(row, "Click a card to reveal it", 20, Theme.TextDim, TextAlignmentOptions.MidlineLeft), 0, -1, 1);
+            var all = Ui.Primary(Ui.Button(row, "Open all", () => { foreach (var f in flips) f.Flip(); }, 20, "Open All"));
+            Ui.Size(all, 210);
+            var done = Ui.Button(row, "Done", Close, 20, "Pack Done");
             Theme.Ghost(done);
-            var drt = (RectTransform)done.transform;
-            drt.anchorMin = drt.anchorMax = new Vector2(0.5f, 0.04f);
-            drt.pivot = new Vector2(0.5f, 0);
-            drt.sizeDelta = new Vector2(200, 52);
-            drt.anchoredPosition = new Vector2(110, 0);
+            Ui.Size(done, 180);
         }
     }
 
@@ -329,7 +331,7 @@ namespace MTGFabric.UI
             f.glow.type = Image.Type.Sliced;
             Ui.Stretch(f.glow.rectTransform, -14, -14, -14, -14);
 
-            var frame = Ui.Round(Ui.Panel(cell, "Face", new Color(0.05f, 0.07f, 0.1f, 0.95f), false));
+            var frame = Ui.Round(Ui.Panel(cell, "Face", new Color(0.063f, 0.071f, 0.067f, 0.95f), false));
             f.face = Ui.Stretch(frame.rectTransform);
             var text = Ui.Text(frame.transform, "<b>" + card.name + "</b>", 15, Theme.Text, TextAlignmentOptions.TopLeft);
             Ui.Stretch(text.rectTransform, 8, 8, 8, 8);

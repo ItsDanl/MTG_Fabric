@@ -776,8 +776,12 @@ namespace MTGFabric.Tests
             Assert.AreEqual(initialLife - firstDamage, Me.life);
             Assert.AreEqual(1, slashes.Count, "Only White Knight has struck");
 
+            // A mana update can arrive before Forge returns priority after the tap.
+            var beforeTap = Session.Prompt;
             ClickCardWidget(Me.battlefield.First(c => c.name == "Forest").id);
-            yield return WaitUntil(() => Me.manaPool.ContainsKey("G"), 5, "Float mana between damage steps");
+            yield return WaitUntil(() => Me.manaPool.ContainsKey("G") && Session.Prompt != beforeTap
+                && Session.Prompt?.message?.StartsWith("Priority:") == true && Session.Buttons.ok.enabled,
+                5, "Priority with floating mana between damage steps");
             Assert.AreEqual("COMBAT_FIRST_STRIKE_DAMAGE", Session.State.phase);
             Session.PressOk();
             yield return WaitUntil(() =>
@@ -794,6 +798,50 @@ namespace MTGFabric.Tests
             Assert.Contains("COMBAT_DAMAGE", Session.OpponentTurnStops.ToList());
             marker.onClick.Invoke();
             Assert.IsFalse(Session.OpponentTurnStops.Any(p => p == "COMBAT_FIRST_STRIKE_DAMAGE" || p == "COMBAT_DAMAGE"));
+        }
+
+        /// <summary>
+        /// Two optional triggers from different cards ("Use triggered ability of ...?", Forge passes no card with it): each
+        /// question shows its own source, the card Forge's ability belongs to, never your commander or the creature
+        /// that triggered it (Dan's report: a popup showed a different card from the ability's source).
+        /// </summary>
+        [UnityTest, Timeout(150000)]
+        public IEnumerator OptionalTriggersShowTheirOwnSource()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS")))
+                yield return SetGameViewSize(1920, 1080);
+            yield return LoadScenario("30-optional-trigger-sources");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            var bears = Me.hand.First(c => c.name == "Grizzly Bears");
+            var sources = Me.battlefield.Where(c => c.name == "Soul's Attendant" || c.name == "Suture Priest").ToDictionary(c => c.id, c => c.name);
+            Assert.AreEqual(2, sources.Count);
+            ClickCardWidget(bears.id);
+            var asked = new System.Collections.Generic.List<int>();
+            float end = Time.realtimeSinceStartup + 40;
+            while (asked.Count < 2 && Time.realtimeSinceStartup < end)
+            {
+                yield return new WaitForSecondsRealtime(0.25f);
+                Assert.IsNull(Session.FatalError);
+                if (AnswerOpenDialog()) continue; // the order of the two triggers
+                var p = Session.Prompt;
+                if (p?.question == true && p.message.Contains("triggered ability"))
+                {
+                    yield return new WaitForSecondsRealtime(0.6f);
+                    Assert.IsTrue(p.cardId.HasValue && sources.ContainsKey(p.cardId.Value), $"question source {p.cardId} for: {p.message}");
+                    StringAssert.Contains(sources[p.cardId.Value], p.message);
+                    Assert.IsFalse(asked.Contains(p.cardId.Value), "the same source asked twice");
+                    var about = GameObject.Find("Question")?.transform.Find("About");
+                    Assert.IsNotNull(about, "no card beside the question");
+                    Assert.IsNotNull(about.Find("Card " + p.cardId.Value), $"shows {about.GetChild(0).name}, not {sources[p.cardId.Value]}");
+                    asked.Add(p.cardId.Value);
+                    yield return Screenshot("source-question-" + asked.Count);
+                    Session.PressOk();
+                    yield return WaitUntil(() => Session.Prompt != p, 8, "Answer taken");
+                    continue;
+                }
+                if (Session.PendingRequest == null && Session.Buttons.ok.enabled && !(p?.question ?? false)) Session.PressOk(); // pay, then pass
+            }
+            CollectionAssert.AreEquivalent(sources.Keys, asked, "both optional triggers asked, each with its own card");
         }
 
         [UnityTest, Timeout(150000)]
@@ -1019,7 +1067,9 @@ namespace MTGFabric.Tests
 
         static System.Collections.Generic.IEnumerable<Button> AnswerButtons() =>
             UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
-                .Where(b => b.isActiveAndEnabled && b.interactable && (b.name.StartsWith("Decision") || b.name.StartsWith("Question") || b.name.StartsWith("Starter")));
+                .Where(b => b.isActiveAndEnabled && b.interactable && (b.name.StartsWith("Decision") || b.name.StartsWith("Question") || b.name.StartsWith("Starter")
+                    // a docked yes/no question is answered by the action dock's two buttons
+                    || ((b.name == "OK" || b.name == "Cancel") && GameObject.Find("Question") != null)));
 
         void AssertAnswersOnTop(string when)
         {
@@ -1194,7 +1244,7 @@ namespace MTGFabric.Tests
         {
             if (AnswerOpenDialog() || PickTarget()) return true;
             if (!Session.Buttons.ok.enabled || Session.PendingRequest != null) return false;
-            ClickButton("OK");
+            ClickButton(GameObject.Find("Decision OK") != null ? "Decision OK" : "OK");
             return true;
         }
 
@@ -1374,20 +1424,226 @@ namespace MTGFabric.Tests
 
             // The look of a decision and of the stack: cast Lightning Bolt, show the target prompt, aim it at an
             // opponent's creature, show the spell on the stack.
-            if (width != 1920) yield break;
             var bolt = Me.hand.FirstOrDefault(c => c.name == "Lightning Bolt");
             if (bolt == null) yield break;
             Session.ClickCard(bolt.id);
             yield return WaitUntil(() => (Session.Prompt?.message ?? "").IndexOf("target", StringComparison.OrdinalIgnoreCase) >= 0, 15, "target prompt");
             yield return new WaitForSecondsRealtime(1f);
-            yield return Screenshot(board + "-target");
-            var victim = crowded.battlefield.First(c => c.IsCreature);
-            Session.ClickCard(victim.id);
+            yield return Screenshot(board + "-target-" + width);
+            SaveDecisionFixture(board + "-target-" + width);
+
+            // On the real screen: the prompt covers no phase step, hand, stack, button or legal target, and the
+            // pointer reaches every phase pip and every legal target on screen while it is up.
+            var prompt = (RectTransform)GameObject.Find("Prompt Banner").transform;
+            Rect panel = ScreenRect(prompt);
+            var phases = (RectTransform)GameObject.Find("Phases").transform;
+            foreach (var name in new[] { "Phases", "Turn owner", "Hand", "Actions" })
+                Assert.IsFalse(ScreenRect((RectTransform)GameObject.Find(name).transform).Overlaps(panel), "prompt covers " + name);
+            int reached = 0;
+            foreach (var pip in phases.GetComponentsInChildren<RectTransform>().Where(t => t.name == "Pip"))
+            {
+                var top = TopHit(ScreenRect(pip).center);
+                Assert.IsTrue(top != null && top.transform.IsChildOf(phases), $"pip {pip.parent.name} blocked by {top?.name}");
+                reached++;
+            }
+            Assert.That(reached, Is.GreaterThanOrEqualTo(5));
+            var targets = GameObject.Find("Table").GetComponentsInChildren<CardWidget>()
+                .Where(w => Session.Selection.selectableCardIds.Contains(w.CardId) && (!w.TryGetComponent<CanvasGroup>(out var g) || g.blocksRaycasts))
+                .ToList();
+            Assert.That(targets.Count, Is.Positive);
+            foreach (var w in targets)
+            {
+                var r = ScreenRect((RectTransform)w.transform);
+                Assert.IsFalse(r.Overlaps(panel), $"prompt covers target {w.CardId}");
+                if (r.center.x < 0 || r.center.y < 0 || r.center.x > Screen.width || r.center.y > Screen.height) continue;
+                var top = TopHit(r.center);
+                Assert.IsTrue(top != null && !top.transform.IsChildOf(prompt), $"target {w.CardId} blocked by {top?.name}");
+            }
+            if (width != 1920) yield break;
+            // Aim the bolt with the pointer, through whatever the pointer finds at the target's centre.
+            var victim = crowded.battlefield.First(c => c.IsCreature && targets.Any(w => w.CardId == c.id));
+            var aim = TopHit(ScreenRect((RectTransform)targets.First(w => w.CardId == victim.id).transform).center);
+            ExecuteEvents.ExecuteHierarchy(aim, new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left },
+                ExecuteEvents.pointerClickHandler);
+            // Forge took the target: the targeting question is over.
+            yield return WaitUntil(() => (Session.Prompt?.message ?? "").IndexOf("Select any target", StringComparison.Ordinal) < 0, 10, "target click reached Forge");
             // The AIs may let it resolve within a frame: show the stack only if it is still there.
             for (float t = 0; t < 3 && Session.State.stack.Count == 0; t += Time.unscaledDeltaTime) yield return null;
             yield return new WaitForSecondsRealtime(0.4f);
             yield return Screenshot(board + "-after-bolt");
 
+        }
+
+        /// <summary>
+        /// Look check for the instruction panel and the yes/no box (explicit, windowed): a real table fed the recorded
+        /// crowded-board messages, then ordinary, multi-select, long, mandatory, payment and yes/no decisions, each
+        /// saved to MTGFABRIC_SCREENSHOTS. Each stays clear of the phase strip, hand and buttons on the real screen.
+        /// </summary>
+        [UnityTest, Explicit, Timeout(120000)]
+        public IEnumerator PromptLook([Values(1920, 1280)] int width)
+        {
+            yield return SetGameViewSize(width, width * 9 / 16);
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            var lines = File.ReadAllLines(Path.Combine(Application.dataPath, "MTGFabric/Tests/EditMode/Fixtures/crowded-target-prompt.jsonl"))
+                .Where(l => l.Length > 0).ToList();
+            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            var connection = new MTGFabric.Engine.ForgeConnection();
+            connection.ConnectAsync("127.0.0.1", ((System.Net.IPEndPoint)listener.LocalEndpoint).Port, 5);
+            var server = listener.AcceptTcpClient();
+            var toClient = new StreamWriter(server.GetStream(), new System.Text.UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+            var go = new GameObject("Prompt Look", typeof(RectTransform));
+            TableScreen table = null;
+            // The app's own screen steps aside: popups and questions are drawn on sorting layers over the table, so
+            // another canvas on top would hide them.
+            var appCanvas = FabricApp.Instance.transform.Find("Canvas").gameObject;
+            appCanvas.SetActive(false);
+            try
+            {
+                yield return WaitUntil(() => connection.Status == MTGFabric.Engine.ConnectionStatus.Connected, 5, "loopback");
+                var canvas = go.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                var scaler = go.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920, 1080);
+                go.AddComponent<AspectScaler>();
+                go.AddComponent<GraphicRaycaster>();
+                var session = new GameSession(connection);
+                table = new TableScreen(go.transform, session, () => { }, () => { });
+                IEnumerator Show(string shot, params string[] messages)
+                {
+                    foreach (var m in messages) toClient.WriteLine(m);
+                    for (float t = 0; t < 1.2f; t += Time.unscaledDeltaTime) { session.Pump(); table.Tick(); yield return null; }
+                    var panel = new[] { "Prompt Banner", "Question" }.Select(n => go.GetComponentsInChildren<RectTransform>()
+                        .FirstOrDefault(r => r.name == n && r.gameObject.activeInHierarchy)).FirstOrDefault(r => r != null);
+                    Assert.IsNotNull(panel, shot + ": nothing asked");
+                    foreach (var name in new[] { "Phases", "Turn owner", "Hand", "Actions" })
+                        Assert.IsFalse(ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>().First(r => r.name == name))
+                            .Overlaps(ScreenRect(panel)), $"{shot}: covers {name}");
+                    // Its answers are on top, where the pointer finds them.
+                    foreach (var answer in panel.GetComponentsInChildren<Button>())
+                    {
+                        var top = TopHit(ScreenRect((RectTransform)answer.transform).center);
+                        Assert.IsTrue(top != null && top.transform.IsChildOf(answer.transform), $"{shot}: {answer.name} under {top?.name}");
+                    }
+                    yield return Screenshot(shot + "-" + width);
+                }
+                // Each staged prompt brings its own source (or none), buttons and selection: nothing carries over.
+                string Prompt(string message, bool paying = false, bool bolt = true)
+                {
+                    var o = new Newtonsoft.Json.Linq.JObject { ["type"] = "prompt", ["playerId"] = 0, ["message"] = message, ["payingMana"] = paying };
+                    if (bolt) { o["cardId"] = 705; o["sourceName"] = "Lightning Bolt"; }
+                    return o.ToString(Newtonsoft.Json.Formatting.None);
+                }
+                const string OneOfYours = "{\"type\":\"selection\",\"selectableCardIds\":[757,758,759,760],\"selectablePlayerIds\":[],\"selectableStackIds\":[],\"chosenIds\":[],\"min\":1,\"max\":1}";
+                const string NoTargets = "{\"type\":\"selection\",\"selectableCardIds\":[],\"selectablePlayerIds\":[],\"selectableStackIds\":[],\"chosenIds\":[],\"min\":0,\"max\":0}";
+                yield return Show("p1-target", lines.ToArray());
+                // Legal targets everywhere on the board (both sides' battlefields, tinted here): the instruction stays
+                // docked in the decision column, over no target.
+                var anchors = (System.Collections.Generic.Dictionary<int, RectTransform>)typeof(TableScreen).GetField("cardAnchors",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(table);
+                var fakes = new System.Collections.Generic.List<GameObject>();
+                // ECLIPSE: your board and the whole table above the phase strip (every seat and the open centre).
+                foreach (var (area, from) in new[] { ("My Board", 0f), ("Battlefield", 0.6f) })
+                {
+                    var r = go.GetComponentsInChildren<RectTransform>().First(t => t.name == area);
+                    var tint = new GameObject("fake target " + area, typeof(RectTransform), typeof(Image));
+                    tint.transform.SetParent(r, false);
+                    tint.GetComponent<Image>().color = new Color(0.35f, 0.7f, 1f, 0.12f);
+                    tint.GetComponent<Image>().raycastTarget = false;
+                    var rt = (RectTransform)tint.transform;
+                    rt.anchorMin = new Vector2(0, from); rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
+                    anchors[90000 + fakes.Count] = rt;
+                    session.Selection.selectableCardIds.Add(90000 + fakes.Count);
+                    fakes.Add(tint);
+                }
+                typeof(TableScreen).GetMethod("PlacePrompt", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .Invoke(table, null);
+                yield return Show("p7-fallback");
+                var line = ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>().First(t => t.name == "Prompt Banner"));
+                foreach (var fake in fakes)
+                    Assert.IsFalse(ScreenRect((RectTransform)fake.transform).Overlaps(line), "fallback covers a target area");
+                Assert.That(line.xMin, Is.GreaterThan(ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>()
+                    .First(t => t.name == "Phases")).xMax), "fallback not beside the phase strip");
+                for (int i = 0; i < fakes.Count; i++)
+                {
+                    anchors.Remove(90000 + i);
+                    session.Selection.selectableCardIds.Remove(90000 + i);
+                    UnityEngine.Object.Destroy(fakes[i]);
+                }
+                yield return Show("p2-multi", Prompt("Lightning Bolt (705) - Choose up to three creatures\n\nSelect targets"),
+                    "{\"type\":\"buttons\",\"ok\":{\"label\":\"OK\",\"enabled\":true},\"cancel\":{\"label\":\"Cancel\",\"enabled\":true},\"focusOk\":true}",
+                    "{\"type\":\"selection\",\"selectableCardIds\":[757,758,759,820,821],\"selectablePlayerIds\":[],\"selectableStackIds\":[],\"chosenIds\":[757],\"min\":0,\"max\":3}");
+                const string Long = "Select a creature you control. It deals damage equal to its power to up to one target creature or " +
+                    "planeswalker you don't control, then you may return any number of tapped lands you control to their owner's hand, and if you " +
+                    "returned three or more this way, draw a card for each of them and then discard two cards at random from your hand.";
+                yield return Show("p3-long", Prompt(Long, bolt: false),
+                    "{\"type\":\"buttons\",\"ok\":{\"label\":\"OK\",\"enabled\":false},\"cancel\":{\"label\":\"Cancel\",\"enabled\":true},\"focusOk\":false}", OneOfYours);
+                {
+                    var banner = go.GetComponentsInChildren<RectTransform>().First(r => r.name == "Prompt Banner");
+                    StringAssert.Contains("hover for full text", banner.GetComponentInChildren<TMPro.TextMeshProUGUI>().text);
+                    StringAssert.Contains("discard two cards at random from your hand.", banner.GetComponent<Tooltip>().Text);
+                    Assert.IsFalse(banner.Find("Source frame").gameObject.activeSelf, "p3: art for a source nobody named");
+                }
+                yield return Show("p4-mandatory", Prompt("Select a creature to sacrifice", bolt: false),
+                    "{\"type\":\"buttons\",\"ok\":{\"label\":\"OK\",\"enabled\":false},\"cancel\":{\"label\":\"Cancel\",\"enabled\":false},\"focusOk\":false}", OneOfYours);
+                {
+                    var banner = go.GetComponentsInChildren<RectTransform>().First(r => r.name == "Prompt Banner");
+                    Assert.IsFalse(banner.Find("Source frame").gameObject.activeSelf, "p4: art for a source nobody named");
+                    StringAssert.DoesNotContain("chosen", banner.GetComponentInChildren<TMPro.TextMeshProUGUI>().text, "p4: an earlier count");
+                }
+                yield return Show("p5-payment", Prompt("Pay Mana Cost: {R}", true), NoTargets,
+                    "{\"type\":\"buttons\",\"ok\":{\"label\":\"OK\",\"enabled\":false},\"cancel\":{\"label\":\"Cancel\",\"enabled\":true},\"focusOk\":false}");
+                yield return Show("p6-question", "{\"type\":\"prompt\",\"playerId\":0,\"message\":\"Sol Ring - Would you like to put this card on the " +
+                    "top of its owner's library rather than in the graveyard?\",\"question\":true}",
+                    "{\"type\":\"buttons\",\"ok\":{\"label\":\"Top\",\"enabled\":true},\"cancel\":{\"label\":\"Graveyard\",\"enabled\":true},\"focusOk\":true}", NoTargets);
+                {
+                    // The docked question is answered by the dock, which carries Forge's answers.
+                    string Label(string name) => go.GetComponentsInChildren<Button>().First(b => b.name == name).GetComponentInChildren<TMPro.TextMeshProUGUI>().text;
+                    Assert.AreEqual("Top", Label("OK"));
+                    Assert.AreEqual("Graveyard", Label("Cancel"));
+                }
+            }
+            finally
+            {
+                table?.Dispose(); // its card hover hooks are static: the app's own table must get them back
+                appCanvas.SetActive(true);
+                UnityEngine.Object.Destroy(go);
+                connection.Dispose();
+                server.Close();
+                listener.Stop();
+            }
+        }
+
+        static Rect ScreenRect(RectTransform t)
+        {
+            var c = new Vector3[4];
+            t.GetWorldCorners(c);
+            Vector2 a = RectTransformUtility.WorldToScreenPoint(null, c[0]), b = RectTransformUtility.WorldToScreenPoint(null, c[2]);
+            return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+        }
+
+        /// <summary>What a click at this screen point lands on (the topmost UI element that takes the pointer).</summary>
+        static GameObject TopHit(Vector2 point)
+        {
+            var hits = new System.Collections.Generic.List<RaycastResult>();
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
+            return hits.Count == 0 ? null : hits[0].gameObject;
+        }
+
+        /// <summary>
+        /// The real Forge messages behind the decision on screen (hello, state, prompt, buttons, selection), one JSON
+        /// line each, next to the screenshots: replayed by the EditMode prompt layout tests.
+        /// </summary>
+        void SaveDecisionFixture(string name)
+        {
+            string dir = Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS");
+            if (string.IsNullOrEmpty(dir)) return;
+            Directory.CreateDirectory(dir);
+            var lines = new ServerMessage[] { Session.Hello, Session.State, Session.Prompt, Session.Buttons, Session.Selection }
+                .Where(m => m?.Raw != null).Select(m => m.Raw.ToString(Newtonsoft.Json.Formatting.None)).ToList();
+            lines.Insert(1, "{\"type\":\"openView\",\"myPlayerIds\":[" + string.Join(",", Session.MyPlayerIds) + "]}");
+            File.WriteAllLines(Path.Combine(dir, name + ".jsonl"), lines);
         }
 
         static IEnumerator Screenshot(string name)

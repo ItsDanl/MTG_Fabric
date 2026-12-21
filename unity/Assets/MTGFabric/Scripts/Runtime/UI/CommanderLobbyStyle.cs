@@ -10,9 +10,9 @@ namespace MTGFabric.UI
         public enum PrimaryAction { None, Ready, Start }
 
         public const string ReadyInk = "#9FE5EB";
-        public const string ReadyInlay = "#19383F";
-        public const string QuietInk = "#B0BDCE";
-        public const string QuietInlay = "#202D40";
+        public const string ReadyInlay = "#2C322F";
+        public const string QuietInk = "#C2BBAE";
+        public const string QuietInlay = "#282E2B";
 
         public static bool AppliesTo(string lobbyMode) =>
             string.Equals(lobbyMode, "Commander", System.StringComparison.Ordinal);

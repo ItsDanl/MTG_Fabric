@@ -6,3 +6,5 @@ No Magic: The Gathering or Arena assets.
 `TableArt.Mat` loads `Seat<n>` and 9-slices it; seats without a picture fall back to the generated mat.
 
 CommanderStone.jpg is original deterministic procedural stone made for MTG Fabric, seed 9272406. It uses no sampled images or external assets.
+
+EclipseStone.png is the clean ECLIPSE stone plate made for MTG Fabric on 2026-12-21 (approved direction, docs/ui_review/eclipse). No Magic: The Gathering or Arena assets.

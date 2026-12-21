@@ -7,3 +7,7 @@
 
 The files are the original PNGs, renamed to `.bytes` so Unity keeps them as raw data (the game builds the
 9-slice sprites itself in `Theme.OrnateFrame` / `Theme.Flourish`, `Ui.cs`). Thanks, Kenney (www.kenney.nl).
+
+EclipseHome.png is the original ECLIPSE home hall supplied for MTG Fabric on 2026-12-21 (docs/ui_review/eclipse). No Magic: The Gathering or Arena assets.
+
+EclipseHome.png is the original ECLIPSE home hall supplied for MTG Fabric on 2026-12-21 (docs/ui_review/eclipse). No Magic: The Gathering or Arena assets.

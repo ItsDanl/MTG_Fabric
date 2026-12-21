@@ -24,7 +24,8 @@ namespace MTGFabric.UI
                 var backdrop = Resources.Load<Texture2D>("Mats/Default");
                 if (backdrop != null && !HasBuiltInBackdropIdentity(
                     backdrop.name, backdrop.width, backdrop.height, backdrop.isReadable)) return null;
-                var texture = Resources.Load<Texture2D>("Mats/CommanderStone");
+                // ECLIPSE (approved 2026-12-21): the light travertine disk; the older stone if it is missing.
+                var texture = Resources.Load<Texture2D>("Mats/EclipseStone") ?? Resources.Load<Texture2D>("Mats/CommanderStone");
                 if (texture != null)
                 {
                     stone = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.one * .5f);
@@ -187,16 +188,125 @@ namespace MTGFabric.UI
                 if (d > 0 || d < -2.6) continue;
                 bool ownershipCatch = y > FrameSize - 7 && x >= 14 && x <= 27;
                 if (cue || ownershipCatch)
-                    pixels[y * FrameSize + x] = ownershipCatch ? mark : new Color32(38, 46, 53, 255);
+                    pixels[y * FrameSize + x] = ownershipCatch ? mark : new Color32(38, 45, 42, 255);
                 else if (owner != 0 && y >= FrameSize - (Border + 11))
                 {
                     // Recess the outer lip, with a lightly scuffed, seat-coloured inner edge.
                     // No fill behind cards, and no header over the local player's creature row.
                     byte wear = (byte)(101 + (x * 13 + y * 7) % 17);
                     pixels[y * FrameSize + x] = d > -.75
-                        ? new Color32(4, 9, 13, 204)
+                        ? new Color32(6, 9, 8, 204)
                         : new Color32(mark.r, mark.g, mark.b, wear);
                 }
+            }
+            return pixels;
+        }
+
+        // ECLIPSE default seat mat (original, generated here): dark jade over graphite with a fine grain, a soft
+        // shadow onto the pale stone, a raised lip with an inset jade line, and faint orbital arcs in the corners.
+        public const int EclipseMatSize = 192, EclipseMatBorder = 56;
+        const float EclipseShadow = 9, EclipseRadius = 26;
+        static Sprite eclipseMat;
+
+        internal static Sprite EclipseMat
+        {
+            get
+            {
+                if (eclipseMat != null) return eclipseMat;
+                var texture = new Texture2D(EclipseMatSize, EclipseMatSize, TextureFormat.RGBA32, false)
+                    { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                texture.SetPixels32(PaintEclipseMat());
+                texture.Apply(false, true);
+                return eclipseMat = Sprite.Create(texture, new Rect(0, 0, EclipseMatSize, EclipseMatSize), Vector2.one * .5f,
+                    100, 0, SpriteMeshType.FullRect, Vector4.one * EclipseMatBorder);
+            }
+        }
+
+        static Sprite eclipseRim;
+
+        /// <summary>
+        /// The Eclipse mat's cue rim, same geometry and slicing as the mat: a solid 4-unit band just inside its edge
+        /// and a soft glow out over the shadow. White; tinted per cue (turn, target). Opaque where the mat is, so a
+        /// translucent mat or custom art can't wash it out.
+        /// </summary>
+        internal static Sprite EclipseRim
+        {
+            get
+            {
+                if (eclipseRim != null) return eclipseRim;
+                const int n = EclipseMatSize;
+                var pixels = new Color32[n * n];
+                float half = (n - 1) * .5f, inner = half - EclipseShadow;
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = Mathf.Abs(x - half) - (inner - EclipseRadius), dy = Mathf.Abs(y - half) - (inner - EclipseRadius);
+                    float d = Mathf.Sqrt(Mathf.Max(dx, 0) * Mathf.Max(dx, 0) + Mathf.Max(dy, 0) * Mathf.Max(dy, 0)) +
+                        Mathf.Min(Mathf.Max(dx, dy), 0) - EclipseRadius;
+                    float band = Smooth(-0.8f, 0.4f, -d) * (1 - Smooth(4f, 5.2f, -d));
+                    float glow = d > 0 ? (1 - Smooth(0, EclipseShadow * .4f, d)) * .16f : 0;
+                    pixels[y * n + x] = new Color(1, 1, 1, Mathf.Max(band, glow));
+                }
+                var texture = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                texture.SetPixels32(pixels);
+                texture.Apply(false, true);
+                return eclipseRim = Sprite.Create(texture, new Rect(0, 0, n, n), Vector2.one * .5f, 100, 0,
+                    SpriteMeshType.FullRect, Vector4.one * EclipseMatBorder);
+            }
+        }
+
+        static float Smooth(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+            return t * t * (3 - 2 * t);
+        }
+
+        public static Color32[] PaintEclipseMat()
+        {
+            const int n = EclipseMatSize;
+            var pixels = new Color32[n * n];
+            var rng = new System.Random(20261221);
+            Color face = new Color(0.075f, 0.13f, 0.115f), deep = new Color(0.045f, 0.06f, 0.06f),
+                jade = new Color(0.25f, 0.55f, 0.43f), lip = new Color(0.16f, 0.2f, 0.19f);
+            float half = (n - 1) * .5f, inner = half - EclipseShadow;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                // Signed distance to the mat's rounded edge (< 0 inside).
+                float dx = Mathf.Abs(x - half) - (inner - EclipseRadius), dy = Mathf.Abs(y - half) - (inner - EclipseRadius);
+                float d = Mathf.Sqrt(Mathf.Max(dx, 0) * Mathf.Max(dx, 0) + Mathf.Max(dy, 0) * Mathf.Max(dy, 0)) +
+                    Mathf.Min(Mathf.Max(dx, dy), 0) - EclipseRadius;
+                if (d > 0)
+                {
+                    // A soft shadow on the stone, a little heavier below: the mat lies on the table.
+                    float shade = (1 - Smooth(0, EclipseShadow * .55f, d + (y < half ? -1 : 1))) * .24f;
+                    pixels[y * n + x] = new Color(0, 0, 0, shade);
+                    continue;
+                }
+                float depth = -d;
+                // Graphite at the rim to dark jade toward the middle (the middle stretches with the board).
+                var c = Color.Lerp(deep, face, Smooth(2, 40, depth));
+                c *= 1 + ((float)rng.NextDouble() - .5f) * .07f; // grain
+                // Raised lip: a lit outer edge, a shadowed groove, then the inset jade line.
+                if (depth < 2.2f) c = Color.Lerp(c, lip, .85f);
+                else if (depth < 5) c *= .72f;
+                float line = 1 - Mathf.Abs(depth - 8.5f) / 1.1f;
+                if (line > 0) c = Color.Lerp(c, jade, line * .55f);
+                // Orbits: two thin arcs and a small body round each corner, kept inside the fixed corners.
+                float cx = Mathf.Abs(x - half) - (inner - 30), cy = Mathf.Abs(y - half) - (inner - 30);
+                if (cx > -26 && cy > -26)
+                {
+                    float r = Mathf.Sqrt(cx * cx + cy * cy);
+                    foreach (float ring in new[] { 18f, 30f })
+                    {
+                        float a = 1 - Mathf.Abs(r - ring) / .8f;
+                        if (a > 0 && cx < 0 && cy < 0) c = Color.Lerp(c, jade, a * .3f);
+                    }
+                    float body = 1 - (new Vector2(cx + 21, cy + 9).magnitude - 1.6f);
+                    if (body > 0) c = Color.Lerp(c, jade, Mathf.Clamp01(body) * .65f);
+                }
+                c.a = Smooth(-1, .6f, depth) * .96f;
+                pixels[y * n + x] = c;
             }
             return pixels;
         }
@@ -209,7 +319,7 @@ namespace MTGFabric.UI
             readonly bool originalLighting;
             readonly int number;
             Sprite applied;
-            bool cue;
+            bool cue, eclipse;
             LayoutElement layout;
             LayoutPin pin;
 
@@ -225,6 +335,29 @@ namespace MTGFabric.UI
             // Only a local seat actually displaying our shared stock frame may take a sky mark.
             internal Image LocalFrame =>
                 number == 0 && applied != null && paint != null && paint.sprite == applied ? paint : null;
+
+            /// <summary>
+            /// ECLIPSE: a stock seat shows the Eclipse mat; a player's own or custom art stays exactly as it is.
+            /// Off: whatever was there before (the shared-stone frame or the original mat).
+            /// </summary>
+            internal void UseEclipse(bool on)
+            {
+                if (eclipse == on) return;
+                eclipse = on;
+                if (on)
+                {
+                    if (paint.sprite != original && paint.sprite != applied) return; // someone else's paint: leave it
+                    if (!TableArt.IsStockMat(number, original)) return; // custom art: keep it visible
+                    paint.sprite = EclipseMat;
+                    light.enabled = false;
+                    return;
+                }
+                if (paint.sprite != EclipseMat) return;
+                paint.sprite = applied ?? original;
+                light.enabled = applied == null && originalLighting;
+            }
+
+            internal bool ShowsEclipseMat => paint != null && paint.sprite == EclipseMat;
 
             internal void ShowCuePerimeter(bool show)
             {

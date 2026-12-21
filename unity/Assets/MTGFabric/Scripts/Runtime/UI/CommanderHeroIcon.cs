@@ -123,7 +123,7 @@ namespace MTGFabric.UI
             var pearl = new Color32(244, 230, 217, 255);
             var lilac = new Color32(194, 169, 233, 255);
             var violet = new Color32(131, 110, 176, 255);
-            var ink = new Color32(26, 22, 48, 255);
+            var ink = new Color32(20, 26, 23, 255);
             for (int y = 0; y < side; ++y)
             for (int x = 0; x < side; ++x)
             {

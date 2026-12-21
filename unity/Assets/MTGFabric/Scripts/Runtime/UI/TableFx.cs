@@ -92,7 +92,7 @@ namespace MTGFabric.UI
             face.text = heads ? headsFace : tailsFace;
             Sfx.Play("coinland");
             Juice.Punch(crt, 0.22f);
-            label.text = (string.IsNullOrEmpty(who) ? "" : who + " flipped ") + (heads ? "<color=#E8B85A>heads</color>" : "<color=#E8B85A>tails</color>");
+            label.text = (string.IsNullOrEmpty(who) ? "" : who + " flipped ") + (heads ? "<color=#6FDCA8>heads</color>" : "<color=#6FDCA8>tails</color>");
             if (string.IsNullOrEmpty(who)) label.text = heads ? "Heads" : "Tails";
             for (float t = 0; t < 0.25f; t += Anim.Dt) { label.alpha = t / 0.25f; yield return null; }
             label.alpha = 1;
@@ -168,7 +168,7 @@ namespace MTGFabric.UI
             foreach (int r in results) sum += r;
             if (results.Count > 1)
             {
-                total.text = "Total <color=#E8B85A>" + sum + "</color>" + (results.Count > shown ? "  <size=70%>(" + results.Count + " dice)</size>" : "");
+                total.text = "Total <color=#6FDCA8>" + sum + "</color>" + (results.Count > shown ? "  <size=70%>(" + results.Count + " dice)</size>" : "");
                 for (float t = 0; t < 0.25f; t += Anim.Dt) { total.alpha = t / 0.25f; yield return null; }
                 total.alpha = 1;
             }

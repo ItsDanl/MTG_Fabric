@@ -87,8 +87,8 @@ namespace MTGFabric.UI
             };
             var pixels = new Color32[size * size];
             var random = new System.Random(202610);
-            var rim = Theme.Hex("#827760");
-            var face = Theme.Hex("#171E28");
+            var rim = Theme.GoldDeep;
+            var face = Theme.Panel;
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {

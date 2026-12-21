@@ -48,7 +48,11 @@ namespace MTGFabric.UI
         public SettingsPage(RectTransform page, Button settingsTab = null)
         {
             this.settingsTab = settingsTab;
-            var head = Ui.Text(page, "SETTINGS", 30, Theme.Gold, TextAlignmentOptions.MidlineLeft);
+            var head = Ui.Text(page, "SETTINGS", 30, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            var pageRule = Ui.Panel(page, "Page Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false).rectTransform;
+            Ui.Anchor(pageRule, 0, 1, 1, 1);
+            pageRule.offsetMin = new Vector2(16, -72);
+            pageRule.offsetMax = new Vector2(-16, -71);
             if (Theme.Display != null) head.font = Theme.Display;
             head.characterSpacing = 10;
             head.fontStyle = FontStyles.Bold;
@@ -117,6 +121,7 @@ namespace MTGFabric.UI
         {
             index.Clear();
             resetRows.Clear();
+            sections.Clear();
             Ui.Clear(list);
             Section("UPDATES");
             UpdateRow();
@@ -202,6 +207,57 @@ namespace MTGFabric.UI
             noMatches = empty.gameObject;
             RefreshResetRows();
             ApplySearch();
+            DrawJumpList();
+        }
+
+        RectTransform jumpList;
+        readonly List<(string title, RectTransform heading)> sections = new();
+
+        /// <summary>
+        /// STRUCTURE: a section index to the right of the settings list ("Jump to"): every section by name, a click
+        /// scrolls its heading to the top. Long pages are reached in one click instead of a long scroll; the search
+        /// stays the way to find one setting.
+        /// </summary>
+        void DrawJumpList()
+        {
+            var page = (RectTransform)list.parent.parent;
+            if (jumpList == null)
+            {
+                jumpList = Ui.Rect(page, "Settings sections");
+                Ui.Anchor(jumpList, 0.66f, 0, 1, 1);
+                jumpList.offsetMin = new Vector2(16, 16);
+                jumpList.offsetMax = new Vector2(-16, -130);
+                var v = Ui.VCol(jumpList, 2, 0);
+                v.childForceExpandHeight = false;
+            }
+            Ui.Clear(jumpList);
+            var head = Ui.Text(jumpList, "JUMP TO", 13, Theme.TextDim, TextAlignmentOptions.BottomLeft, "Heading");
+            head.characterSpacing = 5;
+            Ui.Size(head, -1, 30);
+            var rule = Ui.Panel(jumpList, "Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false);
+            Ui.Size(rule, -1, 1);
+            foreach (var (title, heading) in sections)
+            {
+                var target = heading;
+                var b = Ui.Button(jumpList, title, () => JumpTo(target), 17, "Jump " + title);
+                b.GetComponent<Image>().color = Color.clear;
+                var t = b.GetComponentInChildren<TextMeshProUGUI>();
+                t.alignment = TextAlignmentOptions.MidlineLeft;
+                t.color = Theme.Text;
+                t.characterSpacing = 3;
+                t.rectTransform.offsetMin = new Vector2(10, 0);
+                Ui.Size(b, -1, 38);
+            }
+        }
+
+        void JumpTo(RectTransform heading)
+        {
+            if (heading == null || !heading.gameObject.activeInHierarchy) return;
+            Canvas.ForceUpdateCanvases();
+            scroll.StopMovement();
+            float y = -heading.anchoredPosition.y - heading.rect.height * (1 - heading.pivot.y);
+            float max = Mathf.Max(0, list.rect.height - ((RectTransform)list.parent).rect.height);
+            list.anchoredPosition = new Vector2(list.anchoredPosition.x, Mathf.Clamp(y, 0, max));
         }
 
         void DrawPersonalizationLocation()
@@ -311,7 +367,7 @@ namespace MTGFabric.UI
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.overflowMode = TextOverflowModes.Ellipsis;
             int mine = Sfx.CustomCount(id), stock = Sfx.BuiltInCount(id);
-            string source = mine > 0 ? $"<color=#E8B85A>Yours · {mine}</color>" : stock > 0 ? "Built-in" : "<color=#6B7280>None</color>";
+            string source = mine > 0 ? $"<color=#6FDCA8>Yours · {mine}</color>" : stock > 0 ? "Built-in" : "<color=#6B7280>None</color>";
             var src = Ui.Text(row.transform, source, 15, Theme.TextDim, TextAlignmentOptions.MidlineRight);
             src.raycastTarget = false;
             Ui.Anchor(src.rectTransform, 0.6f, 0, 0.86f, 1);
@@ -359,7 +415,7 @@ namespace MTGFabric.UI
                 Ui.Anchor(art, 0.8f, 0, 1, 1);
                 art.offsetMin = new Vector2(4, 9);
                 art.offsetMax = new Vector2(-12, -9);
-                Tooltip.Attach(allow.GetComponent<Image>(), "<b>Windows asks for admin permission</b>\n<color=#C9CED8>Adds inbound rules for MTG Fabric and its Java engine.</color>");
+                Tooltip.Attach(allow.GetComponent<Image>(), "<b>Windows asks for admin permission</b>\n<color=#D6CEBF>Adds inbound rules for MTG Fabric and its Java engine.</color>");
             }
         }
 
@@ -396,7 +452,7 @@ namespace MTGFabric.UI
             }
             else if (state == null) state = latest != null ? "Up to date" : "Check for updates and install";
             var t = Ui.Text(row.transform, $"Game  {Engine.Updater.GameVersion}    <size=15>Engine  {Engine.Updater.EngineVersion}</size>\\n" +
-                $"<size=18><color=#EAD2A6>{state}</color></size>", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                $"<size=18><color=#E6DECB>{state}</color></size>", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             Ui.Anchor(t.rectTransform, 0, 0, 0.78f, 1);
             t.rectTransform.offsetMin = new Vector2(20, 0);
             if (!Engine.Updater.CanUpdate) return;
@@ -407,7 +463,7 @@ namespace MTGFabric.UI
             Ui.Anchor(brt, 0.8f, 0, 1, 1);
             brt.offsetMin = new Vector2(4, 9);
             brt.offsetMax = new Vector2(-12, -9);
-            Tooltip.Attach(b.GetComponent<Image>(), "<b>Checks and installs game and engine updates</b>\n<color=#C9CED8>The game closes and opens again by itself. Your decks and runs are kept.</color>");
+            Tooltip.Attach(b.GetComponent<Image>(), "<b>Checks and installs game and engine updates</b>\n<color=#D6CEBF>The game closes and opens again by itself. Your decks and runs are kept.</color>");
         }
 
         string logsStatus;
@@ -442,18 +498,19 @@ namespace MTGFabric.UI
             Ui.Anchor(brt, 0.8f, 0, 1, 1);
             brt.offsetMin = new Vector2(4, 9);
             brt.offsetMax = new Vector2(-12, -9);
-            Tooltip.Attach(b.GetComponent<Image>(), "<b>Puts every log in one zip on your Desktop</b>\n<color=#C9CED8>Send it to whoever helps you. It holds logs only: no decks, saves or passwords.</color>");
+            Tooltip.Attach(b.GetComponent<Image>(), "<b>Puts every log in one zip on your Desktop</b>\n<color=#D6CEBF>Send it to whoever helps you. It holds logs only: no decks, saves or passwords.</color>");
         }
 
         static int VolumeIndex(float v) => v <= 0 ? 0 : v < 0.25f ? 1 : v < 0.5f ? 2 : 3;
 
         void Section(string title)
         {
-            var t = Ui.Text(list, title, 17, Theme.Hex("#EAD2A6"), TextAlignmentOptions.BottomLeft, "Heading");
+            var t = Ui.Text(list, title, 17, Theme.Hex("#E6DECB"), TextAlignmentOptions.BottomLeft, "Heading");
             t.characterSpacing = 5;
             t.fontStyle = FontStyles.Bold;
             Ui.Size(t, -1, 44);
             index.Section(t.gameObject, title);
+            sections.Add((title, t.rectTransform));
         }
 
         void Note(string text, string aliases = "")
@@ -493,7 +550,7 @@ namespace MTGFabric.UI
             area.anchorMax = new Vector2(1, 0.5f);
             area.offsetMin = new Vector2(8, -14);
             area.offsetMax = new Vector2(-96, 14);
-            var track = Ui.Round(Ui.Panel(area, "Track", new Color(0.02f, 0.03f, 0.04f, 1)));
+            var track = Ui.Round(Ui.Panel(area, "Track", new Color(0.025f, 0.03f, 0.028f, 1)));
             track.rectTransform.anchorMin = new Vector2(0, 0.5f);
             track.rectTransform.anchorMax = new Vector2(1, 0.5f);
             track.rectTransform.sizeDelta = new Vector2(0, 8);

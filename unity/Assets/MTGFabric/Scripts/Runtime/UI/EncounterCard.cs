@@ -28,11 +28,11 @@ namespace MTGFabric.UI
         {
             [Encounter.Kinds.Battle] = new Look { frame = Theme.Hex("#7E3328"), trim = Theme.Hex("#D9826F"), glyph = Icons.CrossedSwords },
             [Encounter.Kinds.Elite] = new Look { frame = Theme.Hex("#5B3380"), trim = Theme.Hex("#C59BEF"), glyph = Icons.Skull },
-            [Encounter.Kinds.Boss] = new Look { frame = Theme.Hex("#2B1114"), trim = Theme.Hex("#E8B85A"), glyph = Icons.Crown },
-            [Encounter.Kinds.Treasure] = new Look { frame = Theme.Hex("#8C6A22"), trim = Theme.Hex("#F2D48A"), glyph = Icons.Shield },
+            [Encounter.Kinds.Boss] = new Look { frame = Theme.Hex("#2B1114"), trim = Theme.Hex("#6FDCA8"), glyph = Icons.Crown },
+            [Encounter.Kinds.Treasure] = new Look { frame = Theme.Hex("#2F6E55"), trim = Theme.Hex("#A6EDCB"), glyph = Icons.Shield },
             [Encounter.Kinds.Campfire] = new Look { frame = Theme.Hex("#8E4A1F"), trim = Theme.Hex("#F0A766"), glyph = Icons.Sun },
             [Encounter.Kinds.Event] = new Look { frame = Theme.Hex("#2C5482"), trim = Theme.Hex("#8DB8EA"), glyph = Icons.Scroll },
-            [Encounter.Kinds.Mystery] = new Look { frame = Theme.Hex("#3A3F4B"), trim = Theme.Hex("#AEB6C6"), glyph = Icons.MoonSun },
+            [Encounter.Kinds.Mystery] = new Look { frame = Theme.Hex("#3A433E"), trim = Theme.Hex("#BDB5A9"), glyph = Icons.MoonSun },
             [Encounter.Kinds.Shop] = new Look { frame = Theme.Hex("#1F5E5A"), trim = Theme.Hex("#86D6C8"), glyph = Icons.Cards },
         };
 
@@ -62,17 +62,12 @@ namespace MTGFabric.UI
             var trim = frame.gameObject.AddComponent<Outline>();
             trim.effectColor = new Color(look.trim.r, look.trim.g, look.trim.b, 0.55f);
             trim.effectDistance = new Vector2(1.5f * k, -1.5f * k);
-            // A faint inner bevel: lighter at the top.
-            var sheen = Ui.Panel(root, "Sheen", new Color(1, 1, 1, 0.06f), false);
-            sheen.sprite = Theme.Soft;
-            sheen.type = Image.Type.Sliced;
-            Ui.Anchor(sheen.rectTransform, 0, 0.55f, 1, 1);
+            var stripe = Ui.Panel(root, "Kind", look.trim, false);
+            Ui.Anchor(stripe.rectTransform, 0, 0.988f, 1, 1);
 
             // Title bar.
-            var titleBar = Ui.Round(Ui.Panel(root, "Title", Color.Lerp(look.frame, Color.black, 0.45f), false));
-            Ui.Anchor(titleBar.rectTransform, 0.045f, 0.885f, 0.955f, 0.965f);
-            var titleEdge = titleBar.gameObject.AddComponent<Outline>();
-            titleEdge.effectColor = new Color(look.trim.r, look.trim.g, look.trim.b, 0.35f);
+            var titleBar = Ui.Panel(root, "Title", Theme.Background, false);
+            Ui.Anchor(titleBar.rectTransform, 0, 0.88f, 1, 0.988f);
             var title = Ui.Text(titleBar.transform, text.title, 15.5f * k, Theme.Hex("#F6EEDC"), TextAlignmentOptions.MidlineLeft);
             if (Theme.Display != null) title.font = Theme.Display;
             title.fontStyle = FontStyles.Bold;
@@ -93,7 +88,7 @@ namespace MTGFabric.UI
 
             // Art window: the kind's icon on a dark gradient, then the art fades in over it.
             var window = Ui.Panel(root, "Art", Color.Lerp(look.frame, Color.black, 0.7f), false);
-            Ui.Anchor(window.rectTransform, 0.06f, 0.5f, 0.94f, 0.875f);
+            Ui.Anchor(window.rectTransform, 0, 0.5f, 1, 0.88f);
             window.gameObject.AddComponent<RectMask2D>();
             var glow = Ui.Panel(window.rectTransform, "Glow", new Color(look.trim.r, look.trim.g, look.trim.b, 0.18f), false);
             glow.sprite = Theme.Dot;
@@ -151,8 +146,8 @@ namespace MTGFabric.UI
             }
 
             // Type line, with the kind's symbol where a set symbol would be.
-            var typeBar = Ui.Round(Ui.Panel(root, "Type", Color.Lerp(look.frame, Color.black, 0.45f), false));
-            Ui.Anchor(typeBar.rectTransform, 0.045f, 0.425f, 0.955f, 0.49f);
+            var typeBar = Ui.Panel(root, "Type", look.frame, false);
+            Ui.Anchor(typeBar.rectTransform, 0, 0.42f, 1, 0.5f);
             var type = Ui.Text(typeBar.transform, text.type, 11.5f * k, Theme.Hex("#EDE3CC"), TextAlignmentOptions.MidlineLeft);
             type.textWrappingMode = TextWrappingModes.NoWrap;
             type.overflowMode = TextOverflowModes.Ellipsis;
@@ -163,15 +158,15 @@ namespace MTGFabric.UI
             symbol.raycastTarget = false;
 
             // Rules box: parchment-dark, the rules then the flavour in italics. Shrinks to fit.
-            var box = Ui.Round(Ui.Panel(root, "Rules", Theme.Hex("#14171E"), false));
-            Ui.Anchor(box.rectTransform, 0.06f, 0.055f, 0.94f, 0.41f);
+            var box = Ui.Panel(root, "Rules", Theme.Panel, false);
+            Ui.Anchor(box.rectTransform, 0, 0, 1, 0.42f);
             string body = Icons.Symbols(text.rules ?? "");
-            if (!string.IsNullOrEmpty(text.flavor)) body += "\n<size=88%><i><color=#9AA3B5>" + text.flavor + "</color></i></size>";
+            if (!string.IsNullOrEmpty(text.flavor)) body += "\n<size=88%><i><color=#A9A297>" + text.flavor + "</color></i></size>";
             var rules = Ui.Text(box.transform, body, 12 * k, Theme.Hex("#E6E1D3"), TextAlignmentOptions.TopLeft);
-            Ui.Stretch(rules.rectTransform, 9 * k, (text.life > 0 ? 16 : 6) * k, 9 * k, 7 * k);
+            Ui.Stretch(rules.rectTransform, 11 * k, (text.life > 0 ? 34 : 10) * k, 11 * k, 9 * k);
             rules.enableAutoSizing = true;
             rules.fontSizeMin = 7.5f * k;
-            rules.fontSizeMax = 12 * k;
+            rules.fontSizeMax = 13 * k;
             rules.lineSpacing = -4;
             rules.paragraphSpacing = 3 * k;
             rules.raycastTarget = false;
@@ -203,7 +198,7 @@ namespace MTGFabric.UI
                 name = "encounter:" + e.id + ":" + e.kind + ":" + t.title,
                 typeLine = t.type,
                 text = "<color=#F2E6C9><b>" + t.title + "</b></color>\n<color=#8A93A6>" + t.type + "</color>\n" + t.rules +
-                       (string.IsNullOrEmpty(t.flavor) ? "" : "\n<i><color=#9AA3B5>" + t.flavor + "</color></i>"),
+                       (string.IsNullOrEmpty(t.flavor) ? "" : "\n<i><color=#A9A297>" + t.flavor + "</color></i>"),
                 reminders = new List<Protocol.KeywordReminder>(),
             };
             foreach (var (title, body) in t.notes)

@@ -57,7 +57,7 @@ namespace MTGFabric.Game
         {
             if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(source)) return text;
             if (text.IndexOf(source, StringComparison.OrdinalIgnoreCase) >= 0) return text;
-            return "<size=16><color=#EAD2A6>" + (string.IsNullOrEmpty(player) ? "" : player + "  /  ")
+            return "<size=16><color=#E6DECB>" + (string.IsNullOrEmpty(player) ? "" : player + "  /  ")
                 + source + "</color></size>\n" + text;
         }
 

@@ -248,6 +248,10 @@ public class JsonGuiGame extends AbstractGuiGame {
         m.addProperty("type", "prompt");
         m.addProperty("playerId", playerView == null ? -1 : playerView.getId());
         m.addProperty("message", message == null ? "" : message);
+        if (card == null) {
+            CardView asking = confirmSource();
+            if (asking != null && canSee(asking)) card = asking;
+        }
         if (card != null) {
             m.addProperty("cardId", card.getId());
             if (!card.isFaceDown() && canSee(card)) m.addProperty("sourceName", card.getCurrentState().getName());
@@ -1125,6 +1129,24 @@ public class JsonGuiGame extends AbstractGuiGame {
     // =====================================================================
     //  Helpers
     // =====================================================================
+
+    /**
+     * Forge's yes/no "may" questions (InputConfirm) keep the ability that asks, but often pass the screen no card: the
+     * card of that ability, so the client shows the question's real source instead of guessing one. Null if none.
+     */
+    private CardView confirmSource() {
+        if (!(getGameController() instanceof forge.player.PlayerControllerHuman h)
+                || !(h.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputConfirm input)) return null;
+        try {
+            java.lang.reflect.Field field = forge.gamemodes.match.input.InputConfirm.class.getDeclaredField("sa");
+            field.setAccessible(true);
+            Object sa = field.get(input);
+            return sa instanceof forge.game.spellability.SpellAbility ability && ability.getHostCard() != null
+                    ? CardView.get(ability.getHostCard()) : null;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null; // no source rather than a wrong one
+        }
+    }
 
     private JsonObject ask(JsonObject request) {
         sendStateNow();

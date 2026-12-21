@@ -328,7 +328,7 @@ namespace MTGFabric.App
                 ? "<color=#5CC27A>Router: port " + hostPort + " open</color>"
                 : "<color=#F0A04B>" + (hostNet?.Problem ?? "") + "</color>\n<color=#8A93A6>Same network or Tailscale still works.</color>";
             string wall = firewallBlocked ? "\n<color=#F0A04B>Windows Firewall: not allowed yet</color>" : "";
-            return head + "<size=40><color=#E8B85A>" + inviteCode + "</color></size>\n\n<size=16>" + router + wall + "</size>";
+            return head + "<size=40><color=#6FDCA8>" + inviteCode + "</color></size>\n\n<size=16>" + router + wall + "</size>";
         }
 
         /// <summary>The invite code: this PC's addresses (home network, VPN, then the public one) + port + join code.</summary>
@@ -477,7 +477,7 @@ namespace MTGFabric.App
                 {
                     closedShown = true;
                     var why = session.LastError;
-                    ShowStatus("<b>" + (why?.title ?? "The lobby closed") + "</b>\n\n<size=20><color=#C9CED8>" +
+                    ShowStatus("<b>" + (why?.title ?? "The lobby closed") + "</b>\n\n<size=20><color=#D6CEBF>" +
                                Escape(why?.message ?? "The connection to the host was lost.") + "</color></size>");
                     statusSpinner.gameObject.SetActive(false);
                     Ui.Size(Ui.Primary(Ui.Button(statusScreen.Find("Buttons"), "Menu", ShowMenu, 20)), 220, 56);
@@ -705,7 +705,7 @@ namespace MTGFabric.App
                 new EscapeMenu.Item("Playing online", () => OnlineHelp.Show(canvas.transform)),
             };
             if (t.CanConcede) items.Add(new EscapeMenu.Item("Concede", t.Concede, EscapeMenu.Kind.Danger, "Concede this game?"));
-            items.Add(new EscapeMenu.Item("Leave game", t.Leave, EscapeMenu.Kind.Normal,
+            items.Add(new EscapeMenu.Item("Leave game", t.Leave, EscapeMenu.Kind.Danger,
                 session?.GameOver != null ? null : ticketSaved ? "Leave the game? You can rejoin it from the menu." : "Leave the game?"));
             items.Add(new EscapeMenu.Item("Quit MTG Fabric", Quit, EscapeMenu.Kind.Danger, "Quit MTG Fabric?"));
             escMenu.Open("MENU", items);
@@ -717,7 +717,7 @@ namespace MTGFabric.App
             var items = new List<EscapeMenu.Item> { new EscapeMenu.Item("Resume", null, EscapeMenu.Kind.Primary) };
             if (statusScreen.gameObject.activeSelf) items.Add(new EscapeMenu.Item("Main menu", ShowMenu));
             if (campaignScreen != null && campaignScreen.Visible)
-                items.Add(new EscapeMenu.Item("Leave run", LeaveCampaign, EscapeMenu.Kind.Normal,
+                items.Add(new EscapeMenu.Item("Leave run", LeaveCampaign, EscapeMenu.Kind.Danger,
                     campaign is Campaign.CampaignHost ? (campaign.Problem == null ? "Close the run for everyone? It's saved."
                           : "Close the paused run? The last changes were not confirmed saved.") : "Leave the run?"));
             items.Add(new EscapeMenu.Item("Playing online", () => OnlineHelp.Show(canvas.transform)));
@@ -746,12 +746,12 @@ namespace MTGFabric.App
             Debug.LogError("[MTG Fabric] " + title + ": " + details);
             statusScreen.gameObject.SetActive(true);
             statusScreen.SetAsLastSibling();
-            statusText.text = "<b>" + title + "</b>\n\n<size=15><color=#C9CED8>" + Escape(details) + "</color></size>";
+            statusText.text = "<b>" + title + "</b>\n\n<size=18><color=#D6CEBF>" + Escape(details) + "</color></size>";
             statusSpinner.gameObject.SetActive(false);
             Ui.Anchor(statusText.rectTransform, 0.15f, 0.18f, 0.85f, 0.74f); // room for the details where the orbit was
             var buttons = statusScreen.Find("Buttons");
             Ui.Clear(buttons);
-            Ui.Size(Ui.Button(buttons, "Try again", () => StartGame(lastSetup), 18), 200);
+            Ui.Size(Ui.Primary(Ui.Button(buttons, "Try again", () => StartGame(lastSetup), 20)), 220);
             Ui.Size(Ui.Button(buttons, "Menu", ShowMenu, 18), 200);
             if (server?.LogFilePath != null || Directory.Exists(logDirectory))
                 Ui.Size(Ui.Button(buttons, "Open log folder", () => Application.OpenURL("file:///" + logDirectory.Replace('\\', '/')), 18), 200);
@@ -788,28 +788,32 @@ namespace MTGFabric.App
             go.AddComponent<GraphicRaycaster>();
             FpsCounter.Create(transform, Game.Preferences.ShowFps);
 
-            // Loading / status screen in the table's look: the teal surface, the title in gold, five mana symbols
-            // circling a gold ring while waiting, the message under it and a rotating tip at the bottom.
+            // Keep the message and controls on a quiet surface, separate from the rotating tip.
             var bg = Ui.Panel(canvas.transform, "Status", Color.white);
             bg.sprite = Theme.TableSurface();
             statusScreen = Ui.Stretch(bg.rectTransform);
+            var surface = Ui.Panel(statusScreen, "Message surface", new Color(0.035f, 0.045f, 0.04f, 0.88f), false).rectTransform;
+            Ui.Anchor(surface, 0.125f, 0.085f, 0.875f, 0.93f);
+            var rule = Ui.Panel(surface, "Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.50f), false).rectTransform;
+            Ui.Anchor(rule, 0.04f, 0.82f, 0.96f, 0.82f);
+            rule.sizeDelta = new Vector2(0, 1);
             // Online games: the lobby (seats, decks, ready, the invite) over the waiting screen until the game starts.
             lobbyScreen = new LobbyScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath),
                 () => hosting ? (inviteCode ?? "") : null, LeaveLobby);
-            var title = Ui.Text(statusScreen, "MTG FABRIC", 64, Theme.Gold, TextAlignmentOptions.Center, "Title");
+            var title = Ui.Text(statusScreen, "MTG FABRIC", 50, Theme.Text, TextAlignmentOptions.Center, "Title");
             if (Theme.Display != null) title.font = Theme.Display;
-            title.characterSpacing = 14;
+            title.characterSpacing = 12;
             Ui.Anchor(title.rectTransform, 0.1f, 0.78f, 0.9f, 0.9f);
             statusText = Ui.Text(statusScreen, "", 26, Theme.Text, TextAlignmentOptions.Top);
             Ui.Anchor(statusText.rectTransform, 0.15f, 0.18f, 0.85f, 0.4f);
             statusText.overflowMode = TextOverflowModes.Truncate;
             statusSpinner = LoadingOrbit.Create(statusScreen, 150);
             statusSpinner.anchorMin = statusSpinner.anchorMax = new Vector2(0.5f, 0.58f);
-            var tip = Ui.Text(statusScreen, "", 17, Theme.TextDim, TextAlignmentOptions.Center, "Tip");
-            Ui.Anchor(tip.rectTransform, 0.15f, 0.03f, 0.85f, 0.08f);
+            var tip = Ui.Text(statusScreen, "", 19, Theme.Text, TextAlignmentOptions.Center, "Tip");
+            Ui.Anchor(tip.rectTransform, 0.12f, 0.012f, 0.88f, 0.072f);
             tip.gameObject.AddComponent<TipCycler>();
             var buttons = Ui.Rect(statusScreen, "Buttons");
-            Ui.Anchor(buttons, 0.2f, 0.08f, 0.8f, 0.16f);
+            Ui.Anchor(buttons, 0.15f, 0.105f, 0.85f, 0.165f);
             Ui.HRow(buttons, 16, 0, TextAnchor.MiddleCenter);
         }
 
@@ -1223,13 +1227,13 @@ namespace MTGFabric.App
             if (why != null || saved == null || saved.LocalEngine)
             {
                 ForgetLeftGame();
-                ShowStatus("<b>That game has ended</b>\n\n<size=20><color=#C9CED8>" +
+                ShowStatus("<b>That game has ended</b>\n\n<size=20><color=#D6CEBF>" +
                            Escape(why?.message ?? "It isn't running any more.") + "</color></size>");
                 statusSpinner.gameObject.SetActive(false);
                 Ui.Size(Ui.Primary(Ui.Button(statusScreen.Find("Buttons"), "Menu", ShowMenu, 20)), 220, 56);
                 return;
             }
-            ShowStatus("<b>Couldn't reach the game</b>\n\n<size=20><color=#C9CED8>It may have ended, or the host's PC can't be " +
+            ShowStatus("<b>Couldn't reach the game</b>\n\n<size=20><color=#D6CEBF>It may have ended, or the host's PC can't be " +
                        "reached right now. Your seat stays saved.</color></size>");
             statusSpinner.gameObject.SetActive(false);
             var buttons = statusScreen.Find("Buttons");

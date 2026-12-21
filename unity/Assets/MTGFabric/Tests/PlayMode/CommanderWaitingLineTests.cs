@@ -41,16 +41,19 @@ namespace MTGFabric.Tests
                 var original = session.State;
                 var rail = (RectTransform)viewport.Find("Table/Stack");
                 var toggle = rail.Find("Stack details").GetComponent<Button>();
+                var scroll = rail.GetComponentInChildren<ScrollRect>();
+                var actions = (RectTransform)viewport.Find("Table/Actions");
                 var holder = (RectTransform)viewport.Find("Table/Stack Spotlight Holder");
-                var spotlight = holder.Find("Stack Spotlight");
+                var spotlight = (RectTransform)holder.Find("Stack Spotlight");
                 var label = spotlight.Find("Waiting").GetComponent<TextMeshProUGUI>();
+                float inset = BoundsIn(spotlight, label.rectTransform).yMin - spotlight.rect.yMin;
+                Assert.That(inset, Is.InRange(0f, 8f));
 
                 Check(true, "East");
                 toggle.onClick.Invoke();
                 Check(false, "East");
                 if (count == 20)
                 {
-                    var scroll = rail.GetComponentInChildren<ScrollRect>();
                     scroll.verticalNormalizedPosition = 0.35f;
                     table.Tick();
                     Check(false, "East");
@@ -59,17 +62,20 @@ namespace MTGFabric.Tests
                 toggle.onClick.Invoke();
                 Check(true, "East");
 
-                float tall = label.rectTransform.anchoredPosition.y;
+                float tall = rail.rect.height;
                 viewport.sizeDelta = new Vector2(1280, 720);
                 table.Tick();
                 Check(true, "East");
-                if (count == 20) Assert.That(label.rectTransform.anchoredPosition.y, Is.LessThan(tall));
+                if (count == 20) Assert.That(rail.rect.height, Is.LessThan(tall), "the list shrinks under the fixed footer");
                 Assert.That(session.State, Is.SameAs(original), "no intervening Forge snapshot");
 
-                Send(new SelectionMessage { selectableStackIds = { original.stack[1].id } });
+                // In the long stack this choice would otherwise be hidden by the compact row limit.
+                Send(new SelectionMessage { selectableStackIds = { original.stack.Last().id } });
                 Check(false, "East"); // Legal stack targets force the list, even with Details off.
+                Assert.That(FindActive("Find stack target", rail), Is.Not.Null);
                 Send(new SelectionMessage());
                 Check(true, "East");
+                Assert.That(FindActive("Find stack target", rail), Is.Null);
 
                 Push(3, count, 100);
                 Check(true, "North");
@@ -95,12 +101,18 @@ namespace MTGFabric.Tests
 
                 Send(new LogMessage { entries = { new LogEntry { kind = "LAND", text = "East played a land" } } });
                 Assert.That(FindActive("Targets", spotlight), Is.Not.Null);
-                table.Tick(); // Same-height reflow after an event toast.
+                table.Tick();
                 Check(true, "East");
-                var feed = (RectTransform)viewport.Find("Table/Notices/Events");
+                var feed = (RectTransform)viewport.Find("Table/Notices/News");
                 Assert.That(feed, Is.Not.Null);
-                float pileTop = viewport.rect.height * rail.anchorMin.y + rail.anchoredPosition.y + rail.rect.height;
-                Assert.That(feed.anchoredPosition.y, Is.GreaterThan(pileTop + 40), "toast clears the targeted pile and its waiting line");
+                StringAssert.Contains("East", feed.GetComponentInChildren<TextMeshProUGUI>().text);
+                var backing = feed.GetComponentInChildren<TextMeshProUGUI>().transform.parent.GetComponent<Image>();
+                Assert.That(backing, Is.Not.Null, "news needs a dark backing over the pale stone");
+                Assert.That(backing.color.a, Is.GreaterThan(.85f));
+                Assert.That(backing.color.grayscale, Is.LessThan(.2f));
+                Assert.That(feed.GetComponent<CanvasGroup>().blocksRaycasts, Is.False);
+                Assert.That(BoundsIn(viewport, feed).xMax, Is.LessThanOrEqualTo(BoundsIn(viewport, holder).xMin),
+                    "the news lane stays to the left of the decision column");
 
                 yield return null;
                 Assert.That(old == null, Is.True, "the deferred child has now been destroyed");
@@ -109,8 +121,9 @@ namespace MTGFabric.Tests
                 Push(3, 2, 500);
                 Check(true, "North");
                 Push(4, 1, 500); // Count changes, but the top item stays the same.
-                Check(true, "West", pileVisible: false);
+                Check(true, "West");
                 Push(2, 0, 500);
+                Assert.That(rail.gameObject.activeInHierarchy, Is.False);
                 Assert.That(FindActive("Waiting", spotlight), Is.Null);
                 Assert.That(label.gameObject.activeSelf, Is.False);
                 Assert.That(label.text, Is.Empty, "closure clears the previous seat");
@@ -121,16 +134,37 @@ namespace MTGFabric.Tests
                 Assert.That(spotlight.Cast<Transform>().Count(child => child.name == "Waiting"), Is.EqualTo(1));
                 Assert.That(connection.Status, Is.EqualTo(ConnectionStatus.Idle));
 
-                void Check(bool compact, string priority, bool pileVisible = true)
+                void Check(bool compact, string priority)
                 {
-                    Assert.That(rail.pivot.y, Is.EqualTo(compact ? 0f : 1f));
                     Assert.That(FindActive("Waiting", spotlight), Is.SameAs(label.rectTransform));
                     Assert.That(label.raycastTarget, Is.False);
                     StringAssert.Contains(priority, label.text);
-                    // Compare against the actual pile top, independent of spotlight entrance animation.
-                    float scale = holder.localScale.y;
-                    float lift = compact && pileVisible ? rail.anchoredPosition.y + rail.rect.height - holder.rect.height * scale / 2 : 0;
-                    Assert.That(label.rectTransform.anchoredPosition.y, Is.EqualTo(6 + lift / scale).Within(0.01f));
+                    label.ForceMeshUpdate();
+                    Assert.That(label.textInfo.lineCount, Is.EqualTo(1));
+                    Assert.That(label.isTextTruncated || label.isTextOverflowing, Is.False, label.text);
+                    Assert.That(label.fontSize, Is.GreaterThanOrEqualTo(12f));
+
+                    // Measure inside the animated section, and use its stationary holder for the column.
+                    Rect foot = BoundsIn(spotlight, label.rectTransform);
+                    Assert.That(foot.yMin - spotlight.rect.yMin, Is.EqualTo(inset).Within(0.01f));
+                    var content = FindActive("Targets", spotlight) ?? FindActive("Rules", spotlight);
+                    Assert.That(foot.yMax, Is.LessThanOrEqualTo(BoundsIn(spotlight, (RectTransform)content).yMin),
+                        "rules and targets clear the responder");
+                    Rect top = BoundsIn(viewport, holder), dock = BoundsIn(viewport, actions);
+                    Assert.That(top.yMin, Is.GreaterThanOrEqualTo(dock.yMax));
+                    var stack = session.State.stack;
+                    Assert.That(rail.gameObject.activeInHierarchy, Is.EqualTo(stack.Count > 1));
+                    if (stack.Count == 1) return;
+
+                    Rect list = BoundsIn(viewport, rail);
+                    Assert.That(list.yMax, Is.LessThanOrEqualTo(top.yMin), "list clears the responder");
+                    Assert.That(list.yMin, Is.GreaterThanOrEqualTo(dock.yMax), "list clears the action buttons");
+                    if (session.Selection.selectableStackIds.Count == 0)
+                        Assert.That(toggle.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo(compact ? "Details" : "Compact"));
+                    var rows = scroll.content.Cast<Transform>().Where(row => row.gameObject.activeInHierarchy);
+                    var expected = stack.Skip(1).Take(compact ? 5 : stack.Count);
+                    CollectionAssert.AreEqual(expected.Select(item => "Stack " + item.id), rows.Select(row => row.name),
+                        "resolution order, without duplicating the top item");
                 }
             }
             finally
@@ -173,6 +207,13 @@ namespace MTGFabric.Tests
                 Send(state);
                 Assert.That(session.State, Is.SameAs(state));
             }
+        }
+
+        static Rect BoundsIn(RectTransform parent, RectTransform child)
+        {
+            Vector2 min = parent.InverseTransformPoint(child.TransformPoint(child.rect.min));
+            Vector2 max = parent.InverseTransformPoint(child.TransformPoint(child.rect.max));
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
         }
 
         static Transform FindActive(string name, Transform parent) =>

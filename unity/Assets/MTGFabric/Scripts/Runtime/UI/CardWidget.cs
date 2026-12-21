@@ -746,7 +746,7 @@ namespace MTGFabric.UI
             art.enabled = false;
 
             // Text face, shown until the card image is available.
-            var inner = Ui.Panel(frame.transform, "Inner", new Color(0.07f, 0.08f, 0.1f, 0.82f), false);
+            var inner = Ui.Panel(frame.transform, "Inner", new Color(0.074f, 0.084f, 0.078f, 0.82f), false);
             Ui.Stretch(inner.rectTransform, 4 * scale, 4 * scale, 4 * scale, 4 * scale);
 
             float fs = Mathf.Max(9, 12 * scale);
@@ -873,7 +873,7 @@ namespace MTGFabric.UI
                 hb.sprite = Theme.Circle;
                 hb.rectTransform.sizeDelta = new Vector2(d, d);
                 hb.rectTransform.anchoredPosition = new Vector2(0, -h / 2 + 2);
-                var t = Ui.Text(hb.transform, badgeText, d * 0.55f, highlight == CardHighlight.Chosen ? Theme.Hex("#2A1606") : Color.black, TextAlignmentOptions.Center);
+                var t = Ui.Text(hb.transform, badgeText, d * 0.55f, highlight == CardHighlight.Chosen ? Theme.Hex("#06120D") : Color.black, TextAlignmentOptions.Center);
                 t.overflowMode = TextOverflowModes.Overflow;
                 Ui.Stretch(t.rectTransform);
                 t.fontStyle = FontStyles.Bold;
@@ -925,7 +925,7 @@ namespace MTGFabric.UI
         static float NamePlate(RectTransform frame, CardState card, float w, float h)
         {
             float band = Mathf.Clamp(h * 0.13f, 15, 22);
-            var plate = Ui.Panel(frame, "Name Plate", new Color(0.03f, 0.04f, 0.06f, 0.86f), false).rectTransform;
+            var plate = Ui.Panel(frame, "Name Plate", new Color(0.036f, 0.042f, 0.039f, 0.86f), false).rectTransform;
             plate.anchorMin = new Vector2(0, 1);
             plate.anchorMax = new Vector2(1, 1);
             plate.pivot = new Vector2(0.5f, 1);
@@ -973,7 +973,7 @@ namespace MTGFabric.UI
                 hem.pivot = new Vector2(0.5f, y);
                 hem.sizeDelta = new Vector2(0, Mathf.Max(1, band * 0.1f));
             }
-            var label = Ui.Text(sash, "TOKEN", band * 0.62f, Theme.Hex("#2A1606"), TextAlignmentOptions.Center);
+            var label = Ui.Text(sash, "TOKEN", band * 0.62f, Theme.Hex("#06120D"), TextAlignmentOptions.Center);
             Ui.Stretch(label.rectTransform);
             label.fontStyle = FontStyles.Bold;
             label.characterSpacing = 6;
@@ -987,7 +987,7 @@ namespace MTGFabric.UI
             Color? glow = c.HasKeyword("Deathtouch") ? new Color(0.25f, 0.9f, 0.35f, 0.55f)
                 : c.HasKeyword("Lifelink") ? new Color(1f, 0.82f, 0.3f, 0.5f)
                 : c.HasKeyword("Hexproof") ? new Color(0.35f, 0.65f, 1f, 0.5f)
-                : c.HasKeyword("Shroud") ? new Color(0.7f, 0.72f, 0.75f, 0.45f)
+                : c.HasKeyword("Shroud") ? new Color(0.746f, 0.717f, 0.667f, 0.45f)
                 : (Color?)null;
             if (glow != null)
             {
@@ -1138,7 +1138,7 @@ namespace MTGFabric.UI
                     // The number: always next to a symbol (a loyalty or charge count matters even at 1), only from 2 on a label.
                     if (kv.Value > 1 || glyph != null)
                     {
-                        var n = Ui.Round(Ui.Panel(circle, "Amount", new Color(0.03f, 0.04f, 0.06f, 0.95f), false));
+                        var n = Ui.Round(Ui.Panel(circle, "Amount", new Color(0.036f, 0.042f, 0.039f, 0.95f), false));
                         n.rectTransform.anchorMin = n.rectTransform.anchorMax = new Vector2(1, 0);
                         n.rectTransform.sizeDelta = new Vector2(d * 0.85f, d * 0.5f);
                         n.rectTransform.anchoredPosition = new Vector2(0, d * 0.05f);
@@ -1157,12 +1157,12 @@ namespace MTGFabric.UI
                 foreach (string kw in card.keywords)
                 {
                     if (!Icons.KeywordIcons.TryGetValue(kw, out var glyph)) continue;
-                    var circle = Circle(badges, new Vector2(0, 1), new Vector2(-k * 0.3f, -k * 0.6f - j * (k + 3)), k, new Color(0.05f, 0.06f, 0.08f, 0.92f), new Color(1, 1, 1, 0.35f));
+                    var circle = Circle(badges, new Vector2(0, 1), new Vector2(-k * 0.3f, -k * 0.6f - j * (k + 3)), k, new Color(0.055f, 0.063f, 0.059f, 0.92f), new Color(1, 1, 1, 0.35f));
                     var t = Ui.Text(circle, Icons.Game(glyph), k * 0.55f, Color.white, TextAlignmentOptions.Center);
                     Ui.Stretch(t.rectTransform);
                     t.raycastTarget = false;
                     var rem = card.reminders?.Find(r => r.title.StartsWith(kw, StringComparison.OrdinalIgnoreCase));
-                    Tooltip.Attach(circle.GetComponent<Image>(), "<b>" + (rem?.title ?? kw) + "</b>" + (rem != null ? "\n<color=#C9CED8>" + rem.text + "</color>" : ""));
+                    Tooltip.Attach(circle.GetComponent<Image>(), "<b>" + (rem?.title ?? kw) + "</b>" + (rem != null ? "\n<color=#D6CEBF>" + rem.text + "</color>" : ""));
                     j++;
                 }
             if (card.summoningSick && card.IsCreature && !card.faceDown)
@@ -1176,11 +1176,11 @@ namespace MTGFabric.UI
                 zs.anchorMin = zs.anchorMax = new Vector2(0.75f, 0.85f);
                 zs.sizeDelta = Vector2.zero;
                 zs.gameObject.AddComponent<SleepZ>().Size = Mathf.Max(20, 28 * scale);
-                var circle = Circle(badges, new Vector2(0, 1), new Vector2(-k * 0.3f, -k * 0.6f - j * (k + 3)), k, new Color(0.05f, 0.06f, 0.08f, 0.92f), new Color(1, 1, 1, 0.35f));
-                var t = Ui.Text(circle, Icons.Game(Icons.Hourglass, "#C9CED8"), k * 0.5f, Color.white, TextAlignmentOptions.Center);
+                var circle = Circle(badges, new Vector2(0, 1), new Vector2(-k * 0.3f, -k * 0.6f - j * (k + 3)), k, new Color(0.055f, 0.063f, 0.059f, 0.92f), new Color(1, 1, 1, 0.35f));
+                var t = Ui.Text(circle, Icons.Game(Icons.Hourglass, "#D6CEBF"), k * 0.5f, Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(t.rectTransform);
                 t.raycastTarget = false;
-                Tooltip.Attach(circle.GetComponent<Image>(), "<b>Summoning sick</b>\n<color=#C9CED8>It can't attack or use abilities with {T} in the cost until its controller's next turn.</color>");
+                Tooltip.Attach(circle.GetComponent<Image>(), "<b>Summoning sick</b>\n<color=#D6CEBF>It can't attack or use abilities with {T} in the cost until its controller's next turn.</color>");
             }
 
             if (card.IsCreature && !card.faceDown)
@@ -1209,7 +1209,7 @@ namespace MTGFabric.UI
                     // Damage marked this turn: the box's edge turns red too; hover it for the numbers.
                     o.effectColor = new Color(0.97f, 0.44f, 0.44f, 0.9f);
                     plate.raycastTarget = true;
-                    Tooltip.Attach(plate, "<b>" + card.damage + " damage</b>\n<color=#C9CED8>" + (card.toughness ?? 0) + " toughness, " +
+                    Tooltip.Attach(plate, "<b>" + card.damage + " damage</b>\n<color=#D6CEBF>" + (card.toughness ?? 0) + " toughness, " +
                         (card.toughness.HasValue ? card.toughness.Value - card.damage : 0) + " left this turn. The damage wears off at the end of the turn.</color>");
                 }
             }

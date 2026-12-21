@@ -46,9 +46,9 @@ namespace MTGFabric.UI
         {
             bool gold = queued || (keep && !waiting);
             var plate = button.GetComponent<Image>();
-            plate.color = gold ? Theme.Hex("#D8B976") : Theme.Hex("#293A4B");
+            plate.color = gold ? Theme.Accent : Theme.PanelActive;
             CommanderUiMaterial.Apply(plate);
-            var rule = Ui.Panel(plate.transform, "Inset edge", gold ? Theme.GoldDeep : Theme.Hex("#73899A"), false);
+            var rule = Ui.Panel(plate.transform, "Inset edge", gold ? Theme.GoldDeep : Theme.Steel, false);
             var r = rule.rectTransform;
             r.anchorMin = new Vector2(0, 1); r.anchorMax = Vector2.one;
             r.offsetMin = new Vector2(14, -5); r.offsetMax = new Vector2(-14, -3);
@@ -62,7 +62,7 @@ namespace MTGFabric.UI
             Ui.Anchor(title.rectTransform, .025f, .435f, .975f, .93f);
 
             var caption = Ui.Text(plate.transform, Caption(keep, queued), CaptionSize,
-                gold ? Theme.Hex("#322713") : Theme.Hex("#CFD8DF"), TextAlignmentOptions.Center, "Meaning");
+                gold ? Theme.OnGold : Theme.TextDim, TextAlignmentOptions.Center, "Meaning");
             caption.raycastTarget = false;
             caption.textWrappingMode = TextWrappingModes.NoWrap;
             Ui.Anchor(caption.rectTransform, .025f, .07f, .975f, .42f);

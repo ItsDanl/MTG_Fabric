@@ -104,14 +104,14 @@ namespace MTGFabric.UI
                 int light = name ? 8 : 14 * y / h + ((x * 17 + y * 43) % 7) / 3 + (y * 13 % 3);
                 var paint = low
                     ? new Color32((byte)(98 + 3 * light), (byte)(12 + light), (byte)(22 + light), 255)
-                    : new Color32((byte)(9 + light), (byte)(17 + light), (byte)(28 + 2 * light), 255);
-                if (edge == 1) paint = new Color32(5, 10, 17, 255);
-                if (edge == 0) paint = top < 2 ? new Color32(75, 95, 116, 255) : new Color32(32, 46, 63, 255);
+                    : new Color32((byte)(11 + light), (byte)(15 + light), (byte)(13 + light), 255); // ECLIPSE: obsidian
+                if (edge == 1) paint = new Color32(6, 9, 8, 255);
+                if (edge == 0) paint = top < 2 ? new Color32(92, 104, 98, 255) : new Color32(34, 42, 39, 255);
 
                 // A single cut of gold, never another crown (the command zone already uses one).
                 // It sits beside, not behind, the name, and survives a target ring over the portrait.
                 if (turn && (top < 2 || Math.Abs(x - 41) + top < 11))
-                    paint = top == 0 ? new Color32(255, 229, 168, 255) : new Color32(234, 196, 110, 255);
+                    paint = top == 0 ? new Color32(200, 255, 225, 255) : new Color32(111, 220, 168, 255);
                 pixels[y * w + x] = paint;
             }
             return pixels;

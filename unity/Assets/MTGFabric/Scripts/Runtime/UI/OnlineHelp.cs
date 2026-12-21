@@ -45,7 +45,7 @@ namespace MTGFabric.UI
 
         OnlineHelp(Transform canvas)
         {
-            var dim = Ui.Panel(canvas, "Playing Online", new Color(0.01f, 0.015f, 0.02f, 0.96f));
+            var dim = Ui.Panel(canvas, "Playing Online", new Color(0.01f, 0.013f, 0.012f, 0.96f));
             root = Stage.Layer(Ui.Stretch(dim.rectTransform), 95); // over the Esc menu it opens from
             Juice.Appear(root.gameObject);
 
@@ -58,12 +58,12 @@ namespace MTGFabric.UI
 
             string port = ForgeServerSettings.HostPort + "–" + (ForgeServerSettings.HostPort + 1);
 
-            var wifi = Column(0.04f, 0.37f, Icons.Player, "Same Wi-Fi",
+            Column(0.04f, 0.37f, Icons.Player, "Same Wi-Fi",
                 "<b>1 · Host</b>\n" +
                 "Open Play > Multiplayer. For Commander or Eldrazi Overlord, choose Host. For Campaign, choose Create Run or Resume. Send your invite code.\n\n" +
                 "<b>2 · Friend</b>\n" +
                 "Open the same mode. Paste the invite code under Join a friend, then choose Join.\n\n" +
-                "<color=#A9B9C6>If you can’t connect, see Host troubleshooting below.</color>");
+                "<color=#BDB7A8>If you can’t connect, see Host troubleshooting below.</color>");
 
             var ts = Column(0.385f, 0.715f, Icons.Crown, "Different homes",
                 "<b>1 · Both</b>  Install Tailscale and sign in.\n\n" +
@@ -78,7 +78,7 @@ namespace MTGFabric.UI
                 "<b>Port forwarding · Host only</b>\n\n" +
                 "Sign in to your router. Find Port forwarding (or NAT, Virtual server, Gaming).\n\n" +
                 $"Forward <b>TCP {port}</b> to the PC address below. Friends install nothing.\n\n" +
-                "<color=#A9B9C6>If your provider shares one public address between homes, use Tailscale.</color>", secondary: true);
+                "<color=#BDB7A8>If your provider shares one public address between homes, use Tailscale.</color>", secondary: true);
             routerStatus = Status(pf);
             routerStatus.alignment = TextAlignmentOptions.MidlineLeft;
             routerStatus.fontSize = 18;
@@ -117,7 +117,6 @@ namespace MTGFabric.UI
             Theme.Ghost(close);
             Ui.Size(close, 200, 50);
 
-            _ = wifi;
             root.gameObject.SetActive(false);
         }
 
@@ -153,8 +152,11 @@ namespace MTGFabric.UI
 
         RectTransform Column(float x0, float x1, string icon, string heading, string steps, bool inlineActions = false, bool secondary = false)
         {
-            var card = PopupSurface.Style(Ui.Panel(root, heading, secondary ? Theme.Background : Theme.Panel, false)).rectTransform;
+            var card = Ui.Panel(root, heading, secondary ? Theme.Background : Theme.Panel, false).rectTransform;
             Ui.Anchor(card, x0, 0.16f, x1, 0.85f);
+            var rule = Ui.Panel(card, "Rule", Theme.Gold, false).rectTransform;
+            Ui.Anchor(rule, 0, 1, 1, 1);
+            rule.offsetMin = new Vector2(0, -2);
             var head = Ui.Text(card, Icons.Game(icon) + "  " + heading, secondary ? 20 : 22, secondary ? Theme.TextDim : Theme.Gold, TextAlignmentOptions.TopLeft);
             if (Theme.Display != null) head.font = Theme.Display;
             Ui.Anchor(head.rectTransform, 0, 1, 1, 1);
@@ -169,7 +171,7 @@ namespace MTGFabric.UI
 
         static TextMeshProUGUI Status(RectTransform card, bool inline = false)
         {
-            var t = Ui.Text(card, "", 16, Theme.Text, TextAlignmentOptions.BottomLeft, "Status");
+            var t = Ui.Text(card, "", 19, Theme.Text, TextAlignmentOptions.BottomLeft, "Status");
             Ui.Anchor(t.rectTransform, 0, 0, 1, 0);
             t.rectTransform.offsetMin = new Vector2(28, inline ? 20 : 84);
             t.rectTransform.offsetMax = new Vector2(-28, inline ? 80 : 144);

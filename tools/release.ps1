@@ -66,7 +66,15 @@ function Invoke-UnityStep([string]$Name, [string]$Options, [switch]$Windowed) {
 
 function Invoke-UnityTests([string]$Mode, [string]$Filter = '') {
     $xml = "$logs\$Mode.xml"
-    Invoke-UnityStep $Mode "-runTests -testPlatform $Mode -testResults ""$xml"" $Filter"
+    # PlayMode tests play real games: silence Unity for them only. The file is restored before the Windows build.
+    $audio = "$root\unity\ProjectSettings\AudioManager.asset"
+    $sound = [IO.File]::ReadAllBytes($audio)
+    try {
+        if ($Mode -eq 'PlayMode') {
+            [IO.File]::WriteAllText($audio, [Text.Encoding]::UTF8.GetString($sound).Replace('m_DisableAudio: 0', 'm_DisableAudio: 1'))
+        }
+        Invoke-UnityStep $Mode "-runTests -testPlatform $Mode -testResults ""$xml"" $Filter"
+    } finally { if ($Mode -eq 'PlayMode') { [IO.File]::WriteAllBytes($audio, $sound) } }
     $result = ([xml](Get-Content -LiteralPath $xml -Raw)).'test-run'
     $minimum = if ($Mode -eq 'PlayMode') { 4 } else { 1 }
     if ($result.result -ne 'Passed' -or [int]$result.passed -lt $minimum) { throw "Check $xml" }

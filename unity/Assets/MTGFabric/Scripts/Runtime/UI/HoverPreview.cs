@@ -94,7 +94,7 @@ namespace MTGFabric.UI
         /// <summary>A dark rounded box holding one paragraph.</summary>
         static TextMeshProUGUI Box(RectTransform parent, string name, float size, Color color)
         {
-            var bg = Ui.Round(Ui.Panel(parent, name, new Color(0.03f, 0.04f, 0.06f, 0.94f), false));
+            var bg = Ui.Round(Ui.Panel(parent, name, new Color(0.036f, 0.042f, 0.039f, 0.94f), false));
             var pad = bg.gameObject.AddComponent<VerticalLayoutGroup>();
             pad.padding = new RectOffset(14, 14, 10, 10);
             pad.childControlHeight = pad.childControlWidth = true;

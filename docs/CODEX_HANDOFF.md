@@ -1,5 +1,15 @@
 # MTG Fabric development handoff — 2026-12-15
 
+## 2026-12-21 — Eclipse combined with the live release (8820630)
+
+Branch codex/eclipse-release, based on the live game tag game-2026.12.21.054610. Codex applied the uncommitted Eclipse work from the integration checkout as a patch and resolved 12 overlapping UI files, then ran out of usage. Claude checked, fixed and finished it.
+
+- The live release's features stay: deck import and paste, personalization and public cosmetics, Play modes, popup keyboard navigation, combat travel.
+- Fixes after the merge: PopupSurface, the opening-hand answers, the audience cards and the deck Save button use Theme colours instead of the old navy and gold. A spell arriving in the right rail no longer covers the open gear menu. The Commander result captions line up under the verdict.
+- tools/release.ps1 silences Unity during its PlayMode tests and restores the setting before the Windows build.
+- EditMode 1422/1422. Full PlayMode 72 of 90 passed, 9 skipped, 9 failed. Eight of the nine fail the same way on 8820630: DeckTransferPopupTests (2), MountedPromptDistinguishesQueuedLiveAndPutBackControls, ButtonStagesSyntheticTextAndKeepsTypedDraft, TheCampaignMenuSelectsAnExactResumeRowAndKeepsCreateSeparate, PaintOnlyProxyHitsTheSidePortrait, FullControlStopsBetweenCombatDamageSteps and EveryMenuPageOpens. The last is fixed (the art picker's close button has its own name). The ninth, OpponentsShareTheRowWithoutEmptySlots(2), was float rounding between touching mats.
+- Next: bring the seven remaining outdated or failing tests up to date, starting with the combat travel return position. The in-run campaign map, boss encounter and pack opening still need a visual walkthrough. Some deck editor trays are still navy.
+
 ## 2026-12-17 UTC — Windows update 2026.12.17.025937
 
 Dan authorized merging and publishing the latest compatible work. In .worktrees/m0-1, claude/integration-m0-1 advanced from edb7440 through 89a20cb to 4bc7d7e and merged 47e1f74 + 2b34e38 at c91c895. This is the game tag, not a blanket merge of independent prototypes. 57e708c changes tools/check-retained-engine.ps1 and tools/check-package-tests.ps1 to validate legacy minute-precision game dates on retained archives. New packages still require seconds.

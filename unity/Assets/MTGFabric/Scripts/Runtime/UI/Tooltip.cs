@@ -56,7 +56,7 @@ namespace MTGFabric.UI
             if (canvas == null) return;
             if (box == null)
             {
-                var panel = Ui.Round(Ui.Panel(canvas.transform, "Tooltip", new Color(0.03f, 0.04f, 0.06f, 0.96f), false));
+                var panel = Ui.Round(Ui.Panel(canvas.transform, "Tooltip", new Color(0.036f, 0.042f, 0.039f, 0.96f), false));
                 box = panel.rectTransform;
                 var c = box.gameObject.AddComponent<Canvas>();
                 c.overrideSorting = true;

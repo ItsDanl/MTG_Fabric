@@ -1,0 +1,13 @@
+[metadata]
+Name:Optional trigger sources
+Description:Cast Grizzly Bears: Soul's Attendant and Suture Priest each ask "Use triggered ability?". Each question shows its own card, never your commander or the Bears.
+[state]
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0hand=Grizzly Bears
+p0battlefield=Forest;Forest;Soul's Attendant;Suture Priest
+p0command=Omnath, Locus of Mana|IsCommander
+p1battlefield=Island

@@ -87,7 +87,7 @@ namespace MTGFabric.Tests
             yield return new WaitForSecondsRealtime(5f); // every printing from Scryfall
             Assert.IsNotNull(GameObject.Find("Art Picker"), "the art picker opens");
             yield return Shot("m2b-art-picker");
-            GameObject.Find("Art Picker").GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("Close art picker").GetComponent<Button>().onClick.Invoke();
 
             FabricApp.Instance.ShowMenu();
             Click("Nav Decks");

@@ -87,11 +87,11 @@ namespace MTGFabric.UI
                 if (Cut(u, v, day))
                 {
                     byte alpha = (byte)((u * u + v * v < 40 * 40 ? 38 : 23) + wear);
-                    pixels[y * Size + x] = day ? new Color32(194, 157, 104, alpha)
+                    pixels[y * Size + x] = day ? new Color32(165, 200, 180, alpha)
                         : new Color32(128, 173, 199, alpha);
                 }
                 else if (Cut(u + 1, v + 2, day))
-                    pixels[y * Size + x] = new Color32(4, 9, 14, (byte)(86 + wear));
+                    pixels[y * Size + x] = new Color32(6, 9, 8, (byte)(86 + wear));
             }
             return pixels;
         }

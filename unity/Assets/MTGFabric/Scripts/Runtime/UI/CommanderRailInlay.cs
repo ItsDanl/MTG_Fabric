@@ -52,10 +52,10 @@ namespace MTGFabric.UI
                 double d = level / (2 * Math.Sqrt(u * u / (a * a) + v * v / (b * b)));
                 if (d < -4 || d > 5) continue;
                 int fleck = (x * 37 + y * 73 + x * y * 17) & 31;
-                pixels[y * Width + x] = d < -1 ? new Color32(4, 8, 11, (byte)(96 + fleck))
-                    : d < 1 ? new Color32(174, 144, 96, (byte)(48 + fleck))
+                pixels[y * Width + x] = d < -1 ? new Color32(5, 8, 7, (byte)(96 + fleck))
+                    : d < 1 ? new Color32(160, 200, 176, (byte)(48 + fleck))
                     : d < 3 ? new Color32(98, 89, 74, (byte)(39 + fleck))
-                    : new Color32(3, 6, 10, (byte)(66 + fleck));
+                    : new Color32(4, 6, 5, (byte)(66 + fleck));
             }
             return pixels;
         }

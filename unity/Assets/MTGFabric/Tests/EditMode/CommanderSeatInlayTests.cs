@@ -59,7 +59,7 @@ namespace MTGFabric.Tests
                 }
             Assert.GreaterOrEqual(worst, 4.5);
             var notch = pixels[(h - 1 - 6) * w + 41];
-            Assert.AreEqual(part == Part.Turn, notch.r > 200 && notch.g > 150 && notch.b < 150);
+            Assert.AreEqual(part == Part.Turn, notch.g > 200 && notch.r < 150); // ECLIPSE: the emerald turn cut
         }
 
         [TestCase(Part.Life)]
