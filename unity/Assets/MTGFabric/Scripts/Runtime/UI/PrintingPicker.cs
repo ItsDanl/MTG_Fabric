@@ -15,13 +15,20 @@ namespace MTGFabric.UI
     public sealed class PrintingPicker : MonoBehaviour
     {
         static PrintingPicker open;
+        readonly PopupNavigation nav = new PopupNavigation();
+        Button safeClose;
+        RectTransform controls;
 
         public static bool IsOpen => open != null;
 
         public static void Close()
         {
-            if (open != null) Destroy(open.gameObject);
+            if (open == null) return;
+            var closing = open;
             open = null;
+            EscapeMenu.MarkClosed(); // a keyboard selection must not also confirm a match action underneath
+            closing.gameObject.SetActive(false);
+            Destroy(closing.gameObject);
         }
 
         /// <summary>At most this many printings at first (a basic land has hundreds); "Show all" adds the rest.</summary>
@@ -32,29 +39,37 @@ namespace MTGFabric.UI
             if (string.IsNullOrEmpty(cardName)) return;
             Close();
             string name = CardData.Front(cardName);
-            var scrim = Ui.Panel(canvas, "Printing Picker", new Color(0.01f, 0.01f, 0.02f, 0.86f));
-            var root = Ui.Stretch(scrim.rectTransform);
-            var c = scrim.gameObject.AddComponent<Canvas>();
+            var root = Ui.Stretch(Ui.Rect(canvas, "Printing Picker"));
+            var c = root.gameObject.AddComponent<Canvas>();
             c.overrideSorting = true;
             c.sortingOrder = 250; // above the table, its decisions and hover preview (tooltips are 200)
-            scrim.gameObject.AddComponent<GraphicRaycaster>();
-            open = scrim.gameObject.AddComponent<PrintingPicker>();
-            Ui.Clickable(scrim.gameObject, Close);
+            root.gameObject.AddComponent<GraphicRaycaster>();
+            var owner = open = root.gameObject.AddComponent<PrintingPicker>();
+            var scrim = Ui.Panel(root, "Dismiss backdrop", new Color(.01f,.01f,.02f,.86f));
+            Ui.Stretch(scrim.rectTransform);
+            DeckPopupFrame.PointerOnly(Ui.Clickable(scrim.gameObject, Close));
             Sfx.Play("open");
 
-            var title = Ui.Text(root, name, 36, Theme.Gold, TextAlignmentOptions.Center);
+            var sheet = PopupSurface.Style(Ui.Panel(root, "Printing surface", Theme.Panel)).rectTransform;
+            owner.controls = sheet;
+            DeckPopupFrame.Fit(sheet,new Vector2(.93f,.95f),true);
+            var title = SecondaryPopupChrome.ReadingPane(sheet, "Printing name", name, 34, Theme.Text,
+                TextAlignmentOptions.Top, out var titleView);
+            title.richText = false;
             if (Theme.Display != null) title.font = Theme.Display;
-            Ui.Anchor(title.rectTransform, 0, 0.88f, 1, 0.97f);
+            Ui.Anchor(titleView, .08f, .86f, .92f, .95f);
 
-            var bar = Ui.Rect(root, "Bar");
-            Ui.Anchor(bar, 0.3f, 0.82f, 0.7f, 0.88f);
+            DeckPopupFrame.IndicateOverflow(titleView.GetComponent<ScrollRect>());
+            var bar = Ui.Rect(sheet, "Bar");
+            Ui.Anchor(bar, .19f, .785f, .81f, .852f);
             Ui.HRow(bar, 8, 0, TextAnchor.MiddleCenter, true);
             MenuScreen.Choice(bar, "Default", PreferredPrintings.Get(name) == null, () => { PreferredPrintings.Set(name, null); Close(); });
             MenuScreen.Choice(bar, "Close", false, Close);
+            owner.safeClose = bar.GetChild(bar.childCount-1).GetComponent<Button>();
 
-            var grid = Ui.ScrollList(root, "Printings", out var scroll);
+            var grid = Ui.ScrollList(sheet, "Printings", out var scroll);
             var view = (RectTransform)grid.parent;
-            Ui.Anchor(view, 0.06f, 0.04f, 0.94f, 0.8f);
+            Ui.Anchor(view, .055f, .045f, .945f, .765f);
             view.GetComponent<Image>().color = Color.clear;
             UnityEngine.Object.DestroyImmediate(grid.GetComponent<VerticalLayoutGroup>());
             var g = grid.gameObject.AddComponent<GridLayoutGroup>();
@@ -63,23 +78,26 @@ namespace MTGFabric.UI
             g.childAlignment = TextAnchor.UpperCenter;
             Ui.CenterGrid(g, view);
             scroll.scrollSensitivity = Ui.ScrollSpeed;
-            var spinner = Ui.Spinner(root, 56);
+            var spinner = Ui.Spinner(sheet, 56);
             Ui.Anchor(spinner, 0.5f, 0.45f, 0.5f, 0.45f);
             spinner.sizeDelta = new Vector2(56, 56);
 
             string mine = PreferredPrintings.Get(name);
             CardData.Instance.Printings(name, prints =>
             {
-                if (grid == null) return;
+                if (grid == null || open != owner || !grid.gameObject.activeInHierarchy) return;
                 spinner.gameObject.SetActive(false);
                 if (prints.Count == 0)
                 {
                     // In the middle of the screen (in the grid it sat in the top-left corner).
-                    var none = Ui.Text(root, "No other printings found.", 22, Theme.TextDim, TextAlignmentOptions.Center);
+                    var none = Ui.Text(sheet, "No other printings found.", 22, Theme.TextDim, TextAlignmentOptions.Center);
                     Ui.Anchor(none.rectTransform, 0.2f, 0.4f, 0.8f, 0.5f);
                     return;
                 }
-                var shown = all ? prints : prints.Take(FirstPage).ToList();
+                // Keep the equipped tile reachable without forcing hundreds of art requests.
+                var shown = all ? prints : prints.Where((p,i) => IncludePrinting(i, FirstPage,
+                    CardImages.Printing(p.set,p.collector_number),mine)).ToList();
+                Button equipped = null;
                 if (shown.Count < prints.Count)
                     MenuScreen.Choice(bar, "Show all " + prints.Count, false, () => Show(canvas, cardName, true));
                 foreach (var p in shown)
@@ -97,7 +115,7 @@ namespace MTGFabric.UI
                     Ui.Stretch(img.rectTransform);
                     img.raycastTarget = false;
                     img.enabled = false;
-                    CardImages.Instance.Get(p.name, printing, tex => { if (img != null) { img.texture = tex; img.enabled = true; } }, exact: true, small: true);
+                    CardImages.Instance.BindPrintingThumbnail(p, img);
                     if (current) Ui.Glow(frame.rectTransform, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.9f), 10).sprite = Theme.Soft;
                     var label = Ui.Text(cell, p.set.ToUpperInvariant() + " · " + p.collector_number, 13, current ? Theme.Gold : Theme.TextDim, TextAlignmentOptions.Center);
                     label.rectTransform.anchorMin = Vector2.zero;
@@ -106,19 +124,36 @@ namespace MTGFabric.UI
                     label.rectTransform.sizeDelta = new Vector2(0, 24);
                     label.raycastTarget = false;
                     Juice.HoverGrow(cell.gameObject, 1.05f);
-                    Ui.Clickable(frame.gameObject, () =>
+                    var choose = Ui.Clickable(frame.gameObject, () =>
                     {
                         Sfx.Play("confirm");
                         PreferredPrintings.Set(name, printing);
                         Close();
                     });
+                    if (current) equipped = choose;
                 }
+                if (equipped != null)
+                    MenuScreen.Choice(bar, "Find equipped", false, () =>
+                    {
+                        if (open != owner || equipped == null) return;
+                        Canvas.ForceUpdateCanvases();
+                        var es = UnityEngine.EventSystems.EventSystem.current;
+                        if (es != null) es.SetSelectedGameObject(equipped.gameObject);
+                        owner.nav.Reveal(sheet,(RectTransform)equipped.transform);
+                    });
             });
         }
 
-        void Update()
+        internal static bool IncludePrinting(int index,int page,string printing,string equipped) =>
+            index < page || (!string.IsNullOrEmpty(equipped) && string.Equals(printing,equipped,StringComparison.OrdinalIgnoreCase));
+
+        // Called after the app handles match hotkeys. Opening/closing with Submit cannot pass in the same frame.
+        void LateUpdate()
         {
-            if (Input.GetKeyDown(KeyCode.Escape)) Close();
+            if (open != this) return;
+            if (EscapeMenu.HasKeyboard) { nav.Tick(null); return; }
+            if (Input.GetKeyDown(KeyCode.Escape)) { Close(); return; }
+            nav.Tick(controls,safeClose);
         }
 
         void OnDestroy()

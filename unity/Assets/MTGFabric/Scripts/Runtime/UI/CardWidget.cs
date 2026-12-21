@@ -188,13 +188,13 @@ namespace MTGFabric.UI
         /// (flying) show there, never in the hand, command zone or popups.</param>
         /// <param name="commanderSeats">The table's multiplayer Commander presentation gate.</param>
         public void Bind(CardState c, CardHighlight highlight, float scale, int stackCount = 1, string combatNote = null,
-            bool battlefield = false, bool commanderSeats = false)
+            bool battlefield = false, bool commanderSeats = false, bool commandDock = false)
         {
             card = c;
             name = "Card " + c.id;
             string key = string.Join("|", c.name, c.setCode, Cards.PreferredPrintings.Version, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
                 c.keywords == null ? "" : string.Join(",", c.keywords),
-                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, battlefield, commanderSeats,
+                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, battlefield, commanderSeats, commandDock,
                 highlight == CardHighlight.Selectable || highlight == CardHighlight.Playable ? SelectableIcon : null);
             // A copy or effect can change the public face without changing the name or ID.
             if (!TitleLayers(battlefield, c.faceDown, BaseWidth * scale, commanderSeats).inner)
@@ -205,7 +205,7 @@ namespace MTGFabric.UI
             if (key == boundKey) return;
             boundKey = key;
             Ui.Clear(motion);
-            Build(c, highlight, scale, stackCount, combatNote, battlefield, commanderSeats);
+            Build(c, highlight, scale, stackCount, combatNote, battlefield, commanderSeats, commandDock);
         }
 
         // ------------------------------------------------------------------
@@ -635,8 +635,45 @@ namespace MTGFabric.UI
             return (bottom, top, Math.Min(Tokens.Type.Lead, Math.Min(BaseWidth * scale * .23f, line * .82f)));
         }
 
+        RectTransform quantityFrame;
+        TextMeshProUGUI quantityText;
+
+        // Deck-editor counts are a single corner label, never a reason to fetch the same image,
+        // destroy the card face or detach the hovered toolbar. Table binding keeps its normal rules.
+        internal void SetDeckQuantity(int count, float scale) => PaintQuantity(count, scale, false, 0);
+
+        void PaintQuantity(int count, float scale, bool token, float plate)
+        {
+            if (count <= 1)
+            {
+                if (quantityText != null) quantityText.transform.parent.gameObject.SetActive(false);
+                return;
+            }
+            RectTransform rt;
+            if (quantityText == null)
+            {
+                var badge = Ui.Round(Ui.Panel(quantityFrame, "Count", new Color(0.05f, 0.06f, 0.08f, 0.9f), false));
+                rt = badge.rectTransform;
+                var corner = token ? new Vector2(0, 1) : new Vector2(1, 1);
+                rt.anchorMin = rt.anchorMax = rt.pivot = corner;
+                rt.anchoredPosition = new Vector2(token ? 4 : -4, -4 - plate);
+                quantityText = Ui.Text(rt, "", Mathf.Max(9, 12 * scale), Color.white, TextAlignmentOptions.Center);
+                quantityText.raycastTarget = false;
+                quantityText.textWrappingMode = TextWrappingModes.NoWrap;
+                Ui.Stretch(quantityText.rectTransform);
+            }
+            else
+            {
+                rt = (RectTransform)quantityText.transform.parent;
+                rt.gameObject.SetActive(true);
+            }
+            string label = "×" + count;
+            quantityText.text = label;
+            rt.sizeDelta = new Vector2(quantityText.GetPreferredValues(label).x + 10 * scale + 6, 18 * scale + 4);
+        }
+
         void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote,
-            bool battlefield, bool commanderSeats)
+            bool battlefield, bool commanderSeats, bool commandDock)
         {
             blockTarget = null;
             targetRing = null;
@@ -675,6 +712,8 @@ namespace MTGFabric.UI
             border.rectTransform.sizeDelta = new Vector2(w + 26, h + 26);
             border.enabled = highlight != CardHighlight.None;
             if (border.enabled) border.gameObject.AddComponent<Pulse>();
+            // The occupied pedestal follows the card inside Turn, never its stationary square layout slot.
+            if (commandDock && !card.faceDown) CommanderDockContour.Add(cell, w, h, highlight);
             // A legal target or a chosen card also gets a crisp ring at its edge: the soft glow alone was lost on a
             // dark mat at table size.
             if (highlight == CardHighlight.Selectable || highlight == CardHighlight.Chosen)
@@ -799,18 +838,9 @@ namespace MTGFabric.UI
             // On the battlefield a printed title is a few pixels tall: lay a readable name plate over it.
             float plate = titles.plate ? NamePlate(frame.rectTransform, card, w, h) : 0;
 
-            if (stackCount > 1)
-            {
-                var badge = Ui.Round(Ui.Panel(frame.transform, "Count", new Color(0.05f, 0.06f, 0.08f, 0.9f), false));
-                var corner = card.token ? new Vector2(0, 1) : new Vector2(1, 1); // a token's top-right is its sash
-                badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = badge.rectTransform.pivot = corner;
-                // Wide enough for the digits ("×15" was cut to "×1"), inside the card's corner.
-                var t = Ui.Text(badge.transform, "×" + stackCount, fs, Color.white, TextAlignmentOptions.Center);
-                t.textWrappingMode = TextWrappingModes.NoWrap;
-                badge.rectTransform.sizeDelta = new Vector2(t.GetPreferredValues("×" + stackCount).x + 10 * scale + 6, 18 * scale + 4);
-                badge.rectTransform.anchoredPosition = new Vector2(card.token ? 4 : -4, -4 - plate); // under the name plate
-                Ui.Stretch(t.rectTransform);
-            }
+            quantityFrame = frame.rectTransform;
+            quantityText = null;
+            PaintQuantity(stackCount, scale, card.token, plate);
 
             Badges(motion, card, w, h, scale);
 

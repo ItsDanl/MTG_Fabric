@@ -31,19 +31,15 @@ namespace MTGFabric.Tests
         }
 
         [Test]
-        public void CosmeticWordsFindTheGroupButOnlyMatchingOptionsKeepItsNote()
+        public void CosmeticWordsFindTheDeckEditorDirections()
         {
             search.Section("personal", SettingsPage.PersonalizationTitle);
-            search.Note("private", SettingsPage.PersonalizationNote + " " + SettingsPage.PersonalizationAliases);
-            Check("local commander cosmetics"); // A caption without matching rows is never surfaced.
-            search.Add("hero", CommanderHeroIconRow.Search);
-            search.Add("tabletop", CommanderBackdropRow.Search);
-            search.Add("sleeve", CommanderSleeveRow.Search);
-            Check("appearance", "personal", "private", "hero", "tabletop", "sleeve");
-            Check("local commander cosmetics", "personal", "private", "hero", "tabletop", "sleeve");
-            Check("cosmetics deck override", "personal", "private", "tabletop");
-            Check("appearance owl", "personal", "private", "hero");
-            Check("local sleeve", "personal", "private", "sleeve");
+            search.Add("directions", SettingsPage.PersonalizationNote + " " + SettingsPage.PersonalizationAliases);
+            Check("appearance", "personal", "directions");
+            Check("personalize", "personal", "directions");
+            Check("owl", "personal", "directions");
+            Check("moonveil", "personal", "directions");
+            Check("sleeve", "personal", "directions");
             Check("draw", "audio", "draw");
             Check("cosmetics audio");
         }

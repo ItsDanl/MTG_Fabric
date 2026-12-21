@@ -50,6 +50,42 @@ namespace MTGFabric.Tests
             Assert.AreEqual("Monster Manual // Zoological Study", deck.Sideboard[0].Name);
         }
 
+        [TestCase("1 Nissa, Resurgent Animist (PWCS) 2025-2\n1 Sol Ring")]
+        [TestCase("Deck\r\n1 Nissa, Resurgent Animist (PWCS) 2025-2\r\n1 Sol Ring")]
+        [TestCase("Sideboard:\n1 Sol Ring\nDeck:\n1 Nissa, Resurgent Animist (PWCS) 2025-2")]
+        public void WholeCommanderImportAndEditorReplacementUseTheSameFirstMainCard(string text)
+        {
+            var library = DeckModel.Parse("Deck", text);
+            Assert.That(library.ApplyCommanderImportFallback(), Is.True);
+            var draft = new DeckModel { Name = "Deck" };
+            draft.Commanders.Add(new DeckModel.Entry { Name = "Old commander", Count = 1 });
+            var replacement = DeckModel.Parse("Deck", text);
+            Assert.That(replacement.ApplyCommanderImportFallback(), Is.True);
+            draft.ReplaceCards(replacement);
+            Assert.That(draft.ToText(), Is.EqualTo(library.ToText()));
+            Assert.That(draft.Commanders[0].Name, Is.EqualTo("Nissa, Resurgent Animist"));
+            Assert.That(draft.Commanders[0].Printing, Is.EqualTo("PWCS#2025-2"));
+        }
+
+        [Test]
+        public void ExplicitCommanderSectionWinsOverFirstMainCard()
+        {
+            const string text = "Deck\n1 Sol Ring\nCOMMANDER:\n1 Tymna the Weaver\n1 Thrasios, Triton Hero";
+            var pasted = DeckModel.Parse("Deck", text);
+            Assert.That(pasted.ApplyCommanderImportFallback(), Is.False);
+            CollectionAssert.AreEqual(new[]{"Tymna the Weaver", "Thrasios, Triton Hero"},
+                pasted.Commanders.ConvertAll(e => e.Name));
+            Assert.That(pasted.Main[0].Name, Is.EqualTo("Sol Ring"));
+        }
+
+        [Test]
+        public void PlainParsingForOtherFormatsDoesNotAssignCommander()
+        {
+            var deck = DeckModel.Parse("Standard-format example", "Deck\n4 Forest");
+            Assert.That(deck.Commanders, Is.Empty);
+            Assert.That(deck.MainCount, Is.EqualTo(4));
+        }
+
         [Test]
         public void SavedFormRoundTrips()
         {

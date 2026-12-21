@@ -37,60 +37,27 @@ namespace MTGFabric.UI
 
         // A transparent input shield prevents accidental game actions. The log has its own layer.
         // Keep the footer outside the scroll view so even long rules never push the choices away.
-        public static RectTransform Question(RectTransform root, string title, string detail)
+        public static RectTransform Question(RectTransform root, string title, string detail, string commander = null,
+            Action<RectTransform,float> addArt = null)
         {
             root.GetComponent<Image>().color = Color.clear;
-            var panel = Ui.Round(Ui.Panel(root, "Question", Theme.Panel)).rectTransform;
-            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
-            float width = Mathf.Min(690, root.rect.width * 0.60f);
-            var body = Ui.ScrollList(panel, "Question text", out var scroll);
-            Ui.Stretch(scroll.viewport, 18, 76, 18, 14);
-            var heading = Ui.Text(body, Icons.Symbols(Clean(title)), 25, Color.white, TextAlignmentOptions.Center);
-            heading.fontStyle = FontStyles.Bold;
-            float height = heading.GetPreferredValues(heading.text, width - 48, 0).y;
-            if (!string.IsNullOrWhiteSpace(detail))
-            {
-                var rules = Ui.Text(body, Icons.Symbols(Clean(detail)), 18, Theme.TextDim, TextAlignmentOptions.Center);
-                height += rules.GetPreferredValues(rules.text, width - 48, 0).y + 8;
-            }
-            float limit = root.rect.height * 0.42f;
-            panel.sizeDelta = new Vector2(width, Mathf.Min(height + 110, limit));
-            if (height + 110 > limit)
-            {
-                var marker = Ui.Panel(panel, "Scroll position", Theme.Accent, false).rectTransform;
-                marker.anchorMin = marker.anchorMax = new Vector2(1, 1);
-                marker.pivot = new Vector2(1, 1);
-                marker.sizeDelta = new Vector2(3, Mathf.Max(18, (limit - 90) * (limit - 90) / height));
-                void Track(float position) => marker.anchoredPosition = new Vector2(-8, -14 - (1 - Mathf.Clamp01(position)) * (limit - 90 - marker.sizeDelta.y));
-                Track(1);
-                scroll.onValueChanged.AddListener(v => Track(v.y));
-            }
-            var line = Ui.Panel(panel, "Accent", Tokens.Main(UiState.Priority), false).rectTransform;
-            Ui.Anchor(line, 0.34f, 1, 0.66f, 1);
-            line.sizeDelta = new Vector2(0, 3);
-            var row = Ui.Rect(panel, "Choices");
-            Ui.Anchor(row, 0, 0, 1, 0);
-            row.offsetMin = new Vector2(18, 14);
-            row.offsetMax = new Vector2(-18, 66);
-            Ui.HRow(row, 12, 0, TextAnchor.MiddleCenter, true);
-            return row;
+            return PopupQuestionSheet.Create(root, Clean(title), Clean(detail), commander, addArt);
         }
 
         public static void Answer(Button button, bool primary)
         {
-            Ui.TableAction(button, primary);
-            Ui.Size(button, 0, 52, 1, 0);
+            PopupSurface.Action(button, primary);
             var label = button.GetComponentInChildren<TextMeshProUGUI>();
-            label.enableAutoSizing = true;
-            label.fontSizeMax = 20;
-            label.fontSizeMin = 13;
-            if (label.text.Length > 24) Tooltip.Attach(button.GetComponent<Image>(), label.text);
+            Ui.Stretch(label.rectTransform, 16, 7, 16, 7);
+            if (label.richText && label.text.Length > 24) Tooltip.Attach(button.GetComponent<Image>(), label.text);
+            button.GetComponentInParent<PopupQuestionSheet>()?.Arrange(true);
         }
 
         /// <summary>The middle column (and the "about" card on the left when there is one).</summary>
-        public static RectTransform Column(RectTransform root, CardState about)
+        public static RectTransform Column(RectTransform root, CardState about, bool compact = false)
         {
-            PeekButton(root);
+            bool side = about != null && !about.faceDown;
+            if (!compact) PeekButton(root);
             if (about != null && !about.faceDown)
             {
                 var holder = Ui.Rect(root, "About");
@@ -101,9 +68,18 @@ namespace MTGFabric.UI
                 wr.anchorMin = wr.anchorMax = new Vector2(0.5f, 0.5f);
             }
             var col = Ui.Rect(root, "Column");
-            bool side = about != null && !about.faceDown;
-            Ui.Anchor(col, side ? 0.22f : 0.08f, 0.05f, side ? 0.96f : 0.92f, 0.92f);
-            Ui.VCol(col, 14, 0).childAlignment = TextAnchor.UpperCenter;
+            if (compact)
+            {
+                float dock = side ? 0.87f : 0.5f;
+                Ui.Anchor(col, side ? 0.22f : 0.21f, dock, side ? 0.87f : 0.79f, dock);
+                col.pivot = new Vector2(0.5f, side ? 1f : 0.5f);
+                PeekButton(root, col);
+                col.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            }
+            else
+                Ui.Anchor(col, side ? 0.22f : 0.08f, 0.05f, side ? 0.96f : 0.92f, 0.92f);
+            PopupSurface.Style(col.gameObject.AddComponent<Image>()).raycastTarget = false;
+            Ui.VCol(col, compact ? 22 : 14, 24).childAlignment = TextAnchor.UpperCenter;
             return col;
         }
 
@@ -112,41 +88,73 @@ namespace MTGFabric.UI
         /// fades out, nothing on the table can be clicked), let go to come back. For a library search or a long choice
         /// when you want to check the board first.
         /// </summary>
-        static void PeekButton(RectTransform root)
+        static void PeekButton(RectTransform root, RectTransform header = null)
         {
             var group = Ui.GetOrAdd<CanvasGroup>(root.gameObject);
             group.alpha = 1; // a redraw never stays faded
-            var eye = Ui.Round(Ui.Panel(root, "Peek", new Color(0.05f, 0.07f, 0.1f, 0.95f)));
+            bool compact = header != null;
+            var eye = Ui.Round(Ui.Panel((Transform)header ?? root, "Peek", new Color(0.05f, 0.07f, 0.1f, 0.95f)));
             var rt = eye.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
             rt.sizeDelta = new Vector2(64, 64);
             rt.anchoredPosition = new Vector2(-24, -24);
-            var rim = eye.gameObject.AddComponent<Outline>();
-            rim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.6f);
-            rim.effectDistance = new Vector2(1.5f, -1.5f);
-            // An eye drawn from shapes: a gold almond (a squashed ring) and a pupil.
-            var white = Ui.Panel(rt, "Eye", Theme.Gold, false);
-            white.sprite = Theme.Circle;
-            white.rectTransform.sizeDelta = new Vector2(38, 22);
-            var iris = Ui.Panel(rt, "Iris", new Color(0.05f, 0.07f, 0.1f), false);
-            iris.sprite = Theme.Circle;
-            iris.rectTransform.sizeDelta = new Vector2(14, 14);
-            var pupil = Ui.Panel(rt, "Pupil", Theme.Gold, false);
-            pupil.sprite = Theme.Circle;
-            pupil.rectTransform.sizeDelta = new Vector2(5, 5);
+            TextMeshProUGUI peekLabel = null;
+            if (compact)
+            {
+                // Ignore column layout; title reserves the upper-right utility area.
+                // The existing CanvasGroup override still keeps Peek visible while held.
+                eye.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                rt.sizeDelta = new Vector2(144, 48);
+                rt.anchoredPosition = new Vector2(-24, -18);
+                // A secondary toolbar button: opaque enough to read over the frame,
+                // but quieter than the full-width effect plates.
+                eye.color = Theme.Hex("#202D38");
+                var border = eye.gameObject.AddComponent<Outline>();
+                border.effectColor = new Color(.65f, .73f, .79f, .68f);
+                border.effectDistance = new Vector2(1, -1);
+                peekLabel = Ui.Text(rt, "Peek at table", 21, Theme.Hex("#E1E8EF"), TextAlignmentOptions.Center);
+                peekLabel.raycastTarget = false;
+                Ui.Stretch(peekLabel.rectTransform, 8, 0, 8, 0);
+            }
+            if (!compact)
+            {
+                var rim = eye.gameObject.AddComponent<Outline>();
+                rim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.6f);
+                rim.effectDistance = new Vector2(1.5f, -1.5f);
+                // An eye drawn from shapes: a gold almond (a squashed ring) and a pupil.
+                var white = Ui.Panel(rt, "Eye", Theme.Gold, false);
+                white.sprite = Theme.Circle;
+                white.rectTransform.sizeDelta = new Vector2(38, 22);
+                var iris = Ui.Panel(rt, "Iris", new Color(0.05f, 0.07f, 0.1f), false);
+                iris.sprite = Theme.Circle;
+                iris.rectTransform.sizeDelta = new Vector2(14, 14);
+                var pupil = Ui.Panel(rt, "Pupil", Theme.Gold, false);
+                pupil.sprite = Theme.Circle;
+                pupil.rectTransform.sizeDelta = new Vector2(5, 5);
+            }
             // The eye stays visible and clickable while the rest of the view is faded.
             Ui.GetOrAdd<CanvasGroup>(eye.gameObject).ignoreParentGroups = true;
-            eye.gameObject.AddComponent<PeekHold>().view = group;
+            var hold = eye.gameObject.AddComponent<PeekHold>();
+            hold.view = group;
+            hold.caption = peekLabel;
             Tooltip.Attach(eye, "<b>Look at the table</b>\n<color=#C9CED8>Hold to see the board under this choice.</color>");
         }
 
         /// <summary>Fades a view out while the pointer is held down on it (see <see cref="PeekButton"/>).</summary>
-        sealed class PeekHold : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
+        sealed class PeekHold : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler,
+            UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler
         {
             public CanvasGroup view;
             public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) => Set(true);
             public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) => Set(false);
-            void OnDisable() => Set(false);
+            public TextMeshProUGUI caption;
+            public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData e) => SetCaption(true);
+            public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e) => SetCaption(false);
+            void OnDisable() { Set(false); SetCaption(false); }
+            void SetCaption(bool over)
+            {
+                if (caption != null) caption.color = over ? Theme.Text : Theme.Hex("#E1E8EF");
+            }
             void Set(bool peeking)
             {
                 if (view == null) return;
@@ -156,7 +164,7 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Big title; Forge's longer text (e.g. the ability's rules) muted below it. Forge's "(123)" ids removed.</summary>
-        public static void Title(RectTransform col, string title, string message = null)
+        public static void Title(RectTransform col, string title, string message = null, RectTransform budget = null)
         {
             title = Clean(title);
             message = message?.Replace("card(s)", "cards");
@@ -167,15 +175,21 @@ namespace MTGFabric.UI
             // Forge often packs "Card - rules text" into one string: first line big, the rest muted.
             int nl = title.IndexOf('\n');
             if (nl > 0 && string.IsNullOrEmpty(message)) { message = title.Substring(nl + 1).Trim(); title = title.Substring(0, nl).Trim(); }
-            var t = Ui.Text(col, title, 34, Color.white, TextAlignmentOptions.Center);
+            // A tall instruction scrolls within its own heading well instead of pushing controls offscreen.
+            var paper = Ui.ScrollList(col, "Heading", out var scroll);
+            int reserve = budget == null ? 0 : 160;
+            paper.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0,reserve,0,0);
+            var t = Ui.Text(paper, title, 31, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.fontStyle = FontStyles.Bold;
-            if (Theme.Display != null) t.font = Theme.Display;
-            t.enableAutoSizing = true; // long titles shrink, then wrap
-            t.fontSizeMin = 22;
-            t.fontSizeMax = 34;
             t.overflowMode = TextOverflowModes.Overflow;
+            TextMeshProUGUI detail = null;
             if (!string.IsNullOrEmpty(message) && message != title)
-                Ui.Text(col, Icons.Symbols(message), 21, Theme.TextDim, TextAlignmentOptions.Center);
+            {
+                detail = Ui.Text(paper, Icons.Symbols(message), 21, budget == null ? Theme.TextDim : Theme.Hex("#CBD5DF"), TextAlignmentOptions.MidlineLeft);
+                detail.overflowMode = TextOverflowModes.Overflow;
+            }
+            var measure = scroll.gameObject.AddComponent<PopupHeaderFit>();
+            measure.Setup(budget != null ? budget : col, t, detail, reserve);
         }
 
         /// <summary>Forge's ids "(123)" and its leading "- " (ability descriptions) removed.</summary>
@@ -193,7 +207,8 @@ namespace MTGFabric.UI
             float areaH = root.rect.height * 0.5f;
             RectTransform holder;
             float scale;
-            if (cards.Count > 10)
+            float contentWidth = Mathf.Max(120,col.rect.width - col.GetComponent<VerticalLayoutGroup>().padding.horizontal);
+            if (cards.Count > 10 || (cards.Count >= 5 && contentWidth / cards.Count < 125))
             {
                 holder = Ui.ScrollList(col, "Cards", out _);
                 Ui.Size(holder.parent.GetComponent<Image>(), -1, -1, -1, 1);
@@ -210,7 +225,7 @@ namespace MTGFabric.UI
                 holder = Ui.Rect(col, "Cards");
                 Ui.Size(holder, -1, areaH, -1, 1);
                 scale = areaH * 0.9f / CardWidget.BaseHeight;
-                float cell = CardWidget.BaseHeight * scale, width = root.rect.width * 0.8f;
+                float cell = CardWidget.BaseHeight * scale, width = contentWidth;
                 float step = Mathf.Min(cell * 0.78f, cards.Count > 1 ? (width - cell) / (cards.Count - 1) : cell);
                 Ui.HRow(holder, step - cell, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
             }
@@ -220,6 +235,56 @@ namespace MTGFabric.UI
                     counts == null ? 1 : counts[i]);
                 w.gameObject.AddComponent<HoverLift>();
                 made(i, w, scale);
+            }
+        }
+
+        // Command-zone contents can be emblems, tokens or partners. Put full visible names alongside the art;
+        // emit only the same visible CardState and pile quantity passed by the caller. No name on a hidden face.
+        internal static string ZoneCaption(CardState c) =>
+            c == null || c.faceDown ? "Face-down card" : string.IsNullOrWhiteSpace(c.name) ? "Card" : c.name;
+
+        internal static void ZoneCards(RectTransform col, IList<CardState> cards, IList<int> counts,
+            Action<int, CardWidget, float> made, Action<int> inspectVisible = null)
+        {
+            var list = Ui.ScrollList(col, "Cards", out var scroll);
+            Ui.Size(scroll,-1,-1,1,1);
+            var layout = list.GetComponent<VerticalLayoutGroup>();
+            layout.spacing = 8;
+            const float scale = 1.55f, cell = CardWidget.BaseHeight * scale;
+            for (int i=0; i<cards.Count; i++)
+            {
+                var row = Ui.Round(Ui.Panel(list, "Zone item", Theme.PanelLight, false));
+                var flow = Ui.HRow(row.rectTransform,16,10,TextAnchor.MiddleLeft);
+                flow.childForceExpandHeight = false;
+                Ui.Size(row,-1,-1,1,0).minHeight = cell+20;
+                var holder = Ui.Rect(row.transform,"Thumbnail");
+                Ui.Size(holder,cell,cell,0,0);
+                var w = CardWidget.Create(holder,cards[i],CardHighlight.None,scale,_ => {},_ => {},counts[i]);
+                var rt = (RectTransform)w.transform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = Vector2.one*.5f;
+                rt.anchoredPosition = Vector2.zero;
+                // The explicit read-only action is distinct from the thumbnail's Forge selection handler.
+                var identity = Ui.Rect(row.transform, "Identity");
+                Ui.VCol(identity, 4, 0);
+                Ui.Size(identity, 0, -1, 1, 0);
+                var text = Ui.Text(identity, ZoneCaption(cards[i]), 25, Theme.Text, TextAlignmentOptions.MidlineLeft, "Card name");
+                text.richText = false;
+                text.parseCtrlCharacters = false;
+                text.fontStyle = FontStyles.Bold;
+                text.overflowMode = TextOverflowModes.Overflow;
+                var prompt = cards[i].faceDown ? null : Ui.Text(identity, "Hover card to preview. Right-click for details.",
+                    17, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Thumbnail controls");
+                if (prompt != null) prompt.overflowMode = TextOverflowModes.Overflow;
+                bool canRead = !cards[i].faceDown && inspectVisible!=null;
+                if (canRead)
+                {
+                    int index=i;
+                    var read=Ui.Button(row.transform, "View card", () => inspectVisible(index), 19, "View card");
+                    PopupSurface.Action(read,false);
+                    Ui.Size(read,116,48);
+                }
+                row.gameObject.AddComponent<PopupRowFit>().Setup(text, cell + 36 + (canRead ? 132 : 0), cell + 20, 20, prompt, setChildHeights: true);
+                made(i,w,scale);
             }
         }
 
@@ -265,7 +330,8 @@ namespace MTGFabric.UI
         /// <summary>The gold answer (one per view).</summary>
         public static Button Primary(Transform row, string label, Action onClick)
         {
-            var b = Ui.TableAction(Ui.Button(row, label, () => onClick(), 24), true);
+            var b = Ui.Button(row, label, () => onClick(), 24);
+            PopupSurface.Action(b, true);
             Ui.Size(b, 280);
             return b;
         }
@@ -275,7 +341,7 @@ namespace MTGFabric.UI
         {
             var b = Ui.Button(row, label, () => onClick(), 20);
             Ui.Size(b, 240);
-            Ui.TableAction(b, false);
+            PopupSurface.Action(b, false);
             b.transform.SetAsFirstSibling();
             return b;
         }

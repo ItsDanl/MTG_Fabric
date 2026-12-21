@@ -60,6 +60,12 @@ namespace MTGFabric.Cards
 
         static void ResolveTitle(Entry e)
         {
+            if (KnownCardSpelling.TryGet(e.Name, out var spelling))
+            {
+                // An exact catalog title still wins; the verified spelling works even before the index loads.
+                e.Name = CardIndexFile.Current?.Find(e.Name)?.Name ?? spelling;
+                return; // a name variant, not a printing alias: never assign or change set/number
+            }
             if (!Aliases.Value.TryGetValue(e.Name, out var variants)) return;
             var match = variants.FirstOrDefault(v => (e.Set == null || e.Set.Equals(v.Set, StringComparison.OrdinalIgnoreCase))
                 && (e.Number == null || e.Number.Equals(v.Number, StringComparison.OrdinalIgnoreCase)));
@@ -70,18 +76,72 @@ namespace MTGFabric.Cards
             if (e.Number == null && e.Set.Equals(match.Set, StringComparison.OrdinalIgnoreCase)) e.Number = match.Number;
         }
 
+        enum ImportSection { Deck, Commander, Sideboard }
+
+        static string CleanImportLine(string raw) => Finish.Replace(raw.Trim(), "");
+
+        static ImportSection? ReadImportSection(string line)
+        {
+            string header = line.TrimEnd(':').Trim();
+            if (header.Equals("Commander", StringComparison.OrdinalIgnoreCase)) return ImportSection.Commander;
+            if (header.Equals("Deck", StringComparison.OrdinalIgnoreCase)) return ImportSection.Deck;
+            if (header.Equals("Sideboard", StringComparison.OrdinalIgnoreCase)) return ImportSection.Sideboard;
+            return null;
+        }
+
+        // Parsing an isolated fragment starts in Deck. Preserve that default when concatenating drafts.
+        internal static bool NeedsDeckHeaderBeforeAppend(string draft, string fragment)
+        {
+            var section = ImportSection.Deck;
+            foreach (string raw in draft.Split('\n'))
+                section = ReadImportSection(CleanImportLine(raw)) ?? section;
+            if (section == ImportSection.Deck) return false;
+
+            foreach (string raw in fragment.Split('\n'))
+            {
+                string line = CleanImportLine(raw);
+                if (ReadImportSection(line).HasValue) return false;
+                if (Line.IsMatch(line)) return true;
+            }
+            return false;
+        }
+
+        // Clipboard feedback checks the same card-line grammar without resolving cards or touching disk.
+        internal enum ImportLines { NoCards, Valid, QuantityTooLarge }
+
+        internal static ImportLines CheckImportLines(string text)
+        {
+            long count = 0;
+            foreach (string raw in text.Split('\n'))
+            {
+                var m = Line.Match(CleanImportLine(raw));
+                if (!m.Success) continue;
+                if (!int.TryParse(m.Groups[1].Value, out int quantity)) return ImportLines.QuantityTooLarge;
+                count += quantity;
+                if (count > int.MaxValue) return ImportLines.QuantityTooLarge;
+            }
+            return count > 0 ? ImportLines.Valid : ImportLines.NoCards;
+        }
+
         public static DeckModel Parse(string name, string text)
         {
             var deck = new DeckModel { Name = name };
             var section = deck.Main;
             foreach (string raw in (text ?? "").Split('\n'))
             {
-                string line = Finish.Replace(raw.Trim(), "");
+                string line = CleanImportLine(raw);
                 if (line.Length == 0 || line.StartsWith("//")) continue;
-                string header = line.TrimEnd(':').Trim();
-                if (header.Equals("Commander", StringComparison.OrdinalIgnoreCase)) { section = deck.Commanders; continue; }
-                if (header.Equals("Deck", StringComparison.OrdinalIgnoreCase)) { section = deck.Main; continue; }
-                if (header.Equals("Sideboard", StringComparison.OrdinalIgnoreCase)) { section = deck.Sideboard; continue; }
+                var header = ReadImportSection(line);
+                if (header.HasValue)
+                {
+                    section = header.Value switch
+                    {
+                        ImportSection.Commander => deck.Commanders,
+                        ImportSection.Sideboard => deck.Sideboard,
+                        _ => deck.Main
+                    };
+                    continue;
+                }
                 var m = Line.Match(line);
                 if (!m.Success) continue;
                 var entry = new Entry
@@ -157,6 +217,15 @@ namespace MTGFabric.Cards
         public void Remove(Entry e, List<Entry> from)
         {
             if (--e.Count <= 0) from.Remove(e);
+        }
+
+        /// <summary>Whole-deck Commander imports treat the first main entry as commander when no commanders
+        /// were specified. Do not use for loading, non-Commander formats, or adding to an existing deck.</summary>
+        public bool ApplyCommanderImportFallback()
+        {
+            if (Commanders.Count != 0 || Main.Count == 0) return false;
+            MakeCommander(Main[0]);
+            return true;
         }
 
         public void MakeCommander(Entry e)

@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using MTGFabric.Game;
+using MTGFabric.Cards;
 using MTGFabric.UI;
 using NUnit.Framework;
 using TMPro;
@@ -13,11 +14,11 @@ namespace MTGFabric.Tests
     public sealed class CommanderPersonalizationSettingsTests
     {
         [Test]
-        public void MenuSearchShowsTheLocalGroupWithInjectedCosmeticChoices() => CheckGroup(null);
+        public void MenuSearchShowsWhereToEquipWithoutEquipping() => CheckGroup(null);
 
         [Test]
         [Explicit("Requires independently verified disposable QA isolation before Unity starts; GameSession reads profile settings.")]
-        public void MatchSearchShowsTheLocalGroupInADisposableProfile()
+        public void MatchSearchShowsWhereToEquipInADisposableProfile()
         {
             if (!MatchesQaOptIn())
             {
@@ -25,6 +26,66 @@ namespace MTGFabric.Tests
                 return;
             }
             CheckGroup(new GameSession(null));
+        }
+
+        [TestCase(1280,720)][TestCase(1920,1080)]
+        [Explicit("Managed compilation is not proof of UI layout: run only in an approved disposable graphics-capable QA identity.")]
+        public void DeckEditorOwnsASeparateScrollableAppearanceWorkspace(int width,int height)
+        {
+            if (!MatchesQaOptIn()) { Assert.Ignore("Requires disposable personalization QA identity."); return; }
+            var host = Ui.Rect(null,"Deck workbench test");
+            try
+            {
+                // Match the game's design resolution at both 16:9 scales without touching a real deck.
+                host.gameObject.AddComponent<Canvas>().renderMode=RenderMode.WorldSpace;
+                host.sizeDelta = new Vector2(1920,1080);
+                host.localScale = new Vector3(width/1920f,height/1080f,1);
+                var editor=new DeckEditor(host,()=>null,()=>{});
+                typeof(DeckEditor).GetField("deck",BindingFlags.Instance|BindingFlags.NonPublic)
+                    .SetValue(editor,new DeckModel { Name="QA fixture" });
+                var root=(RectTransform)host.Find("Deck Editor");
+                root.gameObject.SetActive(true);
+                var entry=root.Find("Top/Personalize deck").GetComponent<Button>();
+                entry.onClick.Invoke();
+                var page=(RectTransform)root.Find("Deck personalization/Appearance workbench");
+                var d=page.Find("Deck looks").GetComponent<ScrollRect>();
+                var p=page.Find("Default looks").GetComponent<ScrollRect>();
+                Assert.IsTrue(d.gameObject.activeInHierarchy); Assert.IsFalse(p.gameObject.activeInHierarchy);
+                Assert.IsTrue(d.content.GetComponentsInChildren<Button>().Any(b=>b.name=="Sleeve Moonveil"));
+                page.Find("Appearance scope/Profile defaults").GetComponent<Button>().onClick.Invoke();
+                Assert.IsFalse(d.gameObject.activeInHierarchy); Assert.IsTrue(p.gameObject.activeInHierarchy);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(root);
+                Canvas.ForceUpdateCanvases();
+                var names=new[]{"Equip Compass","Equip Tideweave","Equip Emberglass","Equip Moonveil"};
+                RectTransform previous=null;
+                foreach(var name in names)
+                {
+                    var r=(RectTransform)p.content.Find("Your library sleeve/"+name);
+                    Assert.IsNotNull(r,name);
+                    var points=new Vector3[4]; r.GetWorldCorners(points);
+                    Assert.Greater(points[2].x-points[0].x,100f);
+                    Assert.Greater(points[2].y-points[0].y,60f);
+                    if(previous!=null) { var prior=new Vector3[4]; previous.GetWorldCorners(prior); Assert.Less(prior[2].x,points[0].x); }
+                    previous=r;
+                }
+                Assert.IsNull(page.Find("Return to cards"), "There should be only one Back to cards action.");
+                Assert.That(entry.GetComponentInChildren<TMP_Text>().text,Is.EqualTo("Back to cards"));
+                // Make the real leave dialog without writing any deck or profile. Its overlay must
+                // take precedence even when Personalize is still visible and has focused controls.
+                typeof(DeckEditor).GetField("baseline",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(editor,"dirty");
+                root.Find("Top/Button Back").GetComponent<Button>().onClick.Invoke();
+                Assert.IsNotNull(root.Find("Save Changes Popup"));
+                Assert.IsTrue((bool)typeof(DeckEditor).GetProperty("EditorModalOpen",BindingFlags.Instance|BindingFlags.NonPublic)
+                    .GetValue(editor));
+                entry.onClick.Invoke();
+                page.Find("Appearance scope/This deck").GetComponent<Button>().onClick.Invoke();
+                Assert.IsTrue(page.gameObject.activeInHierarchy);
+                Assert.IsTrue(p.gameObject.activeInHierarchy,"Underlying appearance scope must not change with a leave dialog open.");
+                root.Find("Save Changes Popup/Box/Buttons/Button Cancel").GetComponent<Button>().onClick.Invoke();
+                entry.onClick.Invoke();
+                Assert.IsFalse(page.gameObject.activeInHierarchy); Assert.IsTrue(entry.gameObject.activeInHierarchy);
+            }
+            finally { host.gameObject.SetActive(false); Object.Destroy(host.gameObject); }
         }
 
         static bool MatchesQaOptIn()
@@ -55,40 +116,20 @@ namespace MTGFabric.Tests
             try
             {
                 var settings = new SettingsPage(root) { Live = live };
-                int writes = 0;
-                var hero = new CommanderHeroIconChoice("plain", _ => { ++writes; return CommanderHeroIconChoice.WriteResult.Saved; });
-                var mat = new CommanderBackdropChoice("stone", _ => ++writes);
-                var sleeve = new CommanderSleeveChoice("compass", _ => { ++writes; return CommanderSleeveChoice.WriteResult.Saved; });
-                // Build just the shared subsection with injected cosmetics; do not run Settings diagnostics.
-                var draw = typeof(SettingsPage).GetMethod("DrawPersonalization", BindingFlags.Instance | BindingFlags.NonPublic);
-                draw.Invoke(settings, new object[] { hero, mat, sleeve });
-
+                var draw = typeof(SettingsPage).GetMethod("DrawPersonalizationLocation", BindingFlags.Instance | BindingFlags.NonPublic);
+                draw.Invoke(settings, null);
                 var input = root.Find("Settings search bar/Search settings").GetComponent<TMP_InputField>();
                 var content = root.Find("Settings").GetComponent<ScrollRect>().content;
-                var labels = new[] { "Hero badge icon", "Commander tabletop", "Your library sleeve" };
-                void Check(string query, params string[] expected)
+                var destination = content.Find("Personalization location");
+                Assert.IsNotNull(destination);
+                Assert.That(destination.GetComponent<TMP_Text>().text, Does.Contain("Personalize"));
+                Assert.That(content.GetComponentsInChildren<Button>(true), Is.Empty, "Settings cannot equip a cosmetic.");
+                foreach (var query in new[] { "appearance", "personalize", "emberglass", "owl", "card back" })
                 {
-                    input.text = query;
-                    CollectionAssert.AreEqual(expected, content.Cast<Transform>()
-                        .Where(row => row.gameObject.activeSelf && labels.Contains(row.name)).Select(row => row.name).ToArray());
-                    var captions = content.GetComponentsInChildren<TMP_Text>()
-                        .Where(t => t.name == "Heading" || t.text == SettingsPage.PersonalizationNote).Select(t => t.text).ToArray();
-                    CollectionAssert.AreEqual(expected.Length == 0 ? new string[0]
-                        : new[] { SettingsPage.PersonalizationTitle, SettingsPage.PersonalizationNote }, captions);
+                    input.text=query; Assert.IsTrue(destination.gameObject.activeSelf, query);
                 }
-
-                Check("", labels);
-                Check("appearance", labels);
-                Check("local commander cosmetics", labels);
-                Check("cosmetics deck override", "Commander tabletop");
-                Check("appearance owl", "Hero badge icon");
-                Check("local sleeve", "Your library sleeve");
-                Check("cosmetics firewall");
-                Check("", labels);
-                Assert.AreEqual(0, writes);
-                Assert.AreEqual("plain", hero.Selected);
-                Assert.AreEqual("stone", mat.Selected);
-                Assert.AreEqual("compass", sleeve.Selected);
+                input.text="network firewall";
+                Assert.IsFalse(destination.gameObject.activeSelf);
             }
             finally
             {

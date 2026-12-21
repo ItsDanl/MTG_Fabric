@@ -67,6 +67,14 @@ namespace MTGFabric.Game
         }
         static bool? reducedMotion;
 
+        // Receiver-only accessibility preference. Never transmitted or used to change gameplay state.
+        static bool? opponentCosmetics;
+        public static bool ShowOpponentCosmetics
+        {
+            get => opponentCosmetics ?? (opponentCosmetics = PlayerPrefs.GetInt("showOpponentCosmetics", 1) != 0).Value;
+            set { PlayerPrefs.SetInt("showOpponentCosmetics", value ? 1 : 0); PlayerPrefs.Save(); opponentCosmetics = value; }
+        }
+
         internal const int DefaultOpponentSpeed = 1;
         internal const bool DefaultAutoPass = true;
         internal const bool DefaultPassAfterCast = true;

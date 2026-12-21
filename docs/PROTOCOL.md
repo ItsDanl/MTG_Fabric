@@ -349,3 +349,26 @@ An online game (one with a join code, not a Campaign fight) waits in a lobby onc
 - Players can join until the game starts (first free seat; the host's seat is for the host's own screen). A player who
   disconnects frees their seat. If the host disconnects, everyone gets `{"type":"error","title":"The host left",..}`
   and the engine stops. A join after the start, with the wrong code or to a full table gets an `error` and is closed.
+
+### Optional public seat appearance (seatCosmeticsV1)
+
+A compatible host advertises `"seatCosmeticsV1": true` in `hello`. The client may attach the following
+optional `cosmetics` object to its existing `join` or `lobbyDeck` message:
+`{"mat":"astral","icon":"owl","sleeve":"moonveil"}`. All IDs refer to built-in art:
+mat `stone|astral`, icon `plain|owl`, sleeve `compass|tideweave|emberglass|moonveil`. Values are case-sensitive.
+Unknown values use stone/plain/compass; a non-object or absent field means no shared style. No field
+identifies a player, account, deck, file, path, custom image, hidden card, or other preference.
+
+The host sanitizes, then attaches the choice to the submitting connection's authenticated seat only.
+A Commander host with a verified saved launch deck can submit its appearance in the initial join;
+if the deck cannot be verified, or a Campaign fight uses a staged hero deck, profile defaults apply.
+A changed lobby deck replaces its appearance (including clearing a prior choice when absent).
+Occupied human lobby rows may carry `cosmetics`. In a network match with at least two human seats,
+the same optional object is included only on already-public registered player rows in full state
+snapshots. Match player IDs are supplied by Forge; they are not lobby numbers, names, or client claims.
+A rejoining screen obtains a full current snapshot, not another opportunity to change the seat's style.
+
+Receivers can ignore the extension or hide opponent cosmetics. A playmat accent belongs to its owner's
+seat, not the whole table; the sleeve may be shown on the existing anonymous library pile and must
+not replace a revealed face or imply knowledge of hidden cards. No gameplay actions, legal choices,
+zone contents, deck transmission, or Forge rules change.

@@ -88,8 +88,13 @@ function Read-VerifiedEngine([IO.FileInfo]$item, [string]$expectedHash, [string]
             # The package contract has exactly these two strings. Ignore only the game
             # version value, not unrecognized metadata or a different engine identifier.
             $fields = @($inside.PSObject.Properties | ForEach-Object { $_.Name })
+            # Early published engines used minute precision. New packages still require seconds.
+            $formats = [string[]]@('yyyy.MM.dd.HHmmss')
+            if ($item.FullName -ceq $archive.FullName) { $formats += 'yyyy.MM.dd.HHmm' }
+            $timestamp = [datetime]::MinValue
             if ($fields.Count -ne 2 -or $fields -cnotcontains 'game' -or $fields -cnotcontains 'engine' -or
-                $inside.game -isnot [string] -or $inside.game -cnotmatch '\A[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{6}\z' -or
+                $inside.game -isnot [string] -or ![datetime]::TryParseExact($inside.game, [string[]]$formats,
+                    [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$timestamp) -or
                 $inside.engine -isnot [string] -or $inside.engine -cne $EngineVersion) {
                 throw 'Retained engine ZIP version mismatch.'
             }

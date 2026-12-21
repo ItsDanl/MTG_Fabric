@@ -2089,9 +2089,10 @@ namespace MTGFabric.UI
             var text = EncounterText.For(e, run.heroes.Count, em => CampaignFight.EmblemText(contentRoot, em), run.curse, CampaignRules.IsSolo(run));
             int humans = run.heroes.Count(h => !h.ai);
             string lead = e.revealed ? "THE PATH REVEALS" : humans > 1 ? "THE TEAM CHOSE" : "YOU CHOSE";
-            var t = Ui.Text(reveal, $"<size=16><color=#8A93A6><cspace=0.4em>{lead}</cspace></color></size>\n{text.title}", 44, Theme.Gold, TextAlignmentOptions.Center);
+            var head = SecondaryPopupChrome.Backplate(reveal, "Encounter heading", .18f, .79f, .82f, .95f);
+            var t = Ui.Text(head, $"<size=16><color=#8A93A6><cspace=0.4em>{lead}</cspace></color></size>\n{text.title}", 44, Theme.Gold, TextAlignmentOptions.Center);
             if (Theme.Display != null) t.font = Theme.Display;
-            Ui.Anchor(t.rectTransform, 0, 0.8f, 1, 0.95f);
+            Ui.Stretch(t.rectTransform, 24, 8, 24, 8);
             var holder = Ui.Rect(reveal, "Card");
             Ui.Anchor(holder, 0.5f, 0.45f, 0.5f, 0.45f);
             var card = EncounterCard.Build(holder, e, text, 340);

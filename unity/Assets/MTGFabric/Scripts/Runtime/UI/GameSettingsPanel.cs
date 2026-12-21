@@ -17,7 +17,7 @@ namespace MTGFabric.UI
         {
             root = Stage.Layer(Ui.Stretch(Ui.Panel(parent, "Game Settings", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
             Juice.Appear(root.gameObject);
-            var box = Ui.Round(Ui.Panel(root, "Box", new Color(0.05f, 0.07f, 0.1f, 0.97f))).rectTransform;
+            var box = PopupSurface.Style(Ui.Panel(root, "Box", Theme.Panel)).rectTransform;
             Ui.Anchor(box, 0.14f, 0.05f, 0.86f, 0.95f);
             page = new SettingsPage(box) { Live = session };
             var done = Ui.Primary(Ui.Button(box, "Done", Close, 20, "Settings Done"));

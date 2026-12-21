@@ -17,6 +17,8 @@ namespace MTGFabric.Cards
         public string name, type_line, mana_cost, set, collector_number;
         /// <summary>Scryfall's rarity of this printing: common, uncommon, rare, mythic (special, bonus).</summary>
         public string rarity;
+        // Set only for results of a print list query.
+        [JsonIgnore] public string printingId;
         /// <summary>Rules text and stats (for a card's text face while its picture loads). Double-faced: the front's.</summary>
         public string oracle_text, power, toughness, loyalty;
         /// <summary>Cache version: 2 = has rules text (older cache files are fetched again).</summary>
@@ -43,6 +45,7 @@ namespace MTGFabric.Cards
         const float Spacing = 0.1f;
         static CardData instance;
         readonly Dictionary<string, CardInfo> memory = new Dictionary<string, CardInfo>(StringComparer.OrdinalIgnoreCase);
+        readonly CardDiskMissWindow diskMisses = new CardDiskMissWindow();
         string folder;
         float nextRequestAt;
 
@@ -95,8 +98,9 @@ namespace MTGFabric.Cards
         CardInfo CachedExact(string name)
         {
             if (memory.TryGetValue(name, out var info)) return info;
+            if (diskMisses.Contains(name)) return null;
             string path = FilePath(name);
-            if (!File.Exists(path)) return null;
+            if (!File.Exists(path)) { diskMisses.Add(name); return null; }
             try { return memory[name] = JsonConvert.DeserializeObject<CardInfo>(File.ReadAllText(path)); }
             catch (JsonException) { return null; } // a damaged cache file is fetched again
         }
@@ -106,11 +110,11 @@ namespace MTGFabric.Cards
         /// <paramref name="progress"/> (looked up, to look up) is called only when some must be fetched.
         /// </summary>
         public void Ensure(IEnumerable<string> names, Action done, Action<int, int> progress = null) =>
-            StartCoroutine(EnsureRoutine(names.Distinct().ToList(), done, progress));
+            StartCoroutine(EnsureRoutine(names.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), done, progress));
 
         IEnumerator EnsureRoutine(List<string> names, Action done, Action<int, int> progress)
         {
-            var missing = names.Where(n => Cached(n) == null || Cached(n).v < 2).ToList();
+            var missing = names.Where(n => (Cached(n)?.v ?? 0) < 2).ToList();
             // Always answer on a later frame: callers redraw in the callback, and a callback that ran while they were
             // still drawing (everything known already, e.g. from the card index) drew a second copy under the first.
             if (missing.Count == 0) yield return null;
@@ -200,12 +204,28 @@ namespace MTGFabric.Cards
         /// <summary>Every printing of a card (newest first), for choosing its art.</summary>
         public void Printings(string cardName, Action<List<CardInfo>> done)
         {
-            string key = "prints:" + cardName;
-            if (searches.TryGetValue(key, out var known)) { done(known); return; }
-            StartCoroutine(PrintingsRoutine(cardName, key, done));
+            if (string.IsNullOrEmpty(cardName)) { done(new List<CardInfo>()); return; }
+            if (prints.TryGetValue(cardName, out var known)) { done(known); return; }
+            if (pendingPrints.TryGetValue(cardName, out var pending)) { pending.Add(done); return; }
+            pendingPrints.Add(cardName, new List<Action<List<CardInfo>>> { done });
+            StartCoroutine(PrintingsRoutine(cardName));
         }
 
-        IEnumerator PrintingsRoutine(string cardName, string key, Action<List<CardInfo>> done)
+        readonly Dictionary<string,List<CardInfo>> prints = new Dictionary<string,List<CardInfo>>(StringComparer.OrdinalIgnoreCase);
+        readonly Queue<string> printKeys = new Queue<string>();
+        readonly Dictionary<string,List<Action<List<CardInfo>>>> pendingPrints =
+            new Dictionary<string,List<Action<List<CardInfo>>>>(StringComparer.OrdinalIgnoreCase);
+
+        internal static CardInfo ReadPrinting(JObject card)
+        {
+            string Text(string field) => card?[field]?.Type == JTokenType.String ? (string)card[field] : null;
+            var name = Text("name"); var set = Text("set"); var number = Text("collector_number");
+            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(set) || string.IsNullOrEmpty(number)) return null;
+            return new CardInfo { printingId = PrintingThumbnail.Id(Text("id")), name = name, set = set,
+                collector_number = number, type_line = Text("type_line"), mana_cost = Text("mana_cost") };
+        }
+
+        IEnumerator PrintingsRoutine(string cardName)
         {
             var results = new List<CardInfo>();
             string url = "https://api.scryfall.com/cards/search?unique=prints&order=released&dir=desc&q="
@@ -218,18 +238,23 @@ namespace MTGFabric.Cards
                 if (req.responseCode == 429) { yield return new WaitForSecondsRealtime(1f + attempt); continue; }
                 if (req.result == UnityWebRequest.Result.Success)
                 {
-                    foreach (var card in JObject.Parse(req.downloadHandler.text)["data"] ?? new JArray())
-                        results.Add(new CardInfo
-                        {
-                            name = (string)card["name"], set = (string)card["set"], collector_number = (string)card["collector_number"],
-                            type_line = (string)card["type_line"], mana_cost = (string)card["mana_cost"],
-                        });
-                    searches[key] = results;
+                    JObject parsed = null;
+                    try { parsed = JObject.Parse(req.downloadHandler.text); } catch (JsonException) { }
+                    if (!(parsed?["data"] is JArray rows)) break;
+                    foreach (var card in rows.OfType<JObject>())
+                        if (ReadPrinting(card) is CardInfo printing) results.Add(printing);
+                    if (results.Count == 0 && rows.Count > 0) break; // malformed answer: do not memoize it
+                    if (printKeys.Count >= 64) prints.Remove(printKeys.Dequeue());
+                    prints[cardName] = results;
+                    printKeys.Enqueue(cardName);
                 }
                 else Debug.LogWarning("[MTG Fabric] Scryfall printings: " + req.error);
                 break;
             }
-            done(results);
+            var callbacks = pendingPrints[cardName];
+            pendingPrints.Remove(cardName);
+            foreach (var cb in callbacks)
+                try { cb?.Invoke(results); } catch (Exception e) { Debug.LogException(e); }
         }
 
         IEnumerator SearchRoutine(string query, Action<List<CardInfo>> done)

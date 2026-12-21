@@ -118,12 +118,26 @@ public class DeckText {
      * "A / B" or "A // B"; Forge names split cards "A // B" and the others by their front face.
      */
     static String forgeName(String written) {
+        return forgeName(written, CardAliases::canonical, n -> HeadlessMatch.findCard(n) != null);
+    }
+
+    // Same lookup policy for file and multiplayer deck text; keep the engine out of the policy tests.
+    static String forgeName(String written, java.util.function.Function<String, String> titleAlias,
+                            java.util.function.Predicate<String> exists) {
         String name = written.replaceAll("\\s+/{1,2}\\s+", " // ");
         // Lazy Forge only registers print nicknames after the base card has loaded.
-        String base = CardAliases.canonical(name);
-        if (HeadlessMatch.findCard(base) != null) return base;
+        String base = titleAlias.apply(name);
+        if (exists.test(base)) return base;
+        // Forge 24b9d96 spells ACR 62/150/244 with an ASCII colon. Only accept verified
+        // forms of this title; do not strip punctuation or diacritics from unrelated cards.
+        String rules = "Ratonhnhak\u00e9:ton";
+        if ((base.equalsIgnoreCase("Ratonhnhak\u00e9\ua789ton")
+                || base.equalsIgnoreCase("Ratonhnhake\u0301:ton")
+                || base.equalsIgnoreCase("Ratonhnhake\u0301\ua789ton")
+                || base.equalsIgnoreCase("Ratonhnhake:ton")
+                || base.equalsIgnoreCase("Ratonhnhake\ua789ton")) && exists.test(rules)) return rules;
         int slash = name.indexOf(" // ");
-        if (slash > 0 && HeadlessMatch.findCard(name.substring(0, slash)) != null) return name.substring(0, slash);
+        if (slash > 0 && exists.test(name.substring(0, slash))) return name.substring(0, slash);
         return null;
     }
 }

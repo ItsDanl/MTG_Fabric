@@ -174,6 +174,7 @@ namespace MTGFabric.UI
         Seat editing = Seat.Human;
 
         public RectTransform Root { get; }
+        internal Button InitialFocus => human;
 
         public StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks, Func<string, string, bool> launch,
             Func<bool> canRefresh = null) : this(parent, decks, WithNotice(launch), canRefresh) { }

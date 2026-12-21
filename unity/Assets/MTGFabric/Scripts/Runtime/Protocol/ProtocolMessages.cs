@@ -20,6 +20,7 @@ namespace MTGFabric.Protocol
     public sealed class HelloMessage : ServerMessage
     {
         public int protocolVersion;
+        public bool seatCosmeticsV1; // optional capability; legacy hosts receive no display IDs
         public string gameType;
         public int seat;
         /// <summary>Secret for taking this seat back after a dropped connection ("rejoin").</summary>
@@ -96,6 +97,7 @@ namespace MTGFabric.Protocol
 
     public sealed class PlayerState
     {
+        public PublicSeatCosmetics cosmetics; // public built-in style for this exact player, absent on old hosts
         public int id;
         public string name = "";
         public int life;
@@ -351,6 +353,7 @@ namespace MTGFabric.Protocol
 
     public sealed class LobbySeat
     {
+        public PublicSeatCosmetics cosmetics;
         public int seat;
         public int bracket;
         public string name, deckName, commander;

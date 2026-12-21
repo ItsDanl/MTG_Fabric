@@ -12,7 +12,7 @@ namespace MTGFabric.UI
 {
     /// <summary>
     /// "Playing online": the three ways to connect side by side (same Wi-Fi, Tailscale, port forwarding), with this
-    /// PC's own addresses filled in and buttons that open the right web pages. From the Esc menu and the Online page.
+    /// PC's own addresses filled in and buttons that open the right web pages. From the Esc menu and the multiplayer setups.
     /// Esc or Close shuts it.
     /// </summary>
     public sealed class OnlineHelp
@@ -49,37 +49,39 @@ namespace MTGFabric.UI
             root = Stage.Layer(Ui.Stretch(dim.rectTransform), 95); // over the Esc menu it opens from
             Juice.Appear(root.gameObject);
 
-            var title = Ui.Text(root, "PLAYING ONLINE", 34, Theme.Gold, TextAlignmentOptions.Center);
+            var title = Ui.Text(root, "Are you on the same Wi-Fi?", 38, Theme.Text, TextAlignmentOptions.MidlineLeft);
             if (Theme.Display != null) title.font = Theme.Display;
-            title.characterSpacing = 8;
-            Ui.Anchor(title.rectTransform, 0.1f, 0.88f, 0.9f, 0.96f);
-            Ui.Flourishes(title, 220);
+            Ui.Anchor(title.rectTransform, 0.04f, 0.901f, 0.96f, 0.977f);
+            var guide = Ui.Text(root, "Start with the invite code on the same Wi-Fi. Playing from different homes? Start with Tailscale.",
+                24, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
+            Ui.Anchor(guide.rectTransform, 0.04f, 0.852f, 0.96f, 0.905f);
 
             string port = ForgeServerSettings.HostPort + "–" + (ForgeServerSettings.HostPort + 1);
 
-            var wifi = Column(0.04f, 0.34f, Icons.Player, "SAME WI-FI",
-                "1.  Host: <b>Play › ONLINE › HOST</b>, or <b>Campaign › NEW RUN</b>.\n\n" +
-                "2.  Click <b>Copy invite code</b> and send it to your friends.\n\n" +
-                "3.  Friends paste it under <b>Join</b> and click <b>JOIN</b>.\n\n" +
-                "<color=#8A93A6>Nothing else to set up.</color>");
+            var wifi = Column(0.04f, 0.37f, Icons.Player, "Same Wi-Fi",
+                "<b>1 · Host</b>\n" +
+                "Open Play > Multiplayer. For Commander or Eldrazi Overlord, choose Host. For Campaign, choose Create Run or Resume. Send your invite code.\n\n" +
+                "<b>2 · Friend</b>\n" +
+                "Open the same mode. Paste the invite code under Join a friend, then choose Join.\n\n" +
+                "<color=#A9B9C6>If you can’t connect, see Host troubleshooting below.</color>");
 
-            var ts = Column(0.355f, 0.645f, Icons.Crown, "TAILSCALE",
-                "<color=#E8B85A>Best for friends in other houses.</color>\n\n" +
-                "1.  Everyone installs Tailscale and signs in.\n\n" +
-                "2.  Host: open <b>Machines</b>, click <b>…</b> next to this PC › <b>Share</b>, send the link. Friends accept it.\n\n" +
-                "3.  Host and join as on the same Wi-Fi: the invite code already has this PC's Tailscale address.");
-            tailscaleStatus = Status(ts);
-            var tsButtons = Buttons(ts);
-            Link(tsButtons, "Download", "https://tailscale.com/download");
-            Link(tsButtons, "Machines", "https://login.tailscale.com/admin/machines");
+            var ts = Column(0.385f, 0.715f, Icons.Crown, "Different homes",
+                "<b>1 · Both</b>  Install Tailscale and sign in.\n\n" +
+                "<b>2 · Host</b>  In Machines, choose … next to this PC, then Share. Send the link.\n\n" +
+                "<b>3 · Friend</b>  Accept the share link. The host then sends the invite code; the friend uses it to join.", inlineActions: true);
+            tailscaleStatus = Status(ts, inline: true);
+            var tsButtons = Buttons(ts, inline: true);
+            Link(tsButtons, "1 · Get Tailscale", "https://tailscale.com/download");
+            Link(tsButtons, "2 · Machines", "https://login.tailscale.com/admin/machines");
 
-            var pf = Column(0.66f, 0.96f, Icons.Cog, "PORT FORWARDING",
-                "Host only; friends install nothing.\n\n" +
-                "1.  Open your router's page and sign in (the password is often on the router's sticker).\n\n" +
-                "2.  Find <b>Port forwarding</b> (or NAT, Virtual server, Gaming).\n\n" +
-                $"3.  Forward <b>TCP {port}</b> to this PC's address (below).\n\n" +
-                "<color=#8A93A6>If it still fails, your provider may share one address between homes: use Tailscale.</color>");
+            var pf = Column(0.73f, 0.96f, Icons.Cog, "Advanced",
+                "<b>Port forwarding · Host only</b>\n\n" +
+                "Sign in to your router. Find Port forwarding (or NAT, Virtual server, Gaming).\n\n" +
+                $"Forward <b>TCP {port}</b> to the PC address below. Friends install nothing.\n\n" +
+                "<color=#A9B9C6>If your provider shares one public address between homes, use Tailscale.</color>", secondary: true);
             routerStatus = Status(pf);
+            routerStatus.alignment = TextAlignmentOptions.MidlineLeft;
+            routerStatus.fontSize = 18;
             var pfButtons = Buttons(pf);
             Ui.Size(Ui.Button(pfButtons, "Router page", () =>
             {
@@ -89,11 +91,19 @@ namespace MTGFabric.UI
 
             // Bottom: the firewall (the usual reason friends can't connect) and Close.
             var bottom = Ui.Rect(root, "Bottom");
-            Ui.Anchor(bottom, 0.1f, 0.04f, 0.9f, 0.12f);
-            Ui.HRow(bottom, 20, 0, TextAnchor.MiddleCenter).childForceExpandWidth = false;
-            firewallStatus = Ui.Text(bottom, "", 17, Theme.Text, TextAlignmentOptions.MidlineRight);
-            Ui.Size(firewallStatus, 420, 50);
-            firewallButton = Ui.Button(bottom, "Allow through firewall", () =>
+            Ui.Anchor(bottom, 0.04f, 0.035f, 0.96f, 0.137f);
+            Ui.HRow(bottom, 18, 0, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            var support = PopupSurface.Style(Ui.Panel(bottom, "Host troubleshooting", Theme.Panel, false)).rectTransform;
+            Ui.Size(support, 0, -1, 1);
+            Ui.HRow(support, 12, 12, TextAnchor.MiddleLeft).childForceExpandWidth = false;
+            var supportCopy = Ui.Rect(support, "Host firewall guidance");
+            Ui.Size(supportCopy, 0, -1, 1);
+            Ui.VCol(supportCopy, 0, 0);
+            var supportTitle = Ui.Text(supportCopy, "Host troubleshooting", 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            Ui.Size(supportTitle, -1, 30);
+            firewallStatus = Ui.Text(supportCopy, "", 18, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
+            Ui.Size(firewallStatus, -1, 50);
+            firewallButton = Ui.Button(support, "Allow through firewall", () =>
             {
                 firewallButton.interactable = false;
                 var allow = AllowFirewall;
@@ -103,7 +113,8 @@ namespace MTGFabric.UI
             }, 18, "Allow firewall");
             Ui.Size(firewallButton, 280, 50);
             Theme.Ghost(firewallButton);
-            var close = Ui.Primary(Ui.Button(bottom, "Close", Hide, 20, "Close"));
+            var close = Ui.Button(bottom, "Close", Hide, 20, "Close");
+            Theme.Ghost(close);
             Ui.Size(close, 200, 50);
 
             _ = wifi;
@@ -140,37 +151,37 @@ namespace MTGFabric.UI
             });
         }
 
-        RectTransform Column(float x0, float x1, string icon, string heading, string steps)
+        RectTransform Column(float x0, float x1, string icon, string heading, string steps, bool inlineActions = false, bool secondary = false)
         {
-            var card = Ui.Round(Ui.Panel(root, heading, new Color(0.05f, 0.07f, 0.1f, 0.95f), false)).rectTransform;
+            var card = PopupSurface.Style(Ui.Panel(root, heading, secondary ? Theme.Background : Theme.Panel, false)).rectTransform;
             Ui.Anchor(card, x0, 0.16f, x1, 0.85f);
-            Ui.Ornament(card, 20, 0.5f);
-            var head = Ui.Text(card, Icons.Game(icon) + "  " + heading, 22, Theme.Gold, TextAlignmentOptions.TopLeft);
+            var head = Ui.Text(card, Icons.Game(icon) + "  " + heading, secondary ? 20 : 22, secondary ? Theme.TextDim : Theme.Gold, TextAlignmentOptions.TopLeft);
             if (Theme.Display != null) head.font = Theme.Display;
             Ui.Anchor(head.rectTransform, 0, 1, 1, 1);
-            head.rectTransform.offsetMin = new Vector2(28, -64);
-            head.rectTransform.offsetMax = new Vector2(-28, -24);
-            var body = Ui.Text(card, steps, 21, Theme.Text, TextAlignmentOptions.TopLeft);
-            body.lineSpacing = 6;
-            Ui.Stretch(body.rectTransform, 28, 150, 28, 76);
+            head.rectTransform.offsetMin = new Vector2(24, -64);
+            head.rectTransform.offsetMax = new Vector2(-24, -24);
+            var body = SecondaryPopupChrome.ReadingPane(card, "Connection steps", steps, 21, Theme.Text,
+                TextAlignmentOptions.TopLeft, out var stepsView);
+            body.lineSpacing = 3;
+            Ui.Stretch(stepsView, 24, inlineActions ? 90 : 148, 24, inlineActions ? 124 : 70);
             return card;
         }
 
-        static TextMeshProUGUI Status(RectTransform card)
+        static TextMeshProUGUI Status(RectTransform card, bool inline = false)
         {
             var t = Ui.Text(card, "", 16, Theme.Text, TextAlignmentOptions.BottomLeft, "Status");
             Ui.Anchor(t.rectTransform, 0, 0, 1, 0);
-            t.rectTransform.offsetMin = new Vector2(28, 84);
-            t.rectTransform.offsetMax = new Vector2(-28, 144);
+            t.rectTransform.offsetMin = new Vector2(28, inline ? 20 : 84);
+            t.rectTransform.offsetMax = new Vector2(-28, inline ? 80 : 144);
             return t;
         }
 
-        static RectTransform Buttons(RectTransform card)
+        static RectTransform Buttons(RectTransform card, bool inline = false)
         {
             var row = Ui.Rect(card, "Buttons");
-            Ui.Anchor(row, 0, 0, 1, 0);
-            row.offsetMin = new Vector2(24, 22);
-            row.offsetMax = new Vector2(-24, 72);
+            Ui.Anchor(row, 0, inline ? 1 : 0, 1, inline ? 1 : 0);
+            row.offsetMin = new Vector2(24, inline ? -114 : 22);
+            row.offsetMax = new Vector2(-24, inline ? -64 : 72);
             Ui.HRow(row, 12, 0, TextAnchor.MiddleLeft).childForceExpandWidth = false;
             return row;
         }

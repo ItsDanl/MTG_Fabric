@@ -22,21 +22,81 @@ namespace MTGFabric.Game
         // A paint-only local slot. It is never part of a Forge command, snapshot or rejoin ticket.
         [Newtonsoft.Json.JsonIgnore] internal CommanderDeckBackdrop.Mat? LocalDeckBackdrop;
         [Newtonsoft.Json.JsonIgnore] internal string LocalHostDeckSlot;
+        [Newtonsoft.Json.JsonIgnore] internal string LocalDeckSleeve { get; private set; }
+        [Newtonsoft.Json.JsonIgnore] internal CommanderDeckBackdrop.FileRevision LocalHostSleeveRevision;
+        bool localSleeveLaunchDependent;
+        internal void DiscardUnconfirmedLaunchSleeve()
+        {
+            LocalHostSleeveRevision = null;
+            if (!localSleeveLaunchDependent) return;
+            localLobbyBackdrop?.DiscardLaunchSleeve();
+            BindDeckSleeve(null, 0);
+        }
+        int localSleeveSeat;
+        int? localSleeveOwner;
+        string localSleeveGame;
+        bool appliedHelloOnConnection;
+        bool cosmeticViewAfterHello, cosmeticBoardAfterView;
+        // Game namespace for the exact board currently retained, not an owner or a lobby seat.
+        string cosmeticBoardGameId;
+        [Newtonsoft.Json.JsonIgnore] internal Func<PublicSeatCosmetics> VerifiedJoinAppearance;
+        internal PublicSeatCosmetics OtherSeatCosmetics(PlayerState player) =>
+            PublicSeatCosmetics.ForOtherSeat(State, MyPlayerIds, player, IsConnected && appliedOpenViewOnConnection &&
+                appliedHelloOnConnection && cosmeticBoardAfterView && Hello?.seatCosmeticsV1 == true &&
+                !string.IsNullOrEmpty(cosmeticBoardGameId) && cosmeticBoardGameId == Hello.gameId && GameOver == null);
         CommanderDeckBackdrop.LobbyChoice localLobbyBackdrop;
 
         internal void ClearLocalLobbyBackdrop()
         {
             LocalDeckBackdrop = null;
+            BindDeckSleeve(null, 0);
             localLobbyBackdrop?.Clear();
         }
 
         internal void QueueLocalLobbyBackdrop(LobbyMessage current, string name, CommanderDeckBackdrop.Mat? choice,
-            bool sent, double queuedAt, bool sameHostSlot)
+            bool sent, double queuedAt, bool sameHostSlot, string sleeve = null, bool sameHostRevision = true)
         {
             ClearLocalLobbyBackdrop();
             if (sent && State == null && ReferenceEquals(current, Lobby))
+            {
                 LocalDeckBackdrop = (localLobbyBackdrop ??= new CommanderDeckBackdrop.LobbyChoice())
-                    .Queue(current, name, choice, sent, queuedAt, sameHostSlot);
+                    .Queue(current, name, choice, sent, queuedAt, sameHostSlot, sleeve, sameHostRevision);
+                BindDeckSleeve(localLobbyBackdrop.AcceptedSleeve, current?.you ?? 0, launchDependent: true);
+            }
+        }
+
+        // A local file slot was proved by setup/lobby, not inferred from a name on the board.
+        // Only this game's first proven owned player may show that pin, even across reconnects.
+        internal void BindDeckSleeve(string pin, int seat, bool launchDependent = false)
+        {
+            localSleeveLaunchDependent = launchDependent;
+            LocalDeckSleeve = seat > 0 && CommanderSleeveChoice.IsKnown(pin)
+                ? pin : null;
+            localSleeveSeat = seat;
+            localSleeveOwner = null;
+            localSleeveGame = LocalDeckSleeve != null ? Hello?.gameId : null;
+        }
+
+        internal void ObserveLocalView(OpenViewMessage ov)
+        {
+            MyPlayerIds.Clear();
+            foreach (int id in ov.myPlayerIds) MyPlayerIds.Add(id);
+            appliedOpenViewOnConnection = true;
+            if (LocalDeckSleeve == null || localSleeveOwner.HasValue || !appliedHelloOnConnection ||
+                Hello.seat != localSleeveSeat || string.IsNullOrWhiteSpace(localSleeveGame) ||
+                Hello.gameId != localSleeveGame || MyPlayerIds.Count != 1) return;
+            foreach (int owned in MyPlayerIds) if (owned >= 0) localSleeveOwner = owned;
+        }
+
+        internal string ResolveLocalLibrarySleeve(int owner, string profile)
+        {
+            if (!CommanderSleeveChoice.Applies(Hello, State, MyPlayerIds, owner,
+                HasLivePublicSeatView, GameOver != null)) return CommanderSleeveChoice.Compass;
+            if (LocalDeckSleeve == null)
+                return CommanderSleeveChoice.IsKnown(profile) ? profile : CommanderSleeveChoice.Compass;
+            return appliedHelloOnConnection && Hello.seat == localSleeveSeat &&
+                !string.IsNullOrWhiteSpace(localSleeveGame) && Hello.gameId == localSleeveGame && localSleeveOwner == owner
+                ? LocalDeckSleeve : CommanderSleeveChoice.Compass;
         }
 
         public HelloMessage Hello { get; private set; }
@@ -93,8 +153,15 @@ namespace MTGFabric.Game
         public event Action<string> DevBoard;
 
         public GameSession(ForgeConnection connection)
+            : this(connection, Preferences.Yields, Preferences.AutoPass, Preferences.PassAfterCast) { }
+
+        // Lets deterministic queue tests exercise the real Pump without reading a Unity profile.
+        internal GameSession(ForgeConnection connection, YieldOptions yields, bool autoPass, bool passAfterCast)
         {
             this.connection = connection;
+            Yields = yields;
+            AutoPass = autoPass;
+            PassAfterCast = passAfterCast;
         }
 
         public bool IsConnected => connection.Status == ConnectionStatus.Connected && FatalError == null;
@@ -126,6 +193,7 @@ namespace MTGFabric.Game
         {
             connection.Dispose();
             connection = newConnection;
+            appliedHelloOnConnection = cosmeticViewAfterHello = cosmeticBoardAfterView = false;
             appliedOpenViewOnConnection = appliedBoardOnConnection = false;
             tableHighlightFreshness.Reset();
             FatalError = null;
@@ -179,6 +247,14 @@ namespace MTGFabric.Game
                     {
                         connection.Incoming.TryDequeue(out _);
                         Latency.Skipped();
+                        // An identical replay is still a fresh receipt after hello/view for the same
+                        // game. Leave actual game state, pacing and UI events for the board unchanged.
+                        if (!cosmeticBoardAfterView && cosmeticViewAfterHello && appliedOpenViewOnConnection &&
+                            PublicSeatCosmetics.CanReuseVerifiedBoard(cosmeticBoardGameId, Hello, State.Line, same.Line))
+                        {
+                            cosmeticBoardAfterView = true;
+                            changed = true;
+                        }
                         continue;
                     }
                     if (next is StateMessage upcoming && Pace != null && !ReferenceEquals(next, leadPlayedFor))
@@ -188,6 +264,8 @@ namespace MTGFabric.Game
                         if (lead > 0) { holdUntil = now + lead; Latency.Lead += lead; Latency.LeadCount++; break; } // the screen plays its wind-up first
                     }
                 }
+                if (next is StateMessage presenting && Pace is IStateVisualBoundary visual &&
+                    visual.YieldBeforeApplying(presenting)) break;
                 if (!connection.Incoming.TryDequeue(out ServerMessage msg)) break;
                 var before = State;
                 if (msg != null) Latency.Applied(msg);
@@ -232,16 +310,25 @@ namespace MTGFabric.Game
             {
                 case HelloMessage h:
                     Hello = h;
-                    if (JoinMessage != null) Send(JoinMessage.ToString(Newtonsoft.Json.Formatting.None));
+                    cosmeticViewAfterHello = cosmeticBoardAfterView = false;
+                    appliedHelloOnConnection = true;
+                    if (LocalDeckSleeve != null && h.seat == localSleeveSeat && localSleeveGame == null)
+                        localSleeveGame = h.gameId;
+                    if (JoinMessage != null)
+                    {
+                        PublicSeatCosmetics.AddJoinAppearance(JoinMessage, h, VerifiedJoinAppearance, PublicCosmeticSelection.Defaults);
+                        Send(JoinMessage.ToString(Newtonsoft.Json.Formatting.None));
+                    }
                     JoinMessage = null; // a rejoined seat must not join a second time
+                    VerifiedJoinAppearance = null;
                     if (h.protocolVersion != ProtocolParser.SupportedProtocolVersion)
                         FatalError = "The Forge server speaks protocol version " + h.protocolVersion +
                                      ", but this client understands version " + ProtocolParser.SupportedProtocolVersion + ".";
                     break;
                 case OpenViewMessage ov:
-                    MyPlayerIds.Clear();
-                    foreach (int id in ov.myPlayerIds) MyPlayerIds.Add(id);
-                    appliedOpenViewOnConnection = true;
+                    cosmeticViewAfterHello = appliedHelloOnConnection;
+                    cosmeticBoardAfterView = false;
+                    ObserveLocalView(ov);
                     // The player's settings for this game (Settings page): yields, opponent speed, auto-pass.
                     SendYieldOptions();
                     Send(ProtocolParser.Action("setPacing", o => o["readTimeMs"] = Preferences.ReadTimeMs));
@@ -255,6 +342,8 @@ namespace MTGFabric.Game
                         recentStack[item.id] = item;
                     }
                     State = s;
+                    cosmeticBoardAfterView = cosmeticViewAfterHello && appliedHelloOnConnection && appliedOpenViewOnConnection;
+                    cosmeticBoardGameId = cosmeticBoardAfterView && Hello?.seatCosmeticsV1 == true ? Hello.gameId : null;
                     appliedBoardOnConnection = true;
                     tableHighlightFreshness.ObserveState();
                     // History = what was played: every spell or ability the first time it appears on the stack.
@@ -338,7 +427,12 @@ namespace MTGFabric.Game
                 case LobbyMessage lobby:
                     Lobby = lobby;
                     if (State == null && localLobbyBackdrop != null)
+                    {
                         LocalDeckBackdrop = localLobbyBackdrop.Receive(lobby);
+                        // A later ready/roster echo must not rebind a previously confirmed pin.
+                        if (LocalDeckSleeve != localLobbyBackdrop.AcceptedSleeve)
+                            BindDeckSleeve(localLobbyBackdrop.AcceptedSleeve, lobby.you);
+                    }
                     break;
                 case PresenceMessage presence:
                     Presence = presence;
@@ -456,7 +550,8 @@ namespace MTGFabric.Game
         public bool UseMana(string color) => Send(ProtocolParser.UseMana(color));
         public bool AlphaStrike() => Send(ProtocolParser.AlphaStrike());
         public bool Undo() => Send(ProtocolParser.Undo());
-        public bool SendLobbyDeck(string deckText, string deckName, string commander, int bracket = 0) => Send(ProtocolParser.LobbyDeck(deckText, deckName, commander, bracket));
+        public bool SendLobbyDeck(string deckText, string deckName, string commander, int bracket = 0, PublicSeatCosmetics cosmetics = null) =>
+            Send(ProtocolParser.LobbyDeck(deckText, deckName, commander, bracket, IsConnected && appliedHelloOnConnection && Hello?.seatCosmeticsV1 == true && Hello.protocolVersion == ProtocolParser.SupportedProtocolVersion ? cosmetics : null));
         public bool SendReady(bool ready) => Send(ProtocolParser.Ready(ready));
         public bool SendLobbyStart() => Send(ProtocolParser.LobbyStart());
 
@@ -498,7 +593,7 @@ namespace MTGFabric.Game
             public bool disableAutoYields;
         }
 
-        public YieldOptions Yields { get; private set; } = Preferences.Yields;
+        public YieldOptions Yields { get; private set; }
 
         public void SetYieldOptions(YieldOptions o, bool clearAutoYields = false)
         {
@@ -552,8 +647,8 @@ namespace MTGFabric.Game
         };
         public HashSet<string> MyTurnStops { get; } = new HashSet<string> { "MAIN1", "MAIN2" };
         public HashSet<string> OpponentTurnStops { get; } = new HashSet<string> { "END_OF_TURN" };
-        public bool AutoPass { get; private set; } = Preferences.AutoPass;
-        public bool PassAfterCast { get; private set; } = Preferences.PassAfterCast;
+        public bool AutoPass { get; private set; }
+        public bool PassAfterCast { get; private set; }
         public bool FullControl { get; private set; }
 
         public void ToggleStop(bool myTurn, string phase)
@@ -655,5 +750,12 @@ namespace MTGFabric.Game
         /// <summary>True when <paramref name="next"/> shows the same board as <paramref name="current"/> (only the
         /// phase, priority or highlights differ): it may be applied during a hold.</summary>
         bool Quiet(StateMessage current, StateMessage next);
+    }
+
+    /// <summary>Optional presentation-only frame boundary before an already paced board is applied.
+    /// Never supplies game data or intercepts non-state messages.</summary>
+    public interface IStateVisualBoundary
+    {
+        bool YieldBeforeApplying(StateMessage next);
     }
 }

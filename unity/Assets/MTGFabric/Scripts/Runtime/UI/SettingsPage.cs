@@ -13,9 +13,9 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class SettingsPage
     {
-        public const string PersonalizationTitle = "PERSONALIZATION";
-        public const string PersonalizationNote = "Local Commander cosmetics. Changes only affect your view.";
-        public const string PersonalizationAliases = "appearance";
+        public const string PersonalizationTitle = "DECK APPEARANCE";
+        public const string PersonalizationNote = "To equip cosmetics: Decks > open a deck > Personalize.";
+        public const string PersonalizationAliases = "appearance cosmetics commander deck editor library sleeve card back playmat tabletop backdrop hero badge icon owl avatar compass tideweave emberglass moonveil stone astral";
 
         readonly RectTransform list;
         readonly ScrollRect scroll;
@@ -121,7 +121,7 @@ namespace MTGFabric.UI
             Section("UPDATES");
             UpdateRow();
 
-            DrawPersonalization(Preferences.HeroIconProfile, Preferences.BackdropProfile, Preferences.SleeveProfile);
+            DrawPersonalizationLocation();
 
             Section("SOUND");
             VolumeSlider("Sound effects");
@@ -130,6 +130,12 @@ namespace MTGFabric.UI
                 () => Preferences.Volume != Preferences.DefaultVolume, "audio effects volume");
 
             Section("DISPLAY");
+            Switch("Show other players' cosmetics", Preferences.ShowOpponentCosmetics,
+                on => { Preferences.ShowOpponentCosmetics = on; Redraw(); }, "opponent sleeve seat badge shared appearance visibility");
+            var visibilityNote = Ui.Text(list, "Only changes what you see. Other players can still see your presets.",
+                16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Opponent appearance visibility explanation");
+            Ui.Size(visibilityNote, -1, 32);
+            index.Add(visibilityNote.gameObject, "show other players cosmetics opponent visibility sleeves badges");
             Segments("Window", new[] { "Window", "Full screen" }, Preferences.Fullscreen ? 1 : 0,
                 i => Preferences.Fullscreen = i == 1, "fullscreen windowed");
             Segments("Frame rate limit", Preferences.FrameLimitNames, Preferences.FrameLimit,
@@ -198,30 +204,13 @@ namespace MTGFabric.UI
             ApplySearch();
         }
 
-        void DrawPersonalization(CommanderHeroIconChoice hero, CommanderBackdropChoice backdrop, CommanderSleeveChoice sleeves)
+        void DrawPersonalizationLocation()
         {
+            // Discoverable through search, but no profile data is opened or changed from Settings.
             Section(PersonalizationTitle);
-            Note(PersonalizationNote, PersonalizationAliases);
-            var badge = Ui.Round(Ui.Panel(list, "Hero badge icon", Theme.Panel));
-            Ui.Size(badge, -1, 136);
-            index.Add(badge.gameObject, CommanderHeroIconRow.Search);
-            CommanderHeroIconRow.Bind(badge.rectTransform, hero,
-                () => { reset.Cancel(); RefreshResetRows(); },
-                Live == null ? scroll.viewport : null,
-                () => Live == null && !reset.Pending.HasValue && !search.isFocused && search.text.Length == 0, settingsTab);
-
-            var tabletop = Ui.Round(Ui.Panel(list, "Commander tabletop", Theme.Panel));
-            Ui.Size(tabletop, -1, 164);
-            index.Add(tabletop.gameObject, CommanderBackdropRow.Search);
-            tabletop.gameObject.AddComponent<CommanderBackdropRow>().Bind(backdrop, scroll.viewport,
-                () => Live?.PendingRequest != null, () => { reset.Cancel(); RefreshResetRows(); }, Live?.LocalDeckBackdrop);
-
-            var sleeve = Ui.Round(Ui.Panel(list, "Your library sleeve", Theme.Panel));
-            Ui.Size(sleeve, -1, 164);
-            index.Add(sleeve.gameObject, CommanderSleeveRow.Search);
-            CommanderSleeveRow.Bind(sleeve.rectTransform, sleeves,
-                () => { reset.Cancel(); RefreshResetRows(); }, scroll.viewport,
-                () => reset.Pending.HasValue || Live?.PendingRequest != null, settingsTab);
+            var route = Ui.Text(list, PersonalizationNote, 19, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Personalization location");
+            Ui.Size(route, -1, 56);
+            index.Add(route.gameObject, PersonalizationNote + " " + PersonalizationAliases);
         }
 
         void RefreshResetRows()

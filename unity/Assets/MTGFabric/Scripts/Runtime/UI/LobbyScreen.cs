@@ -239,16 +239,24 @@ namespace MTGFabric.UI
             session?.ClearLocalLobbyBackdrop();
             var slots = commanderPaint ? CommanderDeckBackdrop.Local : null;
             bool sameHostSlot = slots?.TakeInitialHostSlot(session, file) == true;
-            if (slots == null && session != null) session.LocalHostDeckSlot = null;
+            var initialRevision = session?.LocalHostSleeveRevision;
+            if (session != null)
+            {
+                session.LocalHostSleeveRevision = null;
+                if (slots == null) session.LocalHostDeckSlot = null;
+            }
             try
             {
-                var model = DeckModel.Load(file);
-                string deckText = File.ReadAllText(file);
+                var snapshot = CommanderDeckBackdrop.FileRevision.Read(file);
+                bool sameHostRevision = sameHostSlot && snapshot.SamePhysicalRevision(initialRevision);
+                var model = DeckModel.Parse(snapshot.Name, snapshot.Text);
                 string commander = model.Commanders.FirstOrDefault()?.Name;
                 int bracket = CommanderBracket.Estimate(model).level;
                 double beforeSend = Latency.Clock;
-                bool sent = session?.SendLobbyDeck(deckText, model.Name, commander, bracket) == true;
-                if (sent) slots?.BindLobby(session, shown, file, model.Name, sent, beforeSend, sameHostSlot);
+                var publicStyle = session?.Hello?.seatCosmeticsV1 == true ? PublicCosmeticSelection.Read(file, snapshot) : null;
+                bool sent = session?.SendLobbyDeck(snapshot.Text, model.Name, commander, bracket, publicStyle) == true;
+                if (sent) slots?.BindVerifiedLobby(session, shown, file, snapshot, sent, beforeSend,
+                    sameHostSlot, sameHostRevision);
             }
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
         }

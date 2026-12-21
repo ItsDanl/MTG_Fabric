@@ -44,14 +44,17 @@ namespace MTGFabric.UI
         {
             // Ui.Glow inherits this ring's upper-left pivot: compensate so it grows about the centre.
             var aura = Ui.Glow(ring, color, 18, new Vector2(-18, 18));
-            aura.sprite = Art(Part.Halo);
-            aura.type = Image.Type.Simple;
+            PortraitHalo(aura);
         }
 
-        internal static void Priority(Image glow, Image badge)
+        internal static void PortraitHalo(Image glow)
         {
             glow.sprite = Art(Part.Halo);
             glow.type = Image.Type.Simple;
+        }
+
+        internal static void PriorityBadge(Image badge)
+        {
             badge.sprite = Theme.Circle;
             badge.type = Image.Type.Simple;
             badge.color = Tokens.Main(UiState.Priority);

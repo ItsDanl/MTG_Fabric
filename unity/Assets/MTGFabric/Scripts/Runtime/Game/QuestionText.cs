@@ -21,7 +21,8 @@ namespace MTGFabric.Game
         static Question Commander(string name) => new Question
         {
             Title = "Send " + (string.IsNullOrWhiteSpace(name) ? "your commander" : name) + " to the command zone?",
-            Yes = "Command zone", No = "Leave it"
+            CommanderSubject = string.IsNullOrWhiteSpace(name) ? "Your commander" : name,
+            Yes = "Move to command zone", No = "Leave where it is"
         };
 
         public sealed class Question
@@ -30,6 +31,8 @@ namespace MTGFabric.Game
             public string Title = "";
             /// <summary>What it means, in a sentence or two; may be empty. Rich text (bold card names).</summary>
             public string Detail = "";
+            /// <summary>Already-disclosed identity used only for commander decision typography.</summary>
+            public string CommanderSubject;
             /// <summary>Label of Forge's first button (OK = yes).</summary>
             public string Yes = "Yes";
             /// <summary>Label of Forge's second button (Cancel = no).</summary>

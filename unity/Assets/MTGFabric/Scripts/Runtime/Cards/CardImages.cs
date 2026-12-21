@@ -21,6 +21,9 @@ namespace MTGFabric.Cards
         readonly Dictionary<string, List<Action<Texture2D>>> waiting = new Dictionary<string, List<Action<Texture2D>>>();
         // Two lines: cards on screen now (first), and cards fetched ahead of time (a deck at the start of a game).
         readonly Queue<(string key, string name, string set, bool face)> queue = new Queue<(string, string, string, bool)>();
+        readonly Queue<(string key, string name, string set, bool face)> gallery = new Queue<(string, string, string, bool)>();
+        readonly Dictionary<string, List<UnityEngine.UI.RawImage>> galleryViews =
+            new Dictionary<string, List<UnityEngine.UI.RawImage>>();
         readonly Queue<(string key, string name, string set, bool face)> later = new Queue<(string, string, string, bool)>();
         /// <summary>Downloads at once. Scryfall allows about 10 requests a second; each worker waits for its answer
         /// and then a moment, so three stay under that while loading about three times faster than one.</summary>
@@ -67,6 +70,52 @@ namespace MTGFabric.Cards
             if (string.IsNullOrEmpty(name)) return;
             if (!art && !exact) setCode = PreferredPrintings.Get(name) ?? setCode; // the art you picked (P) wins everywhere
             string key = Key(name, setCode) + (art ? ArtSuffix : "") + (small ? SmallTag : "");
+            string slot = art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
+            Request(key, name, slot, face, onReady);
+        }
+
+        // Both galleries reuse one small image by exact, remote-supplied printing UUID.
+        // No guessing a card by name/set and no full-size image + metadata request per tile.
+        readonly GalleryRetention galleryRetention = new GalleryRetention(128);
+
+        public void BindPrintingThumbnail(CardInfo printing, UnityEngine.UI.RawImage view, Action loaded = null)
+        {
+            string id = PrintingThumbnail.Id(printing?.printingId);
+            if (view == null || id == null) { loaded?.Invoke(); return; }
+            var key = PrintingThumbnail.Key(id);
+            if (!memory.ContainsKey(key))
+            {
+                if (!galleryViews.TryGetValue(key, out var views)) galleryViews.Add(key, views = new List<UnityEngine.UI.RawImage>());
+                views.Add(view);
+            }
+            Request(key, printing.name, id, false, tex =>
+            {
+                if (view == null) return;
+                if (tex == null) { loaded?.Invoke(); return; }
+                var lease = view.GetComponent<GalleryTextureLease>() ?? view.gameObject.AddComponent<GalleryTextureLease>();
+                galleryRetention.Hold(key);
+                view.texture = tex;
+                view.enabled = true;
+                lease.Replace(() => { if (this != null) EvictGallery(galleryRetention.Release(key)); });
+                loaded?.Invoke();
+            });
+            if (!waiting.ContainsKey(key)) galleryViews.Remove(key);
+        }
+
+        void Enqueue(string key, string name, string slot, bool face)
+        {
+            (PrintingThumbnail.IsThumbnailKey(key) ? gallery : queue).Enqueue((key,name,slot,face));
+        }
+
+        void EvictGallery(string old)
+        {
+            if (old == null || !memory.TryGetValue(old, out var texture)) return;
+            memory.Remove(old);
+            Destroy(texture);
+        }
+
+        void Request(string key, string name, string slot, bool face, Action<Texture2D> onReady)
+        {
             if (memory.TryGetValue(key, out var tex)) { onReady(tex); return; }
             if (failed.Contains(key)) return;
 
@@ -74,31 +123,34 @@ namespace MTGFabric.Cards
             {
                 string path = FilePath(key);
                 var source = fetchPolicy.OnCacheLookup(File.Exists(path));
-                if (source == CardImagesFetchPolicy.Source.TextOnly) return;
-                waiting[key] = list = new List<Action<Texture2D>>();
-                string slot = art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
+                if (source == CardImagesFetchPolicy.Source.TextOnly)
+                {
+                    if (PrintingThumbnail.IsThumbnailKey(key)) onReady?.Invoke(null);
+                    return;
+                }
+                waiting[key] = list = new List<Action<Texture2D>> { onReady };
                 if (source == CardImagesFetchPolicy.Source.DiskCache)
                     StartCoroutine(LoadFromDisk(key, name, slot, path, face));
-                else queue.Enqueue((key, name, slot, face));
+                else Enqueue(key, name, slot, face);
+                return;
             }
-            else if (fetchPolicy.AllowsRemote && ahead.Remove(key)) queue.Enqueue((key, name, art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode, face)); // fetched ahead, needed now: jump the line
+            else if (fetchPolicy.AllowsRemote && ahead.Remove(key)) queue.Enqueue((key, name, slot, face)); // fetched ahead, needed now: jump the line
             list.Add(onReady);
         }
 
         // Cached images are decoded on a background thread (decoding on the main thread froze frames).
         IEnumerator LoadFromDisk(string key, string name, string set, string path, bool face)
         {
-            using (var req = new UnityWebRequest(new Uri(path).AbsoluteUri, "GET", Decoder(), null))
+            using (var req = new UnityWebRequest(new Uri(path).AbsoluteUri, "GET", Decoder(!PrintingThumbnail.IsThumbnailKey(key)), null))
             {
                 yield return req.SendWebRequest();
                 var tex = req.result == UnityWebRequest.Result.Success ? DownloadHandlerTexture.GetContent(req) : null;
                 if (tex != null) Ready(key, tex);
                 else if (fetchPolicy.OnCacheDecodeFailure() == CardImagesFetchPolicy.Source.Remote)
-                    queue.Enqueue((key, name, set, face)); // damaged cache file: download it again
+                    Enqueue(key, name, set, face); // damaged cache file: download it again
                 else
                 {
-                    failed.Add(key);
-                    waiting.Remove(key);
+                    Fail(key);
                 }
             }
         }
@@ -108,16 +160,24 @@ namespace MTGFabric.Cards
             if (!fetchPolicy.AllowsRemote) yield break;
             while (true)
             {
-                if (queue.Count == 0 && later.Count == 0) { yield return null; continue; }
-                var (key, name, set, face) = queue.Count > 0 ? queue.Dequeue() : later.Dequeue();
+                if (queue.Count == 0 && gallery.Count == 0 && later.Count == 0) { yield return null; continue; }
+                bool prefetch = queue.Count == 0 && gallery.Count == 0;
+                var (key, name, set, face) = queue.Count > 0 ? queue.Dequeue() :
+                    gallery.Count > 0 ? gallery.Dequeue() : later.Dequeue();
+                // Claim before yielding. A foreground request now joins this load rather than a second worker.
+                if (prefetch && !ahead.Remove(key)) continue;
                 if (memory.ContainsKey(key)) continue; // fetched ahead and asked for again: already here
                 Texture2D tex = null;
                 bool busy = false;
-                if (set == ArtSuffix || (set != null && set.EndsWith(SmallTag)))
+                bool thumbnail = PrintingThumbnail.IsThumbnailKey(key);
+                // Closing a gallery shouldn't spend API turns on a page of abandoned tiles.
+                if (thumbnail && (!galleryViews.TryGetValue(key, out var viewers) || !viewers.Exists(v => v != null)))
+                { Fail(key); continue; }
+                if (thumbnail || set == ArtSuffix || (set != null && set.EndsWith(SmallTag)))
                 {
                     // Art crop of any printing (encounter cards), or a printing's small image (printing grids):
                     // one request, no printing lookups, no mipmaps.
-                    string artUrl = set == ArtSuffix
+                    string artUrl = thumbnail ? "https://api.scryfall.com/cards/" + set + "?format=image&version=small" : set == ArtSuffix
                         ? "https://api.scryfall.com/cards/named?format=image&version=art_crop&exact=" + UnityWebRequest.EscapeURL(name)
                         : Url(name, set.Substring(0, set.Length - SmallTag.Length) is var s0 && s0.Length > 0 ? s0 : null).Replace("version=normal", "version=small");
                     using (var req = new UnityWebRequest(artUrl, "GET", Decoder(set == ArtSuffix), null))
@@ -129,12 +189,18 @@ namespace MTGFabric.Cards
                         if (req.result == UnityWebRequest.Result.Success)
                         {
                             tex = DownloadHandlerTexture.GetContent(req);
-                            if (tex != null) File.WriteAllBytes(FilePath(key), req.downloadHandler.data);
+                            if (tex != null)
+                            {
+                                // Lack of disk space/write permission must not strand the decode or other waiters.
+                                try { File.WriteAllBytes(FilePath(key), req.downloadHandler.data); }
+                                catch (IOException) { }
+                                catch (UnauthorizedAccessException) { }
+                            }
                         }
                         else if (req.responseCode == 429) busy = true;
                     }
-                    if (busy) { queue.Enqueue((key, name, set, face)); yield return new WaitForSecondsRealtime(2f); continue; }
-                    if (tex == null) { failed.Add(key); waiting.Remove(key); continue; }
+                    if (busy) { Enqueue(key, name, set, face); yield return new WaitForSecondsRealtime(2f); continue; }
+                    if (tex == null) { Fail(key); continue; }
                     Ready(key, tex);
                     continue;
                 }
@@ -184,7 +250,13 @@ namespace MTGFabric.Cards
                         if (req.result == UnityWebRequest.Result.Success)
                         {
                             tex = DownloadHandlerTexture.GetContent(req);
-                            if (tex != null) File.WriteAllBytes(FilePath(key), req.downloadHandler.data);
+                            if (tex != null)
+                            {
+                                // Lack of disk space/write permission must not strand the decode or other waiters.
+                                try { File.WriteAllBytes(FilePath(key), req.downloadHandler.data); }
+                                catch (IOException) { }
+                                catch (UnauthorizedAccessException) { }
+                            }
                             break;
                         }
                         if (req.responseCode == 429) { busy = true; break; } // Scryfall: too many requests
@@ -202,7 +274,7 @@ namespace MTGFabric.Cards
                     yield return new WaitForSecondsRealtime(2f);
                     continue;
                 }
-                if (tex == null) { failed.Add(key); waiting.Remove(key); continue; }
+                if (tex == null) { Fail(key); continue; }
                 Ready(key, tex);
             }
         }
@@ -226,12 +298,28 @@ namespace MTGFabric.Cards
             }
         }
 
+        void Fail(string key)
+        {
+            bool thumbnail = PrintingThumbnail.IsThumbnailKey(key);
+            if (thumbnail) galleryViews.Remove(key);
+            if (!thumbnail) failed.Add(key); // existing full-size art policy
+            if (!waiting.TryGetValue(key, out var callbacks)) return;
+            waiting.Remove(key);
+            if (!thumbnail) return;
+            // End any tile spinners. A future gallery open may retry after a transient failure.
+            foreach (var cb in callbacks)
+                try { cb?.Invoke(null); } catch (Exception e) { Debug.LogException(e); }
+        }
+
         void Ready(string key, Texture2D tex)
         {
             memory[key] = tex;
+            galleryViews.Remove(key);
             if (!waiting.TryGetValue(key, out var callbacks)) return;
             waiting.Remove(key);
-            foreach (var cb in callbacks) cb(tex);
+            foreach (var cb in callbacks)
+                try { cb?.Invoke(tex); } catch (Exception e) { Debug.LogException(e); }
+            if (PrintingThumbnail.IsThumbnailKey(key)) EvictGallery(galleryRetention.Idle(key));
         }
 
         // GPU-only texture with mipmaps (cards are drawn at many sizes); nothing reads card pixels on the CPU.

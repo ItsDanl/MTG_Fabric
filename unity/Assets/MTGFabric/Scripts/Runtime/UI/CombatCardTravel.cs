@@ -1,0 +1,257 @@
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+using MTGFabric.Protocol;
+
+namespace MTGFabric.UI
+{
+    // A paint-only miniature of the visible attacker. The real card, its buttons and
+    // board layout stay in place. Never loads new art or asks the engine for a name.
+    public sealed class CombatCardTravel : MonoBehaviour
+    {
+        public const int Limit = 18;
+        public static bool PublicFace(CardState card, int id, int pileSize) =>
+            card != null && id >= 0 && card.id == id && !card.faceDown && pileSize <= 1 &&
+            !string.IsNullOrWhiteSpace(card.name);
+
+        // Only unblocked attacks travel to the declared defender. A block is a clash,
+        // not evidence that this attack hit the portrait or the defending permanent.
+        public static bool Direct(CombatEntry combat) => combat != null && combat.attackerId >= 0 &&
+            combat.defenderId >= 0 && combat.blockerIds != null && combat.blockerIds.Count == 0;
+
+        // Older bridges do not carry "was blocked" once a blocker leaves. Keep the
+        // conservative visual history rather than redirect that blow onto a player.
+        public sealed class BlockHistory
+        {
+            readonly System.Collections.Generic.HashSet<int> seen = new System.Collections.Generic.HashSet<int>();
+            public void Clear() => seen.Clear();
+            public void Observe(StateMessage s) {
+                if (s == null || s.combat == null) return;
+                foreach (var a in s.combat)
+                    if (a.blockerIds != null && a.blockerIds.Count > 0) seen.Add(a.attackerId);
+            }
+            public bool AllowsDirect(int id) => !seen.Contains(id);
+        }
+
+        public static bool OneBlock(CombatEntry entry, int target) =>
+            entry != null && entry.blockerIds != null && entry.blockerIds.Count==1 && entry.blockerIds[0]==target && target>=0;
+        public static bool Tracks(StateMessage state, int turn, int source, int target, bool player, bool blocker=false)
+        {
+            if (state == null || state.turn != turn || state.gameOver || state.combat == null) return false;
+            foreach (var entry in state.combat)
+                if (entry.attackerId == source && (blocker ? !player && OneBlock(entry,target) :
+                    Direct(entry) && entry.defenderId == target && entry.defenderIsPlayer == player)) return true;
+            return false;
+        }
+        // A fast server can coalesce declaration and damage. Never present a hit
+        // just because a permanent disappeared (sacrifice/flicker are not damage).
+        public static bool DirectPermanentHit(CardState before, CardState after)
+        {
+            if (before == null || after == null || before.id != after.id || before.faceDown || after.faceDown) return false;
+            if (after.damage > before.damage) return true;
+            if (before.counters == null) return false;
+            foreach (var pair in before.counters)
+            {
+                if (!string.Equals(pair.Key,"LOYALTY",StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(pair.Key,"DEFENSE",StringComparison.OrdinalIgnoreCase)) continue;
+                int left=0; after.counters?.TryGetValue(pair.Key,out left);
+                if (pair.Value > left) return true;
+            }
+            return false;
+        }
+
+        public static CardState Battlefield(StateMessage s, int id)
+        {
+            if (s==null || id<0) return null;
+            foreach (var p in s.players)
+                if (!p.lost) foreach (var c in p.battlefield) if(c.id==id) return c;
+            return null;
+        }
+
+        // Find the point on the near edge of the target, in its own space. The ray
+        // must use both axes: remote seats and side-by-side attacks are not vertical.
+        public static Vector2 NearEdge(Vector2 from, Vector2 half, bool oval)
+        {
+            if (half.x <= 0 || half.y <= 0) return Vector2.zero;
+            double x = from.x / (double)half.x, y = from.y / (double)half.y;
+            double scale = oval ? Math.Sqrt(x*x + y*y) : Math.Max(Math.Abs(x), Math.Abs(y));
+            return scale <= 1 ? Vector2.zero : from * (float)(1.0 / scale);
+        }
+
+        public static float Progress(float age)
+        {
+            if (age <= 0 || age >= CardWidget.StrikeLength) return 0;
+            float t;
+            if (age < CardWidget.StrikeHit) {
+                t = age / CardWidget.StrikeHit;
+                return t*t*(3-2*t);
+            }
+            if (age <= CardWidget.StrikeHit + CardWidget.HitStop) return 1;
+            t = (age - CardWidget.StrikeHit - CardWidget.HitStop) /
+                (CardWidget.StrikeLength - CardWidget.StrikeHit - CardWidget.HitStop);
+            return 1 - t*t*(3-2*t);
+        }
+
+        // Cache the clipping ancestry once, then validate actual geometry as the
+        // board pans. Never use a page arrow or an offscreen position as a defender.
+        public sealed class Anchor
+        {
+            readonly RectTransform rect, layer;
+            readonly RectMask2D[] masks;
+            readonly Mask[] stencil;
+            readonly Vector3[] corners = new Vector3[4];
+            public Anchor(RectTransform rect, RectTransform layer)
+            {
+                this.rect = rect; this.layer = layer;
+                masks = rect.GetComponentsInParent<RectMask2D>(true);
+                stencil = rect.GetComponentsInParent<Mask>(true);
+            }
+            public bool Visible()
+            {
+                if (!rect || !layer || !rect.gameObject.activeInHierarchy || rect.rect.width <= 0 || rect.rect.height <= 0) return false;
+                rect.GetWorldCorners(corners);
+                foreach (var p in corners)
+                {
+                    if (!Inside(layer, p)) return false;
+                    foreach (var m in masks) if (m && m.isActiveAndEnabled && !Inside(m.rectTransform,p)) return false;
+                    foreach (var m in stencil) if (m && m.isActiveAndEnabled && m.rectTransform != rect && !Inside(m.rectTransform,p)) return false;
+                }
+                return true;
+            }
+            static bool Inside(RectTransform r, Vector3 p) {
+                var local = r.InverseTransformPoint(p);
+                var box = r.rect;
+                return local.x >= box.xMin-.1f && local.x <= box.xMax+.1f && local.y >= box.yMin-.1f && local.y <= box.yMax+.1f;
+            }
+        }
+
+        RectTransform source, target, layer, body;
+        Anchor sourceClip, targetClip;
+        CanvasGroup ink;
+        Func<bool> mayDraw;
+        Action<Vector3> impact;
+        bool portrait, struck;
+        float start;
+        public static CombatCardTravel Show(RectTransform layer, RectTransform frame, RectTransform target, string publicName,
+            bool portrait, float delay, Func<bool> valid, Action<Vector3> impact)
+        {
+            if (!layer || !frame || !target || !valid()) return null;
+            var sc = new Anchor(frame,layer); var tc = new Anchor(target,layer);
+            if (!sc.Visible() || !tc.Visible()) return null;
+            var art = frame.Find("Art")?.GetComponent<RawImage>();
+            var body = Ui.Rect(layer,"Combat card travel");
+            var group = body.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false; group.interactable = false; group.alpha = 0;
+            var border = Ui.Round(Ui.Panel(body,"Edge",Theme.Gold,false));
+            Ui.Stretch(border.rectTransform);
+            var face = Ui.Round(Ui.Panel(body,"Face",Theme.Background,false));
+            Ui.Stretch(face.rectTransform,1.5f,1.5f,1.5f,1.5f);
+            face.gameObject.AddComponent<Mask>();
+            if (art && art.isActiveAndEnabled && art.texture)
+            {
+                var image = Ui.Rect(face.transform,"Art").gameObject.AddComponent<RawImage>();
+                image.raycastTarget = false; image.texture = art.texture; image.uvRect = art.uvRect;
+                Ui.Stretch(image.rectTransform);
+            }
+            else
+            {
+                var label = Ui.Text(face.transform,publicName,16,Theme.Text,TextAlignmentOptions.Center,"Public title");
+                label.richText = false; label.raycastTarget = false;
+                label.enableAutoSizing=true; label.fontSizeMin=9;label.fontSizeMax=16;
+                label.overflowMode=TextOverflowModes.Ellipsis; Ui.Stretch(label.rectTransform,3,2,3,2);
+            }
+            var fx = body.gameObject.AddComponent<CombatCardTravel>();
+            fx.layer=layer; fx.source=frame; fx.target=target; fx.body=body;
+            fx.sourceClip=sc; fx.targetClip=tc; fx.ink=group;
+            fx.mayDraw=valid; fx.impact=impact; fx.portrait=portrait; fx.start=Anim.Now+delay;
+            float h=Mathf.Clamp(frame.rect.height * frame.lossyScale.y / Mathf.Max(.0001f,layer.lossyScale.y) * .77f,24,100);
+            body.sizeDelta=new Vector2(h*frame.rect.width/Mathf.Max(1f,frame.rect.height),h);
+            return fx;
+        }
+        // Visible contact must be able to win over the board update on their shared due frame.
+        // No snapshot is extended if the visual played already, is invalid, or is reduced motion.
+        public bool ArriveBeforeBoard(int frame)
+        {
+            if (struck || !Endpoints(out _,out var end)) return false;
+            Land(end);
+            if (Anim.Reduced) return false;
+            DrawAtContact(end);
+            pinnedDrawFrame=frame;
+            return true;
+        }
+
+        int pinnedDrawFrame=-1;
+        bool Endpoints(out Vector3 home, out Vector3 end)
+        {
+            home=end=default;
+            if (!layer || !source || !target || !mayDraw() || !sourceClip.Visible() || !targetClip.Visible()) return false;
+            home=source.TransformPoint(source.rect.center);
+            Vector2 local=(Vector2)target.InverseTransformPoint(home)-target.rect.center;
+            end=target.TransformPoint(target.rect.center+NearEdge(local,target.rect.size*.5f,portrait));
+            return true;
+        }
+        void Land(Vector3 end)
+        {
+            struck=true;
+            impact?.Invoke(end);
+        }
+        void DrawAtContact(Vector3 end)
+        {
+            body.position=end;
+            body.rotation=Quaternion.Slerp(source.rotation,layer.rotation,.72f);
+            ink.alpha=1;
+        }
+        void LateUpdate()
+        {
+            float age=Anim.Now-start;
+            if (age < 0) return;
+            if (!Endpoints(out var home,out var end)) { ink.alpha=0; Destroy(gameObject); return; }
+            if (pinnedDrawFrame==Time.frameCount && !Anim.Reduced) return;
+            // If the authoritative view moves on during the return, disappear instead of
+            // following a stale ID. A stalled frame cannot erase a confirmed contact.
+            if (!struck && age>=CardWidget.StrikeHit)
+            {
+                Land(end);
+                if (!Anim.Reduced)
+                {
+                    pinnedDrawFrame=Time.frameCount;
+                    DrawAtContact(end);
+                    return;
+                }
+            }
+            if (age>=CardWidget.StrikeLength || age>=CardWidget.StrikeHit && Anim.Reduced) { Destroy(gameObject); return; }
+            if (Anim.Reduced) { ink.alpha=0; return; }
+            float p=Progress(age);
+            body.position=Vector3.LerpUnclamped(home,end,p);
+            body.rotation=Quaternion.Slerp(source.rotation,layer.rotation,.72f*p);
+            ink.alpha=Mathf.Clamp01(p*6);
+        }
+
+        /// <summary>Applies only to the exact queued snapshot. May keep one frame of live old anchors to draw contact,
+        /// even if Pump runs before LateUpdate or is called more than once during the same Unity frame.</summary>
+        public sealed class ContactFrame
+        {
+            StateMessage pending;
+            int? shownFrame;
+            readonly System.Collections.Generic.List<Func<int,bool>> arrivals = new System.Collections.Generic.List<Func<int,bool>>();
+            public void Begin(StateMessage next) { pending=next; arrivals.Clear(); shownFrame=null; }
+            public void Add(Func<int,bool> arrive) => arrivals.Add(arrive);
+            public bool Yield(StateMessage next, int frame)
+            {
+                if (pending==null || !ReferenceEquals(pending,next)) return false;
+                if (shownFrame.HasValue)
+                {
+                    if (shownFrame.Value==frame) return true;
+                    Begin(null);
+                    return false;
+                }
+                bool showed=false;
+                foreach(var arrive in arrivals) showed|=arrive(frame);
+                if (showed) { shownFrame=frame; arrivals.Clear(); }
+                else Begin(null);
+                return showed;
+            }
+        }
+    }
+}

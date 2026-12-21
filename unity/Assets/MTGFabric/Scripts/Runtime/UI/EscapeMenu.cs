@@ -30,7 +30,7 @@ namespace MTGFabric.UI
             }
         }
 
-        const float Width = 380;
+        const float Width = 460;
         static EscapeMenu current;
         static int closedFrame = -1;
 
@@ -50,11 +50,8 @@ namespace MTGFabric.UI
             root = Stage.Layer(Ui.Stretch(backdrop.rectTransform), 90); // over toasts (70), under the card preview (100)
             Ui.Clickable(backdrop.gameObject, Close);
 
-            var box = Ui.Round(Ui.Panel(root, "Panel", new Color(0.06f, 0.08f, 0.11f, 0.97f)));
+            var box = PopupSurface.Style(Ui.Panel(root, "Panel", Theme.Panel));
             Ui.Clickable(box.gameObject, () => { }); // a click on the panel itself doesn't close it
-            var edge = box.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.5f);
-            edge.effectDistance = new Vector2(1, -1);
             panel = box.rectTransform;
             panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f);
             var col = Ui.VCol(panel, 10, 24);
@@ -65,10 +62,9 @@ namespace MTGFabric.UI
 
             title = Ui.Text(panel, "MENU", 26, Theme.Gold, TextAlignmentOptions.Center);
             if (Theme.Display != null) title.font = Theme.Display;
-            title.characterSpacing = 8;
+            title.characterSpacing = 1;
+            title.richText = false;
             Ui.Size(title, -1, 48);
-            Ui.Flourishes(title, 90, 16);
-            Ui.Ornament(panel, 22);
             list = Ui.Rect(panel, "Buttons");
             var v = Ui.VCol(list, 10, 0);
             v.childForceExpandHeight = false;
@@ -97,7 +93,7 @@ namespace MTGFabric.UI
 
         void Show(string heading, IList<Item> items)
         {
-            title.text = heading;
+            SetHeading(heading);
             Ui.Clear(list);
             foreach (var item in items)
             {
@@ -115,26 +111,24 @@ namespace MTGFabric.UI
         /// <summary>"Leave the game?": the item's own label confirms, Back returns to the list.</summary>
         void AskFirst(string heading, IList<Item> items, Item it)
         {
-            title.text = it.Confirm;
+            SetHeading(it.Confirm);
             Ui.Clear(list);
             Style(Ui.Button(list, it.Label, () => { Close(); it.Action?.Invoke(); }, 20, "Confirm"), it.Kind == Kind.Normal ? Kind.Primary : it.Kind);
             Style(Ui.Button(list, "Back", () => Show(heading, items), 20, "Back"), Kind.Normal);
             LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
         }
 
+        void SetHeading(string heading)
+        {
+            title.text = heading;
+            Ui.Size(title, -1, Mathf.Max(48f, Mathf.Ceil(title.GetPreferredValues(heading, Width - 48, 0).y) + 10));
+        }
+
         static void Style(Button b, Kind kind)
         {
             Ui.Size(b, Width - 48, 50);
-            if (kind == Kind.Primary) Ui.Primary(b);
-            else
-            {
-                Theme.Ghost(b);
-                if (kind == Kind.Danger)
-                {
-                    var label = b.GetComponentInChildren<TextMeshProUGUI>();
-                    if (label != null) label.color = Theme.Danger;
-                }
-            }
+            PopupSurface.Action(b, kind == Kind.Primary);
+            if (kind == Kind.Danger) b.GetComponentInChildren<TextMeshProUGUI>().color = Theme.Danger;
         }
     }
 }

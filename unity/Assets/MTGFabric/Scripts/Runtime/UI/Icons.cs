@@ -81,7 +81,13 @@ namespace MTGFabric.UI
             var font = Resources.Load<Font>(path);
             if (font == null) { Debug.LogError("[MTG Fabric] Icon font missing: " + path); return null; }
             var asset = TMP_FontAsset.CreateFontAsset(font);
+            if (asset == null) return null;
             asset.name = font.name;
+            // TMP initializes dynamic assets before this name is set. Re-key the new
+            // asset before it enters either the rich-text registry or fallback list;
+            // otherwise Mana and RpgAwesome share the unnamed atlas-material key.
+            asset.hashCode = TMP_TextUtilities.GetHashCode(asset.name);
+            asset.materialHashCode = TMP_TextUtilities.GetSimpleHashCode(asset.name + " Atlas Material");
             if (fallback && !TMP_Settings.fallbackFontAssets.Contains(asset)) TMP_Settings.fallbackFontAssets.Add(asset);
             return asset;
         }

@@ -128,6 +128,23 @@ namespace MTGFabric.UI
                 v.localRotation = Quaternion.Slerp(v.localRotation, rot, t);
                 v.localScale = Vector3.Lerp(v.localScale, scale, t);
             }
+            // The outer fan can rotate past the bottom and a lifted pose can run over an edge.
+            // Correct only the painted layers at their actual, eased angle/scale: the input slot, layout,
+            // motion anchor, held card and original drag/reorder/drop path stay exactly where they were.
+            if (!Held && dragPos == null && !PlayHeld && !widget.Flying && widget.Turn != null)
+            {
+                var face = CardHoverFit.FaceBounds(widget.Turn, widget.CardHeight);
+                var window = new Rect(2, 2, Screen.width - 4, Screen.height - 4);
+                if (!CardHoverFit.ContainsFace(window, face))
+                {
+                    var delta = (Vector2)widget.Motion.InverseTransformVector(CardHoverFit.Nudge(window, face, Vector2.zero));
+                    for (int i = 0; i < widget.Motion.childCount; i++)
+                    {
+                        var child = (RectTransform)widget.Motion.GetChild(i);
+                        if (child.gameObject.activeSelf) child.anchoredPosition += delta;
+                    }
+                }
+            }
             if (sortCanvas != null && sortCanvas.isActiveAndEnabled)
             {
                 sortCanvas.overrideSorting = Lifted; // only a lifted card draws above the rest

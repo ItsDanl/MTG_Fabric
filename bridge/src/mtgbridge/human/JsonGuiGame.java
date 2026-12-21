@@ -88,8 +88,11 @@ public class JsonGuiGame extends AbstractGuiGame {
      */
     private static volatile int mulliganDeciderId = -1;
 
-    public JsonGuiGame(ClientConnection client) {
+    private final PublicSeatCosmetics.Roster publicStyles;
+    public JsonGuiGame(ClientConnection client) { this(client, new PublicSeatCosmetics.Roster()); }
+    JsonGuiGame(ClientConnection client, PublicSeatCosmetics.Roster publicStyles) {
         this.client = client;
+        this.publicStyles = publicStyles;
         client.setActionHandler(this::onAction);
         client.setOnReattach(() -> sendState(true)); // a rejoining screen first needs the board, even if unchanged
         SCREENS.add(this);
@@ -116,6 +119,7 @@ public class JsonGuiGame extends AbstractGuiGame {
         GameView gv = getGameView();
         if (gv == null) return;
         JsonObject state = StateJson.snapshot(gv, myPlayerIds);
+        publicStyles.paint(gv, state);
         // This seat's active yield (Forge passes for it until then): "turn", "stack", "marker" or absent.
         if (getGameController() instanceof forge.player.PlayerControllerHuman h) {
             YieldController yc = h.getYieldController();

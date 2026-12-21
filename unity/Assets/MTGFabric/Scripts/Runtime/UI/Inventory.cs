@@ -115,31 +115,34 @@ namespace MTGFabric.UI
             Stage.Layer(open, 150); // over views and the hover preview (100), under tooltips (200)
             open.gameObject.AddComponent<CloseOnAnyClick>();
 
-            const float width = 220, rowHeight = 40, pad = 6;
-            var menu = Ui.Round(Ui.Panel(open, "Menu", new Color(0.06f, 0.08f, 0.11f, 0.98f)));
-            var o = Ui.GetOrAdd<Outline>(menu.gameObject);
-            o.effectColor = new Color(0.91f, 0.72f, 0.35f, 0.45f); // a thin gold edge
+            const float rowHeight = 48, pad = 8;
+            float width = Mathf.Min(336, Mathf.Max(1, canvasRect.rect.width - 12));
+            var menu = PopupSurface.Style(Ui.Panel(open, "Menu", Theme.Panel));
             var mrt = menu.rectTransform;
             mrt.anchorMin = mrt.anchorMax = new Vector2(0.5f, 0.5f);
             mrt.pivot = new Vector2(0, 1); // the top-left corner sits at the pointer
-            float height = options.Count * rowHeight + (options.Count - 1) * 4 + pad * 2;
-            mrt.sizeDelta = new Vector2(width, height);
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPos, cam, out var p);
-            // Keep it on screen: open to the left / upwards near the right or bottom edge.
-            var half = canvasRect.rect.size / 2;
-            if (p.x + width > half.x) p.x -= width;
-            if (p.y - height < -half.y) p.y += height;
-            mrt.anchoredPosition = p;
-            Ui.VCol(mrt, 4, (int)pad);
+            var rows = Ui.ScrollList(mrt, "Actions", out var scroll);
+            Ui.Stretch(scroll.viewport, pad, pad, pad, pad);
+            scroll.viewport.GetComponent<Image>().color = Color.clear;
+            var layout = rows.GetComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(0, 0, 0, 0);
+            layout.spacing = 4;
+            float contentHeight = 2 * pad + Mathf.Max(0, options.Count - 1) * 4;
 
             foreach (var (label, act) in options)
             {
                 var a = act;
-                var b = Ui.Button(mrt, label, () => { Close(); Sfx.Play("select"); a(); }, 16, "Menu " + label);
-                Theme.Ghost(b);
-                b.GetComponentInChildren<TextMeshProUGUI>().alignment = TextAlignmentOptions.MidlineLeft;
-                Ui.Size(b, -1, rowHeight);
+                var b = Ui.Button(rows, label, () => { Close(); Sfx.Play("select"); a(); }, 18, "Menu " + label);
+                PopupSurface.Action(b, false);
+                var text = b.GetComponentInChildren<TextMeshProUGUI>();
+                text.alignment = TextAlignmentOptions.MidlineLeft;
+                float h = Mathf.Max(rowHeight, Mathf.Ceil(text.GetPreferredValues(label, Mathf.Max(1, width - 2 * pad - 32), 0).y) + 14);
+                Ui.Size(b, -1, h);
+                contentHeight += h;
             }
+            mrt.sizeDelta = new Vector2(width, Mathf.Min(contentHeight, Mathf.Max(1, canvasRect.rect.height - 12)));
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPos, cam, out var p);
+            mrt.anchoredPosition = SecondaryPopupChrome.ContextOrigin(p - canvasRect.rect.center, canvasRect.rect.size, mrt.sizeDelta);
             Juice.Appear(menu.gameObject, 0.92f);
         }
 
@@ -212,17 +215,18 @@ namespace MTGFabric.UI
             Stage.Layer(open);
             Juice.Appear(open.gameObject);
 
+            SecondaryPopupChrome.Backplate(open, "Pack surface", .02f, .015f, .98f, .98f);
             var title = Ui.Text(open, pack.setName + "  <color=#8A93A6>" + pack.set + "</color>", 30, Theme.Gold, TextAlignmentOptions.Center);
             if (Theme.Display != null) title.font = Theme.Display;
             Ui.Anchor(title.rectTransform, 0.1f, 0.88f, 0.9f, 0.96f);
-            Ui.Flourishes(title, 160);
+            title.characterSpacing = 0;
 
-            var close = Ui.Button(open, "×", Close, 28, "Close Pack");
+            var close = Ui.Button(open, "Close", Close, 19, "Close Pack");
             Theme.Ghost(close);
             var crt = (RectTransform)close.transform;
             crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 1);
-            crt.sizeDelta = new Vector2(52, 44);
-            crt.anchoredPosition = new Vector2(-16, -16);
+            crt.sizeDelta = new Vector2(120, 48);
+            crt.anchoredPosition = new Vector2(-54, -38);
 
             // The sealed pack: click to tear it open.
             var sealedPack = Wrapper(open, pack, 260);
@@ -277,19 +281,19 @@ namespace MTGFabric.UI
 
         static void Reveal(Pack pack)
         {
-            var rows = Ui.Rect(open, "Cards");
-            Ui.Anchor(rows, 0.03f, 0.12f, 0.97f, 0.86f);
+            var rows = Ui.ScrollList(open, "Cards", out var scroll);
+            Ui.Anchor(scroll.viewport, .04f, .125f, .96f, .855f);
+            scroll.viewport.GetComponent<Image>().color = Color.clear;
+            UnityEngine.Object.DestroyImmediate(rows.GetComponent<VerticalLayoutGroup>());
             var grid = rows.gameObject.AddComponent<GridLayoutGroup>();
-            float w = 150, h = w * 349f / 250f;
-            grid.cellSize = new Vector2(w, h);
-            grid.spacing = new Vector2(12, 16);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 8;
-            grid.childAlignment = TextAnchor.MiddleCenter;
+            grid.constraintCount = 1; // safe until the viewport is measured
+            grid.childAlignment = TextAnchor.UpperCenter;
             var flips = new List<FlipCard>();
             // Commons first, the best cards last (Arena's order).
             foreach (var card in pack.cards.OrderBy(c => RarityOrder(c.rarity)))
-                flips.Add(FlipCard.Create(rows, card, w, h, RarityGlow(card.rarity)));
+                flips.Add(FlipCard.Create(rows, card, RarityGlow(card.rarity)));
+            scroll.viewport.gameObject.AddComponent<PackRevealGrid>().Setup(grid, flips.Count);
 
             var all = Ui.Primary(Ui.Button(open, "Open all", () => { foreach (var f in flips) f.Flip(); }, 20, "Open All"));
             var art = (RectTransform)all.transform;
@@ -315,7 +319,7 @@ namespace MTGFabric.UI
         float t = -1; // -1 face down, 0..1 flipping, done at 1
         Color glowColour;
 
-        public static FlipCard Create(RectTransform parent, PackCard card, float w, float h, Color glow)
+        public static FlipCard Create(RectTransform parent, PackCard card, Color glow)
         {
             var cell = Ui.Rect(parent, "Card " + card.name);
             var f = cell.gameObject.AddComponent<FlipCard>();

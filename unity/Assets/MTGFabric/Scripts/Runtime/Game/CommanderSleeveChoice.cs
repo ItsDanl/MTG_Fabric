@@ -7,7 +7,9 @@ namespace MTGFabric.Game
     /// <summary>A private, install-wide preference. Never part of a card, deck or network payload.</summary>
     public sealed class CommanderSleeveChoice
     {
-        public const string Compass = "compass", Tideweave = "tideweave";
+        public const string Compass = "compass", Tideweave = "tideweave", Emberglass = "emberglass", Moonveil = "moonveil";
+        public static bool IsKnown(string id) => id == Compass || id == Tideweave || id == Emberglass || id == Moonveil;
+        public static string Label(string id) => id == Emberglass ? "Emberglass" : id == Moonveil ? "Moonveil" : id == Tideweave ? "Tideweave" : "Compass";
         public enum WriteResult { Saved, NotSaved, RollbackUnconfirmed, FlushUnconfirmed }
         readonly Func<string, WriteResult> save;
         public string Selected { get; private set; }
@@ -15,13 +17,13 @@ namespace MTGFabric.Game
 
         public CommanderSleeveChoice(string stored, Func<string, WriteResult> save)
         {
-            Selected = stored == Tideweave ? Tideweave : Compass;
+            Selected = IsKnown(stored) ? stored : Compass;
             this.save = save ?? throw new ArgumentNullException(nameof(save));
         }
 
         public bool TryEquip(string id)
         {
-            if (id != Compass && id != Tideweave) return false;
+            if (!IsKnown(id)) return false;
             if (id == Selected && !SaveUncertain) return true;
             var result = save(id);
             // Only a successful explicit retry clears uncertainty. The selected
@@ -41,7 +43,7 @@ namespace MTGFabric.Game
         public static WriteResult Store(string id, Func<string> read, Action<string> write,
             Action flush, Predicate<Exception> isStoreError)
         {
-            if (id != Compass && id != Tideweave) return WriteResult.NotSaved;
+            if (!IsKnown(id)) return WriteResult.NotSaved;
             string previous;
             try { previous = read(); }
             catch (Exception e) when (isStoreError(e)) { return WriteResult.NotSaved; }

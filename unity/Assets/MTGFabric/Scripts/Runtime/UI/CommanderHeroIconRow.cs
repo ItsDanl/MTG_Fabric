@@ -74,7 +74,7 @@ namespace MTGFabric.UI
             {
                 bool hasOwl = HasOwl(), picked = profile.Selected == CommanderHeroIconChoice.Owl;
                 hint.text = profile.SaveUncertain ? Uncertain : !hasOwl ? "Owl art unavailable.\nUsing Plain."
-                    : "Focus view, 3+ players.\nOnly visible to you.";
+                    : "A badge for your seat.\nVisible to supported peers.";
                 if (previewPin != null) previewPin.enabled = hasOwl;
                 owl.interactable = hasOwl;
                 Style(plain, (shortcuts ? "7   " : "") + (picked ? "Reset to Plain" : "Plain equipped"), !picked || !hasOwl);

@@ -343,6 +343,9 @@ namespace MTGFabric.Tests
                 Preferences.DevMode = true; // expose the repo decks
                 FabricApp.Instance.ShowMenu();
                 yield return null;
+                Click("Audience Single Player");
+                Click("Mode Commander");
+                yield return null;
                 // Force a change even when Omnath was already the saved deck.
                 foreach (string deck in new[] { "eldrazi-kozilek", "green-omnath" })
                 {
@@ -359,6 +362,9 @@ namespace MTGFabric.Tests
                 Assert.IsTrue(Me.command.Any(c => Me.commanderIds.Contains(c.id) && c.name == "Omnath, Locus of Mana"),
                     "Expected Omnath as the local player's commander");
                 FabricApp.Instance.ShowMenu();
+                yield return null;
+                Click("Audience Single Player");
+                Click("Mode Commander");
                 yield return null;
                 AssertPortrait("green-omnath");
             }

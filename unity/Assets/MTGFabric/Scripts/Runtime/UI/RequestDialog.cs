@@ -7,6 +7,7 @@ using MTGFabric.Protocol;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace MTGFabric.UI
@@ -27,6 +28,10 @@ namespace MTGFabric.UI
         readonly Action<CardState, RectTransform> inspectBeside;
         readonly Func<bool> commanderFocus, requestOnTop;
         int shownRequestId = -1;
+        RequestMessage shownAbilityOrder;
+        AbilityOrderDrag activeOrder;
+        internal bool DraggingAbility => activeOrder != null && activeOrder.Dragging;
+        internal PopupNavigation Keyboard { get; set; }
 
         public RequestDialog(Transform parent, GameSession session, Action<CardState> inspect,
             Action<CardState, RectTransform> inspectBeside = null, Func<bool> commanderFocus = null, Func<bool> requestOnTop = null)
@@ -54,10 +59,16 @@ namespace MTGFabric.UI
             {
                 root.gameObject.SetActive(false);
                 shownRequestId = -1;
+                shownAbilityOrder = null;
+                activeOrder = null;
                 return;
             }
-            if (r.requestId == shownRequestId) return; // already showing; keep the player's in-progress choices
+            // Keep a live draft only for the same challenge. A reconnect can reuse a request number.
+            if (r.requestId == shownRequestId && (ReferenceEquals(r, shownAbilityOrder) ||
+                (shownAbilityOrder == null && !AbilityOrderDrag.IsAbilityOrder(r)))) return;
             shownRequestId = r.requestId;
+            activeOrder = null;
+            shownAbilityOrder = AbilityOrderDrag.IsAbilityOrder(r) ? r : null;
             Ui.Clear(root);
             root.gameObject.SetActive(true);
             Sfx.Play("open");
@@ -75,9 +86,11 @@ namespace MTGFabric.UI
             if (about == null && r.kind == "assignCombatDamage") about = session.FindCard(r.attackerId);
             root.GetComponent<Image>().color = new Color(0, 0, 0, Stage.DimAlpha);
             string title = !string.IsNullOrEmpty(r.title) ? r.title : DefaultTitle(r.kind), message = r.message;
+            string commanderSubject = null;
             if (r.kind == "confirm" && r.options.Count == 2 && !string.IsNullOrEmpty(message))
             {
                 var q = QuestionText.Describe(message, r.options[0].label, r.options[1].label, about?.name);
+                commanderSubject = q.CommanderSubject;
                 title = q.Title;
                 message = q.Detail;
                 r.options[0].label = q.Yes;
@@ -85,7 +98,7 @@ namespace MTGFabric.UI
             }
             if ((r.kind == "confirm" || r.kind == "option") && r.options.Count <= 3 && r.options.Count > 0)
             {
-                var row = Stage.Question(root, title, message);
+                var row = Stage.Question(root, title, message, commanderSubject);
                 row.name = "Options";
                 foreach (var option in r.options)
                 {
@@ -95,14 +108,23 @@ namespace MTGFabric.UI
                 }
                 return;
             }
-            var col = Stage.Column(root, about);
-            Stage.Title(col, title, message);
+            bool compactOptions = (r.kind == "confirm" || r.kind == "option") && r.options.Count > 3;
+            bool compactOrder = AbilityOrderDrag.IsAbilityOrder(r);
+            bool compactStage = compactOptions || compactOrder;
+            var col = Stage.Column(root, about, compactStage);
+            var detail = compactOptions && string.Equals(title?.Trim(), message?.Trim(), StringComparison.Ordinal)
+                ? null : message;
+            if (compactOptions && r.kind == "option" && string.IsNullOrWhiteSpace(detail))
+                detail = "Select an option.";
+            Stage.Title(col, title, detail, compactStage ? root : null);
 
             switch (r.kind)
             {
                 case "confirm":
                 case "option":
                     BuildOptions(col, r);
+                    // Peek is excluded from layout; paint and raycast above the header's ScrollRect.
+                    if (compactOptions) col.Find("Peek")?.SetAsLastSibling();
                     break;
                 case "choose":
                 case "chooseEntity":
@@ -112,6 +134,7 @@ namespace MTGFabric.UI
                     break;
                 case "order":
                     BuildOrder(col, r);
+                    if (compactOrder) col.Find("Peek")?.SetAsLastSibling();
                     break;
                 case "number":
                 case "text":
@@ -151,14 +174,45 @@ namespace MTGFabric.UI
         void BuildOptions(RectTransform col, RequestMessage r)
         {
             var row = Ui.ScrollList(col, "Options", out var scroll);
-            Ui.Size(scroll, -1, 180, 1, 1);
+            var layout = row.GetComponent<VerticalLayoutGroup>();
+            layout.spacing = 8;
+            // Keep the scroll hit surface and RectMask2D; don't paint a second backing panel.
+            row.parent.GetComponent<Image>().color = Color.clear;
+            var viewportFit = scroll.gameObject.AddComponent<ModeOptionViewportLayout>();
+            viewportFit.Content = row;
+            viewportFit.Budget = root;
+            viewportFit.flexibleWidth = 1;
+            viewportFit.flexibleHeight = 0;
             foreach (var o in r.options)
             {
                 int index = o.index;
-                var b = Ui.Button(row, Icons.Symbols(o.label), () => session.Reply(ProtocolParser.ReplyIndex(r.requestId, index)), 22);
-                Ui.TableAction(b, index == r.@default || r.options.Count == 1);
+                var b = Ui.Button(row, Icons.Symbols(o.label), () => session.Reply(ProtocolParser.ReplyIndex(r.requestId, index)), 27);
+                var surface = b.GetComponent<Image>();
+                surface.color = Theme.Hex("#3A5060");
+                CommanderUiMaterial.Apply(surface, inset: 5);
+                var bevel = Ui.Panel(b.transform, "Mode plate bevel", new Color(.78f, .85f, .92f, .24f), false);
+                bevel.rectTransform.anchorMin = new Vector2(0, 1);
+                bevel.rectTransform.anchorMax = Vector2.one;
+                bevel.rectTransform.offsetMin = new Vector2(10, -3);
+                bevel.rectTransform.offsetMax = new Vector2(-10, -1);
+                // Tint only the active choice, never Forge's default answer.
+                var tint = b.colors;
+                tint.selectedColor = new Color(1.32f, 1.18f, .92f);
+                tint.highlightedColor = new Color(1.28f, 1.20f, 1.08f);
+                b.colors = tint;
                 var label = b.GetComponentInChildren<TextMeshProUGUI>();
-                Ui.Size(b, -1, Mathf.Max(54, label.GetPreferredValues(label.text, 620, 0).y + 18), 1, 0);
+                // A mode is often an entire rules sentence. A common left edge lets players
+                // compare the first verbs without hunting across centered lines of uneven length.
+                label.alignment = TextAlignmentOptions.MidlineLeft;
+                label.fontStyle = FontStyles.Normal;
+                label.color = Theme.Hex("#F1F5F8");
+                label.lineSpacing = 4;
+                Ui.Stretch(label.rectTransform, 32, 13, 47, 13);
+                var fit = b.gameObject.AddComponent<ModeOptionRowLayout>();
+                fit.Label = label;
+                fit.flexibleWidth = 1;
+                fit.flexibleHeight = 0;
+                fit.minHeight = 60;
             }
         }
 
@@ -170,9 +224,7 @@ namespace MTGFabric.UI
         /// </summary>
         void BuildPiles(RectTransform col, RequestMessage r)
         {
-            var row = Ui.Rect(col, "Piles");
-            Ui.Size(row, -1, -1, -1, 1);
-            Ui.HRow(row, 40, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
+            var row = PopupChoiceStrip.Create(col, "Piles", -1, 28, 12, flexible:true);
             float cardH = root.rect.height * 0.3f, scale = cardH / CardWidget.BaseHeight;
             RequestOption header = null;
             var piles = new List<(RequestOption header, List<CardState> cards)>();
@@ -273,11 +325,12 @@ namespace MTGFabric.UI
             if (r.options.Count > 0 && r.options.All(o => o.kind == "card" && o.cardId.HasValue))
             {
                 var found = new List<(GameObject go, string text)>();
-                if (r.options.Count > SearchFrom) SearchBox(col, found, onlyOne => { if (singlePick) Toggle(onlyOne); });
+                if (r.options.Count > SearchFrom) SearchBox(col, r, found, singlePick ? (Action<int>)Toggle : null);
                 CardChoices(col, r.options, (index, w, c, scale) =>
                 {
                     cards[index] = (w, c, scale);
                     w.SetHandlers(_ => { }, _ => Toggle(index));
+                    if (!infoOnly) PopupCardControl.Bind(w);
                     found.Add((w.gameObject, CardWords(c) + "\u0001" + index));
                 });
                 Footer();
@@ -286,10 +339,10 @@ namespace MTGFabric.UI
             }
 
             // Text choices: a readable column in the middle, not the full width.
-            int side = (int)(root.rect.width * 0.18f);
-            col.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(side, side, 0, 0);
+            int side = Mathf.Clamp((int)((root.rect.width * .74f - 980f) * .5f), 24, 160);
+            col.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(side, side, 24, 24);
             var words = new List<(GameObject go, string text)>();
-            if (r.options.Count > SearchFrom) SearchBox(col, words, onlyOne => { if (singlePick) Toggle(onlyOne); });
+            if (r.options.Count > SearchFrom) SearchBox(col, r, words, singlePick ? (Action<int>)Toggle : null);
             var list = Ui.ScrollList(col, "Choices", out _);
             Ui.Size(list.parent.GetComponent<Image>(), -1, -1, -1, 1);
             list.parent.GetComponent<Image>().color = Color.clear;
@@ -303,7 +356,8 @@ namespace MTGFabric.UI
                 Ui.Size(row, -1, 52);
                 string option = OptionLabel(o);
                 var t = Ui.Text(row.transform, Icons.Symbols(option), 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
-                Ui.Stretch(t.rectTransform, 18, 0, 18, 0);
+                Ui.Stretch(t.rectTransform, 18, 7, 18, 7);
+                row.gameObject.AddComponent<PopupRowFit>().Setup(t);
                 if (canReadClipped != null && (o.kind == "ability" || o.kind == "text"))
                 {
                     // Keep the existing row and a readable floor (12 screen units at 720p).
@@ -353,32 +407,92 @@ namespace MTGFabric.UI
             seat > 0 && live.seat == seat && owner >= 0 && currentOwner == owner &&
             state?.gameOver == false && state.turn == turn && state.phase == phase;
 
+        // This is an immediate, focus-only handoff within one local rebuild, never cached by card
+        // name, position, or request number. A private/synthetic card option never supplies an anchor.
+        CardState PublicFocusFace(RequestMessage request, RequestOption option)
+        {
+            if (Keyboard == null || option?.cardId == null || !ReferenceEquals(request, session.PendingRequest) ||
+                requestOnTop?.Invoke() != true || !session.HasLivePublicSeatView || session.GameOver != null || HandCard.Held ||
+                request.options.Count(o => o.index == option.index) != 1 ||
+                (root.TryGetComponent<CanvasGroup>(out var group) && group.alpha <= .001f)) return null;
+            var face = session.FindCard(option.cardId.Value);
+            return CardComparison.CanPin(session.Hello, session.State, face) ? face : null;
+        }
+
+        static bool SamePublicFocusRow(RequestOption oldOption, RequestOption newOption, CardState before, CardState after) =>
+            oldOption != null && ReferenceEquals(oldOption, newOption) && before != null && !before.faceDown && !before.peek &&
+            ReferenceEquals(before, after) && before.id == oldOption.cardId;
+
+        void RestorePublicFocus(RectTransform col, RequestMessage request, RequestOption option, RequestOption replacementOption,
+            CardState formerFace, GameObject former, Selectable replacement)
+        {
+            if (formerFace != null && replacement != null &&
+                SamePublicFocusRow(option, replacementOption, formerFace, PublicFocusFace(request, option)))
+                Keyboard?.RestoreExactFocus(col, former, replacement);
+        }
+
         // order: rows with up/down buttons. First = top (as Forge lists it).
         void BuildOrder(RectTransform col, RequestMessage r)
         {
             if (r.options.Count > 0 && r.options.All(o => o.kind == "card" && o.cardId.HasValue)) { BuildCardOrder(col, r); return; }
             var order = r.options.Select(o => o.index).ToList();
             bool triggers = r.options.All(o => o.kind == "ability");
-            var hint = Ui.Text(col, triggers ? "The top ability resolves first. Move abilities up or down to change the order."
-                : "Move items up or down. The top item goes first.", 17, Theme.TextDim);
-            Ui.Size(hint, -1, 32);
-            var list = Ui.ScrollList(col, "Order", out _);
-            Ui.Size(list.parent.GetComponent<Image>(), -1, -1, -1, 1);
-
-            void Rebuild()
+            bool canDrag = AbilityOrderDrag.IsAbilityOrder(r);
+            var hint = Ui.Text(col, canDrag ? "Top ability resolves first. Drag or use Up / Down."
+                : triggers ? "The top ability resolves first. Move abilities up or down to change the order."
+                : "Move items up or down. The top item goes first.", canDrag ? 22 : 17,
+                canDrag ? Theme.Text : Theme.TextDim,
+                canDrag ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Center);
+            Ui.Size(hint, -1, canDrag ? 42 : 32);
+            var list = Ui.ScrollList(col, "Order", out var scroll);
+            AbilityOrderViewportLayout viewportFit = null;
+            if (canDrag)
             {
+                list.GetComponent<VerticalLayoutGroup>().spacing = 6;
+                scroll.GetComponent<Image>().color = Color.clear;
+                viewportFit = scroll.gameObject.AddComponent<AbilityOrderViewportLayout>();
+                viewportFit.Content = list;
+                viewportFit.Budget = root;
+                viewportFit.Column = col.GetComponent<VerticalLayoutGroup>();
+                viewportFit.Header = col.Find("Heading") as RectTransform;
+                viewportFit.Hint = hint.rectTransform;
+                viewportFit.HintLabel = hint;
+                viewportFit.BaseHint = hint.text;
+                viewportFit.OverflowHint = $"Top resolves first · {order.Count} abilities · Scroll for more";
+                viewportFit.flexibleWidth = 1;
+                viewportFit.flexibleHeight = 0;
+            }
+            else Ui.Size(list.parent.GetComponent<Image>(), -1, -1, -1, 1);
+            AbilityOrderDrag drag = null;
+            bool Current() => ReferenceEquals(session.PendingRequest, r) && session.IsConnected && session.GameOver == null &&
+                root.gameObject.activeInHierarchy && !HandCard.Held && (requestOnTop == null || requestOnTop()) &&
+                (!root.TryGetComponent<CanvasGroup>(out var group) || (group.alpha > .001f && group.interactable && group.blocksRaycasts));
+            bool CanChange() => !canDrag || (drag != null && !drag.Dragging && Current());
+            if (canDrag)
+            {
+                activeOrder = drag = scroll.gameObject.AddComponent<AbilityOrderDrag>();
+                drag.Init(scroll, order, Current);
+            }
+
+            void Rebuild(RequestOption moved = null, GameObject former = null, CardState formerFace = null, bool wasUp = false)
+            {
+                drag?.ResetRows();
                 Ui.Clear(list);
+                Selectable replacement = null;
+                RequestOption replacementOption = null;
                 for (int pos = 0; pos < order.Count; pos++)
                 {
                     int p = pos;
                     var o = r.options.First(x => x.index == order[p]);
-                    var row = Ui.Panel(list, "Row", RowColor);
+                    var row = Ui.Panel(list, "Row", canDrag ? Theme.Hex("#273A48") : RowColor);
+                    if (canDrag) Ui.Round(row);
                     Ui.Size(row, -1, triggers ? 98 : 60);
                     Ui.HRow(row.rectTransform, 6, 4);
                     var sourceCard = o.cardId.HasValue ? session.FindCard(o.cardId.Value) : null;
-                    string source = sourceCard?.name;
+                    bool hasVisibleSource = sourceCard != null && !sourceCard.faceDown;
+                    string source = hasVisibleSource ? sourceCard.name : null;
                     // The source's art leads the row: which creature's trigger this is reads at a glance.
-                    if (sourceCard != null && !sourceCard.faceDown)
+                    if (hasVisibleSource)
                     {
                         var thumb = Ui.Round(Ui.Panel(row.transform, "Source", Theme.Background, false));
                         Ui.Size(thumb, triggers ? 120 : 72, -1);
@@ -397,23 +511,67 @@ namespace MTGFabric.UI
                     string description = o.label ?? "";
                     if (!string.IsNullOrEmpty(source) && !Names(description, source))
                         description = source + "  ·  " + description;
-                    var t = Ui.Text(row.transform, (p + 1) + ".  " + Icons.Symbols(description), 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                    string symbols = Icons.Symbols(description);
+                    var t = Ui.Text(row.transform, (p + 1) + ".  " + symbols, canDrag ? 24 : 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                    t.overflowMode = TextOverflowModes.Overflow;
                     Ui.Size(t, 0, -1, 1);
+                    // The order list already scrolls. Grow an individual row for its full protocol-supplied
+                    // text rather than clipping it or forcing players to discover the tooltip.
+                    float used = hasVisibleSource ? 146 + (triggers ? 120 : 72) : 140;
+                    if (canDrag) used += AbilityOrderDrag.GripWidth + 6 + 32;
+                    row.gameObject.AddComponent<PopupRowFit>().Setup(t, used, triggers ? 98 : 60, canDrag ? 20 : 12, setChildHeights: true);
                     Tooltip.Attach(row, description);
-                    var up = Ui.Button(row.transform, "Up", () => { Swap(order, p, p - 1); Rebuild(); }, 14);
-                    Ui.Size(up, 60);
+                    Button up = null, down = null;
+                    up = Ui.Button(row.transform, "Up", () => Move(-1, up), canDrag ? 20 : 14);
+                    Ui.Size(up, canDrag ? 76 : 60);
                     up.interactable = p > 0;
-                    var down = Ui.Button(row.transform, "Down", () => { Swap(order, p, p + 1); Rebuild(); }, 14);
-                    Ui.Size(down, 60);
+                    down = Ui.Button(row.transform, "Down", () => Move(1, down), canDrag ? 20 : 14);
+                    Ui.Size(down, canDrag ? 76 : 60);
                     down.interactable = p < order.Count - 1;
-                    AddHoverInspect(row.gameObject, o);
+                    if (canDrag)
+                    {
+                        DressOrderMove(up);
+                        DressOrderMove(down);
+                    }
+                    drag?.Register(o.index, row.rectTransform, at =>
+                    {
+                        t.text = (at + 1) + ".  " + symbols;
+                        up.interactable = at > 0;
+                        down.interactable = at < order.Count - 1;
+                    });
+                    if (ReferenceEquals(o, moved)) { replacement = wasUp ? up : down; replacementOption = o; }
+                    AddHoverInspect(row.gameObject, o, canDrag ? face => Current() && !face.faceDown && !face.peek : (Func<CardState, bool>)null);
+
+                    void Move(int delta, Button button)
+                    {
+                        if (!CanChange()) return;
+                        int at = canDrag ? order.IndexOf(o.index) : p;
+                        if (at < 0 || at + delta < 0 || at + delta >= order.Count) return;
+                        var selected = EventSystem.current?.currentSelectedGameObject;
+                        var face = selected == button.gameObject && PopupNavigation.Eligible(button, col) ? PublicFocusFace(r, o) : null;
+                        Swap(order, at, at + delta);
+                        Rebuild(o, selected, face, delta < 0);
+                    }
                 }
+                RestorePublicFocus(col, r, moved, replacementOption, formerFace, former, replacement);
             }
             Rebuild();
-            var done = AddFooter(col, "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, order)), () => true);
+            var done = AddFooter(col, "Done", () => session.Reply(ProtocolParser.ReplyIndices(r.requestId, order)), CanChange);
+            if (viewportFit != null) viewportFit.Footer = done.transform.parent as RectTransform;
             if (r.canRemember)
-                AddFooterButton(done.transform.parent, "Done and remember", () => session.Reply(ProtocolParser.Reply(r.requestId,
-                    new JObject { ["indices"] = new JArray(order), ["remember"] = true })));
+                AddFooterButton(done.transform.parent, "Done and remember", () =>
+                {
+                    if (CanChange()) session.Reply(ProtocolParser.Reply(r.requestId,
+                        new JObject { ["indices"] = new JArray(order), ["remember"] = true }));
+                });
+        }
+
+        static void DressOrderMove(Button button)
+        {
+            button.image.color = Theme.Hex("#3D5668");
+            var tint = button.colors;
+            tint.disabledColor = new Color(.52f, .60f, .66f, .48f);
+            button.colors = tint;
         }
 
         /// <summary>
@@ -448,6 +606,7 @@ namespace MTGFabric.UI
                 t.fontStyle = FontStyles.Bold;
                 Ui.Stretch(t.rectTransform);
                 badges[index] = t;
+                PopupCardControl.Bind(w);
                 w.SetHandlers(_ => { }, _ =>
                 {
                     if (picked.Contains(index)) picked.Remove(index); else picked.Add(index);
@@ -554,11 +713,8 @@ namespace MTGFabric.UI
             int[] amounts, Action changed)
         {
             var labels = new List<TextMeshProUGUI>();
-            var row = Ui.Rect(col, "Targets");
-            Ui.Size(row, -1, -1, -1, 1);
-            var rowLayout = Ui.HRow(row, 28, 0, TextAnchor.MiddleCenter);
-            rowLayout.childForceExpandHeight = rowLayout.childForceExpandWidth = false; // slots keep the card's size
-            float cardH = Mathf.Min(root.rect.height * 0.36f, (root.rect.width * 0.7f / Mathf.Max(1, slots.Count)) * CardWidget.BaseHeight / CardWidget.BaseWidth);
+            var row = PopupChoiceStrip.Create(col, "Targets", -1, 20, 12, flexible:true);
+            float cardH = Mathf.Clamp((root.rect.width * .7f / Mathf.Max(1, slots.Count)) * CardWidget.BaseHeight / CardWidget.BaseWidth, 156f, Mathf.Max(156f,root.rect.height * .32f));
             float scale = cardH / CardWidget.BaseHeight, cardW = CardWidget.BaseWidth * scale;
             for (int i = 0; i < slots.Count; i++)
             {
@@ -567,7 +723,7 @@ namespace MTGFabric.UI
                 var v = Ui.VCol(slot, 12, 0);
                 v.childAlignment = TextAnchor.UpperCenter;
                 v.childForceExpandHeight = v.childForceExpandWidth = false;
-                Ui.Size(slot, Mathf.Max(cardW, 190), cardH + 90);
+                Ui.Size(slot, Mathf.Max(cardW, 220), cardH + 90);
                 var (card, name) = slots[k];
                 if (card != null)
                 {
@@ -608,32 +764,44 @@ namespace MTGFabric.UI
             if (!r.topOK) { bottom.AddRange(top); top.Clear(); }
             RectTransform topRow = Zone(col, "Top of library"), bottomRow = Zone(col, "Bottom of library");
 
-            void Redraw()
+            void Redraw(RequestOption moved = null, GameObject former = null, CardState formerFace = null)
             {
                 Ui.Clear(topRow);
                 Ui.Clear(bottomRow);
+                Selectable replacement = null;
+                RequestOption replacementOption = null;
                 Fill(topRow, top, bottom, r.bottomOK);
                 Fill(bottomRow, bottom, top, r.topOK);
-            }
+                RestorePublicFocus(col, r, moved, replacementOption, formerFace, former, replacement);
 
-            void Fill(RectTransform row, List<int> from, List<int> to, bool canMove)
-            {
-                for (int pos = 0; pos < from.Count; pos++)
+                void Fill(RectTransform row, List<int> from, List<int> to, bool canMove)
                 {
-                    int index = from[pos];
-                    var o = r.options.First(x => x.index == index);
-                    var card = o.cardId.HasValue ? session.FindCard(o.cardId.Value) : null;
-                    if (card == null) card = new CardState { id = o.cardId ?? -1, name = o.label };
-                    var w = CardWidget.Create(row, card, CardHighlight.None, 1.4f, _ => { }, _ =>
+                    for (int pos = 0; pos < from.Count; pos++)
                     {
-                        if (!canMove) return;
-                        from.Remove(index);
-                        to.Add(index);
-                        Redraw();
-                    });
-                    var badge = Ui.Text(w.transform, (pos + 1).ToString(), 18, Color.white, TextAlignmentOptions.TopLeft, "Position");
-                    Ui.Stretch(badge.rectTransform, 4, 0, 0, 2);
-                    badge.fontStyle = FontStyles.Bold;
+                        int index = from[pos];
+                        var o = r.options.First(x => x.index == index);
+                        var card = o.cardId.HasValue ? session.FindCard(o.cardId.Value) : null;
+                        if (card == null) card = new CardState { id = o.cardId ?? -1, name = o.label };
+                        CardWidget w = null;
+                        w = CardWidget.Create(row, card, CardHighlight.None, 1.4f, _ => { }, _ =>
+                        {
+                            if (!canMove) return;
+                            var selected = EventSystem.current?.currentSelectedGameObject;
+                            var control = w.GetComponent<Selectable>();
+                            var face = selected == w.gameObject && PopupNavigation.Eligible(control, col) ? PublicFocusFace(r, o) : null;
+                            from.Remove(index);
+                            to.Add(index);
+                            Redraw(o, selected, face);
+                        });
+                        if (canMove)
+                        {
+                            PopupCardControl.Bind(w);
+                            if (ReferenceEquals(o, moved)) { replacement = w.GetComponent<Selectable>(); replacementOption = o; }
+                        }
+                        var badge = Ui.Text(w.transform, (pos + 1).ToString(), 18, Color.white, TextAlignmentOptions.TopLeft, "Position");
+                        Ui.Stretch(badge.rectTransform, 4, 0, 0, 2);
+                        badge.fontStyle = FontStyles.Bold;
+                    }
                 }
             }
 
@@ -651,10 +819,7 @@ namespace MTGFabric.UI
         static RectTransform Zone(RectTransform col, string title)
         {
             Ui.Size(Ui.Text(col, title, 16, Theme.TextDim), -1, 24, -1, 0);
-            var row = Ui.Round(Ui.Panel(col, title, new Color(1, 1, 1, 0.05f))).rectTransform;
-            Ui.Size(row, -1, CardWidget.BaseHeight * 1.4f + 10, -1, 0);
-            Ui.HRow(row, 4, 4);
-            return row;
+            return PopupChoiceStrip.Create(col, title, CardWidget.BaseHeight * 1.4f + 12, 4, 4);
         }
 
         // assignCombatDamage: split the attacker's damage among its blockers (and the defender with trample).
@@ -711,7 +876,7 @@ namespace MTGFabric.UI
         /// Enter picks the option when exactly one is left (<paramref name="pickOnly"/> gets its option index).
         /// Each item's text ends with "\u0001" + its option index.
         /// </summary>
-        TMP_InputField SearchBox(RectTransform col, List<(GameObject go, string text)> items, Action<int> pickOnly)
+        TMP_InputField SearchBox(RectTransform col, RequestMessage built, List<(GameObject go, string text)> items, Action<int> pickOnly)
         {
             // A fixed-height slot in the column; the box and the count are placed by hand inside it (no layout group:
             // the input field's own children made a layout row stretch it into a tall square).
@@ -731,8 +896,6 @@ namespace MTGFabric.UI
             countRt.sizeDelta = new Vector2(120, 46);
             countRt.anchoredPosition = new Vector2(230 + 14, 0);
 
-            List<(GameObject go, string text)> Visible() => items.Where(i => i.go != null && i.go.activeSelf).ToList();
-
             void Filter(string query)
             {
                 var terms = (query ?? "").ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -751,13 +914,60 @@ namespace MTGFabric.UI
             input.onValueChanged.AddListener(Filter);
             input.onSubmit.AddListener(_ =>
             {
-                var left = Visible();
+                // TMP also submits from its own editor loop, separate from the desktop popup input router.
+                if (pickOnly == null || PopupNavigation.ClaimedThisFrame || Input.GetKeyDown(KeyCode.Escape) ||
+                    !SearchOwner(built, input) || EventSystem.current?.currentSelectedGameObject != input.gameObject) return;
+                var left = items.Where(i => i.go != null && i.go.activeInHierarchy && i.go.transform.IsChildOf(col)).ToList();
                 if (left.Count != 1) return;
-                string t = left[0].text;
-                if (int.TryParse(t.Substring(t.LastIndexOf('\u0001') + 1), out int index)) pickOnly(index);
+                var only = left[0];
+                if (!SearchRowVisible(only.go)) return;
+                int split = only.text.LastIndexOf('\u0001');
+                if (split < 0 || !int.TryParse(only.text.Substring(split + 1), out int index) ||
+                    built.options.Count(o => o.index == index) != 1) return;
+                // Reply closes and redraws the request synchronously. FabricApp may run later on
+                // this same key frame; it must not turn the field's Submit into a game pass.
+                PopupNavigation.ClaimFrame();
+                pickOnly(index);
             });
-            MainThread.After(0.05f, () => { if (input != null) input.ActivateInputField(); });
+            MainThread.After(0.05f, () => TryFocusSearch(built, col, input));
             return input;
+        }
+
+        internal static bool OwnsSearch(RequestMessage built, RequestMessage current, bool live, bool top, bool eligible) =>
+            built != null && ReferenceEquals(built, current) && live && top && eligible;
+
+        bool SearchOwner(RequestMessage built, TMP_InputField input)
+        {
+            if (input == null || root == null || !root.gameObject.activeInHierarchy ||
+                (root.TryGetComponent<CanvasGroup>(out var group) && group.alpha <= .001f)) return false;
+            return OwnsSearch(built, session.PendingRequest, session.IsConnected && session.GameOver == null,
+                requestOnTop?.Invoke() == true, PopupNavigation.Eligible(input, root) && !HandCard.Held);
+        }
+
+        bool SearchRowVisible(GameObject row)
+        {
+            if (!PopupNavigation.Eligible(row.GetComponent<Selectable>(), root)) return false;
+            // The filtered set can be one while its row is still offscreen in a scrolled grid.
+            // Do not answer for a clipped tile. Use any visible portion, not a preferred size.
+            for (var t = row.transform.parent; t != null && t != root; t = t.parent)
+            {
+                if (!t.TryGetComponent<RectMask2D>(out var mask) || !mask.isActiveAndEnabled) continue;
+                var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(mask.rectTransform, row.transform);
+                var r = mask.rectTransform.rect;
+                if (bounds.min.x >= r.xMax || bounds.max.x <= r.xMin ||
+                    bounds.min.y >= r.yMax || bounds.max.y <= r.yMin) return false;
+            }
+            return true;
+        }
+
+        bool TryFocusSearch(RequestMessage built, RectTransform col, TMP_InputField input)
+        {
+            if (!SearchOwner(built, input) || col == null) return false;
+            var selected = EventSystem.current?.currentSelectedGameObject;
+            // The delayed autofocus must not undo a choice the player already focused in this sheet.
+            if (selected != null && selected != input.gameObject && selected.transform.IsChildOf(col)) return false;
+            input.ActivateInputField();
+            return true;
         }
 
         /// <summary>What a card option can be found by: name, both faces' types, rules text, keywords.</summary>
@@ -796,14 +1006,14 @@ namespace MTGFabric.UI
             return o.label;
         }
 
-        void AddHoverInspect(GameObject go, RequestOption o)
+        void AddHoverInspect(GameObject go, RequestOption o, Func<CardState, bool> allow = null)
         {
             if (!o.cardId.HasValue) return;
             int id = o.cardId.Value;
             Hover.Attach(go, () =>
             {
                 var c = session.FindCard(id);
-                if (c == null) return;
+                if (c == null || (allow != null && !allow(c))) return;
                 // "Cast Esika" / "The Prismatic Bridge": the option that names the other side previews that side.
                 if (c.back != null && Names(o.label, c.back.name) && !Names(o.label, c.name)) c = c.Flipped();
                 if (inspectBeside != null) inspectBeside(c, (RectTransform)go.transform);
@@ -825,4 +1035,76 @@ namespace MTGFabric.UI
 
         static void AddFooterButton(Transform row, string label, Action onClick) => Stage.Secondary(row, label, onClick);
     }
+    // Unity allocates horizontal layout before querying vertical layout. Measure against the
+    // allocated row rather than a guessed 620-unit text column; no Update loop or forced rebuild.
+    // Measure the actual list, but let long choices scroll rather than growing beyond the view.
+    // The existing order scroll viewport still owns the drop marker and edge autoscroll.
+    internal sealed class AbilityOrderViewportLayout : LayoutElement
+    {
+        internal RectTransform Content, Budget, Header, Hint, Footer;
+        internal VerticalLayoutGroup Column;
+        internal TextMeshProUGUI HintLabel;
+        internal string BaseHint, OverflowHint;
+
+        void LateUpdate()
+        {
+            if (Content == null || HintLabel == null) return;
+            // Read the settled, actual rects. Keep the existing hint geometry and
+            // scroll ownership; this only updates the copy on overflow transitions.
+            float viewport = ((RectTransform)transform).rect.height;
+            if (!(viewport > 0)) return;
+            string next = Content.rect.height > viewport + 1 ? OverflowHint : BaseHint;
+            if (HintLabel.text != next) HintLabel.text = next;
+        }
+
+        public override float preferredHeight
+        {
+            get
+            {
+                if (Content == null || Budget == null || Column == null || Footer == null) return 0;
+                float height = Budget.rect.height;
+                float chrome = Column.padding.vertical + Column.spacing * 3 +
+                    Preferred(Header) + Preferred(Hint) + Preferred(Footer);
+                // The about-card variant is top-docked at .87H. Keep the whole
+                // panel above .04H even with a tall header and a full order list.
+                // Using the same budget for the centered variant also avoids a
+                // height jump when a public source card is shown.
+                float room = Mathf.Max(0, height * .83f - chrome);
+                return Mathf.Min(Preferred(Content), height * .47f, room);
+            }
+            set { base.preferredHeight = value; }
+        }
+        static float Preferred(RectTransform item) =>
+            item == null ? 0 : LayoutUtility.GetPreferredHeight(item);
+    }
+
+    internal sealed class ModeOptionViewportLayout : LayoutElement
+    {
+        internal RectTransform Content, Budget;
+        public override float preferredHeight
+        {
+            get
+            {
+                if (Content == null || Budget == null) return 180;
+                return Mathf.Min(LayoutUtility.GetPreferredHeight(Content), Budget.rect.height * 0.46f);
+            }
+            set { base.preferredHeight = value; }
+        }
+    }
+
+    internal sealed class ModeOptionRowLayout : LayoutElement
+    {
+        internal TextMeshProUGUI Label;
+        public override float preferredHeight
+        {
+            get
+            {
+                if (Label == null) return 60;
+                float width = ((RectTransform)transform).rect.width - 79;
+                return width > 0 ? Mathf.Max(60, Mathf.Ceil(Label.GetPreferredValues(Label.text, width, 0).y) + 26) : 60;
+            }
+            set { base.preferredHeight = value; }
+        }
+    }
+
 }

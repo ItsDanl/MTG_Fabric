@@ -42,7 +42,7 @@ namespace MTGFabric.UI
     /// Everything is redrawn from <see cref="GameSession"/> whenever Forge sends something new.
     /// Clicks only send actions; nothing on screen changes until Forge answers.
     /// </summary>
-    public sealed class TableScreen : IPacing
+    public sealed class TableScreen : IPacing, IStateVisualBoundary
     {
         /// <summary>Plays a card from hand as if clicked on the table (used by the capture autopilot).</summary>
         public static System.Action<int> PlayFromHand;
@@ -115,6 +115,7 @@ namespace MTGFabric.UI
         {
             public Image Root;
             public CommanderTableSurface.Seat Surface;
+            public RemoteSeatCosmeticPaint Cosmetics;
             public Outline Outline;
             public RectTransform Info;
             /// <summary>Everything under the badge (minimized together in the Windows view).</summary>
@@ -177,6 +178,72 @@ namespace MTGFabric.UI
                 if (w != null) w.Shake();
                 else flashUntil = Time.time + 0.25f;
             };
+        }
+
+        readonly PopupNavigation popupKeys = new PopupNavigation();
+        internal void ResetPopupKeyboard() => popupKeys.Tick(null);
+
+        // Ui.Clear deactivates children immediately but destroys them later. Only use the current built sheet,
+        // never the inactive sibling that used to display another Forge choice in the same persistent layer.
+        static RectTransform ActiveSheet(RectTransform parent, string a, string b = null)
+        {
+            for (int i=parent.childCount-1; i>=0; --i)
+            {
+                var child=parent.GetChild(i);
+                if (child.gameObject.activeInHierarchy && (child.name==a || child.name==b)) return child as RectTransform;
+            }
+            return null;
+        }
+
+        internal enum PopupInput { Match, Shield, Scoped, LegacyDecision }
+
+        internal static PopupInput PopupKeyboardMode(bool present, bool shielded, bool legacyDecision, bool hasSheet) =>
+            !present ? PopupInput.Match : shielded ? PopupInput.Shield :
+            legacyDecision ? PopupInput.LegacyDecision : hasSheet ? PopupInput.Scoped : PopupInput.Shield;
+
+        // Called before FabricApp's Enter/Space pass / PressOk path. A rendered popup remains an
+        // input owner during Peek (its pointer shield remains too) or if its controls cannot accept focus.
+        internal static bool BlocksMatchKeyboard(PopupInput mode, bool gesture, bool escape, bool dispatched) =>
+            dispatched || (gesture && mode != PopupInput.Match && (mode != PopupInput.LegacyDecision || escape));
+
+        static bool Visible(RectTransform layer) => layer != null && layer.gameObject.activeInHierarchy;
+        bool GearOpen => Visible(gearMenu);
+
+        internal bool HandlePopupKeyboard()
+        {
+            var top = TopView();
+            // Modal layers first, then the gear dropdown, then the active centre-stage layer. An
+            // external modal already owns the whole desktop frame at the FabricApp call site.
+            bool end = Visible(endTurnAsk);
+            bool finished = Visible(gameOverPanel);
+            bool page = top != null && (top == help?.Root || top == gameSettings?.Root || top == yieldOptions?.Root);
+            bool gear = !end && !finished && !page && GearOpen;
+            var layer = end ? endTurnAsk : finished ? gameOverPanel : gear ? gearMenu : top;
+            // The grip owns input through the drop. Keyboard focus may not scroll the destination
+            // or activate a reply during the gesture. The grip itself handles Escape without replying.
+            if (requestDialog != null && layer == requestDialog.Root && requestDialog.DraggingAbility) return true;
+            bool legacy = layer != null && layer == decision;
+            bool shielded = layer != null && (HandCard.Held || finished || page ||
+                (layer.TryGetComponent<CanvasGroup>(out var shade) && shade.alpha <= .001f));
+            var scope = shielded || layer == null ? null :
+                end ? ActiveSheet(layer, "Question") : gear ? gearMenu :
+                layer == requestDialog.Root && session.PendingRequest != null ? ActiveSheet(layer, "Question", "Column") :
+                layer == picker ? ActiveSheet(layer, "Column") :
+                legacy && ForgeQuestion() ? ActiveSheet(layer, "Question") : null;
+            var mode = PopupKeyboardMode(layer != null, shielded, legacy, scope != null);
+
+            bool escape = mode != PopupInput.Match && Input.GetKeyDown(KeyCode.Escape);
+            if (escape && !Ui.Typing())
+            {
+                if (end) { ResetPopupKeyboard(); CloseEndTurn(); return true; }
+                if (gear) { ResetPopupKeyboard(); ToggleGearMenu(); return true; }
+                if (page || !RequestOpen) { ResetPopupKeyboard(); Cancel(); return true; }
+                // Keep Forge pending requests on their own existing Cancel/Close controls.
+            }
+            bool dispatched = PopupNavigation.ClaimedThisFrame ||
+                popupKeys.Tick(mode == PopupInput.Scoped || mode == PopupInput.LegacyDecision ? scope : null,
+                    preserveDirectDefault: mode == PopupInput.LegacyDecision);
+            return BlocksMatchKeyboard(mode, mode != PopupInput.Match && PopupNavigation.HasNavigationGesture, escape, dispatched);
         }
 
         public bool RequestOpen => requestDialog.IsOpen;
@@ -292,16 +359,18 @@ namespace MTGFabric.UI
             myPiles.anchorMin = myPiles.anchorMax = myPiles.pivot = new Vector2(0, 0.5f);
             myPiles.anchoredPosition = new Vector2(16 + HeroWidth * TableScale + 12, 4);
             // The command zone: your commander right of the hand, with a gap. It sits as low as the hand cards and acts
-            // like one (hover lifts it, drag it up to cast it); a soft gold glow under it marks it.
+            // like one (hover lifts it, drag it up to cast it). Only an empty dock keeps the pedestal light.
             var cz = Ui.Rect(hand, "Command Zone");
             cz.anchorMin = cz.anchorMax = cz.pivot = new Vector2(1, 0);
             cz.sizeDelta = new Vector2(HandCell, HandCell);
             cz.anchoredPosition = new Vector2(-CommandRight, -HandCell * HandHidden);
-            var czGlow = Ui.Panel(cz, "Glow", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), false);
+            var emptyDock = Ui.Rect(cz, "Empty");
+            Ui.Stretch(emptyDock);
+            var czGlow = Ui.Panel(emptyDock, "Glow", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), false);
             czGlow.sprite = Theme.Soft;
             czGlow.type = Image.Type.Sliced;
             Ui.Anchor(czGlow.rectTransform, 0.12f, HandHidden - 0.05f, 0.88f, 1.06f);
-            var crown = Ui.Text(cz, Icons.Game(Icons.Crown), 34, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), TextAlignmentOptions.Center, "Empty");
+            var crown = Ui.Text(emptyDock, Icons.Game(Icons.Crown), 34, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), TextAlignmentOptions.Center, "Crown");
             Ui.Anchor(crown.rectTransform, 0, HandHidden, 1, 1);
             commandZone = Ui.Rect(cz, "Cards");
             Ui.Stretch(commandZone);
@@ -476,7 +545,7 @@ namespace MTGFabric.UI
             helpRt.anchorMin = helpRt.anchorMax = helpRt.pivot = new Vector2(1, 1);
             helpRt.sizeDelta = new Vector2(44, 44);
             helpRt.anchoredPosition = new Vector2(-64, -10);
-            gearMenu = Ui.Round(Ui.Panel(root, "Settings Menu", Theme.Glass)).rectTransform;
+            gearMenu = PopupSurface.Style(Ui.Panel(root, "Settings Menu", Theme.Glass)).rectTransform;
             gearMenu.anchorMin = gearMenu.anchorMax = gearMenu.pivot = new Vector2(1, 1);
             gearMenu.sizeDelta = new Vector2(200, 8 * 44 + 16);
             gearMenu.anchoredPosition = new Vector2(-12, -60);
@@ -556,7 +625,9 @@ namespace MTGFabric.UI
                 if (c == null) preview.Hide();
                 else preview.ShowBeside(c, row, LiveInfo(c));
             }, () => QuietCommanderActions, () => requestDialog != null && TopView() == requestDialog.Root &&
-                !CardDetails.IsOpen && !PrintingPicker.IsOpen && !EscapeMenu.HasKeyboard && endTurnAsk == null);
+                !CardDetails.IsOpen && !PrintingPicker.IsOpen && !EscapeMenu.HasKeyboard && endTurnAsk == null && !GearOpen &&
+                !Visible(gameOverPanel));
+            requestDialog.Keyboard = popupKeys;
             noticeLayer = Ui.Rect(root, "Notices");
             Ui.Stretch(noticeLayer);
             Stage.Layer(noticeLayer, Stage.ToastLayer);
@@ -1042,6 +1113,7 @@ namespace MTGFabric.UI
             UpdatePlaymat();
             UpdateHistoryGrain();
             UpdateLibrarySleeve();
+            UpdateRemoteSeatPaint();
             awayBanner.Tick();
             if (commanderLifePaint.HasBaseline && !commanderLifePaint.Matches(
                 session.Hello, LiveCommanderLifeBoard(session.State), this.view, commanderLifePaint.Generation))
@@ -1177,8 +1249,7 @@ namespace MTGFabric.UI
                 if (priorityGlow != null) Object.Destroy(priorityGlow.gameObject);
                 if (priorityBadge != null) Object.Destroy(priorityBadge.gameObject);
                 priorityGlow = Ui.Panel(at, "Priority Glow", PriorityColor, false);
-                priorityGlow.sprite = Theme.Soft;
-                priorityGlow.type = Image.Type.Sliced;
+                CommanderSeatInlay.PortraitHalo(priorityGlow);
                 Ui.Stretch(priorityGlow.rectTransform, -22, -22, -22, -22);
                 priorityGlow.transform.SetAsFirstSibling(); // under the portrait
                 var badge = Ui.Round(Ui.Panel(at, "Priority Badge", new Color(0.04f, 0.09f, 0.14f, 0.96f)));
@@ -1189,7 +1260,7 @@ namespace MTGFabric.UI
                 outline.effectColor = PriorityColor;
                 outline.effectDistance = new Vector2(1, -1);
                 bool inlay = CommanderSeats;
-                if (inlay) CommanderSeatInlay.Priority(priorityGlow, badge);
+                if (inlay) CommanderSeatInlay.PriorityBadge(badge);
                 var icon = Ui.Text(priorityBadge, Icons.Game(Icons.Hourglass, inlay ? null : "#7DD3FC"),
                     16, inlay ? Theme.OnGold : Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(icon.rectTransform);
@@ -1223,7 +1294,7 @@ namespace MTGFabric.UI
         void UpdatePlaymat()
         {
             bool orreryStyle = UsesOrreryStyle(view, session.Hello?.gameType, session.State?.players?.Count ?? 0);
-            if (arrows.UseOrreryTracers != orreryStyle) arrows.UseOrreryTracers = orreryStyle;
+            arrows.UseOrreryTracers = session.Hello?.gameType == "Commander"; // same visual grammar in every Commander view
             var backdrop = orreryStyle
                 ? CommanderTableSurface.Backdrop(CommanderDeckBackdrop.Resolve(session, Preferences.CommanderBackdrop))
                 : null;
@@ -1334,18 +1405,18 @@ namespace MTGFabric.UI
                     if (b.cancel.enabled || !string.IsNullOrEmpty(b.cancel.label))
                         Stage.Secondary(row, string.IsNullOrEmpty(b.cancel.label) ? "Cancel" : b.cancel.label, () => session.PressCancel()).interactable = b.cancel.enabled;
                     Stage.Primary(row, string.IsNullOrEmpty(b.ok.label) ? "OK" : b.ok.label, () => session.PressOk()).interactable = b.ok.enabled;
-                });
+                }, cardKeys:true);
                 return;
             }
 
             var cards = viewZone == "exile" ? viewed.exile : viewZone == "command" ? viewed.command : viewZone == "hand" ? viewed.hand : viewed.graveyard;
             string zoneName = viewZone == "exile" ? "exile" : viewZone == "command" ? "command zone" : viewZone == "hand" ? "hand" : "graveyard";
             string title = (viewed.id == session.Me?.id ? "Your" : Short(viewed.name) + "'s") + " " + zoneName;
-            ShowPopup(null, title + "  ·  " + cards.Count, cards, row => Stage.Primary(row, "Close", () => { viewPlayerId = -1; Refresh(); }));
+            ShowPopup(null, title + "  ·  " + cards.Count, cards, row => Stage.Primary(row, "Close", () => { viewPlayerId = -1; Refresh(); }), viewZone == "command");
         }
 
         /// <summary>The centre-stage look shared with Forge's questions (<see cref="Stage"/>); identical cards form a pile.</summary>
-        void ShowPopup(CardState about, string title, List<CardState> cards, System.Action<RectTransform> buttons)
+        void ShowPopup(CardState about, string title, List<CardState> cards, System.Action<RectTransform> buttons, bool namedCommandZone = false, bool cardKeys = false)
         {
             var col = Stage.Column(picker, about);
             Stage.Title(col, title);
@@ -1354,12 +1425,28 @@ namespace MTGFabric.UI
                 .Select(p => p.ToList()).ToList();
             if (piles.Count == 0) Stage.Note(col, "Empty.");
             else
-                Stage.Cards(picker, col, piles.Select(p => p[0]).ToList(), piles.Select(p => p.Count).ToList(), (i, w, scale) =>
+            {
+                var shown = piles.Select(p => p[0]).ToList();
+                var counts = piles.Select(p => p.Count).ToList();
+                void Bind(int i, CardWidget w, float scale)
                 {
                     var members = piles[i];
                     w.Bind(members[0], session.HighlightFor(members[0].id), scale, members.Count);
                     w.SetHandlers(Inspect, _ => ClickCard(members.FirstOrDefault(m => !session.Selection.chosenIds.Contains(m.id)) ?? members[0]));
+                    if (cardKeys) PopupCardControl.Bind(w);
+                }
+                if (namedCommandZone) Stage.ZoneCards(col, shown, counts, Bind, i =>
+                {
+                    if (TopView()!=picker || !session.HasLivePublicSeatView || session.GameOver!=null ||
+                        endTurnAsk!=null || GearOpen || CardDetails.IsOpen || PrintingPicker.IsOpen || EscapeMenu.HasKeyboard ||
+                        (picker.TryGetComponent<CanvasGroup>(out var peek) && peek.alpha <= .001f)) return;
+                    var visible=shown[i];
+                    if (viewZone=="command" && visible!=null && !visible.faceDown &&
+                        session.FindPlayer(viewPlayerId)?.command.Any(c=>ReferenceEquals(c,visible) && !c.faceDown)==true)
+                        ShowDetails(visible);
                 });
+                else Stage.Cards(picker, col, shown, counts, Bind);
+            }
             buttons(Stage.Footer(col));
         }
 
@@ -1963,27 +2050,24 @@ namespace MTGFabric.UI
             bool mine = session.State != null && session.Me != null && session.State.activePlayerId == session.Me.id;
             var dim = Ui.Panel(root, "End Turn?", new Color(0, 0, 0, 0.55f));
             endTurnAsk = Stage.Layer(Ui.Stretch(dim.rectTransform), 85);
-            System.Action close = () => { if (endTurnAsk != null) Object.Destroy(endTurnAsk.gameObject); endTurnAsk = null; };
-            Ui.Clickable(dim.gameObject, () => close()); // a click outside: no
-            var box = Ui.Round(Ui.Panel(endTurnAsk, "Box", new Color(0.05f, 0.06f, 0.08f, 1f)));
-            box.rectTransform.anchorMin = box.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            box.rectTransform.sizeDelta = new Vector2(520, 220);
-            var edge = box.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.7f);
-            edge.effectDistance = new Vector2(2, -2);
-            var q = Ui.Text(box.rectTransform, mine ? "Pass to end step?" : "Pass the rest of this turn?", 34, Theme.Gold, TextAlignmentOptions.Center);
-            if (Theme.Display != null) q.font = Theme.Display;
-            Ui.Anchor(q.rectTransform, 0, 0.5f, 1, 1);
-            var row = Ui.Rect(box.rectTransform, "Buttons");
-            Ui.Anchor(row, 0.05f, 0.1f, 0.95f, 0.45f);
-            Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter);
-            var no = Ui.Button(row, "Keep playing", () => close(), 22, "End turn: no");
-            Ui.TableAction(no, false);
-            Ui.Size(no, 200, 60);
-            var yes = Ui.TableAction(Ui.Button(row, mine ? "End turn" : "Pass", () => { close(); session.PressCancel(); }, 22, "End turn: yes"), true);
-            Ui.Size(yes, 200, 60);
-            Juice.Appear(box.gameObject, 0.9f);
+            Ui.Clickable(dim.gameObject, CloseEndTurn); // a click outside: no
+            // Keep the original outside-click cancellation and layer. Only the inner presentation is shared.
+            var row = PopupQuestionSheet.Create(endTurnAsk, mine ? "Pass to end step?" : "Pass the rest of this turn?", "", null, null);
+            var box = row.GetComponentInParent<PopupQuestionSheet>();
+            var no = Ui.Button(row, "Keep playing", CloseEndTurn, 22, "End turn: no");
+            var yes = Ui.Button(row, mine ? "End turn" : "Pass", () => { CloseEndTurn(); session.PressCancel(); }, 22, "End turn: yes");
+            Stage.Answer(no, false);
+            Stage.Answer(yes, true);
+            Juice.Appear(box.gameObject, 0.96f);
             Sfx.Play("open");
+        }
+
+        void CloseEndTurn()
+        {
+            if (endTurnAsk == null) return;
+            endTurnAsk.gameObject.SetActive(false);
+            Object.Destroy(endTurnAsk.gameObject);
+            endTurnAsk = null;
         }
 
         /// <summary>Forge is taking a payment that can use life (Phyrexian mana): its prompt says so.</summary>
@@ -2088,6 +2172,24 @@ namespace MTGFabric.UI
         // ------------------------------------------------------------------
         //  Views: the same boards arranged three ways
         // ------------------------------------------------------------------
+
+        // Keep ephemeral visible decoration tied to THIS public player and mounted panel. A closed
+        // socket can precede the next state redraw; never carry a remote preset through that gap.
+        void UpdateRemoteSeatPaint()
+        {
+            if (panels.Count == 0) return;
+            bool show = Preferences.ShowOpponentCosmetics;
+            var players = session.State?.players;
+            foreach (var entry in panels)
+            {
+                PlayerState current = null;
+                if (show && players != null)
+                    for (int i = 0; i < players.Count; i++)
+                        if (players[i] != null && players[i].id == entry.Key) { current = players[i]; break; }
+                var style = current == null ? null : session.OtherSeatCosmetics(current);
+                entry.Value.Cosmetics.Apply(current, style);
+            }
+        }
 
         void UpdateHeroIcon() =>
             myHeroIcon?.Refresh(view, session.HasLivePublicSeatView, session.Hello, session.State,
@@ -2237,6 +2339,7 @@ namespace MTGFabric.UI
             light.raycastTarget = false;
             Ui.Stretch(light.rectTransform, 6, 6, 6, 6);
             panel.Surface = new CommanderTableSurface.Seat(plate, light, seat);
+            panel.Cosmetics = new RemoteSeatCosmeticPaint(plate.rectTransform);
             panel.Surface.UseSharedStone(sharedStone);
             panel.Outline = panel.Root.gameObject.AddComponent<Outline>();
             panel.Outline.effectDistance = new Vector2(2, -2);
@@ -2433,9 +2536,7 @@ namespace MTGFabric.UI
         void UpdateLibrarySleeve()
         {
             if (myLibraryBack == null) return;
-            var id = CommanderSleeveChoice.Applies(session.Hello, session.State, session.MyPlayerIds, myLibraryOwner,
-                session.HasLivePublicSeatView, session.GameOver != null)
-                ? Preferences.SleeveProfile.Selected : CommanderSleeveChoice.Compass;
+            var id = session.ResolveLocalLibrarySleeve(myLibraryOwner, Preferences.SleeveProfile.Selected);
             var next = CommanderSleeveArt.For(id);
             if (myLibraryBack.sprite != next) myLibraryBack.sprite = next;
         }
@@ -2524,6 +2625,8 @@ namespace MTGFabric.UI
                 myLibraryOwner = id;
                 UpdateLibrarySleeve();
             }
+            else if (panels.TryGetValue(id, out var peer) && piles == peer.Piles)
+                peer.Cosmetics.BindConcealedLibrary(layers > 0 && revealed == null && !p.libraryTopId.HasValue ? top : null);
 
             // Graveyard: the top card, face up, with a thin stack under it.
             var gy = Ui.Rect(piles, "Graveyard");
@@ -3023,6 +3126,7 @@ namespace MTGFabric.UI
             // A verdict stamped on it or on what it countered is read before the cards leave.
             if (topLeaves && stampReadable > Anim.Now) read = Mathf.Max(read, stampReadable - Anim.Now);
             float resolve = Mathf.Max(read, strike);
+            travelContact.Begin(next);
             float combat = CombatBefore(current, next);
             // A new turn waits until cards still leaving (a warp exile at end of turn, a death) have landed,
             // then a short breath, so the turn banner never plays on top of them.
@@ -3136,6 +3240,7 @@ namespace MTGFabric.UI
             if (current.combat.Count == 0 || current.phase == "COMBAT_DECLARE_ATTACKERS")
             {
                 strikes.Clear();
+                travelBlocks.Clear();
                 swingingUntil = 0;
                 blows.Clear();
                 if (current.combat.Count == 0) return 0;
@@ -3143,6 +3248,8 @@ namespace MTGFabric.UI
             // The blows land with the damage, not with the step: Forge may enter the damage step first and only deal
             // the damage after a question (a trampler's damage assignment, a replacement choice). Swinging at the
             // bare step showed hits, then the question, then the results.
+            travelBlocks.Observe(current);
+            if (current.turn == next.turn) travelBlocks.Observe(next);
             bool damage = IsDamageStep(next.phase) && DamageDealt(current, next);
             bool over = next.combat.Count == 0 && (next.turn != current.turn || PastCombat(next.phase));
             if (!damage && !over) return 0;
@@ -3158,7 +3265,8 @@ namespace MTGFabric.UI
                 {
                     var before = current.players.FirstOrDefault(p => p.id == a.defenderId);
                     var afterP = next.players.FirstOrDefault(p => p.id == a.defenderId);
-                    if (!a.defenderIsPlayer || before == null || afterP == null || afterP.life >= before.life) continue;
+                    if (a.defenderIsPlayer ? before == null || afterP == null || afterP.life >= before.life :
+                        !CombatCardTravel.DirectPermanentHit(CombatCardTravel.Battlefield(current,a.defenderId), CombatCardTravel.Battlefield(next,a.defenderId))) continue;
                 }
                 if (!strikes.Start(a, first, session.FindCard)) continue;
                 var attacker = VisibleAnchor(a.attackerId);
@@ -3167,7 +3275,17 @@ namespace MTGFabric.UI
                 if (attacker == null || target == null) continue;
                 float delay = i * gap;
                 bool atPlayer = a.blockerIds.Count == 0 && a.defenderIsPlayer;
-                Swing(attacker, target, 0.6f, delay, atPlayer, a.defenderId, atPlayer ? blowIndex++ : 0);
+                if (CombatCardTravel.Direct(a) || (a.blockerIds.Count == 1 && CombatCardTravel.OneBlock(a,a.blockerIds[0])))
+                {
+                    int order = atPlayer ? blowIndex++ : 0;
+                    bool eligible = a.blockerIds.Count == 1 || travelBlocks.AllowsDirect(a.attackerId);
+                    var travel = i < CombatCardTravel.Limit && eligible ?
+                        TravelAttack(current, a, attacker, target, delay, order) : null;
+                    if (travel != null && !atPlayer)
+                        travelContact.Add(frame => travel != null && travel.ArriveBeforeBoard(frame));
+                    if (travel == null && eligible) FlashVisibleAttacker(current, a.attackerId, attacker, delay);
+                }
+                else Swing(attacker, target, 0.6f, delay);
                 RememberBlow(a.attackerId, a.defenderIsPlayer ? a.defenderId : -1, a.blockerIds.Count > 0);
                 foreach (int b in a.blockerIds) RememberBlow(b, -1, true);
                 // One creature may block several attackers. Its second Strike used to
@@ -3286,64 +3404,96 @@ namespace MTGFabric.UI
         const float BannerLength = 0.82f;
         const float BannerHold = 0.74f, StrikeGap = 0.18f, DamageHold = 1.1f, AttackHold = 0.55f;
         readonly CombatStrikes strikes = new CombatStrikes();
+        readonly CombatCardTravel.BlockHistory travelBlocks = new CombatCardTravel.BlockHistory();
+        readonly CombatCardTravel.ContactFrame travelContact = new CombatCardTravel.ContactFrame();
         bool holdAfterSwing;
 
-        /// <summary>
-        /// One combat blow. At a player: a short, sharp thrust out of the row (never onto the other side's creatures or
-        /// the phase strip), then the blow itself flies to the portrait as a red slash. At a creature: the two cards
-        /// close the gap between them from where they stand (each covers its <paramref name="share"/> of it), so they
-        /// meet without piling on top of each other.
-        /// </summary>
-        void Swing(RectTransform from, RectTransform to, float share, float delay, bool atPlayer = false, int playerId = -1, int blowIndex = 0)
+        public bool YieldBeforeApplying(StateMessage next) => travelContact.Yield(next,Time.frameCount);
+
+        // Dense/cropped tables retain a small source cue if the exact public attacker is visible;
+        // no proxy and no guessed destination effect.
+        void FlashVisibleAttacker(StateMessage board, int id, RectTransform from, float delay)
+        {
+            if (!from || !fxLayer || Get(cardAnchors,id)!=from || !from.TryGetComponent<CardWidget>(out var w) ||
+                !CombatCardTravel.PublicFace(w.Card,id,w.PileIds.Count) || !w.Turn ||
+                !(w.Turn.Find("Frame") is RectTransform face)) return;
+            var clip=new CombatCardTravel.Anchor(face,fxLayer);
+            var hello=session.Hello;
+            MainThread.After(delay,() =>
+            {
+                if (!w || !w.Turn || !face || face.parent!=w.Turn || !session.HasLivePublicSeatView || session.GameOver!=null ||
+                    hello==null || !ReferenceEquals(hello,session.Hello) || !ReferenceEquals(board,session.State) ||
+                    Get(cardAnchors,id)!=from || VisibleAnchor(id)!=from || !CombatCardTravel.PublicFace(w.Card,id,w.PileIds.Count) ||
+                    CombatCardTravel.Battlefield(board,id)?.faceDown!=false || !clip.Visible()) return;
+                w.HitFlash();
+            });
+        }
+
+        // A direct attack or single assigned blocker gets a copy of the displayed face on
+        // the effects layer. No real card is detached and no interaction travels with it.
+        CombatCardTravel TravelAttack(StateMessage board, CombatEntry attack, RectTransform from, RectTransform target, float delay, int order)
+        {
+            var w=from ? from.GetComponent<CardWidget>() : null;
+            bool blocker=attack.blockerIds.Count==1;
+            bool atPlayer=!blocker && attack.defenderIsPlayer;
+            var other=!atPlayer && target ? target.GetComponent<CardWidget>() : null;
+            var hello=session.Hello;
+            var originalView=view;
+            int sourceId=attack.attackerId, targetId=blocker ? attack.blockerIds[0] : attack.defenderId;
+            if (!w || !w.Turn || (!atPlayer && (!other || !other.Turn))) return null;
+            var face=w.Turn.Find("Frame") as RectTransform;
+            var dest=atPlayer ? target : other.Turn.Find("Frame") as RectTransform;
+            if (!face || !dest) return null;
+            string shown=w.Card?.name, set=w.Card?.setCode, number=w.Card?.number;
+            bool Valid()
+            {
+                var live=session.State;
+                if (root == null || !root.gameObject.activeInHierarchy || !session.HasLivePublicSeatView || hello == null ||
+                    !ReferenceEquals(hello,session.Hello) || session.GameOver!=null || live==null || live.gameOver ||
+                    view!=originalView || live.turn!=board.turn || !w || !face || !w.Turn || face.parent!=w.Turn ||
+                    VisibleAnchor(sourceId)!=from || Get(cardAnchors,sourceId)!=from ||
+                    !CombatCardTravel.PublicFace(w.Card, sourceId, w.PileIds.Count)) return false;
+                var publicCard=CombatCardTravel.Battlefield(live,sourceId);
+                if (publicCard == null || publicCard.faceDown || publicCard.name!=shown || publicCard.setCode!=set || publicCard.number!=number) return false;
+                if (!CombatCardTravel.Tracks(live,board.turn,sourceId,targetId,atPlayer,blocker)) return false;
+                if (atPlayer) return target && Get(playerAnchors,targetId)==target && session.FindPlayer(targetId)?.lost==false;
+                var publicTarget=CombatCardTravel.Battlefield(live,targetId);
+                return other && dest && other.Turn && dest.parent==other.Turn && publicTarget!=null && !publicTarget.faceDown &&
+                    Get(cardAnchors,targetId)==target && VisibleAnchor(targetId)==target &&
+                    CombatCardTravel.PublicFace(other.Card,targetId,other.PileIds.Count);
+            }
+            return CombatCardTravel.Show(fxLayer,face,dest,shown,atPlayer,delay,Valid,at =>
+            {
+                if (atPlayer) Juice.Punch(target,.23f); else other.HitFlash();
+                Sfx.Play("hit");
+                if (Anim.Reduced) return;
+                var tint=atPlayer ? new Color(1f,.42f,.23f) : Theme.Gold;
+                SpellPulse.Play(fxLayer,at,tint,atPlayer ? 90 : 74,SpellPulse.Style.Strike);
+                Sparks.Burst(fxLayer,at,tint,8,36f,40f,13f);
+                ClawMark.Spawn(fxLayer,at,tint,95f,order%2==0 ? -35f : 35f);
+            });
+        }
+
+        // Blockers still meet their attacker as a reciprocal clash. Do not redirect a blocked
+        // attack onto a portrait or permanent: assignment/trample are separate Forge events.
+        void Swing(RectTransform from, RectTransform to, float share, float delay)
         {
             var w = from != null ? from.GetComponent<CardWidget>() : null;
             if (w == null || to == null) return;
             var tw = to.GetComponent<CardWidget>();
             Vector3 fromWorld = w.Motion.position;
             Vector3 toWorld = tw != null ? tw.Motion.position : to.TransformPoint(to.rect.center);
-            Vector3 world;
             float lossy = Mathf.Max(0.0001f, from.lossyScale.y);
-            if (atPlayer)
-            {
-                // Straight forward in its own lane (several attackers at one portrait never converge into a pile).
-                float dir = Mathf.Sign(toWorld.y - fromWorld.y);
-                world = new Vector3(0, dir * w.CardHeight * 0.75f * lossy, 0);
-            }
-            else
-            {
-                Vector3 d = toWorld - fromWorld;
-                float len = d.magnitude;
-                float stop = (HalfExtent(w, d) + (tw != null ? HalfExtent(tw, d) : Mathf.Min(to.rect.width, to.rect.height) * 0.5f * to.lossyScale.y / lossy)) * lossy + 8f * root.lossyScale.y;
-                float gap = Mathf.Max(0f, len - stop);
-                world = len > 0.01f ? d / len * Mathf.Min(gap * share, 2f * w.CardHeight * lossy) : Vector3.zero;
-            }
+            Vector3 d = toWorld - fromWorld;
+            float len = d.magnitude;
+            float stop = (HalfExtent(w, d) + (tw != null ? HalfExtent(tw, d) : Mathf.Min(to.rect.width, to.rect.height) * 0.5f * to.lossyScale.y / lossy)) * lossy + 8f * root.lossyScale.y;
+            float gap = Mathf.Max(0f, len - stop);
+            Vector3 world = len > 0.01f ? d / len * Mathf.Min(gap * share, 2f * w.CardHeight * lossy) : Vector3.zero;
             Vector3 direction = (toWorld - fromWorld).normalized;
-            if (!atPlayer) world = KeepOffStrip(w, fromWorld, world);
+            world = KeepOffStrip(w, fromWorld, world);
             Vector3 back = -direction * w.CardHeight * lossy * (share > .5f ? .23f : .13f);
             w.Strike(from.InverseTransformVector(world), delay, from.InverseTransformVector(back), share > .5f);
             Ui.GetOrAdd<DrawOnTop>(w.gameObject).For(delay + CardWidget.StrikeLength);
-            if (atPlayer)
-            {
-                // The blow carries on to the portrait: a red slash from the card the moment it lands.
-                MainThread.After(delay + CardWidget.StrikeHit, () =>
-                {
-                    // The portrait is looked up again: the table may have been redrawn since the swing started.
-                    var target = Get(playerAnchors, playerId);
-                    if (w == null || target == null || fxLayer == null) return;
-                    Slash.Spawn(fxLayer, w.Motion.position, target, new Color(1f, 0.3f, 0.2f), () =>
-                    {
-                        if (target == null) return;
-                        Juice.Punch(target, 0.35f);
-                        Vector3 at = target.TransformPoint(target.rect.center);
-                        SpellPulse.Play(fxLayer, at, Theme.Hex("#FF663C"), 105, SpellPulse.Style.Strike);
-                        Sparks.Burst(fxLayer, at, new Color(1f, 0.55f, 0.25f, 1f), 8, 40f, 40f, 14f);
-                        ClawMark.Spawn(fxLayer, at, new Color(1f, 0.3f, 0.2f, 1f), 180f, blowIndex % 2 == 0 ? -35f : 35f);
-                        ScreenShake.Play(tableRoot, 7f);
-                        Sfx.Play("hit");
-                    });
-                });
-            }
-            else
             {
                 // Both sides of a clash flash at the moment of contact.
                 MainThread.After(delay + CardWidget.StrikeHit, () =>
@@ -3973,7 +4123,7 @@ namespace MTGFabric.UI
                 var w = pool.Get(c.id, commandZone);
                 BattlefieldDrag.Detach(w);
                 var lit = session.HighlightFor(c.id);
-                w.Bind(c, lit, commanders.Count > 1 ? HandScale * 0.85f : HandScale);
+                w.Bind(c, lit, commanders.Count > 1 ? HandScale * 0.85f : HandScale, commandDock: true);
                 // Like a hand card: hover lifts it into view, dragging it up casts it.
                 HandCard.Attach(w, (RectTransform)myHand.parent, 0, 1, () => ClickCard(c), _ => { }, lit == CardHighlight.Playable);
                 me.commanderCasts.TryGetValue(c.id.ToString(), out int casts);
@@ -4080,8 +4230,7 @@ namespace MTGFabric.UI
             if (active || targetable)
             {
                 var glow = new Color(ringColor.r, ringColor.g, ringColor.b, 0.55f);
-                if (inlay) CommanderSeatInlay.Aura(ringRt, glow);
-                else Ui.Glow(ringRt, glow, 18);
+                CommanderSeatInlay.Aura(ringRt, glow); // The underlying portrait is circular at every table size.
             }
             var face = Ui.Panel(ring.transform, "Portrait", new Color(0.1f, 0.12f, 0.16f), false);
             face.sprite = Theme.Circle;
@@ -4110,6 +4259,8 @@ namespace MTGFabric.UI
                     art.enabled = true;
                 });
             }
+            if (panels.TryGetValue(id, out var remotePanel) && col == remotePanel.Info)
+                remotePanel.Cosmetics.BindPortrait(face.rectTransform);
             // Your own portrait opens the emotes (as in Arena), unless Forge is asking you to pick a player.
             Ui.Clickable(ring.gameObject, () =>
             {
@@ -5608,9 +5759,9 @@ namespace MTGFabric.UI
                 if (!shown || (hoveringOther && !revealAll)) continue;
                 if (answered.Contains(item.id) && item.id != hoveredStackId && !revealArrows) continue;
                 var from = StackAnchor(item.id);
-                foreach (int id in item.targetCardIds) arrows.Draw(from, VisibleAnchor(id), TargetArrow, 0.16f, false, Mathf.Max(Settle(VisibleAnchor(id)), Mathf.Max(0, spotlightArrives - Anim.Now)) + 0.05f);
-                foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
-                foreach (int id in item.targetStackIds) arrows.Draw(from, StackAnchor(id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f);
+                foreach (int id in item.targetCardIds) arrows.Draw(from, VisibleAnchor(id), TargetArrow, 0.16f, false, Mathf.Max(Settle(VisibleAnchor(id)), Mathf.Max(0, spotlightArrives - Anim.Now)) + 0.05f, dashed: true);
+                foreach (int id in item.targetPlayerIds) arrows.Draw(from, Get(playerAnchors, id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f, portrait: true, dashed: true);
+                foreach (int id in item.targetStackIds) arrows.Draw(from, StackAnchor(id), TargetArrow, 0.16f, false, Mathf.Max(0, spotlightArrives - Anim.Now) + 0.05f, dashed: true);
             }
             RefreshBlockTargets();
             // Attack arrows never play under the turn banner: they grow in once it has been read.
@@ -5647,7 +5798,7 @@ namespace MTGFabric.UI
                     if (s.phase == "COMBAT_DECLARE_BLOCKERS" && !choosingBlocks) continue;
                     var attackColor = AttackArrow;
                     arrows.Draw(attacker, defender, attackColor, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))),
-                        "atk" + a.attackerId + ">" + (a.defenderIsPlayer ? "p" : "c") + a.defenderId, shift);
+                        "atk" + a.attackerId + ">" + (a.defenderIsPlayer ? "p" : "c") + a.defenderId, shift, portrait: a.defenderIsPlayer);
                 }
                 foreach (int b in a.blockerIds) arrows.Draw(VisibleAnchor(b), attacker, BlockArrow, -bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(VisibleAnchor(b)))),
                     "blk" + b + ">" + a.attackerId);
@@ -6124,24 +6275,21 @@ namespace MTGFabric.UI
             if (ChoosingStarter())
             {
                 coinTossed = true; // the toss is already decided: you won it
-                var ask = Ui.Text(decision, "Who goes first?", 34, Color.white, TextAlignmentOptions.Center);
-                Ui.Anchor(ask.rectTransform, 0.1f, 0.6f, 0.9f, 0.72f);
-                ask.fontStyle = FontStyles.Bold;
-                if (Theme.Display != null) ask.font = Theme.Display;
-                var won = Ui.Text(decision, "You won the toss", 20, Theme.TextDim, TextAlignmentOptions.Center);
-                Ui.Anchor(won.rectTransform, 0.1f, 0.54f, 0.9f, 0.6f);
-                var who = Ui.Rect(decision, "Players");
-                Ui.Anchor(who, 0.1f, 0.36f, 0.9f, 0.48f);
-                Ui.HRow(who, 20, 0, TextAnchor.MiddleCenter);
+                // Keep the opening curtain and the original selectable IDs. A fixed four-across row
+                // cannot fit long display names, so this uses the same measured choices as a question.
+                var who = PopupQuestionSheet.Create(decision, "Who goes first?", "You won the toss.", null, null);
                 // You first, then the others in seat order.
                 foreach (int id in session.Selection.selectablePlayerIds.OrderBy(id => session.MyPlayerIds.Contains(id) ? 0 : 1))
                 {
                     int pid = id;
                     var p = session.FindPlayer(id);
                     bool me = session.MyPlayerIds.Contains(id);
-                    var pick = Ui.Button(who, me ? "Me" : Short(p?.name ?? "?"), () => session.ClickPlayer(pid), 24, "Starter " + pid);
-                    Ui.TableAction(pick, me);
-                    Ui.Size(pick, 260, 64);
+                    string label = me ? "Me" : CommanderLobbyStyle.DisplayLabel(Short(p?.name ?? "?"), "?");
+                    var pick = Ui.Button(who, label, () => session.ClickPlayer(pid), 24, "Starter " + pid);
+                    var display = pick.GetComponentInChildren<TextMeshProUGUI>();
+                    display.richText = false;
+                    display.parseCtrlCharacters = false;
+                    Stage.Answer(pick, me);
                 }
                 return;
             }
@@ -6153,6 +6301,7 @@ namespace MTGFabric.UI
             string heading = b.ok.label == "Keep" ? "Keep this hand?"
                 : b.ok.label == "Play" ? "Play first or draw?"
                 : System.Text.RegularExpressions.Regex.Replace((session.Prompt?.message ?? "").Split('\n')[0], @"card\(s\)", "cards");
+            OpeningHeadingSurface(.77f, .91f);
             var title = Ui.Text(decision, heading, 34, Color.white, TextAlignmentOptions.Center);
             Ui.Anchor(title.rectTransform, 0.1f, 0.78f, 0.9f, 0.9f);
             title.fontStyle = FontStyles.Bold;
@@ -6171,20 +6320,28 @@ namespace MTGFabric.UI
                     w.gameObject.AddComponent<HoverLift>().Lowered = tucking && session.Selection.chosenIds.Contains(c.id);
                 }
             }
-            var row = Ui.Rect(decision, "Choices");
-            Ui.Anchor(row, 0.3f, 0.14f, 0.7f, 0.24f);
-            Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter);
-            // Same order as every view: the dark answer left, the gold one right.
+            bool openingPair = OpeningHandActions.IsLivePair(b.ok.label, b.ok.enabled, b.cancel.label, b.cancel.enabled);
+            var row = openingPair ? OpeningHandActions.Row(decision) : Ui.Rect(decision, "Choices");
+            if (!openingPair)
+            {
+                Ui.Anchor(row, 0.3f, 0.14f, 0.7f, 0.24f);
+                Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter);
+            }
+            void Face(Button button, bool primary)
+            {
+                if (openingPair) OpeningHandActions.Dress(button, primary, waiting: false, queued: false);
+                else { Ui.TableAction(button, primary); Ui.Size(button, 340); }
+            }
+            // Same order and callbacks as every view: Cancel left, OK right.
             if (b.cancel.enabled)
             {
                 var cancelB = Ui.Button(row, b.cancel.label, () => session.PressCancel(), 26, "Decision Cancel");
-                Ui.TableAction(cancelB, false);
-                Ui.Size(cancelB, 340);
+                Face(cancelB, false);
             }
             string okLabel = b.ok.label;
-            var okB = Ui.TableAction(Ui.Button(row, okLabel, () => { if (okLabel == "Keep") keptHand = true; session.PressOk(); }, 26, "Decision OK"), true);
+            var okB = Ui.Button(row, okLabel, () => { if (okLabel == "Keep") keptHand = true; session.PressOk(); }, 26, "Decision OK");
             okB.interactable = b.ok.enabled;
-            Ui.Size(okB, 340);
+            Face(okB, true);
         }
 
         /// <summary>
@@ -6201,69 +6358,24 @@ namespace MTGFabric.UI
             int aboutId = prompt.cardId ?? (me?.commanderIds.Count == 1 ? me.commanderIds[0] : -1);
             var about = session.FindCard(aboutId);
             var q = QuestionText.Describe(prompt.message, b.ok.label, b.cancel.label, prompt.sourceName ?? about?.name);
-            // A box over the table, not a curtain: the board and the game log stay in sight and the log can still be
-            // scrolled (the user: a question must not black out the screen; you may need to check what just happened).
-            const float Width = 760, CardH = 190;
-            var box = Ui.Round(Ui.Panel(decision, "Question", Theme.Panel)).rectTransform;
-            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f);
-            box.anchoredPosition = new Vector2(0, root.rect.height * 0.06f);
-            var rim = box.gameObject.AddComponent<Outline>();
-            rim.effectColor = Color.Lerp(Theme.Panel, PriorityColor, .48f);
-            rim.effectDistance = new Vector2(2, -2);
-            var shadow = box.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0, 0, 0, 0.6f);
-            shadow.effectDistance = new Vector2(0, -8);
-            var h = Ui.HRow(box, 22, 22, TextAnchor.MiddleLeft);
-            h.childForceExpandHeight = false; // the answers keep their own height: nothing stretches (the tall buttons)
-            var fit = box.gameObject.AddComponent<ContentSizeFitter>();
-            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            box.sizeDelta = new Vector2(Width, 0);
-
-            // The card it is about, small on the left (hover it to read it big).
+            // Exact panel layout shared with two/three-option protocol requests. The caller keeps its existing
+            // transparent non-raycasting table backdrop; only the panel itself intercepts the log/board beneath.
+            System.Action<RectTransform,float> art = null;
             if (about != null && !about.faceDown)
-            {
-                var holder = Ui.Rect(box, "About");
-                Ui.Size(holder, CardH * CardWidget.BaseWidth / CardWidget.BaseHeight, CardH, 0, 0);
-                var w = CardWidget.Create(holder, about.Face(), CardHighlight.None, CardH / CardWidget.BaseHeight, _ => { }, _ => { });
-                var wr = (RectTransform)w.transform;
-                wr.anchorMin = wr.anchorMax = new Vector2(0.5f, 0.5f);
-                Hover.Attach(w.gameObject, () => Inspect(about), () => Inspect(null));
-            }
-
-            var col = Ui.Rect(box, "Words");
-            var v = Ui.VCol(col, 10, 0);
-            v.childAlignment = TextAnchor.MiddleLeft;
-            Ui.Size(col, -1, -1, 1, 0);
-            var title = Ui.Text(col, Icons.Symbols(q.Title), 30, Color.white, TextAlignmentOptions.Left);
-            title.fontStyle = FontStyles.Bold;
-            if (Theme.Display != null) title.font = Theme.Display;
-            if (!string.IsNullOrEmpty(q.Detail))
-            {
-                // At most three lines: the card itself (hover) has the rest.
-                var detail = Ui.Text(col, Icons.Symbols(q.Detail), 18, Theme.TextDim, TextAlignmentOptions.Left);
-                detail.maxVisibleLines = 3;
-                detail.overflowMode = TextOverflowModes.Ellipsis;
-            }
-            // The answers right under the words, sized to their labels: the dark one left, the gold one right.
-            var row = Ui.Rect(col, "Choices");
-            Ui.HRow(row, 14, 0, TextAnchor.MiddleLeft);
-            Ui.Size(row, -1, 58, -1, 0); // fixed height: never a share of leftover space
-            var no = Ui.Button(row, Icons.Symbols(q.No), () => session.PressCancel(), 21, "Question No");
-            var yes = Ui.Button(row, Icons.Symbols(q.Yes), () => session.PressOk(), 21, "Question Yes");
-            // Apply Forge's default before measuring the final font and any mana icons.
-            void Answer(Button button, bool primary)
-            {
-                Ui.TableAction(button, primary);
-                var label = button.GetComponentInChildren<TextMeshProUGUI>();
-                Ui.Size(button, Mathf.Clamp(label.preferredWidth + 56, 170, 300), 58, 0, 0);
-                label.enableAutoSizing = true;
-                label.fontSizeMin = 14;
-                label.fontSizeMax = 21;
-                Tooltip.Attach(button.GetComponent<Image>(), label.text);
-            }
-            Answer(no, !b.focusOk);
-            Answer(yes, b.focusOk);
-            Juice.Appear(box.gameObject, 0.92f);
+                art = (holder, scale) =>
+                {
+                    var w = CardWidget.Create(holder, about.Face(), CardHighlight.None, scale, _ => { }, _ => { });
+                    var wr = (RectTransform)w.transform;
+                    wr.anchorMin = wr.anchorMax = wr.pivot = Vector2.one * .5f;
+                    wr.anchoredPosition = Vector2.zero;
+                    Hover.Attach(w.gameObject, () => Inspect(about), () => Inspect(null));
+                };
+            var row = Stage.Question(decision, q.Title, q.Detail, q.CommanderSubject, art);
+            var no = Ui.Button(row, Icons.Symbols(q.No), () => session.PressCancel(), 22, "Question No");
+            var yes = Ui.Button(row, Icons.Symbols(q.Yes), () => session.PressOk(), 22, "Question Yes");
+            Stage.Answer(no, !b.focusOk);
+            Stage.Answer(yes, b.focusOk);
+            Juice.Appear(row.GetComponentInParent<PopupQuestionSheet>().gameObject, 0.96f);
         }
 
         /// <summary>
@@ -6272,6 +6384,7 @@ namespace MTGFabric.UI
         /// </summary>
         void ShowWaitingHand()
         {
+            OpeningHeadingSurface(.775f, .948f);
             var title = Ui.Text(decision, keptHand ? "You kept this hand" : "Your opening hand", 34, Color.white, TextAlignmentOptions.Center);
             Ui.Anchor(title.rectTransform, 0.1f, 0.84f, 0.9f, 0.94f);
             title.fontStyle = FontStyles.Bold;
@@ -6290,27 +6403,29 @@ namespace MTGFabric.UI
             }
             if (keptHand) return; // nothing left to decide
 
-            var row = Ui.Rect(decision, "Choices");
-            Ui.Anchor(row, 0.3f, 0.14f, 0.7f, 0.24f);
-            Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter);
-            void Choice(string key, string label, string name)
+            var row = OpeningHandActions.Row(decision);
+            void Choice(string key, bool keep, string name)
             {
                 bool picked = earlyChoice == key;
-                var btn = Ui.Button(row, picked ? "Locked in: " + label : label, () =>
+                var btn = Ui.Button(row, OpeningHandActions.Title(keep), () =>
                 {
                     earlyChoice = picked ? null : key; // click the locked-in one again to undo
                     Sfx.Play("click");
                     RefreshDecision();
                 }, 26, name);
-                Ui.TableAction(btn, picked);
-                Ui.Size(btn, 340);
+                OpeningHandActions.Dress(btn, keep, waiting: true, queued: picked);
             }
             // Same order as the real question: Mulligan left, Keep right.
-            Choice("mulligan", "Mulligan", "Early Mulligan");
-            Choice("keep", "Keep", "Early Keep");
-            var hint = Ui.Text(decision, earlyChoice == null ? "Decide now: it's sent as soon as it's your turn to choose."
-                : "Locked in. Click it again to change your mind.", 18, Theme.TextDim, TextAlignmentOptions.Center);
-            Ui.Anchor(hint.rectTransform, 0.1f, 0.07f, 0.9f, 0.12f);
+            Choice("mulligan", false, "Early Mulligan");
+            Choice("keep", true, "Early Keep");
+            OpeningHandActions.WaitingHint(decision, earlyChoice != null);
+        }
+
+        // Leave the open hand, lift room, coin animation and existing waiting/live action strip intact.
+        void OpeningHeadingSurface(float low, float high)
+        {
+            var plate = PopupSurface.Style(Ui.Panel(decision, "Opening heading surface", Theme.Panel, false));
+            Ui.Anchor(plate.rectTransform, .095f, low, .905f, high);
         }
 
         /// <summary>Campaign fights: the game-over screen offers only Continue (back to the run's map).</summary>
@@ -6347,6 +6462,9 @@ namespace MTGFabric.UI
             if (gameOverSeenAt < 0) gameOverSeenAt = Anim.Now;
             if (Anim.Now - gameOverSeenAt < GameOverPause) return; // Tick calls again until it's time
             gameOverPanel = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Game Over", new Color(0, 0, 0, 0.7f)).rectTransform));
+            // Passive surface under existing result text and delayed actions; never an alternate click target.
+            var resultSurface = PopupSurface.Style(Ui.Panel(gameOverPanel, "Match summary", Theme.Panel, false));
+            Ui.Anchor(resultSurface.rectTransform,.12f,.24f,.88f,.78f);
             Juice.Appear(gameOverPanel.gameObject, 0.9f);
             bool won = !over.draw && session.Me != null && over.winner == session.Me.name;
             // Team games (Campaign): my team won when every seat of the other teams lost.
@@ -6358,22 +6476,38 @@ namespace MTGFabric.UI
             title.fontStyle = FontStyles.Bold;
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 10;
-            Ui.Anchor(title.rectTransform, 0.1f, 0.5f, 0.9f, 0.75f);
+            bool commanderCaptions = UseCommanderResultCaptions(session.Hello?.gameType, Continue != null, CommanderSeats, over);
+            Ui.Anchor(title.rectTransform, 0.1f, commanderCaptions ? .57f : .5f, 0.9f, 0.75f);
             Ui.Flourishes(title, 320, 36, 0.85f);
-            if (UseCommanderResultCaptions(session.Hello?.gameType, Continue != null, CommanderSeats, over))
+            if (commanderCaptions)
             {
                 var captions = CommanderResultCaptions(over);
-                ResultLine(captions.winner, "Result winner", 0.46f, 0.5f);
-                ResultLine(captions.turns, "Result turns", 0.42f, 0.46f);
-                void ResultLine(string text, string name, float low, float high)
+                bool hasTurns = !string.IsNullOrEmpty(captions.turns);
+                if (!string.IsNullOrEmpty(captions.winner))
                 {
-                    if (string.IsNullOrEmpty(text)) return;
-                    var line = Ui.Text(gameOverPanel, text, 26, Theme.TextDim, TextAlignmentOptions.Center, name);
+                    // Room for the existing display-safe name. An unusually long one can scroll without
+                    // touching the turn count or the fixed, delayed actions.
+                    var content = Ui.ScrollList(gameOverPanel, "Result winner text", out var scroll);
+                    content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0, 0, 0, 0);
+                    Ui.Anchor(scroll.viewport, .18f, .32f, .82f, .57f);
+                    scroll.viewport.offsetMin = new Vector2(0, hasTurns ? 68 : 38);
+                    var line = ResultLine(content, captions.winner, "Result winner");
+                    line.overflowMode = TextOverflowModes.Overflow;
+                }
+                if (hasTurns)
+                {
+                    var line = ResultLine(gameOverPanel, captions.turns, "Result turns");
+                    var rt = line.rectTransform;
+                    Ui.Anchor(rt, .14f, .32f, .86f, .32f);
+                    rt.offsetMin = new Vector2(0, 34);
+                    rt.offsetMax = new Vector2(0, 66);
+                }
+                TextMeshProUGUI ResultLine(Transform parent, string text, string name)
+                {
+                    var line = Ui.Text(parent, text, 26, Theme.TextDim, TextAlignmentOptions.Center, name);
                     line.richText = false;
                     line.parseCtrlCharacters = false;
-                    line.textWrappingMode = TextWrappingModes.NoWrap;
-                    line.overflowMode = TextOverflowModes.Ellipsis;
-                    Ui.Anchor(line.rectTransform, 0.1f, low, 0.9f, high);
+                    return line;
                 }
             }
             else
@@ -6386,11 +6520,11 @@ namespace MTGFabric.UI
             row.sizeDelta = new Vector2(Continue != null ? 260 : 490, 60);
             Ui.HRow(row, 20, 0, TextAnchor.MiddleCenter, true);
             if (Continue != null)
-                Ui.Primary(Ui.Button(row, "Continue", () => Continue(), 24, "Continue")); // Campaign: back to the map
+                PopupSurface.Action(Ui.Button(row, "Continue", () => Continue(), 24, "Continue"), true); // Campaign: back to the map
             else
             {
-                Theme.Ghost(Ui.Button(row, "Menu", () => onMenu(), 24, "Game Over Menu"));
-                Ui.Primary(Ui.Button(row, "Rematch", () => onRematch(), 24, "Rematch"));
+                PopupSurface.Action(Ui.Button(row, "Menu", () => onMenu(), 24, "Game Over Menu"), false);
+                PopupSurface.Action(Ui.Button(row, "Rematch", () => onRematch(), 24, "Rematch"), true);
             }
             Juice.Appear(row.gameObject, 0.92f);
             row.gameObject.SetActive(false);

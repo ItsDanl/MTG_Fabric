@@ -51,7 +51,7 @@ namespace MTGFabric.UI
             Sfx.Play("open");
 
             // The sheet itself swallows clicks (only a click outside closes).
-            var sheet = Ui.Round(Ui.Panel(root, "Sheet", Theme.Panel));
+            var sheet = PopupSurface.Style(Ui.Panel(root, "Sheet", Theme.Panel));
             Ui.Anchor(sheet.rectTransform, 0.12f, 0.08f, 0.88f, 0.92f);
             var s = sheet.rectTransform;
 
@@ -78,7 +78,8 @@ namespace MTGFabric.UI
             if (list.GetComponent<VerticalLayoutGroup>() is VerticalLayoutGroup column) column.spacing = 12;
 
             if (compare?.Pinned is MTGFabric.Game.CardComparison.Face pin) PinnedBlock(list, pin);
-            var title = Line(list, card.name, 34, Theme.Gold);
+            var title = Line(list, card.name, 34, Theme.Text);
+            title.richText = false;
             if (Theme.Display != null) title.font = Theme.Display;
             if (!string.IsNullOrEmpty(card.typeLine)) Line(list, card.typeLine, 18, Theme.TextDim);
             if (!string.IsNullOrEmpty(card.text)) Line(list, Icons.Symbols(card.text.Trim()), 19, Theme.Text);

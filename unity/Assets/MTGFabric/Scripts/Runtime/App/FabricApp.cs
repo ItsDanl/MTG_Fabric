@@ -44,6 +44,8 @@ namespace MTGFabric.App
         MenuScreen menu;
         GameSetup lastSetup;
         JObject joinMessage;
+        CommanderDeckSleeve.LaunchLease launchSleeve;
+        float launchSleeveUntil;
         string waitingText;
 
         /// <summary>The running app (null before startup). Used by PlayMode tests and debug tools.</summary>
@@ -291,8 +293,16 @@ namespace MTGFabric.App
                     finally { if (game == hostGame) hostNetReady = true; }
                 });
             }
+            string launchDeck = CommanderDeckBackdrop.SetupSleeveFile(setup);
+            // A host with a per-deck mat but no sleeve pin still needs an exact launch snapshot.
+            bool holdMat = joinMessage != null && setup?.HostPort == 0 && setup.Friends > 0 &&
+                launchDeck != null && CommanderDeckBackdrop.Local.Read(launchDeck).HasValue;
+            launchSleeve = holdMat ? CommanderDeckSleeve.Local.PinAppearanceForLaunch(launchDeck)
+                : CommanderDeckSleeve.Local.PinForLaunch(launchDeck);
+            if (launchSleeve != null) launchSleeveUntil = Time.realtimeSinceStartup + 45;
             server = new ForgeServerProcess();
-            server.Start(settings, port, logDirectory);
+            try { server.Start(settings, port, logDirectory); }
+            catch { ReleaseLaunchSleeve(discard: true); throw; }
             Debug.Log($"[MTG Fabric] Forge server starting on port {port}. Log: {server.LogFilePath}");
         }
 
@@ -383,6 +393,8 @@ namespace MTGFabric.App
                             ShowError("The Forge rules engine could not start", server.FailureReason + "\n\n" + server.Tail);
                         return;
                     case ServerStatus.Starting:
+                        if (launchSleeve != null && Time.realtimeSinceStartup >= launchSleeveUntil)
+                            ReleaseLaunchSleeve(discard: true);
                         server.CheckStartupTimeout(settings.StartupTimeoutSeconds);
                         return;
                     case ServerStatus.Ready when !connectStarted:
@@ -396,10 +408,13 @@ namespace MTGFabric.App
                 }
             }
 
+            if (launchSleeve != null && Time.realtimeSinceStartup >= launchSleeveUntil)
+                ReleaseLaunchSleeve(discard: true);
             lobbyScreen?.Tick(session);
             if (session != null)
             {
                 session.Pump();
+                if (session.State != null) ReleaseLaunchSleeve(discard: false);
                 KeepRejoinTicket();
                 if (session.State != null && statusScreen.gameObject.activeSelf && session.FatalError == null)
                     statusScreen.gameObject.SetActive(false);
@@ -524,8 +539,19 @@ namespace MTGFabric.App
             OpenProtocolLog();
             connection = new ForgeConnection { RawLog = WriteProtocolLog };
             session = new GameSession(connection) { JoinMessage = joinMessage };
+            // Only a host-controlled Commander setup has both this saved slot and the held
+            // launch snapshot. A Campaign claim only identifies a seat, not a saved deck.
+            if (greeting == null && server != null && joinMessage != null && lastSetup?.HostPort == 0 &&
+                lastSetup.Friends > 0 && launchSleeve != null)
+            {
+                var lease = launchSleeve;
+                var launchDeck = CommanderDeckBackdrop.SetupSleeveFile(lastSetup);
+                session.VerifiedJoinAppearance = () =>
+                    launchDeck != null && ReferenceEquals(lease, launchSleeve) && Time.realtimeSinceStartup < launchSleeveUntil
+                        ? PublicCosmeticSelection.Read(launchDeck, lease.Revision) : null;
+            }
             if (greeting == null && lastSetup?.mode == "Commander")
-                CommanderDeckBackdrop.Local.BindLocal(session, lastSetup);
+                CommanderDeckBackdrop.Local.BindLocal(session, lastSetup, launchSleeve?.Revision);
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
             table = new TableScreen(canvas.transform, session, ShowMenu, () => StartGame(lastSetup));
             autopilot = Showcase.Enabled ? new Autopilot(session) : null;
@@ -590,9 +616,12 @@ namespace MTGFabric.App
             if (table == null) return;
             // Hold Alt: show every stack object's target arrows (normally only the next to resolve, or the hovered one).
             table.RevealArrows(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt));
-            if (EscapeMenu.HasKeyboard) return; // the Esc menu / online help is open (or closed by this frame's Esc)
+            if (EscapeMenu.HasKeyboard) { table.ResetPopupKeyboard(); return; } // also the Esc frame after closing
             if (Input.GetKeyDown(KeyCode.F2)) table.ToggleDevTools(); // works while typing in its search box too
-            if (PrintingPicker.IsOpen || CardDetails.IsOpen) return; // they handle Esc themselves
+            if (PrintingPicker.IsOpen || CardDetails.IsOpen) { table.ResetPopupKeyboard(); return; }
+            // Same dispatch point for local Standard and normal tables. A modal Submit may destroy its own
+            // controls synchronously; never fall through to the match's Enter/Space binding on that frame.
+            if (table.HandlePopupKeyboard()) return;
             if (table.RequestOpen) return;
             if (Ui.Typing()) return;
             // Settings or the auto-pass page is open: Enter or Space there (say, just after Enter left its search box,
@@ -713,6 +742,7 @@ namespace MTGFabric.App
 
         void ShowError(string title, string details)
         {
+            ReleaseLaunchSleeve(discard: true);
             Debug.LogError("[MTG Fabric] " + title + ": " + details);
             statusScreen.gameObject.SetActive(true);
             statusScreen.SetAsLastSibling();
@@ -1217,8 +1247,17 @@ namespace MTGFabric.App
             b.transform.SetAsFirstSibling();
         }
 
+        void ReleaseLaunchSleeve(bool discard)
+        {
+            if (launchSleeve == null) return;
+            launchSleeve.Dispose();
+            launchSleeve = null;
+            if (discard) session?.DiscardUnconfirmedLaunchSleeve();
+        }
+
         void CleanUp()
         {
+            ReleaseLaunchSleeve(discard: true);
             if (connection?.IsLocalStandard == true)
             {
                 connection.Dispose();

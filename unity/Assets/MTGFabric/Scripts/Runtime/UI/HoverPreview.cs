@@ -38,7 +38,7 @@ namespace MTGFabric.UI
         bool sideRight;
         int cardId = int.MinValue;
         string cardName;
-        bool inHand, atPointer, besideRow;
+        bool inHand, atPointer, besideRow, followSourceVisibility;
         RectTransform backHolder;
         RawImage backImage;
         TextMeshProUGUI backText;
@@ -123,21 +123,29 @@ namespace MTGFabric.UI
         {
             // A card already on screen about as big as the preview (the opening hand, a large pick) needs no copy:
             // the preview would only repeat it.
-            if (near != null && ScreenHeight(near) >= Screen.height * (hand ? HandHeightOfScreen : HeightOfScreen) * 0.7f)
-            {
-                Hide();
-                return;
-            }
+            if (near == null) { Hide(); return; }
+            Rect face = PreviewSourceBounds(near), visible = CardHoverFit.VisibleWindow(near);
+            if (!HasVisibleSource(near, face, visible) ||
+                (face.height >= Screen.height * (hand ? HandHeightOfScreen : HeightOfScreen) * .7f
+                && CardHoverFit.ContainsFace(visible, face))) { Hide(); return; }
             ShowCore(card, near, liveInfo, hand);
+            followSourceVisibility = true;
         }
 
-        static readonly Vector3[] corners = new Vector3[4];
+        static Rect PreviewSourceBounds(RectTransform source) =>
+            source.TryGetComponent<CardWidget>(out var w) && w.Turn != null
+                ? CardHoverFit.FaceBounds(w.Turn, w.CardHeight) : CardHoverFit.WorldBounds(source);
 
-        static float ScreenHeight(RectTransform rt)
+        // A panned-away or paged-away card is not an invitation to show its previous preview.
+        static bool HasVisibleSource(RectTransform source, Rect face, Rect visible)
         {
-            rt.GetWorldCorners(corners); // screen-space overlay canvas: world units are pixels
-            return corners[1].y - corners[0].y;
+            Rect intersection = CardHoverFit.Intersection(visible, face);
+            if (intersection.width <= 0 || intersection.height <= 0) return false;
+            for (var p = (Transform)source; p != null; p = p.parent)
+                if (p.TryGetComponent<CanvasGroup>(out var g) && g.isActiveAndEnabled && g.alpha <= 0) return false;
+            return true;
         }
+
 
         RectTransform faceHolder;
         /// <summary>Only the text column, right beside a card that is already big on screen (an encounter card).</summary>
@@ -150,6 +158,7 @@ namespace MTGFabric.UI
         public void ShowDetails(CardState info, RectTransform near)
         {
             if (info == null || near == null || HandCard.Held) { Hide(); return; }
+            followSourceVisibility = false;
             atPointer = besideRow = inHand = false;
             anchor = near;
             Fill(info, null);
@@ -171,6 +180,7 @@ namespace MTGFabric.UI
         /// </summary>
         public void ShowCustom(CardState info, System.Action<RectTransform, float> buildFace, RectTransform near)
         {
+            followSourceVisibility = false;
             if (info == null || near == null || buildFace == null || HandCard.Held) { Hide(); return; }
             atPointer = false;
             besideRow = false;
@@ -201,6 +211,7 @@ namespace MTGFabric.UI
 
         void ShowCore(CardState card, RectTransform near, string liveInfo, bool hand)
         {
+            followSourceVisibility = false;
             // A face-down card I may look at (my morph, a card exiled face down for me): preview what it really is.
             if (card != null && card.faceDown && card.peek && card.back != null)
             {
@@ -303,6 +314,18 @@ namespace MTGFabric.UI
         void Update()
         {
             if (anchor == null || !anchor.gameObject.activeInHierarchy || HandCard.Held) { Hide(); return; }
+            if (followSourceVisibility)
+            {
+                if (!HasVisibleSource(anchor, PreviewSourceBounds(anchor), CardHoverFit.VisibleWindow(anchor)))
+                { Hide(); return; }
+                if (anchor.TryGetComponent<CardWidget>(out var widget))
+                {
+                    var current = widget.Card;
+                    if (current != null && current.faceDown) current = current.peek ? current.back : null;
+                    if (current == null || current.faceDown || current.id != cardId || current.name != cardName)
+                    { Hide(); return; } // a pooled cell changed or the identity is no longer visible
+                }
+            }
             if (hideAt > 0 && Anim.Now >= hideAt) { Hide(); return; }
             if (showAt < 0 || Anim.Now < showAt) return;
             if (group.alpha < 1) { group.alpha = 1; panel.SetAsLastSibling(); }
@@ -333,6 +356,9 @@ namespace MTGFabric.UI
                 half = anchor.rect.width * anchor.lossyScale.x / layer.lossyScale.x / 2 + Gap;
             }
 
+            // The layer is the actual table/letterbox, not necessarily the whole screen.
+            var view = layer.rect;
+            var window = Rect.MinMaxRect(view.xMin + 8, view.yMin + 8, view.xMax - 8, view.yMax - 8);
             Vector2 centre;
             bool textRight;
             if (detailsOnly)
@@ -343,13 +369,13 @@ namespace MTGFabric.UI
                 w = anchor.rect.width * kx;
                 h = anchor.rect.height * ky;
                 panel.sizeDelta = new Vector2(w, h);
-                textRight = at.x + w / 2 + Gap + SideWidth < layer.rect.xMax - 8;
+                float leftRoom = at.x - w / 2 - Gap - window.xMin;
+                float rightRoom = window.xMax - at.x - w / 2 - Gap;
+                textRight = rightRoom >= SideWidth || rightRoom >= leftRoom;
                 panel.anchoredPosition = at;
-                side.anchorMin = side.anchorMax = new Vector2(textRight ? 1 : 0, 1);
-                side.pivot = new Vector2(textRight ? 0 : 1, 1);
-                side.sizeDelta = new Vector2(SideWidth, side.sizeDelta.y);
-                float drop = (layer.rect.yMin + 8) - (at.y + h / 2 - side.rect.height);
-                side.anchoredPosition = new Vector2(textRight ? Gap : -Gap, Mathf.Max(0, drop));
+                PlaceColumn(window, at, w, h, textRight,
+                    Mathf.Clamp01(Mathf.Min(window.height / Mathf.Max(1, side.rect.height),
+                        Mathf.Max(leftRoom, rightRoom) / SideWidth)));
                 return;
             }
             if (inHand)
@@ -367,22 +393,26 @@ namespace MTGFabric.UI
                 centre = new Vector2(at.x + (right ? half + w / 2 : -half - w / 2), at.y);
                 textRight = right;
             }
-            centre.x = Mathf.Clamp(centre.x, layer.rect.xMin + w / 2 + 8, layer.rect.xMax - w / 2 - 8);
-            centre.y = Mathf.Clamp(centre.y, layer.rect.yMin + h / 2 + 8, layer.rect.yMax - h / 2 - 8);
-            // The card under it can move (the board re-arranges as things happen): glide after it, don't jump.
-            panel.anchoredPosition = placed
-                ? Vector2.Lerp(panel.anchoredPosition, centre, 1f - Mathf.Exp(-16f * Anim.Dt))
-                : centre;
+            var card = new Vector2(w, h);
+            float scale = CardHoverFit.ColumnScale(window, card, new Vector2(SideWidth, side.rect.height), Gap);
+            // Clamp the actual eased pose, not just its target: resizing or moving the anchor must never leave
+            // the image or its companion hanging off a newly smaller screen during the glide.
+            if (placed) centre = Vector2.Lerp(panel.anchoredPosition, centre, 1f - Mathf.Exp(-16f * Anim.Dt));
+            centre = CardHoverFit.Place(window, centre, card, SideWidth * scale, Gap, textRight, out textRight);
+            panel.anchoredPosition = centre;
             placed = true;
+            PlaceColumn(window, centre, w, h, textRight, scale);
+        }
 
-            // The text column beside the image, on the open side, top-aligned with the card.
-            side.anchorMin = side.anchorMax = new Vector2(textRight ? 1 : 0, 1);
-            side.pivot = new Vector2(textRight ? 0 : 1, 1);
+        void PlaceColumn(Rect window, Vector2 centre, float w, float h, bool right, float scale)
+        {
+            side.anchorMin = side.anchorMax = new Vector2(right ? 1 : 0, 1);
+            side.pivot = new Vector2(right ? 0 : 1, 1);
             side.sizeDelta = new Vector2(SideWidth, side.sizeDelta.y);
-            // Top-aligned with the card, but slid up if it would run off the bottom of the screen (a tall column:
-            // other side's picture + rules text + keywords, next to a card near the bottom edge).
-            float overflow = (layer.rect.yMin + 8) - (centre.y + h / 2 - side.rect.height);
-            side.anchoredPosition = new Vector2(textRight ? Gap : -Gap, Mathf.Max(0, overflow));
+            side.localScale = Vector3.one * scale;
+            float top = centre.y + h / 2;
+            float clamped = Mathf.Clamp(top, window.yMin + side.rect.height * scale, window.yMax);
+            side.anchoredPosition = new Vector2(right ? Gap : -Gap, clamped - top);
         }
     }
 }

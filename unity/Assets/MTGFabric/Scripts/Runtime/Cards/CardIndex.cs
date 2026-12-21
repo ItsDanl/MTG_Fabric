@@ -86,7 +86,8 @@ namespace MTGFabric.Cards
         public IndexCard Find(string name) =>
             string.IsNullOrEmpty(name) ? null
             : byName.TryGetValue(name, out var c) ? c
-            : byName.TryGetValue(CardData.Front(name), out c) ? c : null;
+            : byName.TryGetValue(CardData.Front(name), out c) ? c
+            : KnownCardSpelling.TryGet(name, out var spelling) && byName.TryGetValue(spelling, out c) ? c : null;
 
         public bool IsLegal(IndexCard card, string format)
         {

@@ -182,6 +182,7 @@ namespace MTGFabric.Tests
                 var menu = Field<MenuScreen>(app, "menu");
                 var menuRoot = Field<RectTransform>(menu, "root").gameObject;
                 ClickQaButton(QaButton(menuRoot, "Nav Play"));
+                ClickQaButton(QaButton(menuRoot, "Audience Single Player"));
                 ClickQaButton(QaButton(menuRoot, "Open Standard vs AI"));
                 var page = menuRoot.GetComponentsInChildren<RectTransform>()
                     .Single(t => t.name == "Standard vs AI page").gameObject;

@@ -106,10 +106,45 @@ namespace MTGFabric.Tests
 
             FabricApp.Instance.ShowMenu();
             Click("Nav Play");
-            Click("Button ONLINE");
+            Assert.IsNull(GameObject.Find("Nav Campaign"), "Campaign is a mode, not a competing top-level page");
+            Assert.IsNotNull(GameObject.Find("Audience Single Player"), "Play shows a full Single Player choice");
+            Assert.IsNotNull(GameObject.Find("Audience Multiplayer"), "Play shows a full Multiplayer choice");
+            Assert.IsNull(GameObject.Find("Mode Commander"), "choosing an audience comes first");
+            Click("Audience Multiplayer");
+            AssertCommonModes();
+            Assert.IsNull(GameObject.Find("Open Standard vs AI"), "Standard is local only");
+            Assert.IsNull(GameObject.Find("Mode Test Table"), "Test Table is local only");
+            Click("Mode Commander");
+            AssertSetupFocus("Online friend seats");
             yield return new WaitForSecondsRealtime(0.5f);
-            Assert.IsTrue(GameObject.Find("Join game") != null, "the online page opens");
+            Assert.IsNotNull(GameObject.Find("Join game"), "Commander can still join a friend");
             yield return Shot("m4-join");
+            Assert.IsNull(GameObject.Find("Start game"), "Multiplayer does not show local AI setup");
+            Click("Back to modes");
+            AssertSelected("Mode Commander");
+            Click("Mode Eldrazi Overlord");
+            AssertSetupFocus("Online friend seats");
+            Assert.IsNotNull(GameObject.Find("Host game"), "Multiplayer still offers Overlord hosting");
+            Assert.IsNotNull(GameObject.Find("Join game"), "Multiplayer still offers Overlord joining");
+            Assert.IsNull(GameObject.Find("Start Overlord"), "Multiplayer does not show solo boss setup");
+            Click("Back to modes");
+            AssertSelected("Mode Eldrazi Overlord");
+            Click("Back to Play");
+            AssertSelected("Audience Multiplayer");
+            Click("Audience Single Player");
+            AssertCommonModes();
+            Click("Mode Commander");
+            AssertSetupFocus("Commander opponent count");
+            Assert.IsNotNull(GameObject.Find("Start game"), "Single Player retains Commander vs AI");
+            Assert.IsNull(GameObject.Find("Join game"), "Single Player does not show a Join control");
+            Click("Back to modes");
+            Click("Mode Eldrazi Overlord");
+            AssertSetupFocus("Overlord difficulty");
+            Assert.IsNotNull(GameObject.Find("Start Overlord"), "Single Player retains Overlord with optional AI allies");
+            Assert.IsNull(GameObject.Find("Host game"), "Single Player does not show a Host control");
+            Click("Back to modes");
+            Click("Back to Play");
+            AssertSelected("Audience Single Player");
 
             FabricApp.Instance.ShowMenu();
             var settings = GameObject.Find("Nav Settings");
@@ -119,10 +154,36 @@ namespace MTGFabric.Tests
                 yield return new WaitForSecondsRealtime(0.5f);
                 yield return Shot("m5-settings");
             }
-            Click("Nav Campaign");
+            Click("Nav Play");
+            Click("Audience Multiplayer");
+            Click("Mode Campaign");
+            Assert.IsNotNull(GameObject.Find("New run"), "Multiplayer Campaign opens adventure setup");
+            Assert.IsNotNull(GameObject.Find("Join run"), "friends can still join a Campaign");
             yield return Shot("m6-campaign");
-            Click("Nav Play"); // leave the menu as other tests expect it
-            Click("Button VS AI");
+            Click("Back to modes");
+            Click("Back to Play"); // leave the menu at the top-level audience selector
+        }
+
+        static void AssertCommonModes()
+        {
+            foreach (string mode in new[] { "Mode Commander", "Mode Eldrazi Overlord", "Mode Campaign" })
+                Assert.IsNotNull(GameObject.Find(mode), mode + " is discoverable for the chosen audience");
+        }
+
+        static void AssertSetupFocus(string row)
+        {
+            var focused = UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;
+            Assert.IsNotNull(focused, "Setup should focus a control");
+            Assert.That(focused.transform.parent.name, Is.EqualTo(row), "focus the relevant setup chip, not Start or Back");
+            Assert.IsTrue(focused.GetComponent<Button>().IsInteractable());
+        }
+
+        static void AssertSelected(string name)
+        {
+            var expected = GameObject.Find(name);
+            Assert.IsNotNull(expected, "Back reveals " + name);
+            Assert.That(UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject,
+                Is.SameAs(expected), "Back restores " + name);
         }
 
         static void Click(string name)

@@ -98,7 +98,7 @@ namespace MTGFabric.UI
         /// </summary>
         /// <paramref name="delay"/>: a new arrow waits this long before growing out (e.g. until the spell has
         /// arrived in the spotlight, so cause comes before effect).
-        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false, float delay = 0, string id = null, Vector2 headShift = default)
+        public void Draw(RectTransform from, RectTransform to, Color color, float bend = 0.16f, bool flow = false, float delay = 0, string id = null, Vector2 headShift = default, bool portrait = false, bool dashed = false)
         {
             if (from == null || to == null) return;
             // By what it means (attacker > defender) when the caller says so: widgets can be rebuilt between states.
@@ -107,7 +107,7 @@ namespace MTGFabric.UI
             if (!born.TryGetValue(key, out float t)) { born[key] = t = Anim.Now + delay; lastDrawn[key] = Anim.Now; }
             pendingBorn = t;
             pendingShift = headShift;
-            Draw(from, to, color, layer, key, bend, flow);
+            Draw(from, to, color, layer, key, bend, flow, portrait, dashed);
             pendingBorn = -1;
             pendingShift = Vector2.zero;
         }
@@ -135,25 +135,43 @@ namespace MTGFabric.UI
             return pill.rectTransform;
         }
 
-        void Draw(RectTransform from, RectTransform to, Color color, RectTransform layer, string key, float bend = 0.16f, bool flow = false)
+        void Draw(RectTransform from, RectTransform to, Color color, RectTransform layer, string key, float bend = 0.16f, bool flow = false, bool portrait = false, bool dashed = false)
         {
             if (from == null || to == null) return;
             Vector2 a = layer.InverseTransformPoint(from.TransformPoint(from.rect.center));
             Vector2 b = layer.InverseTransformPoint(to.TransformPoint(to.rect.center));
             if ((b - a).magnitude < 30) return;
-            // Several arrows at one target (attackers at a player) land side by side, so they can be counted.
-            // (sideways to the arrow, so they spread across the target however the arrows come in)
-            if (pendingShift.x != 0) { var d = (b - a).normalized; b += new Vector2(-d.y, d.x) * pendingShift.x; }
-            // Stop at the target's edge, not its middle: the head never covers what it points at (a life total,
-            // the card's art). Pointer targets (dragging) have no size and keep their point.
-            float k = to.lossyScale.x / Mathf.Max(0.0001f, layer.lossyScale.x);
-            float radius = Mathf.Min(to.rect.width, to.rect.height) * 0.5f * k;
-            // The head lands on the target itself (just inside its edge), so it is never ambiguous which card is meant.
-            if (radius > 1 && (b - a).magnitude > radius + 40) b -= (b - a).normalized * (radius * 0.45f);
-            // A wide faint pass for the glow, then the ribbon itself (with a big head).
+            // Work in the target's own axes so tapped cards, scaled UI and portrait rings land on
+            // their real visible edge. Zero-area pointer anchors are intentionally unchanged.
+            if (useOrreryTracers && to.rect.width > 1 && to.rect.height > 1)
+            {
+                var d = (b - a).normalized;
+                Vector2 shifted = b + new Vector2(-d.y, d.x) * pendingShift.x;
+                Vector2 center = to.rect.center;
+                Vector2 source = (Vector2)to.InverseTransformPoint(layer.TransformPoint(a)) - center;
+                Vector2 fan = (Vector2)to.InverseTransformPoint(layer.TransformPoint(shifted)) - center;
+                var land = OrreryTracer.Landing(source, to.rect.size * 0.5f, fan, portrait, out var inner);
+                b = layer.InverseTransformPoint(to.TransformPoint(center + land));
+                Vector2 aim = layer.InverseTransformPoint(to.TransformPoint(center + inner));
+                a = OrreryTracer.MarkerStart(a, b, aim);
+            }
+            else
+            {
+                // Several arrows at one target (attackers at a player) land side by side, so they can be counted.
+                // (sideways to the arrow, so they spread across the target however the arrows come in)
+                if (pendingShift.x != 0) { var d = (b - a).normalized; b += new Vector2(-d.y, d.x) * pendingShift.x; }
+                // Stop at the target's edge, not its middle: the head never covers what it points at (a life total,
+                // the card's art). Pointer targets (dragging) have no size and keep their point.
+                float k = to.lossyScale.x / Mathf.Max(0.0001f, layer.lossyScale.x);
+                float radius = Mathf.Min(to.rect.width, to.rect.height) * 0.5f * k;
+                // The head lands on the target itself (just inside its edge), so it is never ambiguous which card is meant.
+                if (radius > 1 && (b - a).magnitude > radius + 40) b -= (b - a).normalized * (radius * 0.45f);
+            }
+            // The tracer has a narrow dark underlay for separation; legacy modes keep their existing glow.
             ribbons.TryGetValue(key, out var previous);
             var glow = Ribbon(previous.glow, layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), 18, 46, bend, false);
             var line = Ribbon(previous.line, layer, a, b, color, 6, 18, bend, flow);
+            glow.Dashed = line.Dashed = dashed;
             Paint(glow, line);
             ribbons[key] = (glow, line);
             glow.Born = line.Born = pendingBorn;
@@ -183,6 +201,7 @@ namespace MTGFabric.UI
     {
         internal enum TracerPass { Off, Halo, Core }
         internal TracerPass Tracer;
+        internal bool Dashed;
         Vector2 from, to;
         float startWidth, endWidth, phase;
         /// <summary>How far the curve bows, as a share of its length (sign = side).</summary>
@@ -216,7 +235,7 @@ namespace MTGFabric.UI
             if (grown <= 0.01f) return;
             if (Tracer != TracerPass.Off)
             {
-                OrreryTracer.Append(vh, from, Vector2.Lerp(from, to, grown), Bend, color, Tracer == TracerPass.Halo, Flow, phase);
+                OrreryTracer.Append(vh, from, Vector2.Lerp(from, to, grown), Bend, color, Tracer == TracerPass.Halo, Flow, phase, Dashed);
                 return;
             }
             Vector2 fullTo = to;
@@ -271,39 +290,85 @@ namespace MTGFabric.UI
     /// </summary>
     public static class OrreryTracer
     {
+        // Coordinates relative to the target centre. Compress fan offsets smoothly instead of piling
+        // outer attackers onto one clamped point. The inset keeps the tip touching, not hovering short.
+        public static Vector2 Landing(Vector2 source, Vector2 half, Vector2 fan, bool portrait) =>
+            Landing(source, half, fan, portrait, out _);
+
+        public static Vector2 Landing(Vector2 source, Vector2 half, Vector2 fan, bool portrait, out Vector2 inner)
+        {
+            inner = Vector2.zero;
+            if (half.x <= 0 || half.y <= 0) return Vector2.zero;
+            var p = new Vector2(source.x / half.x, source.y / half.y);
+            if (p.sqrMagnitude < 0.000001f) return Vector2.zero;
+            var f = new Vector2(fan.x / half.x, fan.y / half.y);
+            // Keep the fan interior to the source even when the widgets overlap. Rays from a
+            // just-inside source therefore pick the same side as from a just-outside source.
+            float reach = portrait ? p.magnitude : Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y));
+            var limit = Mathf.Min(0.84f, reach * 0.78f);
+            f /= 1f + f.magnitude / limit;
+            inner = Vector2.Scale(f, half);
+            var v = p - f;
+            float t;
+            if (portrait)
+            {
+                float vv = Vector2.Dot(v, v), fv = Vector2.Dot(f, v);
+                t = (1f - f.sqrMagnitude) / (Mathf.Sqrt(fv * fv + vv * (1f - f.sqrMagnitude)) + fv);
+            }
+            else
+            {
+                float tx = Mathf.Abs(v.x) < 0.00001f ? float.PositiveInfinity : ((v.x > 0 ? 1f : -1f) - f.x) / v.x;
+                float ty = Mathf.Abs(v.y) < 0.00001f ? float.PositiveInfinity : ((v.y > 0 ? 1f : -1f) - f.y) / v.y;
+                t = Mathf.Min(tx, ty);
+            }
+            return Vector2.Scale(f + v * (0.975f * t), half);
+        }
+
+        // A very close or overlapping attacker still has a short, inbound indicator. Never
+        // extend more than this outside the rim; the endpoint and target identity cannot change.
+        public static Vector2 MarkerStart(Vector2 source, Vector2 rim, Vector2 inner)
+        {
+            const float minimumRun = 24f;
+            Vector2 outward = (rim - inner).normalized;
+            if (outward.sqrMagnitude == 0f || Vector2.Dot(source - rim, outward) >= minimumRun) return source;
+            return rim + outward * minimumRun;
+        }
+
         public static void Append(VertexHelper mesh, Vector2 from, Vector2 to, float bend,
-            Color color, bool halo, bool flow, float phase)
+            Color color, bool halo, bool flow, float phase, bool dashed = false)
         {
             Vector2 d = to - from;
             float length = d.magnitude;
             if (length < 1f) return;
             // Equivalent quadratic Bezier to the regular ribbon, with a common shoulder for both layers.
             Vector2 bow = new Vector2(-d.y, d.x) * (2f * bend);
-            float head = Mathf.Min(36f, length * 0.35f);
+            float head = Mathf.Min(19f, length * 0.32f);
             float end = 1f - head / length;
             Vector2 neck = from + d * end + bow * (end * (1f - end));
             Vector2 dir = (to - neck).normalized;
             Vector2 across = Vector2.zero;
-            float scale = Mathf.Min(1f, length / 72f); // avoid oversized fins during a short drag or growth
-            const int segments = 28;
-            for (int i = 0; i <= segments; i++)
+            float scale = Mathf.Min(1f, length / 24f);
+            float shaftLength = length * end;
+            void Slice(float x, bool connect)
             {
-                float k = i / (float)segments, t = end * k;
+                float k = x / shaftLength, t = end * k;
                 Vector2 p = from + d * t + bow * (t * (1f - t));
                 Vector2 tangent = (d + bow * (1f - 2f * t)).normalized;
-                // Keep the last cross-section tangent to the curve, even on a very short, steep bend.
                 across = new Vector2(-tangent.y, tangent.x);
-                float half = Mathf.Lerp(3f, 6.5f, k) * scale * (halo ? 2.6f : 1f);
-                var c = color;
-                c.a *= Mathf.Lerp(0.25f, 1f, Mathf.SmoothStep(0, 1, k));
-                if (flow) c.a *= 0.62f + 0.38f * (0.5f + 0.5f * Mathf.Sin((k * 5f - phase) * Mathf.PI * 2));
+                // Narrow the first few units to avoid a hard start cap. Add a dark, soft lip
+                // so the semantic color holds its own against pale cards and beveled surfaces.
+                float taper = Mathf.Lerp(0.18f, 1f, Mathf.SmoothStep(0, 1, Mathf.Clamp01(x / 8f)));
+                float half = (Mathf.Lerp(2.25f, 2.7f, k) + (halo ? 2.35f : 0f)) * scale * taper;
+                var c = halo ? new Color(0.034f, 0.038f, 0.049f, Mathf.Clamp01(color.a * 3.7f)) : color;
+                c.a *= Mathf.Lerp(0.79f, 1f, Mathf.SmoothStep(0, 1, k));
+                if (flow) c.a *= 0.9f + 0.1f * (0.5f + 0.5f * Mathf.Sin((k * 2.25f - phase) * Mathf.PI * 2));
                 var edge = c;
-                edge.a *= halo ? 0f : 0.76f;
+                edge.a *= halo ? 0f : 0.92f;
                 int v = mesh.currentVertCount;
                 mesh.AddVert(p + across * half, edge, Vector2.zero);
                 mesh.AddVert(p, c, Vector2.zero);
                 mesh.AddVert(p - across * half, edge, Vector2.zero);
-                if (i == 0) continue;
+                if (!connect) return;
                 for (int j = v; j < v + 2; j++)
                 {
                     mesh.AddTriangle(j - 3, j - 2, j);
@@ -311,13 +376,36 @@ namespace MTGFabric.UI
                 }
             }
 
+            // Spell targeting uses a broken stem as a second cue besides its rose tint. Draw
+            // matched solid caps at both ends, and leave compact near-rim markers unbroken.
+            if (dashed && shaftLength >= 88f)
+            {
+                const float step = 36f;
+                int count = Mathf.Clamp(Mathf.FloorToInt((shaftLength - 20f) / step), 1, 57);
+                for (int i = 0; i < count; i++)
+                {
+                    float a = i * step, b = a + step * 0.69f;
+                    Slice(a, false); Slice((a + b) * 0.5f, true); Slice(b, true);
+                }
+                Slice(count * step, false); Slice(shaftLength - 8f, true); Slice(shaftLength, true);
+            }
+            else
+            {
+                const int segments = 28;
+                // Sample the short taper independently; it would be undersampled on a long line.
+                float start = Mathf.Min(8f, shaftLength * 0.35f);
+                Slice(0, false); Slice(start * 0.5f, true);
+                for (int i = 0; i <= segments; i++)
+                    Slice(Mathf.Lerp(start, shaftLength, i / (float)segments), true);
+            }
+
             // Reuse the three vertices at the neck. Only the very tip catches an ivory glint.
             int h = mesh.currentVertCount;
-            Vector2 swept = neck - dir * (head * 0.2f);
-            float wing = Mathf.Min(20f, head * 0.58f) * (halo ? 1.45f : 1f);
+            Vector2 swept = neck - dir * (head * 0.14f);
+            float wing = Mathf.Min(8.8f, head * 0.47f) * (halo ? 1.21f : 1f);
             var rim = color;
             if (halo) rim.a = 0;
-            var tip = halo ? color : Color.Lerp(color, new Color(1f, 0.95f, 0.83f, color.a), 0.28f);
+            var tip = halo ? new Color(0.045f, 0.049f, 0.060f, color.a) : Color.Lerp(color, new Color(1f, 0.95f, 0.83f, color.a), 0.16f);
             mesh.AddVert(swept + across * wing, rim, Vector2.zero);
             mesh.AddVert(swept - across * wing, rim, Vector2.zero);
             mesh.AddVert(to, tip, Vector2.zero);

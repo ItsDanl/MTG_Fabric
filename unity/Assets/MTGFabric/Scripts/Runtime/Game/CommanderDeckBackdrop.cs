@@ -23,13 +23,18 @@ namespace MTGFabric.Game
         readonly string folder;
         readonly Func<string, string> read;
         readonly Action<string, string> write;
+        readonly Func<string, string> readSleeve;
+        readonly Func<string, FileRevision, string> readVerifiedSleeve;
 
         // A null write removes just this versioned per-deck key. Tests inject a memory store.
-        public CommanderDeckBackdrop(string folder, Func<string, string> read, Action<string, string> write)
+        public CommanderDeckBackdrop(string folder, Func<string, string> read, Action<string, string> write,
+            Func<string, string> readSleeve = null, Func<string, FileRevision, string> readVerifiedSleeve = null)
         {
             this.folder = folder;
             this.read = read ?? throw new ArgumentNullException(nameof(read));
             this.write = write ?? throw new ArgumentNullException(nameof(write));
+            this.readSleeve = readSleeve;
+            this.readVerifiedSleeve = readVerifiedSleeve;
         }
 
         internal static CommanderDeckBackdrop Local => new CommanderDeckBackdrop(DeckLibrary.UserFolder,
@@ -39,7 +44,7 @@ namespace MTGFabric.Game
                 else if (PlayerPrefs.HasKey(key)) PlayerPrefs.DeleteKey(key);
                 else return;
                 PlayerPrefs.Save();
-            });
+            }, readVerifiedSleeve: (file, revision) => CommanderDeckSleeve.Local.Read(file, revision));
 
         internal static Mat? Parse(string id) => id switch
         {
@@ -94,29 +99,45 @@ namespace MTGFabric.Game
             public string Name { get; }
             public string Text { get; }
 
-            FileRevision(string name, string text, byte[] digest)
+            internal string SleeveIdentity { get; }
+
+            FileRevision(string name, string text, byte[] digest, string sleeveIdentity)
             {
                 Name = name;
                 Text = text;
                 this.digest = digest;
+                SleeveIdentity = sleeveIdentity;
             }
 
             public static FileRevision Read(string file)
             {
-                var bytes = File.ReadAllBytes(file);
-                using var stream = new MemoryStream(bytes, writable: false);
-                using var input = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+                return Read(file, stream);
+            }
+
+            internal static FileRevision Read(string file, FileStream stream)
+            {
+                stream.Position = 0;
+                string id = CommanderDeckSleeve.Identity(stream);
                 using var sha = SHA256.Create();
-                return new FileRevision(Path.GetFileNameWithoutExtension(file), input.ReadToEnd(), sha.ComputeHash(bytes));
+                byte[] digest = sha.ComputeHash(stream);
+                stream.Position = 0;
+                using var input = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true,
+                    bufferSize: 1024, leaveOpen: true);
+                return new FileRevision(Path.GetFileNameWithoutExtension(file), input.ReadToEnd(), digest, id);
             }
 
             public bool SameBytes(FileRevision other) => other != null && digest.SequenceEqual(other.digest);
+            internal bool SamePhysicalRevision(FileRevision other) =>
+                SleeveIdentity != null && SleeveIdentity == other?.SleeveIdentity && SameBytes(other);
+            internal bool MatchesFile(FileStream stream) =>
+                (SleeveIdentity == null || SleeveIdentity == CommanderDeckSleeve.Identity(stream)) && Matches(stream);
 
             public bool ReuseEditor(FileRevision next, string path, string nextPath, string baseline, string edited,
                 out string restoredName)
             {
                 bool reuse = next != null && nextPath != null && string.Equals(path, nextPath, StringComparison.Ordinal) &&
-                    SameBytes(next) && string.Equals(baseline, edited, StringComparison.Ordinal);
+                    SleeveIdentity == next.SleeveIdentity && SameBytes(next) && string.Equals(baseline, edited, StringComparison.Ordinal);
                 restoredName = reuse ? next.Name : null; // never carry an abandoned text-box rename on reopen
                 return reuse;
             }
@@ -132,7 +153,7 @@ namespace MTGFabric.Game
                 try
                 {
                     using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    return Matches(stream);
+                    return MatchesFile(stream);
                 }
                 catch (Exception error) when (Unreadable(error)) { return false; }
             }
@@ -256,17 +277,29 @@ namespace MTGFabric.Game
 
         // Only the first human's own file in an ordinary local setup is known here.
         // For online hosts, remember this opaque slot only until their first submission.
-        public void BindLocal(GameSession session, GameSetup setup)
+        internal static string SetupSleeveFile(GameSetup setup) =>
+            setup?.mode == "Commander" && !setup.dev && setup.HostPort == 0 &&
+            setup.seats?.Count >= 3 && setup.seats[0]?.human == true ? setup.seats[0].deck : null;
+
+        public void BindLocal(GameSession session, GameSetup setup, FileRevision launchRevision = null)
         {
             if (session == null) return;
-            session.LocalDeckBackdrop = null;
+            session.ClearLocalLobbyBackdrop();
             session.LocalHostDeckSlot = null;
-            if (setup?.mode != "Commander" || setup.dev || setup.HostPort != 0 ||
-                setup.seats == null || setup.seats.Count < 3 || setup.seats[0]?.human != true) return;
+            session.LocalHostSleeveRevision = null;
+            string file = SetupSleeveFile(setup);
+            if (file == null) return;
             if (setup.seats.Skip(1).All(s => s?.human == false))
-                session.LocalDeckBackdrop = Read(setup.seats[0].deck);
+            {
+                session.LocalDeckBackdrop = Read(file);
+                var sleeve = readVerifiedSleeve != null ? readVerifiedSleeve(file, launchRevision) : readSleeve?.Invoke(file);
+                session.BindDeckSleeve(sleeve, 1, launchDependent: true);
+            }
             else if (setup.seats.Skip(1).Any(s => s?.human == true && s.deck == null))
-                session.LocalHostDeckSlot = Key(setup.seats[0].deck);
+            {
+                session.LocalHostDeckSlot = Key(file);
+                session.LocalHostSleeveRevision = launchRevision;
+            }
         }
 
         internal bool TakeInitialHostSlot(GameSession session, string file)
@@ -280,7 +313,15 @@ namespace MTGFabric.Game
         internal void BindLobby(GameSession session, LobbyMessage lobby, string file, string name, bool sent,
             double queuedAt, bool sameHostSlot)
         {
-            session?.QueueLocalLobbyBackdrop(lobby, name, sent ? Read(file) : null, sent, queuedAt, sameHostSlot);
+            session?.QueueLocalLobbyBackdrop(lobby, name, sent ? Read(file) : null, sent, queuedAt, sameHostSlot,
+                sent ? readSleeve?.Invoke(file) : null);
+        }
+
+        internal void BindVerifiedLobby(GameSession session, LobbyMessage lobby, string file, FileRevision snapshot,
+            bool sent, double queuedAt, bool sameHostSlot, bool sameHostRevision)
+        {
+            session?.QueueLocalLobbyBackdrop(lobby, snapshot.Name, sent ? Read(file) : null, sent, queuedAt, sameHostSlot,
+                sent ? readVerifiedSleeve?.Invoke(file, snapshot) : null, sameHostRevision);
         }
 
         /// <summary>
@@ -296,22 +337,36 @@ namespace MTGFabric.Game
             double queuedAt;
             int seat;
             bool accepted;
+            string sleeve;
+            // Both cosmetics use the same one-shot host exemption and the same server echo.
+            public string AcceptedSleeve => accepted ? sleeve : null;
+            internal void DiscardLaunchSleeve() => sleeve = null;
 
             public void Clear()
             {
                 name = null;
                 choice = null;
+                sleeve = null;
                 accepted = false;
                 // A previous send may still arrive; remember its name until a newer send is confirmed.
             }
 
-            static LobbySeat OwnSeat(LobbyMessage lobby) => lobby?.mode == "Commander" && lobby.you > 0 &&
-                lobby.seats?.Count >= 3
-                ? lobby.seats.FirstOrDefault(s => s != null && s.seat == lobby.you && !s.ai && s.connected)
-                : null;
+            static LobbySeat OwnSeat(LobbyMessage lobby)
+            {
+                if (lobby?.mode != "Commander" || lobby.you <= 0 || lobby.seats == null || lobby.seats.Count < 3)
+                    return null;
+                LobbySeat own = null;
+                foreach (var entry in lobby.seats)
+                {
+                    if (entry == null || entry.seat != lobby.you) continue;
+                    if (own != null || entry.ai || !entry.connected) return null;
+                    own = entry;
+                }
+                return own;
+            }
 
             public Mat? Queue(LobbyMessage current, string deckName, Mat? selected, bool sent, double now,
-                bool sameHostSlot = false)
+                bool sameHostSlot = false, string sleeve = null, bool sameHostRevision = true)
             {
                 Clear();
                 if (!sent || string.IsNullOrWhiteSpace(deckName) || !(now > 0) || double.IsInfinity(now)) return null;
@@ -324,6 +379,8 @@ namespace MTGFabric.Game
                 if (!outstandingNames.Add(deckName) || (sameName && !preserved)) return null;
                 name = deckName;
                 choice = selected;
+                bool validSleeve = CommanderSleeveChoice.IsKnown(sleeve);
+                this.sleeve = validSleeve && (!preserved || sameHostRevision) ? sleeve : null;
                 seat = me.seat;
                 queuedAt = now;
                 accepted = preserved;

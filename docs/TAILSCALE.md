@@ -31,14 +31,16 @@ simpler and safer, so use that unless you have a reason not to.)
 
 ## 4. Each time you play
 **Host**
-- Normal game: Play > ONLINE > set *Friends online* > PLAY > **Copy invite code**.
-- Campaign: Campaign > NEW RUN (or RESUME) > copy the invite code shown in the lobby.
-- Send the code to your friends (Discord is fine).
+- Commander: **Play > Multiplayer > Commander > Host**.
+- Eldrazi Overlord: **Play > Multiplayer > Eldrazi Overlord > Host**.
+- Campaign: **Play > Multiplayer > Campaign > Create Run**, or choose **Resume** on a saved adventure.
+- Copy the lobby invite code and send it to your friends.
 
 **Friends**
 - Make sure Tailscale says Connected.
-- Normal game: Play > ONLINE > paste the code under *Join* > pick your deck > JOIN.
-- Campaign: Campaign > paste the code under *Join a friend* > JOIN.
+- Commander or Eldrazi Overlord: open the same setup under **Play > Multiplayer**, paste the code under
+  **Join a friend**, choose **Join**, then pick your deck in the lobby.
+- Campaign: **Play > Multiplayer > Campaign**. Paste the code under **Join a friend** and choose **Join**.
 
 ## Ports (for the curious)
 The host listens on TCP **7777** (lobby) and **7778**. Over Tailscale nothing needs forwarding.

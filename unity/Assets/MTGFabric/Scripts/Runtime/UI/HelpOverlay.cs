@@ -42,23 +42,26 @@ namespace MTGFabric.UI
             title.characterSpacing = 8;
             Ui.Anchor(title.rectTransform, 0.1f, 0.88f, 0.9f, 0.96f);
             Ui.Flourishes(title, 220);
-            var grid = Ui.Rect(root, "Topics");
-            Ui.Anchor(grid, 0.08f, 0.06f, 0.92f, 0.86f);
+            var grid = Ui.ScrollList(root, "Topics", out var scroll);
+            var viewport = Ui.Anchor(scroll.viewport, .06f, .075f, .94f, .86f);
+            viewport.GetComponent<Image>().color = Color.clear;
+            UnityEngine.Object.DestroyImmediate(grid.GetComponent<VerticalLayoutGroup>());
             var g = grid.gameObject.AddComponent<GridLayoutGroup>();
-            g.cellSize = new Vector2(500, 124);
+            g.cellSize = new Vector2(500, 182);
             g.spacing = new Vector2(16, 10);
             g.childAlignment = TextAnchor.UpperCenter;
             foreach (var (icon, head, text) in Topics)
             {
-                var card = Ui.Round(Ui.Panel(grid, head, new Color(0.05f, 0.07f, 0.1f, 0.95f), false)).rectTransform;
+                var card = PopupSurface.Style(Ui.Panel(grid, head, Theme.Panel, false)).rectTransform;
                 var i = Ui.Text(card, icon == Icons.Tap ? Icons.Mana(icon) : Icons.Game(icon), 30, Theme.Gold, TextAlignmentOptions.Center);
                 i.rectTransform.anchorMin = new Vector2(0, 0);
                 i.rectTransform.anchorMax = new Vector2(0, 1);
                 i.rectTransform.pivot = new Vector2(0, 0.5f);
                 i.rectTransform.sizeDelta = new Vector2(64, 0);
-                var t = Ui.Text(card, "<b>" + head + "</b>\n<size=14><color=#C9CED8>" + text + "</color></size>", 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
+                var t = Ui.Text(card, "<b>" + head + "</b>\n<size=18><color=#CED9E3>" + text + "</color></size>", 17, Theme.Text, TextAlignmentOptions.MidlineLeft);
                 Ui.Stretch(t.rectTransform, 68, 8, 14, 8);
             }
+            Ui.CenterGrid(g, viewport);
             var hint = Ui.Text(root, "Click anywhere or press Esc to close  ·  F1 opens this page", 14, Theme.TextDim, TextAlignmentOptions.Center);
             Ui.Anchor(hint.rectTransform, 0.1f, 0.01f, 0.9f, 0.05f);
             root.gameObject.SetActive(false);

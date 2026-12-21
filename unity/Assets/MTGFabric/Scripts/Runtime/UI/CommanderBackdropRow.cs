@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
-    /// <summary>The same two local choices in Settings and in the in-game Settings overlay.</summary>
+    /// <summary>The two built-in profile tabletop choices in the deck workbench.</summary>
     public sealed class CommanderBackdropRow : MonoBehaviour
     {
         public const string Search = "commander tabletop playmat backdrop background surface stone astral preview reset default focus profile deck override inherit";
@@ -98,10 +98,13 @@ namespace MTGFabric.UI
         {
             bool pickedAstral = profile.Selected == CommanderBackdropChoice.Astral;
             var (scope, astralCaption) = Describe(profile.Selected, deckOverride, hasStone, hasAstral);
-            hint.text = scope;
+            hint.text = viewport != null ? scope : scope.Replace("Commander Focus (3+).", "Your table in Commander Focus (3+ seats).")
+                .Replace("1 / 2 set the default.", "Online, others see a small seat accent.");
+            if (viewport == null && astralCaption.StartsWith("2   ", StringComparison.Ordinal))
+                astralCaption = astralCaption.Substring(4);
             stone.interactable = hasStone || pickedAstral; // reset a saved Astral even without the assets
             astral.interactable = hasAstral;
-            Style(stone, pickedAstral ? "1   Reset to Stone" : hasStone ? "1   Stone default" : "Stone default", !pickedAstral);
+            Style(stone, pickedAstral ? (viewport == null ? "Reset to Stone" : "1   Reset to Stone") : hasStone && viewport != null ? "1   Stone default" : "Stone default", !pickedAstral);
             Style(astral, astralCaption, pickedAstral);
         }
 

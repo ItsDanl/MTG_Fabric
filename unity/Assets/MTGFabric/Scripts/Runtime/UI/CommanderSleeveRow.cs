@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
-    /// <summary>Install-local library art, not hidden card customization or opponent equipment.</summary>
+    /// <summary>Built-in library looks. The profile is saved locally; multiplayer can share the selected preset ID.</summary>
     public static class CommanderSleeveRow
     {
         public const string Search = "commander your local library sleeve sleeves card back compass tideweave preview reset default";
@@ -16,7 +16,7 @@ namespace MTGFabric.UI
         public static void Bind(RectTransform row, CommanderSleeveChoice profile, Action changed,
             RectTransform viewport = null, Func<bool> blocked = null, Button settingsTab = null)
         {
-            var title = Ui.Text(row, "Your library sleeve", 22, Theme.Text, TextAlignmentOptions.MidlineLeft);
+            var title = Ui.Text(row, "Library sleeve", 22, Theme.Text, TextAlignmentOptions.MidlineLeft);
             title.fontStyle = FontStyles.Bold;
             var header = Ui.Anchor(title.rectTransform, 0, .62f, .4f, 1);
             header.offsetMin = new Vector2(20, 0);
@@ -26,7 +26,9 @@ namespace MTGFabric.UI
             body.offsetMin = new Vector2(20, 10);
             body.offsetMax = new Vector2(-8, 0);
 
-            Button compass = null, tide = null;
+            header.anchorMax = new Vector2(.34f, 1);
+            body.anchorMax = new Vector2(.34f, .62f);
+            Button compass = null, tide = null, ember = null, moon = null;
             Button Tile(string name, string id, float left, float right)
             {
                 var button = Ui.Button(row, "", () => Choose(id), 18, "Equip " + name);
@@ -43,8 +45,10 @@ namespace MTGFabric.UI
                 return button;
             }
 
-            compass = Tile("Compass", CommanderSleeveChoice.Compass, .4f, .7f);
-            tide = Tile("Tideweave", CommanderSleeveChoice.Tideweave, .7f, 1);
+            compass = Tile("Compass", CommanderSleeveChoice.Compass, .34f, .505f);
+            tide = Tile("Tideweave", CommanderSleeveChoice.Tideweave, .505f, .67f);
+            ember = Tile("Emberglass", CommanderSleeveChoice.Emberglass, .67f, .835f);
+            moon = Tile("Moonveil", CommanderSleeveChoice.Moonveil, .835f, 1);
             if (viewport != null)
             {
                 var keys = row.gameObject.AddComponent<SleeveKeys>();
@@ -60,6 +64,7 @@ namespace MTGFabric.UI
             {
                 var label = button.GetComponentInChildren<TextMeshProUGUI>(true);
                 label.text = text;
+                label.enableAutoSizing = true; label.fontSizeMin = 14; label.fontSizeMax = 18;
                 label.fontStyle = equipped ? FontStyles.Bold : FontStyles.Normal;
                 label.color = equipped ? Theme.Gold : Theme.Text;
                 button.GetComponent<Image>().color = equipped ? Theme.PanelActive : Theme.Background;
@@ -69,17 +74,19 @@ namespace MTGFabric.UI
 
             void Refresh()
             {
-                bool alternate = profile.Selected == CommanderSleeveChoice.Tideweave;
-                scope.text = profile.SaveUncertain ? Uncertain : "Commander, 3+ players.\nOnly you see this on your library."
+                bool alternate = profile.Selected != CommanderSleeveChoice.Compass;
+                scope.text = profile.SaveUncertain ? Uncertain : "Built-in card back for your library.\nVisible to supported peers."
                     + (viewport != null ? "\nPress 5 or 6 to equip." : "");
                 Style(compass, (viewport != null ? "5   " : "") + (alternate ? "Reset to Compass" : "Compass equipped"), !alternate);
-                Style(tide, (viewport != null ? "6   " : "") + (alternate ? "Tideweave equipped" : "Tideweave"), alternate);
+                Style(tide, (viewport != null ? "6   " : "") + (profile.Selected == CommanderSleeveChoice.Tideweave ? "Tideweave equipped" : "Tideweave"), profile.Selected == CommanderSleeveChoice.Tideweave);
+                Style(ember, profile.Selected == CommanderSleeveChoice.Emberglass ? "Emberglass equipped" : "Emberglass", profile.Selected == CommanderSleeveChoice.Emberglass);
+                Style(moon, profile.Selected == CommanderSleeveChoice.Moonveil ? "Moonveil equipped" : "Moonveil", profile.Selected == CommanderSleeveChoice.Moonveil);
             }
 
             void Choose(string id)
             {
                 if (!row.gameObject.activeInHierarchy) return;
-                var key = id == CommanderSleeveChoice.Compass ? compass : tide;
+                var key = id == CommanderSleeveChoice.Compass ? compass : id == CommanderSleeveChoice.Tideweave ? tide : id == CommanderSleeveChoice.Emberglass ? ember : moon;
                 if (key == null || !key.isActiveAndEnabled || !key.IsInteractable()) return;
                 if (!profile.TryEquip(id))
                 {

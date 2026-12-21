@@ -300,6 +300,9 @@ public class HumanGameServer {
         // 4) Seats in setup order; human seats get the screens in the order they connected
         List<RegisteredPlayer> players = new ArrayList<>();
         Map<RegisteredPlayer, IGuiGame> guis = new LinkedHashMap<>();
+        // Built before startMatch, then read-only. Empty for offline / one-person matches.
+        PublicSeatCosmetics.Roster publicStyles = new PublicSeatCosmetics.Roster();
+        boolean shareStyles = code != null && clients.size() >= 2;
         int nextScreen = 0;
         for (int i = 0; i < decks.size(); i++) {
             GameSetup.Seat seat = setup.seats.get(i);
@@ -307,7 +310,8 @@ public class HumanGameServer {
             String label = " (" + decks.get(i).getName() + ")";
             if (seat.human) {
                 rp.setPlayer(new LobbyPlayerHuman(seat.name != null ? seat.name : "Player " + (i + 1) + label));
-                guis.put(rp, new JsonGuiGame(clients.get(nextScreen++)));
+                if (shareStyles) publicStyles.register(rp, PublicSeatCosmetics.from(joins.get(seat)));
+                guis.put(rp, new JsonGuiGame(clients.get(nextScreen++), publicStyles));
             } else {
                 rp.setPlayer(new LobbyPlayerAi(seat.name != null ? seat.name : "AI " + (i + 1) + label, null));
             }
@@ -416,6 +420,7 @@ public class HumanGameServer {
         JsonObject hello = new JsonObject();
         hello.addProperty("type", "hello");
         hello.addProperty("protocolVersion", PROTOCOL_VERSION);
+        hello.addProperty("seatCosmeticsV1", true); // additive; older clients send no cosmetics
         hello.addProperty("gameType", setup.mode);
         hello.addProperty("seat", seat);
         hello.addProperty("token", c.token); // proves it's this seat when rejoining
@@ -554,9 +559,11 @@ public class HumanGameServer {
             }
             for (Map.Entry<GameSetup.Seat, ClientConnection> e : bySeat.entrySet()) {
                 ClientConnection c = e.getValue();
-                if (c.lobbyDeck == null) continue;
+                // Read once: appearance and deck payload must belong to the very same submission.
+                JsonObject picked = c.lobbyDeck;
+                if (picked == null) continue;
                 JsonObject join = joins.computeIfAbsent(e.getKey(), k -> new JsonObject());
-                join.add("deckText", c.lobbyDeck.get("deckText"));
+                PublicSeatCosmetics.useSubmittedDeck(join, picked);
                 e.getKey().deck = null;
             }
             JsonObject go = new JsonObject();
@@ -608,6 +615,8 @@ public class HumanGameServer {
                 o.addProperty("connected", c != null && c.isOpen());
                 o.addProperty("name", join != null && join.has("name") ? join.get("name").getAsString() : c == null ? "Waiting for a player" : "Player " + n);
                 JsonObject picked = c == null ? null : c.lobbyDeck;
+                if (c != null && c.isOpen())
+                    PublicSeatCosmetics.emit(o, PublicSeatCosmetics.from(picked != null ? picked : join));
                 if (picked != null) {
                     if (picked.has("deckName")) o.add("deckName", picked.get("deckName"));
                     if (picked.has("bracket") && picked.get("bracket").isJsonPrimitive()
