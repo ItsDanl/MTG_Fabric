@@ -49,7 +49,7 @@ namespace MTGFabric.Tests
                 yield return Shot("m7-question");
                 Assert.AreEqual(0, view.color.a);
                 foreach (var button in row.GetComponentsInChildren<Button>())
-                    Assert.AreEqual(52f, ((RectTransform)button.transform).rect.height, 0.1f);
+                    Assert.AreEqual(54f, ((RectTransform)button.transform).rect.height, 0.1f);
                 var scroll = view.GetComponentInChildren<ScrollRect>();
                 Assert.Greater(scroll.content.rect.height, scroll.viewport.rect.height);
             }
