@@ -64,7 +64,7 @@ namespace MTGFabric.Tests
                     client.Close();
                     break;
                 case "victory": yield return Result("Player 1 (green-omnath)"); break;
-                case "defeat": yield return Result("Computer 3"); break;
+                case "defeat": yield return Result("AI 3 (eldrazi-kozilek)"); break;
                 case "rejoin":
                     // Nothing answers on this port, so pressing Rejoin shows "Couldn't reach the game".
                     new RejoinTicket { Host = "127.0.0.1", Port = FreePort(), Seat = 1, Token = "tour", GameId = "tour", GameType = "Commander",
@@ -149,7 +149,7 @@ namespace MTGFabric.Tests
             for (float end = Time.realtimeSinceStartup + 15; App.Session?.Me == null && Time.realtimeSinceStartup < end;) yield return null;
             Assert.IsNotNull(App.Session?.Me, "the recorded board did not load");
             Send("{\"type\":\"gameOver\",\"draw\":false,\"winner\":\"" + winner + "\",\"turns\":14,\"seats\":[" + string.Join(",",
-                new[] { "Player 1 (green-omnath)", "Computer 2", "Computer 3", "Computer 4" }.Select((name, i) =>
+                new[] { "Player 1 (green-omnath)", "AI 2 (eldrazi-kozilek)", "AI 3 (eldrazi-kozilek)", "AI 4 (eldrazi-kozilek)" }.Select((name, i) =>
                     $"{{\"name\":\"{name}\",\"team\":0,\"life\":{(name == winner ? 23 : -2 * i)},\"lost\":{(name == winner ? "false" : "true")}}}")) + "]}");
         }
 
