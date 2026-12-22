@@ -10,6 +10,17 @@ Branch codex/eclipse-release, based on the live game tag game-2026.12.21.054610.
 - EditMode 1422/1422. Full PlayMode 72 of 90 passed, 9 skipped, 9 failed. Eight of the nine fail the same way on 8820630: DeckTransferPopupTests (2), MountedPromptDistinguishesQueuedLiveAndPutBackControls, ButtonStagesSyntheticTextAndKeepsTypedDraft, TheCampaignMenuSelectsAnExactResumeRowAndKeepsCreateSeparate, PaintOnlyProxyHitsTheSidePortrait, FullControlStopsBetweenCombatDamageSteps and EveryMenuPageOpens. The last is fixed (the art picker's close button has its own name). The ninth, OpponentsShareTheRowWithoutEmptySlots(2), was float rounding between touching mats.
 - Next: bring the seven remaining outdated or failing tests up to date, starting with the combat travel return position. The in-run campaign map, boss encounter and pack opening still need a visual walkthrough. Some deck editor trays are still navy.
 
+Released: this work, with the fallback font fix (cc4639f), is live as game-2026.12.22.001054.
+
+## 2026-12-21 — Screenshot tour (tools/ui-tour.ps1)
+
+Branch claude/project-thread-lxjn8t, from cc4639f. One hidden, silent command photographs 24 screens at two sizes and reports only what failed or changed. See docs/UI_TOUR.md.
+
+- New: tools/ui-tour.ps1, tools/ui-tour-screens.csv, Tests/PlayMode/UiTourTest.cs (14 menu pages). Reuses PromptLook and TableLookScreenshots, which now wait for a still screen during a tour.
+- Result: the last two complete runs of the same code took 187 s and 192 s, with no failures and nothing missing. 46 of 48 pictures matched. The two that did not are under Known false alarms in docs/UI_TOUR.md. A third run was stopped on request.
+- The tour found a bug, fixed here: after a death, a graveyard count could stay one too low until the pile was next redrawn (TableScreen.RefreshPiles). EditMode and the full PlayMode suite were not run for this fix.
+- Next: fix the two false alarms and get zero changes twice, then the popups, then the devtests boards, then the campaign (list in docs/UI_TOUR.md).
+
 ## 2026-12-17 UTC — Windows update 2026.12.17.025937
 
 Dan authorized merging and publishing the latest compatible work. In .worktrees/m0-1, claude/integration-m0-1 advanced from edb7440 through 89a20cb to 4bc7d7e and merged 47e1f74 + 2b34e38 at c91c895. This is the game tag, not a blanket merge of independent prototypes. 57e708c changes tools/check-retained-engine.ps1 and tools/check-package-tests.ps1 to validate legacy minute-precision game dates on retained archives. New packages still require seconds.
