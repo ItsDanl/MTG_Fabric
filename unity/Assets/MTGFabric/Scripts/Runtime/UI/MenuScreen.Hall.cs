@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
-    /// <summary>The first page (three gates, alone or with friends), and the rail at the left that every page shares.</summary>
+    /// <summary>The two first pages (Singleplayer or Multiplayer, then what to play), and the rail at the left that every page shares.</summary>
     public sealed partial class MenuScreen
     {
         /// <summary>Where a page may start, right of the rail.</summary>
@@ -19,8 +19,8 @@ namespace MTGFabric.UI
         readonly PlayMenuSelection mode = new PlayMenuSelection();
         readonly Dictionary<PlayKind, Button> modeCards = new Dictionary<PlayKind, Button>();
         MenuHall hall;
-        RectTransform rail, hallPage;
-        Button singleAudience, multiAudience, setupBack, campaignBack, standardBack;
+        RectTransform rail, startPage, hallPage;
+        Button singleAudience, multiAudience, hallBack, setupBack, campaignBack, standardBack;
 
         // ---- Placing things ----
 
@@ -49,14 +49,25 @@ namespace MTGFabric.UI
             return t;
         }
 
-        /// <summary>The obsidian slab a page is laid out on: solid, with one thin worked edge.</summary>
-        internal static RectTransform Slab(RectTransform page, string name)
+        /// <summary>The dark stone a page is laid out on. A page of its own is set in the doors' marble; a small bar isn't.</summary>
+        internal static RectTransform Slab(RectTransform page, string name, bool framed = true)
         {
             var edge = Ui.Panel(page, name, Theme.Hex("#46524D"));
-            var body = Flat.Textured(Ui.Panel(edge.transform, "Stone", Color.white, false), Flat.PanelColor);
-            Ui.Stretch(body.rectTransform, 1, 1, 1, 2);
-            var shadow = Ui.Glow(edge.rectTransform, new Color(0, 0, 0, .55f), 26, new Vector2(0, -8));
+            var shadow = Ui.Glow(edge.rectTransform, new Color(0, 0, 0, .7f), framed ? 40 : 22, new Vector2(0, -10));
             shadow.raycastTarget = false;
+            var body = Flat.Textured(Ui.Panel(edge.transform, "Stone", Color.white, false), Flat.PanelColor);
+            Ui.Stretch(body.rectTransform, 1, 1, 1, 1);
+            var marble = framed ? Craft.Picture("Menu/frame", .031f) : null;
+            if (marble != null)
+            {
+                const float rim = 16;
+                var frame = Ui.Panel(edge.transform, "Marble", Color.white, false);
+                frame.sprite = marble;
+                frame.type = Image.Type.Sliced;
+                frame.fillCenter = false;
+                frame.pixelsPerUnitMultiplier = marble.border.x / rim;
+                Ui.Stretch(frame.rectTransform, 1 - rim, 1 - rim, 1 - rim, 1 - rim); // around the slab, not over it
+            }
             return edge.rectTransform;
         }
 
@@ -69,6 +80,7 @@ namespace MTGFabric.UI
             hall.KeepBesideGate(slab, SlabLeft);
             Head(slab, title, 46, Pad, 34, SlabWidth - 2 * Pad, 64, "Mode title");
             Flat.Rule(slab, 118, SlabWidth - 2 * Pad);
+            Say(slab, "", 24, Flat.Dim, SlabWidth - Pad - 300, 44, 300, 48, TextAlignmentOptions.MidlineRight, "Audience chosen");
             back = Flat.Quiet(slab, "Back", () => ShowPage(hallPage), "Back to modes");
             Put(back, Pad, SlabHeight - 100, 150, 60);
             return slab;
@@ -133,7 +145,7 @@ namespace MTGFabric.UI
             }
             else Head(rail, "MTG Fabric", 34, 40, 50, 240, 60, "Title");
 
-            NavTab("Play", 230, () => ShowPage(hallPage));
+            NavTab("Play", 230, () => ShowPage(startPage));
             NavTab("Decks", 300, () => ShowPage(decksPage));
             NavTab("Settings", 370, () => ShowPage(settingsPage));
 
@@ -190,120 +202,175 @@ namespace MTGFabric.UI
             personalize = new PersonalizeScreen(root, CommanderOf(myDeck), decks.Select(CommanderOf), DrawProfile, () => { personalize = null; DrawProfile(); });
         }
 
-        // ---- The gates ----
+        // ---- The doors ----
 
         void BuildHall()
         {
             hall = MenuHall.Create(root);
-            hallPage = Ui.Stretch(Ui.Rect(root, "Play page hall"));
-            hallPage.gameObject.AddComponent<HallPage>().Hall = hall;
-            Gate(PlayKind.Commander, "Commander", "Mode Commander");
-            Gate(PlayKind.Overlord, "Overlord", "Mode Eldrazi Overlord");
-            Gate(PlayKind.Campaign, "Campaign", "Mode Campaign");
+            startPage = DoorPage("Start page", MenuHall.Single, MenuHall.Multi);
+            singleAudience = Door(MenuHall.Single, () => ChooseAudience(PlayAudience.SinglePlayer), "Audience Single Player");
+            multiAudience = Door(MenuHall.Multi, () => ChooseAudience(PlayAudience.Multiplayer), "Audience Multiplayer");
+            Link(singleAudience, null, null, null, multiAudience);
+            Link(multiAudience, null, null, singleAudience, null);
             BuildRejoin();
+            var kinds = new[] { (PlayKind.Commander, "Mode Commander"), (PlayKind.Overlord, "Mode Eldrazi Overlord"), (PlayKind.Campaign, "Mode Campaign") };
+            hallPage = DoorPage("Play page hall", kinds.Select(k => MenuHall.Door(k.Item1)).ToArray());
+            foreach (var (kind, name) in kinds) modeCards[kind] = Door(MenuHall.Door(kind), () => OpenMode(kind), name);
         }
 
-        void Gate(PlayKind kind, string label, string name)
+        RectTransform DoorPage(string name, params string[] doors)
         {
-            var b = Ui.Button(hall.Spot(kind), label, () => OpenMode(kind), 25, name);
+            var page = Ui.Stretch(Ui.Rect(root, name));
+            page.gameObject.SetActive(false);
+            var shown = page.gameObject.AddComponent<HallPage>();
+            shown.Hall = hall;
+            shown.Doors = doors;
+            return page;
+        }
+
+        /// <summary>The whole door is its button; its name is cut into the stone of the picture.</summary>
+        Button Door(string door, Action open, string name)
+        {
+            var b = Ui.Button(hall.Spot(door), "", () => open(), 25, name);
             var face = b.GetComponent<Image>();
             face.sprite = null;
             face.color = Color.clear;
             b.transition = Selectable.Transition.None;
-            UnityEngine.Object.Destroy(b.GetComponent<ButtonJuice>()); // a gate is stone: it lights up, it doesn't wobble
+            UnityEngine.Object.Destroy(b.GetComponent<ButtonJuice>()); // stone doesn't wobble
             Ui.Stretch((RectTransform)b.transform);
-            var words = b.GetComponentInChildren<TextMeshProUGUI>();
-            Engrave(words);
-            Ui.Anchor(words.rectTransform, .1f, MenuHall.PlateHeight - .035f, .9f, MenuHall.PlateHeight + .035f);
             var gate = b.gameObject.AddComponent<GateButton>();
             gate.Hall = hall;
-            gate.Gate = kind;
-            modeCards[kind] = b;
+            gate.Door = door;
+            return b;
         }
 
-        /// <summary>Dark carved words, for the ivory plate on a gate.</summary>
-        static void Engrave(TextMeshProUGUI words)
-        {
-            if (Theme.Display != null) words.font = Theme.Display;
-            words.fontStyle = FontStyles.Bold;
-            words.color = Theme.Hex("#2A241B");
-            words.alignment = TextAlignmentOptions.Center;
-            words.textWrappingMode = TextWrappingModes.NoWrap;
-            words.overflowMode = TextOverflowModes.Overflow;
-        }
-
-        internal static TextMeshProUGUI PlateWords(Transform parent)
-        {
-            var words = Ui.Text(parent, "", 25, name: "Plate");
-            Engrave(words);
-            return words;
-        }
-
-        /// <summary>The hall page's words live partly in the hall (on the gates): both show and hide together.</summary>
+        /// <summary>The doors stand in the hall, not in the page: both show and hide together.</summary>
         sealed class HallPage : MonoBehaviour
         {
             public MenuHall Hall;
+            public string[] Doors;
             void OnEnable() => Set(true);
             void OnDisable() => Set(false);
             void Set(bool on)
             {
                 if (Hall == null) return;
-                foreach (var gate in MenuHall.Gates) Hall.Spot(gate).gameObject.SetActive(on);
+                foreach (string door in Doors) Hall.Spot(door).gameObject.SetActive(on);
             }
         }
 
-        RectTransform hallFoot;
+        static string AudienceName(bool multiplayer) => multiplayer ? "Multiplayer" : "Singleplayer";
 
-        /// <summary>Under the gates: alone or with friends, and the smaller ways to play when they are offered.</summary>
+        void ChooseAudience(PlayAudience audience)
+        {
+            if (!startPage.gameObject.activeInHierarchy) return;
+            mode.ChooseAudience(audience);
+            ShowPage(hallPage);
+        }
+
+        /// <summary>Esc on a page about playing: one step back. False where there is nothing to go back to.</summary>
+        public bool StepBack()
+        {
+            if (!root.gameObject.activeInHierarchy) return false;
+            if (hallPage.gameObject.activeSelf) { ShowPage(startPage); return true; }
+            if (playPage.gameObject.activeSelf || campaignPage.gameObject.activeSelf || standardPage != null && standardPage.gameObject.activeSelf)
+            {
+                ShowPage(hallPage);
+                return true;
+            }
+            return false;
+        }
+
+        RectTransform hallFoot;
+        TMP_InputField inviteField;
+        Button joinButton;
+        TextMeshProUGUI joinStatus;
+
+        /// <summary>Under the three doors: the way back, who you play with, and what else there is to do there.</summary>
         void RefreshHall()
         {
-            string kept = SelectedName();
+            string link = inviteField != null ? inviteField.text : "";
             if (hallFoot != null) { hallFoot.gameObject.SetActive(false); UnityEngine.Object.Destroy(hallFoot.gameObject); }
-            hallFoot = Ui.Rect(hallPage, "Ways to play");
-            Ui.Anchor(hallFoot, 0, 0, 1, 0);
-            hallFoot.offsetMin = new Vector2(RailWidth, 26);
-            hallFoot.offsetMax = new Vector2(-40, 86);
-            var plate = Slab(hallFoot, "Who");
-            plate.anchorMin = plate.anchorMax = plate.pivot = new Vector2(.5f, .5f);
-            plate.sizeDelta = new Vector2(472, 68);
-            hall.KeepUnderMiddle(plate);
-            var tray = Tray(plate, "Audience", 6, 6, 460, 56, new[] { "Solo", "With friends" }, mode.WithFriends ? 1 : 0,
-                i => { mode.ChooseAudience(i == 1 ? PlayAudience.Multiplayer : PlayAudience.SinglePlayer); RefreshHall(); },
-                new[] { "Audience Single Player", "Audience Multiplayer" });
-            foreach (var t in tray.GetComponentsInChildren<TextMeshProUGUI>()) t.fontSize = 25;
-            singleAudience = tray.GetChild(0).GetComponent<Button>();
-            multiAudience = tray.GetChild(1).GetComponent<Button>();
+            modeCards.Remove(PlayKind.Standard);
+            modeCards.Remove(PlayKind.Test);
+            joinButton = null;
+            inviteField = null;
+            joinStatus = null;
 
-            float right = 0;
-            Button Extra(PlayKind kind, string label, string name, float width)
+            hallFoot = Slab(hallPage, "Ways to play", framed: false);
+            hallFoot.anchorMin = hallFoot.anchorMax = hallFoot.pivot = new Vector2(.5f, 0);
+            float x = 14;
+            RectTransform Next(Component c, float width, float gap = 14)
             {
-                modeCards.Remove(kind);
-                if (!PlayMenuSelection.Offered(mode.Audience, kind, OffersStandard(), Preferences.DevMode)) return null;
-                var b = Flat.Quiet(hallFoot, label, () => OpenMode(kind), name);
-                b.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
-                var rt = (RectTransform)b.transform;
-                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, .5f);
-                rt.anchoredPosition = new Vector2(-right, 0);
-                rt.sizeDelta = new Vector2(width, 52);
-                right += width + 12;
-                return modeCards[kind] = b;
+                var rt = Put(c, x, 14, width, 56);
+                x += width + gap;
+                return rt;
             }
-            var test = Extra(PlayKind.Test, "Test table", "Mode Test Table", 150);
-            var standard = Extra(PlayKind.Standard, "Standard vs AI", "Open Standard vs AI", 190);
+            hallBack = Flat.Quiet(hallFoot, "Back", () => ShowPage(startPage), "Back to start");
+            Next(hallBack, 130, 28);
+            var chosen = Say(hallFoot, AudienceName(mode.WithFriends), 30, Flat.Ivory, 0, 0, 10, 10, name: "Audience chosen");
+            chosen.fontStyle = FontStyles.Bold;
+            Next(chosen, Mathf.Ceil(chosen.preferredWidth), 32);
+
+            var extras = new List<Button>();
+            if (mode.WithFriends)
+            {
+                inviteField = Input(hallFoot, "Paste an invite link", false);
+                inviteField.name = "Invite link";
+                inviteField.textComponent.fontSize = ((TextMeshProUGUI)inviteField.placeholder).fontSize = 22;
+                Next(inviteField, 400);
+                joinButton = Flat.Quiet(hallFoot, "Join", Join, "Join game");
+                Next(joinButton, 120);
+                var help = Flat.Quiet(hallFoot, "How to connect", () => OnlineHelp.Show(canvasRoot), "How to connect");
+                help.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
+                Next(help, 200);
+                joinStatus = Say(hallFoot, "", 20, Flat.Problem, 14, 74, 10, 30, name: "Status");
+                inviteField.text = link;
+                inviteField.onValueChanged.AddListener(_ => JoinProblem(""));
+                extras.Add(joinButton);
+                extras.Add(help);
+            }
+            else
+            {
+                void Extra(PlayKind kind, string label, string name, float width)
+                {
+                    if (!PlayMenuSelection.Offered(mode.Audience, kind, OffersStandard(), Preferences.DevMode)) return;
+                    var b = Flat.Quiet(hallFoot, label, () => OpenMode(kind), name);
+                    b.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
+                    Next(b, width);
+                    modeCards[kind] = b;
+                    extras.Add(b);
+                }
+                Extra(PlayKind.Standard, "Standard vs AI", "Open Standard vs AI", 190);
+                Extra(PlayKind.Test, "Test table", "Mode Test Table", 150);
+            }
+            if (extras.Count == 0) x -= 4;
+            hallFoot.sizeDelta = new Vector2(x, 84);
+            hallFoot.anchoredPosition = new Vector2(0, 20);
+            hall.KeepUnderMiddle(hallFoot);
+            hall.ShowOnArrival(hallFoot);
+            JoinProblem("");
 
             Button commander = modeCards[PlayKind.Commander], overlordGate = modeCards[PlayKind.Overlord], campaign = modeCards[PlayKind.Campaign];
-            var low = mode.WithFriends ? multiAudience : singleAudience;
-            Link(commander, null, low, null, overlordGate);
-            Link(overlordGate, null, low, commander, campaign);
-            Link(campaign, null, standard ?? test ?? low, overlordGate, null);
-            var firstExtra = standard ?? test;
-            Link(singleAudience, commander, null, null, multiAudience);
-            Link(multiAudience, overlordGate, null, singleAudience, firstExtra);
-            if (standard != null) Link(standard, campaign, null, multiAudience, test);
-            if (test != null) Link(test, campaign, null, standard ?? multiAudience, null);
+            Link(commander, null, hallBack, null, overlordGate);
+            Link(overlordGate, null, extras.FirstOrDefault() ?? hallBack, commander, campaign);
+            Link(campaign, null, extras.LastOrDefault() ?? hallBack, overlordGate, null);
+            var row = new List<Button> { hallBack };
+            row.AddRange(extras);
+            for (int i = 0; i < row.Count; i++)
+                Link(row[i], i == 0 ? commander : i == row.Count - 1 ? campaign : overlordGate, null, i > 0 ? row[i - 1] : null, i + 1 < row.Count ? row[i + 1] : null);
+            FocusModeControl(InitialPlayFocus(hallPage));
+        }
 
-            if (kept != null && kept.StartsWith("Audience ", StringComparison.Ordinal)) FocusModeControl(low);
-            else FocusModeControl(InitialPlayFocus(hallPage));
+        /// <summary>Join can be pressed once there is a link; what is wrong with it stands under it.</summary>
+        void JoinProblem(string problem)
+        {
+            if (joinButton == null) return;
+            bool link = inviteField.text.Trim().Length > 0;
+            joinButton.interactable = link;
+            Craft.Paint(joinButton, link ? Craft.Kind.Main : Craft.Kind.Quiet).GetComponentInChildren<TextMeshProUGUI>().color = link ? Flat.OnJade : Flat.Dim;
+            joinStatus.text = problem;
+            joinStatus.rectTransform.sizeDelta = new Vector2(hallFoot.sizeDelta.x - 28, 30);
+            hallFoot.sizeDelta = new Vector2(hallFoot.sizeDelta.x, problem.Length > 0 ? 112 : 84);
         }
 
         static string SelectedName()
@@ -327,7 +394,6 @@ namespace MTGFabric.UI
                 return;
             }
             if (key == PlayKind.Standard) { OpenStandard(); return; }
-            hall.StepUp(key);
             if (key == PlayKind.Campaign)
             {
                 ShowPage(campaignPage);
@@ -357,10 +423,10 @@ namespace MTGFabric.UI
         Button forgetButton;
         bool forgetAsked;
 
-        /// <summary>Over the gates, framed in ivory because it waits for you: what the game is, Rejoin, and Forget (asks once).</summary>
+        /// <summary>Over the doors, framed in ivory because it waits for you: what the game is, Rejoin, and Forget (asks once).</summary>
         void BuildRejoin()
         {
-            var frame = Ui.Panel(hallPage, "Rejoin", Flat.Ivory);
+            var frame = Ui.Panel(startPage, "Rejoin", Flat.Ivory);
             rejoinBox = frame.rectTransform;
             rejoinBox.anchorMin = rejoinBox.anchorMax = new Vector2(.5f, 1);
             rejoinBox.pivot = new Vector2(.5f, 1);
@@ -371,7 +437,7 @@ namespace MTGFabric.UI
             Ui.Stretch(body.rectTransform, 3, 3, 3, 3);
             Head(rejoinBox, "Game in progress", 25, 28, 12, 400, 34);
             rejoinLine = Say(rejoinBox, "", 20, Flat.Dim, 28, 44, 440, 28, name: "What");
-            forgetButton = Flat.Quiet(rejoinBox, "Forget", () =>
+            forgetButton = Flat.Quiet(rejoinBox, "Abandon", () =>
             {
                 // The first click asks (the game you left ends for you), the second forgets it.
                 if (!forgetAsked) { AskForget(true); return; }
@@ -388,7 +454,7 @@ namespace MTGFabric.UI
         void AskForget(bool asked)
         {
             forgetAsked = asked;
-            Ui.SetLabel(forgetButton, asked ? "Really forget?" : "Forget");
+            Ui.SetLabel(forgetButton, asked ? "Sure?" : "Abandon");
             Craft.Paint(forgetButton, asked ? Craft.Kind.Danger : Craft.Kind.Quiet).GetComponentInChildren<TextMeshProUGUI>().fontSize = 21;
         }
 
@@ -408,13 +474,18 @@ namespace MTGFabric.UI
         void ShowPage(RectTransform page)
         {
             CloseOverlays();
-            bool play = page == hallPage || page == playPage || page == campaignPage || page == standardPage;
-            foreach (var p in new[] { hallPage, playPage, decksPage, settingsPage, campaignPage, standardPage })
+            bool play = page == startPage || page == hallPage || page == playPage || page == campaignPage || page == standardPage;
+            foreach (var p in new[] { startPage, hallPage, playPage, decksPage, settingsPage, campaignPage, standardPage })
                 if (p != null) p.gameObject.SetActive(p == page);
-            if (page == hallPage) hall.FromAfar();
-            else if (!play) hall.Aside();
-            else if (page == standardPage) hall.StepUp(PlayKind.Standard);
+            string door = mode.WithFriends ? MenuHall.Multi : MenuHall.Single;
+            if (page == startPage) hall.Entrance();
+            else if (page == hallPage) hall.Enter(door);
+            else if (play) hall.StepUp(mode.Mode);
+            else hall.Aside();
+            if (page == startPage) FocusModeControl(mode.WithFriends ? multiAudience : singleAudience);
             if (page == hallPage) RefreshHall();
+            foreach (var slab in new[] { setupSlab, campaignSlab })
+                slab.Find("Audience chosen").GetComponent<TextMeshProUGUI>().text = AudienceName(mode.WithFriends);
             foreach (var kv in navButtons)
                 Craft.SetTab(kv.Value, kv.Key == "Play" ? play : kv.Key == "Decks" ? page == decksPage : page == settingsPage);
             DrawProfile();

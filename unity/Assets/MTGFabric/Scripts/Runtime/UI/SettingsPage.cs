@@ -16,7 +16,7 @@ namespace MTGFabric.UI
     public sealed class SettingsPage
     {
         public const string PersonalizationTitle = "DECK APPEARANCE";
-        public const string PersonalizationNote = "To equip cosmetics: Decks > open a deck > Personalize.";
+        public const string PersonalizationNote = "Card sleeves and playmats: Decks > open a deck > Sleeve.";
         public const string PersonalizationAliases = "appearance cosmetics commander deck editor library sleeve card back playmat tabletop backdrop hero badge icon owl avatar compass tideweave emberglass moonveil stone astral";
 
         readonly RectTransform list;
@@ -202,7 +202,7 @@ namespace MTGFabric.UI
                 x => { Preferences.ShowFps = x; Redraw(); }, "fps counter diagnostics performance");
             Switch("Reduced motion", Preferences.ReducedMotion,
                 x => { Preferences.ReducedMotion = x; Redraw(); }, "accessibility animations screen shake", "No shaking, sparks or drifting effects");
-            Switch("Show other players' cosmetics", Preferences.ShowOpponentCosmetics,
+            Switch("Show other players' sleeves and badges", Preferences.ShowOpponentCosmetics,
                 on => { Preferences.ShowOpponentCosmetics = on; Redraw(); }, "opponent sleeve seat badge shared appearance visibility");
             ResetRow(SettingsReset.Section.Display, "display",
                 $"{(Preferences.DefaultFullscreen ? "Full screen" : "Windowed")}, {Preferences.FrameLimitNames[Preferences.DefaultFrameLimit]} limit, "

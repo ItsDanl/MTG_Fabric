@@ -92,7 +92,7 @@ namespace MTGFabric.UI
                     Close();
                 }, "Original art"), Left + LeftWidth - 184, 38, 184, 48);
 
-            var now = Reader(Left, "Now", Flat.Dim, out nowArtist, out nowSet);
+            var now = Reader(Left, "Current", Flat.Dim, out nowArtist, out nowSet);
             CardImages.Instance.Get(card, inUse, tex =>
             {
                 if (now == null) return;
@@ -241,7 +241,7 @@ namespace MTGFabric.UI
                 if (picture.Find(inUse) != null)
                 {
                     var mark = Flat.At(Ui.Panel(box, "In use", DeckParts.Well, false), 0, 0, 78, 38);
-                    Ui.Stretch(DeckParts.Words(mark, "Now", 22, Flat.Ivory, TextAlignmentOptions.Center, true, "Words").rectTransform);
+                    Ui.Stretch(DeckParts.Words(mark, "Current", 22, Flat.Ivory, TextAlignmentOptions.Center, true, "Words").rectTransform);
                 }
                 Ui.Clickable(face.gameObject, () => Choose(picture, picture.Find(inUse) ?? picture.Best));
                 Hover.Attach(face.gameObject, () => tile.artist.color = Flat.Ivory, () => PaintTile(tile));

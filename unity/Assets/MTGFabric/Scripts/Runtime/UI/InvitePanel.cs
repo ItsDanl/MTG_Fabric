@@ -39,7 +39,7 @@ namespace MTGFabric.UI
             var rule = (RectTransform)panel.GetChild(panel.childCount - 1);
             rule.anchorMin = rule.anchorMax = new Vector2(0.5f, 0);
             rule.anchoredPosition = new Vector2(0, 128);
-            Flat.AcrossBottom(Flat.Title(panel, "Someone new", 30, TextAlignmentOptions.MidlineLeft), 34, 58, 48, 340);
+            Flat.AcrossBottom(Flat.Title(panel, "Invite with a link", 30, TextAlignmentOptions.MidlineLeft), 34, 58, 48, 340);
             Button copy = null;
             copy = Flat.Quiet(panel, "Copy invite link", () => copyLink(copy), "Copy invite link");
             var rt = (RectTransform)copy.transform;
@@ -79,7 +79,7 @@ namespace MTGFabric.UI
             PlayerBanner.Portrait(face, f.Profile?.picture?.card ?? "Command Tower", f.Profile?.border, 72, new Vector2(0, -RowHeight / 2));
             Flat.Across(Flat.Title(row, f.Name, 30, TextAlignmentOptions.BottomLeft, "Name"), 16, 44, 140, 330);
             bool here = friends.AtTable(f), open = friends.InMenu(f);
-            Flat.Across(Flat.Line(row, here ? "At the table" : open ? "In the menu" : "Not in the game", 22, open && !here ? Flat.Jade : Flat.Dim, name: "Where"), 62, 32, 140, 330);
+            Flat.Across(Flat.Line(row, here ? "In your game" : open ? "In the menu" : "Not in the game", 22, open && !here ? Flat.Jade : Flat.Dim, name: "Where"), 62, 32, 140, 330);
             if (here) return;
             if (friends.IsInvited(f))
             {

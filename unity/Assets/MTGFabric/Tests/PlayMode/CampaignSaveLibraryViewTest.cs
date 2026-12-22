@@ -80,6 +80,7 @@ namespace MTGFabric.Tests
                 Assert.IsNull(actions[1], "only the explicit Create button creates a new slot");
 
                 Submit(layer, navigate, "Back to modes");
+                Submit(layer, navigate, "Back to start");
                 Submit(layer, navigate, "Audience Multiplayer");
                 Find(layer, "Mode Commander").Select();
                 EnterCampaign(layer, events, navigate);

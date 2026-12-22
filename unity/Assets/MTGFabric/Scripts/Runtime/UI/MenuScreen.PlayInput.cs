@@ -18,7 +18,7 @@ namespace MTGFabric.UI
                 EscapeMenu.HasKeyboard || PrintingPicker.IsOpen)
                 return null;
             if (personalize != null) return null;
-            if (hallPage.gameObject.activeSelf) return root; // its gates stand in the hall, outside the page itself
+            if (startPage.gameObject.activeSelf || hallPage.gameObject.activeSelf) return root; // the doors stand in the hall, outside the page itself
             if (playPage.gameObject.activeSelf) return playPage;
             if (campaignPage.gameObject.activeSelf) return campaignPage;
             return standardPage != null && standardPage.gameObject.activeSelf ? standardPage : null;
@@ -26,6 +26,7 @@ namespace MTGFabric.UI
 
         Button InitialPlayFocus(RectTransform page)
         {
+            if (page == startPage || page == root && startPage.gameObject.activeSelf) return mode.WithFriends ? multiAudience : singleAudience;
             if (page == hallPage || page == root) return modeCards.TryGetValue(mode.Mode, out var gate) ? gate : modeCards[PlayKind.Commander];
             if (page == playPage)
             {

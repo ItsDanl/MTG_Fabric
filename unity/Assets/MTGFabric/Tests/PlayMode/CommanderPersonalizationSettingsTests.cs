@@ -93,7 +93,7 @@ namespace MTGFabric.Tests
                 var content = root.Find("Settings").GetComponent<ScrollRect>().content;
                 var destination = content.Find("Personalization location");
                 Assert.IsNotNull(destination);
-                Assert.That(destination.GetComponent<TMP_Text>().text, Does.Contain("Personalize"));
+                Assert.That(destination.GetComponent<TMP_Text>().text, Does.Contain("Sleeve"));
                 Assert.That(content.GetComponentsInChildren<Button>(true), Is.Empty, "Settings cannot equip a cosmetic.");
                 foreach (var query in new[] { "appearance", "personalize", "emberglass", "owl", "card back" })
                 {

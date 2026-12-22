@@ -9,7 +9,7 @@ namespace MTGFabric.Game
     {
         public const string Compass = "compass", Tideweave = "tideweave", Emberglass = "emberglass", Moonveil = "moonveil";
         public static bool IsKnown(string id) => id == Compass || id == Tideweave || id == Emberglass || id == Moonveil;
-        public static string Label(string id) => id == Emberglass ? "Emberglass" : id == Moonveil ? "Moonveil" : id == Tideweave ? "Tideweave" : "Compass";
+        public static string Label(string id) => id == Emberglass ? "Fire" : id == Moonveil ? "Moon" : id == Tideweave ? "Waves" : "Default";
         public enum WriteResult { Saved, NotSaved, RollbackUnconfirmed, FlushUnconfirmed }
         readonly Func<string, WriteResult> save;
         public string Selected { get; private set; }

@@ -279,7 +279,7 @@ namespace MTGFabric.Tests
                 ClickQaButton(play);
                 Assert.That(attempts, Is.EqualTo(1));
                 Assert.That(view.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "Standard status").text,
-                    Is.EqualTo("Could not start. Both deck choices are still selected."));
+                    Is.EqualTo("Could not start. Try again."));
                 AssertQaChoices(view, human, ai);
                 Assert.That(play.IsInteractable(), Is.True, "a rejected start must be retryable");
             }

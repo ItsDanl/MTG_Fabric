@@ -61,7 +61,7 @@ namespace MTGFabric.UI
             if (draft.picture == null && !string.IsNullOrEmpty(commander)) draft.picture = new PlayerProfile.CardArt { card = commander };
 
             root = Ui.Stretch(Flat.Textured(Ui.Panel(parent, "Personalize", Flat.Side), Flat.Side).rectTransform);
-            Flat.Across(Flat.Title(root, "Personalize", 56), 34, 80, Margin, 400);
+            Flat.Across(Flat.Title(root, "Profile", 56), 34, 80, Margin, 400);
             typed = root.gameObject.AddComponent<Typed>();
             nav = Ui.Rect(root, "Parts");
             Flat.At(nav, Margin, Top, 230, 400);
@@ -79,7 +79,7 @@ namespace MTGFabric.UI
             Flat.Across(frame, 0, PlayerBanner.HeadHeight + 6);
             preview = Ui.Stretch(Flat.Panel(frame, "Banner", Flat.PanelColor), 3, 3, 3, 3);
             Flat.Across(Flat.Line(right, "Your name", 22, Flat.Dim), 566, 30);
-            nameField = Flat.Input(right, "What friends call you", MyProfile.MaxName);
+            nameField = Flat.Input(right, "Enter your name", MyProfile.MaxName);
             Flat.Across(nameField, 600, 60);
             nameField.text = MyProfile.Name;
             nameField.onValueChanged.AddListener(_ => Preview());

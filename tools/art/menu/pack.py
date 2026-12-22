@@ -29,38 +29,15 @@ def cool(img, name):
     if name == 'off': rgb = grey * np.float32([.92, 1.0, .97])
     a[..., :3] = np.clip(rgb, 0, 1) * 255
     return Image.fromarray(a.astype(np.uint8), 'RGBA')
-def glow(img, left, right):
-    """Light spreads: the thin lit seams of one gate (between left and right, 0-1) get a soft warm fall-off onto the stone beside them."""
+def finish(img):
+    """Bright light bleeds a little into what is beside it, as in a lens; nothing else is painted over the rendering."""
     import numpy as np
     from PIL import ImageFilter
-    w, h = img.size; box = (round(left * w), 0, round(right * w), h); part = img.convert('RGB').crop(box)
-    grey = part.convert('L'); size = round(h / 1224 * 17) | 1
-    wide = grey.filter(ImageFilter.MinFilter(size)).filter(ImageFilter.MaxFilter(size)) # everything too broad to be a seam
-    g, o = np.asarray(grey).astype(np.float32) / 255, np.asarray(wide).astype(np.float32) / 255
-    seam = np.clip((g - o - .3) * 4, 0, 1) * np.clip((g - .80) * 10, 0, 1)
-    seam[round(h * .93):] = 0
-    seam = Image.fromarray((seam * 255).astype(np.uint8)); k = h / 1224
-    blur = lambda r: np.asarray(seam.filter(ImageFilter.GaussianBlur(r * k))).astype(np.float32)[..., None] / 255
-    light = blur(4) * np.float32([1, .84, .58]) * .75 + blur(13) * np.float32([1, .68, .34]) * 1.5 + blur(38) * np.float32([1, .58, .26]) * 1.8
-    a = np.asarray(part).astype(np.float32) / 255
-    a = 1 - (1 - a) * (1 - np.clip(light, 0, .95))
-    out = img.convert('RGB'); out.paste(Image.fromarray((a * 255).astype(np.uint8)), box[:2]); return out
-def rest(img, left, right):
-    """The Commander door stands where the cold sky mirrors in it: at rest its seam is dark and its stone as green-black as the others'."""
-    import numpy as np
-    w, h = img.size; a = np.asarray(img.convert('RGB')).astype(np.float32) / 255; x0, x1 = round(left * w), round(right * w); part = a[:, x0:x1].copy()
-    grey = part.mean(-1); cold = np.clip((part[..., 2] - part[..., 0]) * 14, 0, 1) * np.clip((.5 - grey) * 6, 0, 1) * (part[..., 1] - part[..., 0] < .10) # not the gems
-    cold = np.asarray(Image.fromarray((cold * 255).astype(np.uint8)).resize((x1 - x0, h))).astype(np.float32)[..., None] / 255
-    y0, y1 = round(h * .16), round(h * .872); cold[:y0] = 0; cold[y1:] = 0
-    part = part * (1 - cold) + grey[..., None] * np.float32([.86, .92, .84]) * cold
-    k = h / 1224; mid = (x1 - x0) // 2; n = round(9 * k); band = part[y0:y1, mid - n * 2:mid + n * 2]; g = band.mean(-1)
-    side = np.median(g, axis=1, keepdims=True); thin = np.clip((g - side - .02) * 25, 0, 1) * (side < .3) * (g < .75)
-    cx = np.abs(np.arange(band.shape[1]) - n * 2) < n; rows = np.arange(y0, y1) / h; bare = np.zeros(len(rows), bool)
-    for lo, hi in ((.243, .327), (.4885, .606), (.651, .872)): bare |= (rows > lo) & (rows < hi) # above the crown, under it, under the plate
-    pale = (band.max(-1) - band.min(-1)) / np.maximum(band.max(-1), .01) < .3; tip = (rows >= .327) & (rows < .362) # beside the crown's tip only what isn't gold
-    thin = thin * cx * (bare[:, None] | (tip[:, None] & pale))
-    band[:] = band * (1 - thin[..., None]) + (side[..., None] * .55 * np.float32([.95, 1, .95])) * thin[..., None]
-    a[:, x0:x1] = part; return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+    a = np.asarray(img.convert('RGB')).astype(np.float32) / 255; h, w = a.shape[:2]; hot = np.clip((a.min(-1, keepdims=True) - .72) * 3, 0, 1) * a
+    small = Image.fromarray((hot * 255).astype(np.uint8)).resize((w // 4, h // 4), Image.BOX)
+    for r, k in ((h / 700, .22), (h / 140, .20)):
+        b = np.asarray(small.filter(ImageFilter.GaussianBlur(r)).resize((w, h), Image.BICUBIC)).astype(np.float32) / 255; a = 1 - (1 - a) * (1 - b * k)
+    return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
 def halo(img):
     """The victory sun shines: a warm corona behind it, strongest at the ring."""
     import numpy as np
@@ -82,18 +59,13 @@ def cut(name, slot, height):
         for box in ((106, 0, 138, 20), (229, 0, 256, 20), (350, 0, 404, 20)): a.paste((0, 0, 0, 0), box)
     if name == 'win': a = halo(a)
     save(a, slot); print(slot, a.size)
-for n, s, h in (('btn', 'main', 240), ('stone', 'quiet', 128), ('ivory', 'chosen', 128), ('field', 'field', 128), ('danger', 'danger', 128), ('stoneb', 'quiet-tall', 400), ('ivoryb', 'chosen-tall', 400),
-                ('on', 'switch-on', 96), ('off', 'switch-off', 96), ('knob', 'knob', 96), ('mark', 'mark', 48)): cut(n, 'Controls/' + s, h)
-if os.path.exists(f'{src}/btn.png'): # the main button while it can't be used: the same cut stone without its colour
-    from PIL import ImageEnhance
-    a = cool(Image.open(f'{src}/btn.png').convert('RGBA'), 'btn'); a = a.crop(a.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox())
-    a = a.resize((round(a.width * 240 / a.height), 240), Image.LANCZOS); al = a.getchannel('A')
-    a = ImageEnhance.Brightness(ImageEnhance.Color(a.convert('RGB')).enhance(.16)).enhance(.36); a.putalpha(al); save(a, 'Controls/main-off')
+for n, s, h in (('on', 'switch-on', 96), ('off', 'switch-off', 96), ('knob', 'knob', 96), ('mark', 'mark', 48)): cut(n, 'Controls/' + s, h)
 for n, s, h in (('logo', 'title', 160), ('win', 'victory', 900), ('lose', 'defeat', 900)): cut(n, 'Menu/' + s, h)
-for v in ('wide', 'std'):
-    for k in ('idle', 'commander', 'overlord', 'campaign'):
-        p = f'{src}/h-{v}-{k}.png'
-        if os.path.exists(p): save(rest(Image.open(p), *((.3040, .4548) if v == 'wide' else (.2179, .4210))) if k == 'idle' else glow(Image.open(p), 0, 1), f'Menu/hall-{v}-{k}', 90)
+for view, doors in (('entrance', ('single', 'multi')), ('modes', ('commander', 'overlord', 'campaign'))):
+    for k in ('idle',) + doors:
+        p = f'{src}/t-{view}-{k}.png'
+        if os.path.exists(p): save(finish(Image.open(p)), f'Menu/{view}-{k}', 91); print(view, k)
 for k in ('commander', 'overlord', 'campaign', 'empty'):
-    p = f'{src}/h-{k}-near.png'
-    if os.path.exists(p): save(Image.open(p) if k == 'empty' else glow(Image.open(p), .135, .335), f'Menu/gate-{k}', 90)
+    p = f'{src}/t-{k}-{"idle" if k == "empty" else k}.png'
+    if os.path.exists(p): save(finish(Image.open(p)), f'Menu/gate-{k}', 91); print('close-up', k)
+if os.path.exists(f'{src}/frame.png'): save(Image.open(f'{src}/frame.png').crop((1, 1, 1023, 1023)), 'Menu/frame')

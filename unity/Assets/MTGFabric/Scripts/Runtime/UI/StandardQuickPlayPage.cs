@@ -289,7 +289,7 @@ namespace MTGFabric.UI
             });
             status.text = accepted
                 ? "Starting…"
-                : notice ?? "Could not start. Both deck choices are still selected.";
+                : notice ?? "Could not start. Try again.";
             DrawChoices();
         }
     }

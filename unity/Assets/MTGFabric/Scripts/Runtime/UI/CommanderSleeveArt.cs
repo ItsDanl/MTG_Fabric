@@ -18,6 +18,9 @@ namespace MTGFabric.UI
             return TableArt.CardBack;
         }
 
+        /// <summary>The painted sleeve (Resources/Sleeves, tools/art/sleeves.py), or null: then it is drawn here.</summary>
+        internal static Sprite Painted(string name) => Craft.Picture("Sleeves/" + name);
+
         const int Detail = 2; // drawn at twice the size, so the sleeve is crisp when it is shown large
 
         /// <summary>Draws a shape with smooth edges: every pixel is the average of four points inside it.</summary>
@@ -41,6 +44,7 @@ namespace MTGFabric.UI
         static Sprite Make(ref Sprite cached, string choice)
         {
             if (cached != null) return cached;
+            if (Painted(choice) is Sprite painted) return cached = painted;
             var texture = new Texture2D(Width * Detail, Height * Detail, TextureFormat.RGBA32, true)
                 { name = CommanderSleeveChoice.Label(choice), wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
             texture.SetPixels32(choice == CommanderSleeveChoice.Tideweave ? Raster(Detail) : Sigil(choice, Detail));

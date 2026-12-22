@@ -84,11 +84,14 @@ namespace MTGFabric.UI
         /// <summary>A main button that can't be used now keeps its shape and place but loses its colour.</summary>
         public static void SetUsable(Button main, bool usable) => Craft.SetUsable(main, usable);
 
-        /// <summary>A name or a screen title: the display face.</summary>
+        /// <summary>From this size on a title is cut in the display face. Headings, names and tabs under it are plain bold, so one thing leads.</summary>
+        const float DisplayFrom = 40;
+
+        /// <summary>A screen title (the display face), or a heading on it (plain bold).</summary>
         public static TextMeshProUGUI Title(Transform parent, string text, float size, TextAlignmentOptions align = TextAlignmentOptions.TopLeft, string name = "Title")
         {
             var t = Line(parent, text, size, Ivory, align, name);
-            if (Theme.Display != null) t.font = Theme.Display;
+            if (Theme.Display != null && size >= DisplayFrom) t.font = Theme.Display;
             t.fontStyle = FontStyles.Bold;
             return t;
         }

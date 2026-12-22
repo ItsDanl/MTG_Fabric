@@ -103,7 +103,7 @@ namespace MTGFabric.UI
 
             var side = Flat.Textured(Ui.Panel(personalPage, "Looks column", Flat.PanelColor), Flat.PanelColor).rectTransform;
             Flat.At(side, 0, 0, w, h);
-            Flat.At(Flat.Title(side, "Sleeve and mat", 40), m, 28, inner, 56);
+            Flat.At(Flat.Title(side, "Sleeve and playmat", 40), m, 28, inner, 56);
             float y = 112;
             void Row(string words, string kind, float tileHeight, params (string id, string name, Texture art)[] options)
             {
@@ -161,7 +161,7 @@ namespace MTGFabric.UI
             }
             var sleeves = Sleeves.Select(id => (id, CommanderSleeveChoice.Label(id), (Texture)CommanderSleeveArt.For(id)?.texture)).ToArray();
             Row("Sleeve", "Sleeve", 0, sleeves);
-            Row("Mat", "Mat", 120, (CommanderBackdropChoice.Stone, "Stone", CommanderTableSurface.Stone?.texture),
+            Row("Mat", "Playmat", 120, (CommanderBackdropChoice.Stone, "Stone", CommanderTableSurface.Stone?.texture),
                 (CommanderBackdropChoice.Astral, "Astral", CommanderTableSurface.Astral?.texture));
             Row("Badge on your seat", "Badge", 84, (CommanderHeroIconChoice.Plain, "None", null), (CommanderHeroIconChoice.Owl, "Owl", null));
 

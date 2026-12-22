@@ -460,7 +460,7 @@ namespace MTGFabric.UI
             bottom.pivot = new Vector2(0.5f, 0);
             bottom.sizeDelta = new Vector2(0, 80);
             Ui.HRow(bottom, 12, 8, TextAnchor.MiddleRight);
-            string selected = string.IsNullOrEmpty(me?.starterDeck) ? "Select a deck to join the adventure" : "Your deck  ·  " + DeckFile.ShortName(me.starterDeck);
+            string selected = string.IsNullOrEmpty(me?.starterDeck) ? "Choose a deck" : "Your deck  ·  " + DeckFile.ShortName(me.starterDeck);
             Ui.Size(Ui.Text(bottom, selected, 22, Theme.Text, TextAlignmentOptions.MidlineLeft), 0, -1, 1);
 
             if (session is CampaignHost host)

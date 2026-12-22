@@ -327,8 +327,8 @@ namespace MTGFabric.UI
             if ((canProveDestination && destination == null) ||
                 (!canProveDestination && (newRevision == null || !newRevision.IsCurrent(target))))
             {
-                Status(renameRequested ? "New file could not be verified; original kept. Reopen the deck."
-                    : "Destination could not be verified. Reopen the deck.");
+                Status(renameRequested ? "The renamed copy may be damaged. Your old deck is still there. Open it again."
+                    : "The deck may not be saved. Open it again.");
                 return null;
             }
             bool renameSupported = renameRequested && savedDeck.SleeveIdentity != null && destination != null;
@@ -369,20 +369,20 @@ namespace MTGFabric.UI
             if (!savedPlaymat)
             {
                 playmatEdit.RetainAfterFailure(intended);
-                Status(sleeveFailed ? "Deck saved; retry playmat and sleeve." : "Deck saved. Playmat not saved; retry Save.");
+                Status(sleeveFailed ? "Deck saved, but not the playmat and sleeve. Press Save again." : "Deck saved, but not the playmat. Press Save again.");
                 UpdateSaved();
                 return null; // keep the editor open rather than silently discarding a failed preference write
             }
             if (sleeveFailed)
             {
-                string warning = unconfirmedSleeve ? "Sleeve save uncertain; retry Save." : "Sleeve not saved; retry Save.";
-                Status((keptSource ? "Copy saved; original kept. " : "Deck saved. ") + warning);
+                string warning = unconfirmedSleeve ? "The sleeve may not be saved. Press Save again." : "The sleeve isn't saved. Press Save again.";
+                Status((keptSource ? "Saved as a copy. The old deck is still there. " : "Deck saved. ") + warning);
                 UpdateSaved();
                 return null;
             }
             Status(!keptSource ? "Saved." : !renameSupported
-                ? "Copy saved; original kept on this drive."
-                : "Copy saved; original could not be retired.");
+                ? "Saved as a copy. The old deck is still there."
+                : "Saved as a copy. The old deck couldn't be removed.");
             UpdateSaved();
             return target;
         }
@@ -399,8 +399,8 @@ namespace MTGFabric.UI
             retrySleeve = true;
             unconfirmedSleeve = result == CommanderDeckSleeve.Result.WriteUnconfirmed;
             if (result == CommanderDeckSleeve.Result.Changed) DeckChangedExternally();
-            else if (unconfirmedSleeve) Status("Sleeve disk save uncertain. Keeping the previous look; retry Save.");
-            else Status("Sleeve not saved. Reopen the deck or retry Save.");
+            else if (unconfirmedSleeve) Status("The sleeve may not be saved. Press Save again.");
+            else Status("The sleeve isn't saved. Press Save again.");
             return false;
         }
 
@@ -417,17 +417,17 @@ namespace MTGFabric.UI
                     return DeckChangedExternally();
                 case CommanderDeckBackdrop.PreferenceSave.WriteFailed:
                     playmatEdit.RetainAfterFailure(playmatEdit.Selected);
-                    Status("Playmat not saved. Press Save to retry.");
+                    Status("The playmat isn't saved. Press Save again.");
                     return null;
                 default:
-                    Status("Deck file unavailable. Reopen it or retry; playmat not saved.");
+                    Status("The deck file can't be found. The playmat isn't saved.");
                     return null;
             }
         }
 
         string DeckChangedExternally()
         {
-            Status("Deck changed outside Fabric. Reopen it; your edits were not saved.");
+            Status("Another program changed this deck, so your edits weren't saved. Open it again.");
             return null;
         }
 

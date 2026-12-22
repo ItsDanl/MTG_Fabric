@@ -11,14 +11,12 @@ using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
-    /// <summary>Setting up a game beside its gate: against the computer, against the boss, or a table with friends.</summary>
+    /// <summary>Setting up a game beside its door: against the computer, against the boss, or a table with friends.</summary>
     public sealed partial class MenuScreen
     {
-        const float Half = 412, RightColumn = 500, BodyTop = 210, BodyHeight = 590, HostTop = 352;
-        RectTransform playPage, setupSlab, setupBody, joinBand, boardList;
-        TextMeshProUGUI setupTitle, joinStatus;
-        TMP_InputField inviteField;
-        Button joinButton, hostButton;
+        const float Half = 412, RightColumn = 500, BodyTop = 210, BodyHeight = 590, HostTop = 152;
+        RectTransform playPage, setupSlab, setupBody, boardList;
+        TextMeshProUGUI setupTitle;
         string board; // Test table: the chosen board file (null = an empty table)
 
         void BuildSetup()
@@ -29,7 +27,6 @@ namespace MTGFabric.UI
             setupTitle = setupSlab.Find("Mode title").GetComponent<TextMeshProUGUI>();
             setupBody = Ui.Stretch(Ui.Rect(setupSlab, "Setup"));
             setupBody.SetSiblingIndex(setupBack.transform.GetSiblingIndex());
-            BuildJoinBand();
         }
 
         void DrawSetup()
@@ -40,10 +37,8 @@ namespace MTGFabric.UI
             string name = null, group = null;
             if (was != null && was.transform.IsChildOf(setupBody)) { name = was.name; group = was.transform.parent.name; }
             Ui.Clear(setupBody);
-            hostButton = null;
             bool test = mode.Mode == PlayKind.Test && Preferences.DevMode, online = mode.IsTable && mode.WithFriends;
-            setupTitle.text = test ? "Test table" : overlord ? "Eldrazi Overlord" : "Commander";
-            joinBand.gameObject.SetActive(online);
+            setupTitle.text = test ? "Test table" : overlord ? "Overlord" : "Commander";
             if (test) DrawTest();
             else if (online) DrawHost();
             else if (overlord) DrawBattle();
@@ -88,7 +83,7 @@ namespace MTGFabric.UI
                 BigChoice(levels, level, emblems.Count == 0 ? "No emblems" : string.Join("\n", Pairs(emblems)), difficulty == level,
                     0, i * (height + 16), Half, height, () => { difficulty = level; Redraw(); }, framed: true);
             }
-            SlabMain(setupBody, "Start battle", Start, "Start Overlord");
+            SlabMain(setupBody, "Start match", Start, "Start Overlord");
         }
 
         static IEnumerable<string> Pairs(List<string> words)
@@ -106,7 +101,6 @@ namespace MTGFabric.UI
             if (chosen && framed) Craft.Frame(b.transform, 4);
             Ui.GetOrAdd<ChosenMark>(b.gameObject).On = chosen;
             var name = b.GetComponentInChildren<TextMeshProUGUI>();
-            if (Theme.Display != null) name.font = Theme.Display;
             name.alignment = TextAlignmentOptions.BottomLeft;
             int lines = detail.Split('\n').Length;
             float block = 40 + 6 + lines * 28, top = (h - block) / 2;
@@ -216,8 +210,7 @@ namespace MTGFabric.UI
         void DrawHost()
         {
             // Four seats at most. Against the boss it takes one, so computers here are your allies.
-            Head(setupBody, "Open a table", 32, Pad, HostTop, 400, 48);
-            float row = HostTop + 66;
+            float row = HostTop + 8;
             Say(setupBody, "Friends", 24, Flat.Dim, Pad, row, 110, 48);
             var friends = Enumerable.Range(1, mode.MaxOnlineFriends).Select(n => n.ToString()).ToList();
             Tray(setupBody, "Online friend seats", Pad + 114, row, friends.Count * 62 - 6, 48, friends, mode.OnlineFriendSeats - 1,
@@ -230,7 +223,7 @@ namespace MTGFabric.UI
                 Tray(setupBody, "Online computer seats", SlabWidth - Pad - width, row, width, 48, ai, mode.OnlineAiSeats,
                     i => { mode.SetOnlineAiSeats(i); Redraw(); });
             }
-            float top = row + 104;
+            float top = row + 48;
             if (overlord)
             {
                 Say(setupBody, "Boss", 24, Flat.Dim, Pad, row + 60, 110, 48);
@@ -239,68 +232,33 @@ namespace MTGFabric.UI
                     i => { difficulty = levels[i]; Redraw(); }, tips: levels.Select(TipDifficulty).ToList());
                 var emblems = GameSetup.OverlordDifficulties[difficulty].Select(e => e.Replace("Boss Emblem - ", "")).ToList();
                 Say(setupBody, emblems.Count == 0 ? "The boss starts with no emblems" : "The boss starts with " + string.Join(", ", emblems), 20, Flat.Dim, Pad + 114, row + 112, SlabWidth - 2 * Pad - 114, 30, name: "Boss start");
-                top = row + 150;
+                top = row + 142;
             }
 
-            // The table as it will be: you, an empty ring for each friend, the computers.
+            // The table as it will be: you, an empty ring for each friend, the computers. In the middle of what is left.
+            const float ring = 156, seat = 216, tall = 250;
+            top += (SlabHeight - 130 - top - tall) / 2;
             int seats = 1 + mode.OnlineFriendSeats + mode.OnlineAiSeats;
             var profile = MyProfile.Load();
             for (int i = 0; i < seats; i++)
             {
                 var place = Ui.Rect(setupBody, "Place " + (i + 1));
-                Put(place, SlabWidth / 2 + (i - (seats - 1) / 2f) * 208 - 104, top, 208, 196);
+                Put(place, SlabWidth / 2 + (i - (seats - 1) / 2f) * seat - seat / 2, top, seat, tall);
                 bool me = i == 0, friend = !me && i <= mode.OnlineFriendSeats;
                 string own = string.IsNullOrEmpty(profile.picture?.card) ? CommanderOf(myDeck) : profile.picture.card;
-                if (me) PlayerBanner.Portrait(place, own, profile.border, 108, new Vector2(0, -88));
-                else if (friend) FriendPlace(place);
-                else PlayerBanner.Portrait(place, CommanderOf(Pick(i - mode.OnlineFriendSeats)), ProfileLook.Steel, 108, new Vector2(0, -88));
-                Say(place, me ? "You" : friend ? "Friend" : overlord ? "Ally" : "Computer", 22, me ? Flat.Ivory : Flat.Dim, 0, 166, 208, 30, TextAlignmentOptions.Center);
+                if (me) PlayerBanner.Portrait(place, own, profile.border, ring, new Vector2(0, -108));
+                else if (friend) FriendPlace(place, ring);
+                else PlayerBanner.Portrait(place, CommanderOf(Pick(i - mode.OnlineFriendSeats)), ProfileLook.Steel, ring, new Vector2(0, -108));
+                Say(place, me ? "You" : friend ? "Friend" : overlord ? "Ally" : "Computer", 24, me ? Flat.Ivory : Flat.Dim, 0, 214, seat, 34, TextAlignmentOptions.Center);
             }
-            hostButton = SlabMain(setupBody, "Open table", Host, "Host game");
-            PaintJoin();
+            SlabMain(setupBody, "Host game", Host, "Host game");
         }
 
         /// <summary>The same carved ring as everyone's, empty and unlit.</summary>
-        static void FriendPlace(RectTransform place)
+        static void FriendPlace(RectTransform place, float size)
         {
-            PlayerBanner.Portrait(place, null, ProfileLook.Steel, 108, new Vector2(0, -88));
+            PlayerBanner.Portrait(place, null, ProfileLook.Steel, size, new Vector2(0, -108));
             place.Find("Border").GetComponent<RawImage>().color = new Color(.6f, .6f, .6f);
-        }
-
-        /// <summary>Joining stays put while the choices above it are redrawn, so a half-typed link is never lost.</summary>
-        void BuildJoinBand()
-        {
-            joinBand = JoinBand(setupSlab, out inviteField);
-            joinButton = Flat.Quiet(joinBand, "Join", Join, "Join game");
-            Put(joinButton, Pad + 676, 62, SlabWidth - 2 * Pad - 676, 60);
-            joinStatus = Say(joinBand, "", 20, Flat.Problem, Pad, 128, SlabWidth - 2 * Pad, 30, name: "Status");
-            inviteField.onValueChanged.AddListener(_ => { joinStatus.text = ""; PaintJoin(); });
-        }
-
-        /// <summary>Joining looks the same whatever is played: the link, and help beside the heading. The page adds its Join button.</summary>
-        RectTransform JoinBand(RectTransform slab, out TMP_InputField field)
-        {
-            var band = Ui.Rect(slab, "Join a friend");
-            Put(band, 0, 146, SlabWidth, HostTop - 146);
-            Head(band, "Join a friend", 32, Pad, 0, 400, 48);
-            field = Input(band, "Paste an invite link", false);
-            field.name = "Invite link";
-            field.textComponent.fontSize = ((TextMeshProUGUI)field.placeholder).fontSize = 22;
-            Put(field, Pad, 62, 660, 60);
-            var help = Flat.Quiet(band, "How to connect", () => OnlineHelp.Show(canvasRoot), "How to connect");
-            help.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
-            Put(help, SlabWidth - Pad - 220, 0, 220, 48);
-            Flat.Rule(band, 178, SlabWidth - 2 * Pad);
-            return band;
-        }
-
-        /// <summary>The one main button is Open table, until there is a link to join with.</summary>
-        void PaintJoin()
-        {
-            bool link = inviteField.text.Trim().Length > 0;
-            joinButton.interactable = link;
-            Craft.Paint(joinButton, link ? Craft.Kind.Main : Craft.Kind.Quiet).GetComponentInChildren<TextMeshProUGUI>().color = link ? Flat.OnJade : Flat.Dim;
-            if (hostButton != null) Craft.Paint(hostButton, link ? Craft.Kind.Quiet : Craft.Kind.Main);
         }
 
         // ---- Test table (developer mode) ----

@@ -55,8 +55,8 @@ namespace MTGFabric.UI
 
             string port = ForgeServerSettings.HostPort + "–" + (ForgeServerSettings.HostPort + 1);
             Column(slab, 0, "Same Wi-Fi",
-                "The host opens a table and sends the invite link.",
-                "The friend clicks the link, or pastes it under Join a friend.");
+                "The host starts a game under Multiplayer and sends the invite link.",
+                "The friend clicks the link, or pastes it under Multiplayer.");
             var away = Column(slab, 1, "Different homes",
                 "Both install Tailscale and sign in.",
                 "The host shares this PC: Machines, then … and Share.",

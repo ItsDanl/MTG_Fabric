@@ -162,6 +162,7 @@ namespace MTGFabric.UI
             get
             {
                 if (cardBack != null) return cardBack;
+                if (CommanderSleeveArt.Painted("default") is Sprite painted) return cardBack = painted;
                 const int w = 252, h = 352, radius = 14;
                 // ECLIPSE: obsidian and jade (a chosen or custom sleeve still replaces it).
                 Color border = Theme.Hex("#070908"), fieldIn = Theme.Hex("#1F3A30"), fieldOut = Theme.Hex("#0B1512");

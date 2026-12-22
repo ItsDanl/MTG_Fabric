@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
-    /// <summary>Campaign, beside its gate: carry on an adventure, begin a new one, or join a friend's.</summary>
+    /// <summary>Campaign, beside its door: carry on an adventure, begin a new one, or join a friend's.</summary>
     public sealed partial class MenuScreen
     {
         /// <summary>Host the exact selected checkpoint; null is an explicit request to create a separate run.</summary>
@@ -40,6 +40,25 @@ namespace MTGFabric.UI
             campaignInvite.onValueChanged.AddListener(_ => { Notice(""); PaintCampaignMain(); });
         }
 
+        const float JoinHeight = 206;
+
+        /// <summary>A campaign's invite is taken here: it leads to a friend's campaign, not to a table.</summary>
+        RectTransform JoinBand(RectTransform slab, out TMP_InputField field)
+        {
+            var band = Ui.Rect(slab, "Join a friend");
+            Put(band, 0, 146, SlabWidth, JoinHeight);
+            Head(band, "Join a friend's campaign", 28, Pad, 0, 500, 48);
+            field = Input(band, "Paste an invite link", false);
+            field.name = "Invite link";
+            field.textComponent.fontSize = ((TextMeshProUGUI)field.placeholder).fontSize = 22;
+            Put(field, Pad, 62, 660, 60);
+            var help = Flat.Quiet(band, "How to connect", () => OnlineHelp.Show(canvasRoot), "How to connect");
+            help.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
+            Put(help, SlabWidth - Pad - 220, 0, 220, 48);
+            Flat.Rule(band, 170, SlabWidth - 2 * Pad);
+            return band;
+        }
+
         void Notice(string words, bool problem = true)
         {
             campaignNotice.text = words;
@@ -56,10 +75,10 @@ namespace MTGFabric.UI
             try { catalog = CampaignSaves?.Invoke(); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
             bool usable = catalog != null && !catalog.SlotsDirectoryUnavailable;
-            if (!usable) Notice(catalog == null ? "Your saved adventures can't be read." : "Some saved adventures can't be read right now.");
+            if (!usable) Notice(catalog == null ? "Your saved campaigns can't be read." : "Some saved campaigns can't be read right now.");
 
             bool any = catalog != null && catalog.Checkpoints.Count > 0;
-            float first = mode.WithFriends ? HostTop + 8 : 152, bottom = SlabHeight - 140; // under the invite link
+            float first = mode.WithFriends ? JoinHeight + 154 : 152, bottom = SlabHeight - 140; // under the invite link
             float top = first; // of the new adventure
             if (any)
             {
@@ -78,8 +97,8 @@ namespace MTGFabric.UI
             }
 
             // A new adventure: how hard, then go. With no saves it has the whole slab.
-            Head(campaignBody, "New adventure", 32, Pad, top, 460, 56);
-            newRun = Flat.Quiet(campaignBody, "Begin", () => { if (newRun.interactable) CampaignHost?.Invoke(null); }, "New run");
+            Head(campaignBody, "New campaign", 32, Pad, top, 460, 56);
+            newRun = Flat.Quiet(campaignBody, "Start", () => { if (newRun.interactable) CampaignHost?.Invoke(null); }, "New run");
             newRun.interactable = usable;
             DrawDifficulties(top + 64, any ? 92 : mode.WithFriends ? 240 : 330);
             PaintCampaignMain();
@@ -95,7 +114,7 @@ namespace MTGFabric.UI
             // Beside another main button it is an ordinary one, in the same corner.
             bool main = !link && firstCampaignResume == null;
             Craft.Paint(newRun, main ? Craft.Kind.Main : Craft.Kind.Quiet).GetComponentInChildren<TextMeshProUGUI>().fontSize = main ? 32 : 24;
-            Ui.SetLabel(newRun, main ? "Begin" : "Begin new");
+            Ui.SetLabel(newRun, main ? "Start" : "Start new");
             if (main) Put(newRun, SlabWidth - Pad - 320, SlabHeight - 110, 320, 76);
             else Put(newRun, SlabWidth - Pad - 200, SlabHeight - 100, 200, 60);
         }
@@ -174,11 +193,11 @@ namespace MTGFabric.UI
         {
             switch (checkpoint.Status)
             {
-                case Campaign.RunState.Status.Lobby: return "Party setup";
+                case Campaign.RunState.Status.Lobby: return "In the lobby";
                 case Campaign.RunState.Status.Map: return "On the map";
                 case Campaign.RunState.Status.Fight: return checkpoint.EncounterEnemy ?? "Fight";
                 case Campaign.RunState.Status.Reward: return "Rewards";
-                case Campaign.RunState.Status.Room: return checkpoint.Room == Campaign.Encounter.Kinds.Shop ? "Merchant"
+                case Campaign.RunState.Status.Room: return checkpoint.Room == Campaign.Encounter.Kinds.Shop ? "Shop"
                     : checkpoint.Room == Campaign.Encounter.Kinds.Campfire ? "Campfire" : "Encounter";
                 case Campaign.RunState.Status.Won: return "Victory";
                 case Campaign.RunState.Status.Lost: return "Defeat";
@@ -190,11 +209,11 @@ namespace MTGFabric.UI
         {
             switch (problem)
             {
-                case Campaign.RunCheckpointProblem.Unreadable: return "The save could not be read.";
-                case Campaign.RunCheckpointProblem.InvalidSave: return "The save is incomplete or invalid.";
-                case Campaign.RunCheckpointProblem.UnsupportedVersion: return "This save requires a newer version.";
-                case Campaign.RunCheckpointProblem.UnsafeLocation: return "The save location cannot be used.";
-                default: return "This save cannot be resumed.";
+                case Campaign.RunCheckpointProblem.Unreadable: return "This save can't be read.";
+                case Campaign.RunCheckpointProblem.InvalidSave: return "This save is damaged.";
+                case Campaign.RunCheckpointProblem.UnsupportedVersion: return "This save needs a newer version of the game.";
+                case Campaign.RunCheckpointProblem.UnsafeLocation: return "The save folder can't be used.";
+                default: return "This save can't be continued.";
             }
         }
 

@@ -91,7 +91,7 @@ namespace MTGFabric.UI
             Flat.AcrossBottom(deckName, 116, 46, Margin + 126, 40);
             changeDeck = Flat.Quiet(left, "Change deck", () => OpenDecks(0), "Change deck");
             Foot(changeDeck, Margin + 126, 40, 190, 54);
-            personalize = Flat.Quiet(left, "Personalize", OpenProfile, "Personalize");
+            personalize = Flat.Quiet(left, "Edit profile", OpenProfile, "Personalize");
             Foot(personalize, Margin + 332, 40, 190, 54);
             status = Flat.Line(left, "", 24, Flat.Ivory, TextAlignmentOptions.MidlineLeft, "Status");
             status.textWrappingMode = TextWrappingModes.Normal;
@@ -283,7 +283,7 @@ namespace MTGFabric.UI
                 case "joined": return who + " joined";
                 case "left": return who + " left";
                 case "removed": return who + " was removed by the host";
-                case "tableChanged": return "The table changed. Everyone, please ready up again.";
+                case "tableChanged": return "Something changed. Everyone needs to ready up again.";
                 default: return "";
             }
         }

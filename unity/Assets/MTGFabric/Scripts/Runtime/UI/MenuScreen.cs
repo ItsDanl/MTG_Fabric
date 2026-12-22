@@ -95,7 +95,7 @@ namespace MTGFabric.UI
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
             Reload();
-            ShowPage(hallPage);
+            ShowPage(startPage);
             RefreshRejoinBox();
         }
 
@@ -193,7 +193,7 @@ namespace MTGFabric.UI
             settings.DevModeChanged += () => { Reload(); RedrawTiles(); }; // dev test decks show only in developer mode
 
             BuildRail();
-            ShowPage(hallPage);
+            ShowPage(startPage);
         }
 
         DeckModel Model(string file)
@@ -557,9 +557,8 @@ namespace MTGFabric.UI
         /// <summary>Shows the invite that was pasted.</summary>
         void Join()
         {
-            if (!mode.WithFriends || !playPage.gameObject.activeInHierarchy) return;
-            string error = OpenInvite?.Invoke(inviteField.text);
-            joinStatus.text = error ?? "";
+            if (!mode.WithFriends || !hallPage.gameObject.activeInHierarchy) return;
+            JoinProblem(OpenInvite?.Invoke(inviteField.text) ?? "");
         }
 
         // ---- Play page pieces ----

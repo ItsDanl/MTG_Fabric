@@ -243,7 +243,7 @@ namespace MTGFabric.App
             menu.Hide();
             lastSetup = setup;
             connectStarted = false;
-            status.Wait("Shuffling up");
+            status.Wait("Loading");
             try
             {
                 settings = ForgeServerSettings.CreateDefault(Application.dataPath);
@@ -731,6 +731,7 @@ namespace MTGFabric.App
             if (campaignScreen != null && campaignScreen.DeckOpen) return;
             if (menu != null && menu.OverlayOpen) return; // the deck chooser closes itself
             if (lobbyScreen != null && lobbyScreen.CloseOverlay()) return;
+            if (session == null && server == null && campaign == null && !statusScreen.gameObject.activeSelf && menu != null && menu.StepBack()) return;
             OpenAppMenu();
         }
 
@@ -971,17 +972,17 @@ namespace MTGFabric.App
             }
             catch (Campaign.CampaignSlotInUseException)
             {
-                menu.CampaignHostProblem("Couldn't lock this adventure. Close any other host and check that the save folder is writable, then refresh.");
+                menu.CampaignHostProblem("This campaign is open in another copy of the game, or its save folder can't be written to. Close the other copy and try again.");
                 return;
             }
             catch (SocketException)
             {
-                menu.CampaignHostProblem("Could not open the host port. Close other games and try again.");
+                menu.CampaignHostProblem("Another copy of the game is already hosting on this PC. Close it and try again.");
                 return;
             }
             catch (InvalidDataException)
             {
-                menu.CampaignHostProblem("This adventure changed or can no longer be resumed. Choose an available save.");
+                menu.CampaignHostProblem("This save can't be continued any more. Choose another one.");
                 return;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
