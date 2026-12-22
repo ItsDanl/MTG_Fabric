@@ -101,19 +101,19 @@ namespace MTGFabric.Tests
                 Assert.IsTrue(navigate(MoveDirection.None, true), "return to the Multiplayer mode picker");
                 Submit(layer, navigate, "Mode Commander");
                 ChooseHostCount(layer, navigate, "Friends", 3);
-                ChooseHostCount(layer, navigate, "AI", 0);
+                ChooseHostCount(layer, navigate, "AI players", 0);
                 Submit(layer, navigate, "Back to modes");
                 Submit(layer, navigate, "Mode Eldrazi Overlord");
                 ChooseHostCount(layer, navigate, "Friends", 1);
-                ChooseHostCount(layer, navigate, "AI", 1);
+                ChooseHostCount(layer, navigate, "AI allies", 1);
                 Submit(layer, navigate, "Back to modes");
                 Submit(layer, navigate, "Mode Commander");
                 AssertHostCount(layer, "Friends", 3);
-                AssertHostCount(layer, "AI", 0);
+                AssertHostCount(layer, "AI players", 0);
                 Submit(layer, navigate, "Back to modes");
                 Submit(layer, navigate, "Mode Eldrazi Overlord");
                 AssertHostCount(layer, "Friends", 1);
-                AssertHostCount(layer, "AI", 1);
+                AssertHostCount(layer, "AI allies", 1);
             }
             finally
             {
@@ -132,7 +132,7 @@ namespace MTGFabric.Tests
         static void EnterCampaign(GameObject layer, EventSystem events, Func<MoveDirection, bool, bool> navigate)
         {
             AssertFocus(events, Find(layer, "Mode Commander"));
-            Assert.IsTrue(navigate(MoveDirection.Down, false), "move down to Overlord in the mode picker");
+            Assert.IsTrue(navigate(MoveDirection.Right, false), "move right to Overlord in the mode picker");
             AssertFocus(events, Find(layer, "Mode Eldrazi Overlord"));
             Assert.IsTrue(navigate(MoveDirection.Right, false), "move right to Campaign");
             AssertFocus(events, Find(layer, "Mode Campaign"));

@@ -27,7 +27,7 @@ namespace MTGFabric.Tests
                 Assert.IsFalse(field.richText);
                 Assert.AreEqual("Paste from Clipboard", button.GetComponentInChildren<TextMeshProUGUI>().text);
                 field.text = "1 Original";
-                Assert.AreEqual("Append from Clipboard", button.GetComponentInChildren<TextMeshProUGUI>().text);
+                Assert.AreEqual("Paste more cards", button.GetComponentInChildren<TextMeshProUGUI>().text);
                 button.onClick.Invoke();
                 Assert.AreEqual(1, reads);
                 Assert.AreEqual("1 Original\n1 Test Card", field.text);

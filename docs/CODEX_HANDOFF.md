@@ -1,5 +1,14 @@
 # MTG Fabric development handoff — 2026-12-15
 
+## 2026-12-21 — The seven remaining failing tests
+
+Branch claude/project-thread-ba6u3w, on cc4639f (the live Eclipse build). Not released.
+
+- Game bug (FullControlStopsBetweenCombatDamageSteps): attackers lean out of their row and the row's mask cropped them. CombatCardTravel refuses cropped cards, so hits on players never showed. The mask now leaves vertical room for the lean and its badges. The travel check also honours mask padding and cards raised onto their own layer, because a lunging blocker used to cancel the hit before contact.
+- FullControl still counted the old Slash effect. It now checks which attackers' cards landed, by card id.
+- Outdated tests: mode picker row order and "AI players"/"AI allies" labels, the "Paste more cards" label (now defined once, in DeckPasteDraft), the "Undo keep"/"Keep queued" labels, the travel return (contact is held for one frame), and the deck popup fixture (its canvas was in world space, and the keyboard hint moved to the footer).
+- EditMode 1422/1422. PlayMode 47 passed, 0 failed, 44 opt-in tests skipped. 12 of the opt-in tests, including every one touched here, pass when named. One Unity start crashed (0xC0000005) before any test ran; the rerun was fine.
+
 ## 2026-12-21 — Eclipse combined with the live release (8820630)
 
 Branch codex/eclipse-release, based on the live game tag game-2026.12.21.054610. Codex applied the uncommitted Eclipse work from the integration checkout as a patch and resolved 12 overlapping UI files, then ran out of usage. Claude checked, fixed and finished it.

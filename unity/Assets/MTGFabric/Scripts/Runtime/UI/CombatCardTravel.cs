@@ -110,19 +110,28 @@ namespace MTGFabric.UI
             public bool Visible()
             {
                 if (!rect || !layer || !rect.gameObject.activeInHierarchy || rect.rect.width <= 0 || rect.rect.height <= 0) return false;
+                var own = OwnLayer();
                 rect.GetWorldCorners(corners);
                 foreach (var p in corners)
                 {
                     if (!Inside(layer, p)) return false;
-                    foreach (var m in masks) if (m && m.isActiveAndEnabled && !Inside(m.rectTransform,p)) return false;
-                    foreach (var m in stencil) if (m && m.isActiveAndEnabled && m.rectTransform != rect && !Inside(m.rectTransform,p)) return false;
+                    foreach (var m in masks) if (m && m.isActiveAndEnabled && Cuts(m,own) && !Inside(m.rectTransform,p,m.padding)) return false;
+                    foreach (var m in stencil) if (m && m.isActiveAndEnabled && m.rectTransform != rect && Cuts(m,own) && !Inside(m.rectTransform,p)) return false;
                 }
                 return true;
             }
-            static bool Inside(RectTransform r, Vector3 p) {
+            // Like Unity: a card raised onto its own layer (a lunging blocker) is not cut by masks above that layer.
+            static bool Cuts(Component mask, Transform own) => !own || mask.transform.IsChildOf(own);
+            Transform OwnLayer()
+            {
+                for (Transform t = rect; t; t = t.parent)
+                    if (t.TryGetComponent<Canvas>(out var c) && c.isActiveAndEnabled && c.overrideSorting) return t;
+                return null;
+            }
+            static bool Inside(RectTransform r, Vector3 p, Vector4 pad = default) {
                 var local = r.InverseTransformPoint(p);
                 var box = r.rect;
-                return local.x >= box.xMin-.1f && local.x <= box.xMax+.1f && local.y >= box.yMin-.1f && local.y <= box.yMax+.1f;
+                return local.x >= box.xMin+pad.x-.1f && local.x <= box.xMax-pad.z+.1f && local.y >= box.yMin+pad.y-.1f && local.y <= box.yMax-pad.w+.1f;
             }
         }
 

@@ -15,7 +15,7 @@ namespace MTGFabric.Tests
             Assert.AreEqual(0, reads);
             Assert.IsTrue(paste.TryPaste("", out var first, out _));
             Assert.AreEqual("1 Card 1", first);
-            Assert.AreEqual("Append from Clipboard", DeckPasteDraft.ButtonLabel(first));
+            Assert.AreEqual("Paste more cards", DeckPasteDraft.ButtonLabel(first));
             Assert.IsTrue(paste.TryPaste(first, out var second, out _));
             Assert.AreEqual("1 Card 1\n1 Card 2", second);
             Assert.AreEqual(2, reads);
