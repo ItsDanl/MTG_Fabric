@@ -40,7 +40,6 @@ namespace MTGFabric.UI
         /// glow is left upright behind a tapped card. The medallions stay upright on the shown card's edges.</summary>
         RectTransform turn, shadowLayer, pickMedal;
         EdgeMark edgeMark;
-        CombatMark shownMark;
         Image shade;
         bool quiet;
         /// <summary>The enemy is up the screen from this card (yours and allies'), so its combat mark sits on the top edge.</summary>
@@ -113,6 +112,7 @@ namespace MTGFabric.UI
 
         /// <summary>The layer that moves the card's visuals (for animations and hand poses).</summary>
         public RectTransform Motion => motion;
+        internal EdgeMark Mark => edgeMark;
 
         Vector2 poseOffset;
 
@@ -209,6 +209,7 @@ namespace MTGFabric.UI
             if (boundKey != null && c.tapped && !wasTapped) Sfx.Play("tap");
             if (key == boundKey) return;
             boundKey = key;
+            if (edgeMark != null) edgeMark.transform.SetParent(transform, false); // it lives on through a redraw
             Ui.Clear(motion);
             Build(c, highlight, scale, stackCount, mark, battlefield, commanderSeats, commandDock);
         }
@@ -305,7 +306,11 @@ namespace MTGFabric.UI
         float hitAge = -1;
 
         /// <summary>A hit: the card flashes red-white and fades back (with <see cref="Shake"/> and the damage number).</summary>
-        public void HitFlash() => HitFlash(null);
+        public void HitFlash()
+        {
+            HitFlash(null);
+            if (edgeMark != null) edgeMark.Struck();
+        }
 
         Color? flashTint;
 
@@ -690,7 +695,6 @@ namespace MTGFabric.UI
             shadowLayer = shadowHolder;
             turn = Ui.Rect(motion, "Turn");
             pickMedal = null;
-            edgeMark = null;
             quiet = false;
             Transform cell = turn;
 
@@ -852,15 +856,18 @@ namespace MTGFabric.UI
 
             Badges(motion, card, w, h, scale);
 
-            var before = shownMark;
-            shownMark = mark;
-            if (mark != CombatMark.None)
+            if (edgeMark == null && mark != CombatMark.None)
             {
-                // Under the badges: the numbers stay on top.
                 edgeMark = Ui.Rect(motion, "Combat").gameObject.AddComponent<EdgeMark>();
                 edgeMark.raycastTarget = false;
-                edgeMark.transform.SetSiblingIndex(turn.GetSiblingIndex() + 1);
-                edgeMark.Show(before, mark);
+            }
+            if (edgeMark != null)
+            {
+                // Behind the card: it rises over the edge.
+                edgeMark.transform.SetParent(motion, false);
+                edgeMark.transform.SetSiblingIndex(turn.GetSiblingIndex());
+                edgeMark.Quiet(false);
+                edgeMark.Show(mark);
             }
 
             string badgeText = HighlightBadge(highlight);
@@ -1162,11 +1169,15 @@ namespace MTGFabric.UI
         }
 
         const float TappedShade = 0.26f; // darker, but the picture and name still read
-        float MarkHeight => cardSize.y * 0.15f;
+        const float MarkShare = 0.32f;
+        /// <summary>How far a mark stands out from its card, as a share of the card's height.</summary>
+        public const float MarkReach = MarkShare * (1 - MarkRoot);
+        float MarkHeight => cardSize.y * MarkShare;
+        const float MarkRoot = 0.10f; // how much of the mark stays behind the card's edge
 
         /// <summary>The tip of the card's combat mark where the card stands (its slot, not its flight), in world space.</summary>
         public Vector3 MarkTip => transform.TransformPoint(((RectTransform)transform).rect.center +
-            new Vector2(0, (FacesUp ? 1 : -1) * ((tapAngle != 0 ? cardSize.x : cardSize.y) / 2 + 5 + MarkHeight)));
+            new Vector2(0, (FacesUp ? 1 : -1) * ((tapAngle != 0 ? cardSize.x : cardSize.y) / 2 + MarkHeight * (1 - MarkRoot))));
 
         /// <summary>Not a choice for the blocker being held: the card and its mark step back.</summary>
         public void Quiet(bool on)
@@ -1189,8 +1200,8 @@ namespace MTGFabric.UI
             if (edgeMark != null)
             {
                 var m = edgeMark.rectTransform;
-                m.sizeDelta = new Vector2(Mathf.Lerp(cardSize.x, cardSize.y, a) * 0.86f, MarkHeight);
-                m.anchoredPosition = new Vector2(0, (FacesUp ? 1 : -1) * (shownHeight / 2 + 3 + MarkHeight / 2));
+                m.sizeDelta = new Vector2(MarkHeight / EdgeMark.Aspect, MarkHeight);
+                m.anchoredPosition = new Vector2(0, (FacesUp ? 1 : -1) * (shownHeight / 2 + MarkHeight * (0.5f - MarkRoot)));
                 m.localRotation = Quaternion.Euler(0, 0, FacesUp ? 0 : 180);
             }
             if (pickMedal != null) pickMedal.anchoredPosition = new Vector2(0, -shownHeight / 2 + 2);

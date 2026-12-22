@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>The effect shapes in Resources/Fx/TableFx.shader (same order).</summary>
-    public enum FxShape { Shock, Slash, Ribbon, Flare, Ash, Aura, Rise, Orb, Rift, Pillar, Burn }
+    public enum FxShape { Shock, Slash, Ribbon, Flare, Ash, Aura, Rise, Orb, Rift, Pillar, Burn, Stream }
 
     /// <summary>
     /// One effect, one quad, one shader: the picture is worked out per pixel, so it keeps fine detail at any size.

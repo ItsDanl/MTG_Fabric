@@ -614,6 +614,7 @@ namespace MTGFabric.UI
             flash.enabled = false;
             arrows = new Arrows(Ui.Stretch(Ui.Rect(root, "Arrows")));
             fxLayer = Ui.Stretch(Ui.Rect(root, "Card FX"));
+            CombatFx.Layer = fxLayer;
             pool = new CardPool(fxLayer, _ => { }, ClickCard); // widgets preview through HoverStarted
             // DECISION COLUMN (structural redesign): the right rail is one column, top to bottom: what resolves now
             // (this holder: source, effect, targets, who must answer), what resolves after it (the stack list), your
@@ -881,7 +882,7 @@ namespace MTGFabric.UI
         sealed class BoardBand
         {
             const float Gap = 2, ButtonWidth = 42;
-            const float BadgeRoom = 0.2f; // combat marks stand on the card's edge
+            const float BadgeRoom = 0.26f; // combat marks stand on the card's edge
             public readonly RectTransform Area, Content;
             readonly RectTransform viewport;
             readonly RectMask2D mask;
@@ -1003,9 +1004,9 @@ namespace MTGFabric.UI
                 {
                     float x = line != null ? line[i] - home[i].x : 0;
                     if (!fights(p[0].id)) return new Vector2(x, 0);
-                    // Up to the mat's edge (the badge on its rim), whatever the card's size; a tapped card is lower, so it goes further.
+                    // Its mark reaches the mat's edge, whatever the card's size; a tapped card is lower, so it goes further.
                     float half = cell * (p[0].tapped ? 0.36f : 0.5f);
-                    float room = (up ? area.yMax - home[i].y : home[i].y - area.yMin) + CombatLane - 16 - half;
+                    float room = (up ? area.yMax - home[i].y : home[i].y - area.yMin) + CombatLane + 4 - half - cell * CardWidget.MarkReach;
                     float step = Mathf.Clamp(room, cell * 0.1f, cell * AttackStep);
                     return new Vector2(x, up ? step : -step);
                 }));
@@ -1586,7 +1587,7 @@ namespace MTGFabric.UI
         /// <summary>The bar on the seam steps aside while fighters are being joined across it: open stone, clear lines.</summary>
         void FadeSeam()
         {
-            bool open = seamChoosing || seamLines;
+            bool open = seamChoosing || seamLines || Anim.Now < swingingUntil; // blows are struck across it
             float to = open ? 0 : 1;
             if (stripGroup.alpha == to) return;
             stripGroup.alpha = badgeGroup.alpha = Anim.Reduced ? to : Mathf.MoveTowards(stripGroup.alpha, to, Anim.Dt * 8);
@@ -1858,7 +1859,9 @@ namespace MTGFabric.UI
                 if (held != null && held.blockCapacity > 1)
                     text = "Choose an attacker to block or select an assigned attacker to remove that block";
             }
-            ShowStep(session.GameOver != null ? null : attacking ? session.State?.combat.Count > 0 ? "" : "Choose attackers"
+            // The question is still the last one heard when the blows are already falling.
+            bool over = session.GameOver != null || IsDamageStep(session.State?.phase) || session.State?.phase == "COMBAT_END";
+            ShowStep(over ? null : attacking ? session.State?.combat.Count > 0 ? "" : "Choose attackers"
                 : blocking ? pendingBlocker >= 0 ? "Who does it block?" : MyBlockers().Count > 0 ? "" : "Choose blockers" : null);
 
             // The commander rule's long question ("Apply replacement effect of X to X? If a commander would be put into
@@ -2878,7 +2881,10 @@ namespace MTGFabric.UI
         {
             switch (session.CombatNote(c.id))
             {
-                case "ATTACKING": return CombatMark.Attacking;
+                case "ATTACKING": // blocked stays blocked when the blocker is gone
+                    var now = session.State;
+                    return now != null && (IsDamageStep(now.phase) || now.phase == "COMBAT_END") && !travelBlocks.AllowsDirect(c.id)
+                        ? CombatMark.Blocked : CombatMark.Attacking;
                 case "BLOCKED": return CombatMark.Blocked;
                 case "BLOCKING": return CombatMark.Blocking;
             }
@@ -3874,10 +3880,16 @@ namespace MTGFabric.UI
                 if (atPlayer) Juice.Punch(target,.23f); else other.HitFlash();
                 Sfx.Play("hit");
                 if (Anim.Reduced) return;
-                var tint=atPlayer ? new Color(1f,.42f,.23f) : BlowLight;
-                SpellPulse.Play(fxLayer,at,tint,atPlayer ? 130 : 105,SpellPulse.Style.Strike);
+                if (!atPlayer)
+                {
+                    CombatFx.Clash(at,(dest.position-face.position).normalized,w.CardHeight*.6f);
+                    ScreenShake.Play(tableRoot,5f);
+                    return;
+                }
+                var tint=new Color(1f,.42f,.23f);
+                SpellPulse.Play(fxLayer,at,tint,130,SpellPulse.Style.Strike);
                 Sparks.Burst(fxLayer,at,tint,14,44f,40f,13f);
-                ScreenShake.Play(tableRoot,atPlayer ? 6f : 4f);
+                ScreenShake.Play(tableRoot,6f);
                 ClawMark.Spawn(fxLayer,at,tint,135f,order%2==0 ? -35f : 35f);
             });
         }
@@ -3913,9 +3925,7 @@ namespace MTGFabric.UI
                         Sfx.Play("hit");
                         // Where the two cards meet, not on the attacker's art.
                         var contact = tw != null ? Vector3.Lerp(w.Motion.position, tw.Motion.position, 0.5f) : w.Motion.position;
-                        Sparks.Burst(fxLayer, contact, BlowLight, 10, 52f, 48f, 12f);
-                        SpellPulse.Play(fxLayer, contact, BlowLight, 96, SpellPulse.Style.Strike);
-                        ClawMark.Spawn(fxLayer, contact, new Color(1f, 0.6f, 0.25f, 1f), 120f);
+                        CombatFx.Clash(contact, direction, w.CardHeight * 0.6f);
                         ScreenShake.Play(tableRoot, 4f);
                     }
                 });

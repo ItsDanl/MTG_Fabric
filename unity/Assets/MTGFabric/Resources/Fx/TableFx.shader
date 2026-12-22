@@ -226,6 +226,30 @@ Shader "MTGFabric/UI/TableFx"
                 return float4(card, 1) * body * (1 - lit.a) + lit;
             }
 
+            // 11: two strands of molten gold twisted round each other between two points (seed = length in canvas units, 46 wide).
+            float4 stream(float2 uv, float t, float len, float3 tint) {
+                float x = uv.x * len, y = (uv.y - 0.5) * 46;
+                float ends = smoothstep(0, 14, x) * smoothstep(0, 14, len - x);
+                float shut = smoothstep(0, 3, x) * smoothstep(0, 3, len - x);
+                float turn = x * 0.17 - t * 1.7, drift = (noise(float2(x * 0.03 - t * 0.6, 2.7)) - 0.5) * 9 * ends;
+                float4 c = 0;
+                float hot = pow(noise(float2(x * 0.07 - t * 2.6, 4.7)), 2);
+                float first = cos(turn) > 0 ? 3.1416 : 0;
+                for (int n = 0; n < 2; n++) {
+                    float a = turn + first + n * 3.1416;
+                    float r = 2.7 * (0.8 + 0.45 * noise(float2(x * 0.10 - t * 1.6, n * 5 + 1.3))) * lerp(0.55, 1, ends);
+                    float d = (y - drift - sin(a) * 4.2 * ends) / r;
+                    float body = smoothstep(1.35, 0.95, abs(d)) * shut;
+                    float up = sqrt(saturate(1 - d * d));                         // round in section
+                    float lit = saturate(0.30 + 0.55 * up + 0.45 * d) * (n == 0 ? 0.62 : 1);
+                    float3 metal = lerp(tint * float3(0.42, 0.26, 0.10), tint * float3(1.0, 0.86, 0.62), lit);
+                    metal += float3(1, 0.93, 0.72) * (pow(saturate(1 - abs(d - 0.35) * 1.6), 3) * 0.65 + hot * 0.9 * up);
+                    c = lerp(c, float4(saturate(metal), 1), body);
+                }
+                float halo = exp(-abs(y - drift) * 0.17) * (0.34 + hot * 0.5) * ends * smoothstep(1, 0.6, abs(uv.y * 2 - 1));
+                return c + float4(tint * float3(1, 0.72, 0.40) * halo, halo * 0.9) * (1 - c.a);
+            }
+
             float4 frag(Output i) : SV_Target {
                 float2 p = i.uv.xy * 2 - 1;
                 float t = saturate(i.uv.z), seed = i.uv.w;
@@ -241,7 +265,8 @@ Shader "MTGFabric/UI/TableFx"
                 else if (_Shape < 7.5) c = orb(p, i.uv.z, seed, tint);
                 else if (_Shape < 8.5) c = rift(p, t, seed, tint);
                 else if (_Shape < 9.5) c = pillar(p, t, seed, tint);
-                else c = burn(i.uv.xy, t, seed, tint);
+                else if (_Shape < 10.5) c = burn(i.uv.xy, t, seed, tint);
+                else c = stream(i.uv.xy, i.uv.z, i.uv.w, tint);
                 return c * i.color.a;
             }
             ENDCG

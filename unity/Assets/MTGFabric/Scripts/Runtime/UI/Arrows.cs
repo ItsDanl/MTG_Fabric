@@ -81,11 +81,11 @@ namespace MTGFabric.UI
             if (!born.TryGetValue(id, out float t)) { born[id] = t = Anim.Now + delay; lastDrawn[id] = Anim.Now; }
             ribbons.TryGetValue(id, out var old);
             Vector2 p = under.InverseTransformPoint(a), q = under.InverseTransformPoint(b);
-            var dark = Ribbon(old.glow, under, p, q, new Color(0.03f, 0.03f, 0.02f, 0.6f), 8, 8, 0, false);
-            var line = Ribbon(old.line, under, p, q, color, 3.5f, 3.5f, 0, false);
-            dark.Plain = line.Plain = true;
-            dark.Born = line.Born = t;
-            ribbons[id] = (dark, line);
+            var line = Ribbon(old.line, under, p, q, color, 46, 46, 0, true);
+            line.Plain = true;
+            line.material = FxQuad.MaterialFor(FxShape.Stream);
+            line.Born = t;
+            ribbons[id] = (line, line);
         }
 
         void Hide(string key)
@@ -273,11 +273,14 @@ namespace MTGFabric.UI
             if (grown <= 0.01f) return;
             if (Plain)
             {
-                Vector2 end = Vector2.Lerp(from, to, grown), side = Perp((to - from).normalized) * startWidth / 2;
-                vh.AddVert(from + side, color, Vector2.zero);
-                vh.AddVert(from - side, color, Vector2.zero);
-                vh.AddVert(end - side, color, Vector2.zero);
-                vh.AddVert(end + side, color, Vector2.zero);
+                // A stream of metal between the two points (FxShape.Stream), a little into both.
+                Vector2 way = (to - from).normalized, over = way * 8, side = Perp(way) * startWidth / 2;
+                Vector2 a = from - over, b = Vector2.Lerp(from, to, grown) + over;
+                float length = (b - a).magnitude;
+                FxQuad.Vertex(vh, a - side, color, new Vector4(0, 0, phase, length));
+                FxQuad.Vertex(vh, a + side, color, new Vector4(0, 1, phase, length));
+                FxQuad.Vertex(vh, b + side, color, new Vector4(1, 1, phase, length));
+                FxQuad.Vertex(vh, b - side, color, new Vector4(1, 0, phase, length));
                 vh.AddTriangle(0, 1, 2);
                 vh.AddTriangle(0, 2, 3);
                 return;

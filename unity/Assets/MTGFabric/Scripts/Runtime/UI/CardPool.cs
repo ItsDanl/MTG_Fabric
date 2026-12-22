@@ -276,8 +276,10 @@ namespace MTGFabric.UI
                 if (Mode == Style.Dies)
                 {
                     Sfx.Play("damage");
-                    // The light goes out of it: a red glint, then the ash (the blow itself threw the shockwave).
-                    if (fxLayer != null) FxQuad.Play(fxLayer, FxShape.Flare, from, Vector2.one * FromHeight * 1.7f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), new Color(1f, 0.2f, 0.14f), 0.26f, 0, 0, 28);
+                    // Its combat mark breaks; else the light goes out of it in a red glint. Then the ash.
+                    var mark = GetComponentInChildren<EdgeMark>();
+                    if (mark != null) mark.Shatter();
+                    else if (fxLayer != null) FxQuad.Play(fxLayer, FxShape.Flare, from, Vector2.one * FromHeight * 1.7f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), new Color(1f, 0.2f, 0.14f), 0.26f, 0, 0, 28);
                 }
             }
             if (Mode == Style.Exiled || Mode == Style.Warped || Mode == Style.Dies) { InPlaceStep(local); return; }

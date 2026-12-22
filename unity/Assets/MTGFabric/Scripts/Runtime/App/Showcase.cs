@@ -139,11 +139,11 @@ namespace MTGFabric.App
                 // Up to three blocks a turn, one at a time as a player would, so blocks get filmed too.
                 var me = session.Me;
                 int blocks = s.combat.Sum(a => a.blockerIds.Count);
-                if (me != null && blocks < 3 && tried.Add("block" + s.turn + "-" + blocks))
+                if (me != null && blocks < 3 && !tried.Contains("block" + s.turn + "-" + blocks))
                 {
                     var attacker = s.combat.FirstOrDefault(a => a.blockerIds.Count == 0 && a.legalBlockerIds?.Count > 0);
                     var blocker = me.battlefield.FirstOrDefault(c => attacker?.legalBlockerIds.Contains(c.id) == true && !s.combat.Any(a => a.blockerIds.Contains(c.id)));
-                    if (blocker != null && attacker != null)
+                    if (blocker != null && attacker != null && tried.Add("block" + s.turn + "-" + blocks))
                     {
                         session.ClickCard(attacker.attackerId);
                         session.ClickCard(blocker.id);
