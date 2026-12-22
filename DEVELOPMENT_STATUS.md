@@ -10,6 +10,7 @@ AI allies tested; friend join over the network not yet tested).**
 - Done: the online lobby. Engine side `Lobby.java` / `PlayerProfile.java` (chat, profiles, deck check before Ready, the host
   gives a seat to the computer, closes or reopens it, removes a player); screen `UI/LobbyScreen.cs`, words in
   `CommanderLobbyStyle.cs`, look in `Flat.cs` (to be replaced by the shared `Surface.cs`), borders and titles in `ProfileLook.cs`.
+  Banner art (carved borders, metal edges, separators) is made by `tools/art/profile-art.py` into `Resources/Profile`.
   Protocol: `lobbyV2` in `docs/PROTOCOL.md`. The next release must ship the new bridge jar.
 - Checked in the cloud: `python tools/lobby_test.py` (real engine, 30 checks), the lobby and profile EditMode tests outside Unity, and
   the real game under Wine at 1920x1080 and 3440x1440 (Commander and Overlord, host and friend). **Not run yet:** Unity's

@@ -8,55 +8,52 @@ namespace MTGFabric.UI
     /// <summary>
     /// How this screen's surfaces look, in one place. Ordinary things are plain squares in one solid colour; the one
     /// <see cref="Main"/> button of a screen has cut corners, so it stands out at a glance; only big panels carry a
-    /// faint static stone texture. No gradients, rims or glows.
+    /// faint static obsidian texture. No gradients, rims or glows.
     /// </summary>
     public static class Flat
     {
         const float MainCut = 0.18f; // of the button's height
-        const int Grain = 256, Cut = 32;
+        const int Cut = 32;
         static Sprite stone, cut, tick;
 
-        /// <summary>The faint stone texture, for a big panel (never under a list's rows or on a button).</summary>
+        /// <summary>The faint obsidian texture, for a big panel (never under a list's rows or on a button).</summary>
         public static Image Textured(Image img, Color color)
         {
-            if (stone == null) stone = Stone();
+            if (Obsidian == null) { img.color = color; return img; }
+            if (stone == null) stone = Sprite.Create(obsidian, new Rect(0, 0, obsidian.width, obsidian.height), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect);
             img.sprite = stone;
             img.type = Image.Type.Tiled;
-            // The texture only darkens: lift the colour so that the average stays the one asked for.
-            const float lift = 2 / (1 + StoneLow);
-            img.color = new Color(color.r * lift, color.g * lift, color.b * lift, color.a);
+            img.color = Tint(color);
             return img;
         }
 
-        const float StoneLow = 0.45f; // on obsidian this is a spread of about 0.01 of full brightness: seen, not read
+        /// <summary>The texture itself, 512 units wide and high; it repeats without a seam. Its average colour is PanelColor.</summary>
+        public static Texture2D Obsidian => obsidian != null ? obsidian : obsidian = RawTexture("UI/obsidian", TextureWrapMode.Repeat);
+        static Texture2D obsidian;
 
-        // Soft clouds with a fine speckle, 0..1 with 0.5 on average. It repeats without a seam.
-        static Sprite Stone()
+        /// <summary>What to colour the texture with, to get this colour on average.</summary>
+        static Color Tint(Color c) => new Color(c.r / PanelColor.r, c.g / PanelColor.g, c.b / PanelColor.b, c.a);
+
+        /// <summary>A PNG kept as raw bytes in Resources, with smaller copies so that it stays smooth at any size. Null if missing.</summary>
+        public static Texture2D RawTexture(string path, TextureWrapMode wrap)
         {
-            var random = new System.Random(7);
-            var sum = new float[Grain * Grain];
-            foreach (var (cells, weight) in new[] { (8, 0.22f), (32, 0.28f), (128, 0.5f) })
-            {
-                var knots = new float[cells * cells];
-                for (int i = 0; i < knots.Length; i++) knots[i] = (float)random.NextDouble();
-                for (int y = 0; y < Grain; y++)
-                    for (int x = 0; x < Grain; x++)
-                    {
-                        float fx = x * cells / (float)Grain, fy = y * cells / (float)Grain;
-                        int x0 = (int)fx, y0 = (int)fy, x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
-                        float tx = Mathf.SmoothStep(0, 1, fx - x0), ty = Mathf.SmoothStep(0, 1, fy - y0);
-                        sum[y * Grain + x] += weight * Mathf.Lerp(
-                            Mathf.Lerp(knots[y0 * cells + x0], knots[y0 * cells + x1], tx),
-                            Mathf.Lerp(knots[y1 * cells + x0], knots[y1 * cells + x1], tx), ty);
-                    }
-            }
-            var pixels = new Color32[Grain * Grain];
-            for (int i = 0; i < pixels.Length; i++)
-            {
-                byte v = (byte)(255 * Mathf.Lerp(StoneLow, 1, sum[i]));
-                pixels[i] = new Color32(v, v, v, 255);
-            }
-            return Draw("Stone", Grain, 0, pixels, TextureWrapMode.Repeat);
+            var bytes = Resources.Load<TextAsset>(path);
+            if (bytes == null) return null;
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = path, wrapMode = wrap, filterMode = FilterMode.Trilinear };
+            return tex.LoadImage(bytes.bytes, true) ? tex : null;
+        }
+
+        /// <summary>The separator: fills a gap where words would say nothing. <paramref name="y"/> is its middle, from the parent's top.</summary>
+        public static void Rule(Transform parent, float y, float width, string material = ProfileLook.Steel)
+        {
+            var line = Ui.Rect(parent, "Separator").gameObject.AddComponent<RawImage>();
+            line.raycastTarget = false;
+            line.texture = ProfileLook.Rule(material);
+            line.enabled = line.texture != null;
+            var rt = line.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
+            rt.anchoredPosition = new Vector2(0, -y);
+            rt.sizeDelta = new Vector2(width, width * 0.08f);
         }
 
         // A white square with its four corners cut at 45 degrees; the corners keep their shape at any size.

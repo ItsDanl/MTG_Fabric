@@ -46,6 +46,14 @@ namespace MTGFabric.Tests
             Assert.AreEqual(new string('A', 95) + "…", DisplayLabel(new string('A', 95) + "\U0001F31F tail"));
         }
 
+        [Test]
+        public void ABannerOnlySaysWhatItDoesNotShow()
+        {
+            Assert.AreEqual("", SeatNews(Player(1, "Ana")));
+            Assert.AreEqual("Ready", SeatNews(Player(1, "Ana", ready: true)));
+            Assert.AreEqual("Choosing a deck", SeatNews(Player(1, "Ana", deck: null)));
+        }
+
         static LobbySeat Player(int seat, string name, bool ready = false, string deck = "Deck", string deckState = "ok") =>
             new LobbySeat { seat = seat, state = "player", connected = true, name = name, ready = ready, deckName = deck, deckState = deckState };
         static LobbySeat Open(int seat) => new LobbySeat { seat = seat, state = "open", name = "Waiting for a player" };

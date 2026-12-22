@@ -19,13 +19,16 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class LobbyScreen
     {
-        const float Margin = 64, Gap = 24, BannerTop = 176, BannerFoot = 220;
+        const float Margin = 64, Gap = 24, BannerTop = 150, BannerFoot = 220;
         const int MaxChat = 200;
         const string NoDeckArt = "Command Tower"; // a player without a picture who has not picked a deck yet
+        const string BossHome = "Eye of Ugin";
         const string BossArt = "Emrakul, the Aeons Torn"; // the Overlord's deck has no commander to show
 
+        static readonly Color Outline = Theme.Hex("#36423D");
+
         readonly RectTransform root, left, side, inviteBox, chatBox, seats, chat;
-        readonly TextMeshProUGUI title, sub, inviteText, deckName, deckLine, status, nothingSaid;
+        readonly TextMeshProUGUI title, inviteText, deckName, status;
         readonly RawImage deckCard;
         readonly TMP_InputField say;
         readonly ScrollRect chatScroll;
@@ -62,8 +65,6 @@ namespace MTGFabric.UI
             left = Ui.Rect(root, "Table");
             title = Flat.Title(left, "", 56);
             Flat.Across(title, 34, 80, Margin, Gap);
-            sub = Flat.Line(left, "", 24, Flat.Dim);
-            Flat.Across(sub, 114, 34, Margin + 2, Gap);
             seats = Ui.Rect(left, "Seats");
             Ui.Stretch(seats, Margin, BannerFoot, 40, BannerTop);
             var row = Ui.HRow(seats, Gap, 0, TextAnchor.UpperLeft, true);
@@ -72,9 +73,7 @@ namespace MTGFabric.UI
             deckCard = CardPlace(left, "Your commander", 102, out var place);
             Foot(place, Margin, 40, 102, 142);
             deckName = Flat.Title(left, "", 34, name: "Your deck");
-            Flat.AcrossBottom(deckName, 138, 46, Margin + 126, 40);
-            deckLine = Flat.Line(left, "", 22, Flat.Dim, name: "Your deck details");
-            Flat.AcrossBottom(deckLine, 106, 30, Margin + 126, 40);
+            Flat.AcrossBottom(deckName, 116, 46, Margin + 126, 40);
             changeDeck = Flat.Quiet(left, "Change deck", () => OpenDecks(0), "Change deck");
             Foot(changeDeck, Margin + 126, 40, 190, 54);
             personalize = Flat.Quiet(left, "Personalize", OpenProfile, "Personalize");
@@ -109,8 +108,6 @@ namespace MTGFabric.UI
             var lines = chat.GetComponent<VerticalLayoutGroup>();
             lines.spacing = 0;
             lines.padding = new RectOffset(0, 0, 0, 8);
-            nothingSaid = Flat.Line(chatBox, "Nobody has said anything yet.", 22, Flat.Dim, name: "No chat");
-            Flat.Across(nothingSaid, 56, 32, 0, 0);
             say = Flat.Input(chatBox, "Say something", MaxChat);
             Flat.AcrossBottom(say, 0, 60, 0, 0);
             say.onSubmit.AddListener(Say);
@@ -231,7 +228,6 @@ namespace MTGFabric.UI
             // New lines need a layout pass before the list knows how far down the bottom is.
             if (toBottom > 0 && --toBottom == 0) chatScroll.verticalNormalizedPosition = 0;
             var talk = session.LobbyTalk;
-            if (nothingSaid.gameObject.activeSelf != (talk.Count == 0)) nothingSaid.gameObject.SetActive(talk.Count == 0);
             if (chatShown == talk.Count) return;
             // Someone reading back isn't pulled down by a new line.
             bool atBottom = chatShown == 0 || chatScroll.verticalNormalizedPosition < 0.02f || chat.rect.height <= chatScroll.viewport.rect.height;
@@ -292,7 +288,6 @@ namespace MTGFabric.UI
             bool host = Hosting;
             bool overlord = lobby.mode != null && lobby.mode.IndexOf("Overlord", StringComparison.OrdinalIgnoreCase) >= 0;
             title.text = overlord ? "Eldrazi Overlord" : "Commander night";
-            sub.text = (overlord ? "Your team against the boss." : "Free for all.") + (host ? " You are the host." : "");
 
             // The first time, the deck you last played is sent, so Ready is one click away.
             bool selected = myDeck != null && decks.Contains(myDeck);
@@ -335,13 +330,12 @@ namespace MTGFabric.UI
             shownDeck = myDeck;
             deckCard.enabled = false;
             deckCard.transform.parent.gameObject.SetActive(myDeck != null);
-            deckName.text = deckLine.text = "";
+            deckName.text = "";
             if (myDeck == null) return;
             try
             {
                 var model = DeckModel.Load(myDeck);
                 deckName.text = CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck");
-                deckLine.text = $"Bracket {CommanderBracket.Estimate(model).level}, {model.Total} cards";
                 Card(deckCard, model.Commanders.FirstOrDefault(), () => shownDeck);
             }
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
@@ -373,50 +367,56 @@ namespace MTGFabric.UI
             });
         }
 
-        /// <summary>One seat's banner: art on top, who it is, their deck, and a foot that says how far they are.</summary>
+        /// <summary>One seat's banner: who sits there, their deck, and a foot that says how far they are. The art is dim until they are ready.</summary>
         void Seat(LobbySeat s, float width, bool host)
         {
             string state = CommanderLobbyStyle.StateOf(s);
-            bool person = state == "player", me = s.seat == shown.you;
-            var banner = Flat.Panel(seats, "Seat " + s.seat, person || state == "ai" ? Flat.PanelColor : Flat.Side, raycast: true);
-            if (!person && state != "ai") { EmptySeat(banner, s, state, host); return; }
+            bool person = state == "player", me = s.seat == shown.you, taken = person || state == "ai";
+            // The outline: ivory is you, everyone else a quiet one.
+            var frame = Flat.Panel(seats, "Seat " + s.seat, me ? Flat.Ivory : taken ? Outline : Flat.Raised, raycast: true);
+            var banner = Flat.Panel(frame, "Banner", taken ? Flat.PanelColor : Flat.Side);
+            float edge = me ? 3 : 2;
+            Ui.Stretch(banner, edge, edge, edge, edge);
+            if (!taken) { EmptySeat(banner, s, state, host); return; }
 
-            PlayerBanner.Head(banner, person ? s.profile : null, CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat),
-                s.boss ? "The boss" : me ? "You" : s.seat == shown.host ? "Host" : "",
-                !string.IsNullOrEmpty(s.commander) ? s.commander : s.boss ? BossArt : NoDeckArt, width);
+            bool ready = CommanderLobbyStyle.IsReady(s);
+            string face = !string.IsNullOrEmpty(s.commander) ? s.commander : s.boss ? BossArt : NoDeckArt;
+            var look = person ? s.profile : new PlayerProfile { border = ProfileLook.Steel };
+            if (s.boss) look.banner = new PlayerProfile.CardArt { card = BossHome };
+            PlayerBanner.Head(banner, look, CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat),
+                s.boss ? "The boss" : !me && s.seat == shown.host ? "Host" : "", face, width - 2 * edge, ready || !person);
 
-            if (s.boss) { } // its deck is a file of ours, not something to read
-            else if (string.IsNullOrEmpty(s.deckName))
-                Flat.Across(Flat.Line(banner, "No deck picked yet", 22, Flat.Dim, TextAlignmentOptions.Center, "Deck"), 542, 32, 16, 16);
-            else
+            string news = CommanderLobbyStyle.SeatNews(s);
+            const float row = PlayerBanner.HeadHeight;
+            if (!s.boss && !string.IsNullOrEmpty(s.deckName)) // the boss's deck is a file of ours, not something to read
             {
-                var card = CardPlace(banner, "Commander card", 76, out var place);
-                Flat.At(place, 24, 508, 76, 106);
+                var card = CardPlace(banner, "Commander card", 64, out var place);
+                Flat.At(place, 24, row, 64, 89);
                 bool known = !string.IsNullOrEmpty(s.commander);
                 place.gameObject.SetActive(known);
                 if (known) Card(card, new DeckModel.Entry { Name = s.commander });
-                float x = known ? 116 : 24;
+                float x = known ? 104 : 24;
                 var deck = Flat.Line(banner, CommanderLobbyStyle.DisplayLabel(s.deckName), 24, Flat.Ivory, TextAlignmentOptions.BottomLeft, "Deck");
                 deck.fontStyle = FontStyles.Bold;
-                deck.textWrappingMode = TextWrappingModes.Normal;
-                Flat.Across(deck, 508, 64, x, 14);
-                if (s.bracket > 0)
-                    Flat.Across(Flat.Line(banner, "Bracket " + s.bracket, 22, Flat.Dim, name: "Bracket"), 574, 32, x, 14);
+                Flat.Across(deck, row + 10, 34, x, 14);
+                // A computer's foot holds the host's buttons, so news about its deck goes here.
+                string details = !person && news.Length > 0 ? news : s.bracket > 0 ? "Bracket " + s.bracket : "";
+                Flat.Across(Flat.Line(banner, details, 22, !person && s.deckState == "problem" ? Flat.Problem : Flat.Dim, name: "Bracket"), row + 46, 32, x, 14);
             }
 
-            bool ready = CommanderLobbyStyle.IsReady(s);
-            // Words and a mark, no fill: only things you can press look like buttons.
-            var label = Flat.Line(banner, CommanderLobbyStyle.SeatLabel(s), 26,
-                ready ? Flat.Jade : s.deckState == "problem" ? Flat.Problem : Flat.Dim, TextAlignmentOptions.Center, "State");
-            label.fontStyle = FontStyles.Bold;
-            Flat.AcrossBottom(label, 8, 48, 8, 8);
-            if (ready) Flat.Tick(label, Flat.Jade);
-
-            if (host && session.LobbyV2 && !me && !s.boss) HostButtons(banner, s, person);
+            // Words and a mark, no fill: only things you can press look like buttons. Not ready is said by the dimmed art.
+            if (person && news.Length > 0)
+            {
+                var label = Flat.Line(banner, news, 26, ready ? Flat.Jade : s.deckState == "problem" ? Flat.Problem : Flat.Dim, TextAlignmentOptions.Center, "State");
+                label.fontStyle = FontStyles.Bold;
+                Flat.AcrossBottom(label, 10, 48, 8, 8);
+                if (ready) Flat.Tick(label, Flat.Jade);
+            }
+            if (host && session.LobbyV2 && !me && !s.boss) HostButtons(frame, banner, s, person);
         }
 
-        /// <summary>What the host can do with a taken seat. A person's button shows on hover and asks twice.</summary>
-        void HostButtons(RectTransform banner, LobbySeat s, bool person)
+        /// <summary>What the host can do with a taken seat, along its foot. A person's button shows on hover and asks twice.</summary>
+        void HostButtons(RectTransform frame, RectTransform banner, LobbySeat s, bool person)
         {
             int seat = s.seat;
             string name = CommanderLobbyStyle.DisplayLabel(s.name, "this player");
@@ -432,29 +432,43 @@ namespace MTGFabric.UI
                 removing = 0;
                 session?.SendLobbySeat(seat, "open");
             }, "Remove " + name);
-            Flat.Across(remove, 14, 50, 14, 14);
             if (person)
             {
-                var hover = banner.gameObject.AddComponent<ShowOnHover>();
+                Flat.AcrossBottom(remove, 12, 46, 14, 14);
+                var hover = frame.gameObject.AddComponent<ShowOnHover>();
                 hover.Target = remove.gameObject;
                 hover.Left = () => { removing = 0; Ui.SetLabel(remove, "Remove"); };
                 remove.gameObject.SetActive(removing == seat);
                 return;
             }
-            Flat.Across(Flat.Quiet(banner, "Change its deck", () => OpenDecks(seat), "Computer deck " + seat), 72, 50, 14, 14);
+            var change = Flat.Quiet(banner, "Change deck", () => OpenDecks(seat), "Computer deck " + seat);
+            Half(change, 0, 0.56f);
+            Half(remove, 0.56f, 1);
+        }
+
+        static void Half(Button b, float from, float to)
+        {
+            var rt = Flat.AcrossBottom(b, 12, 46);
+            rt.anchorMin = new Vector2(from, 0);
+            rt.anchorMax = new Vector2(to, 0);
+            rt.offsetMin = new Vector2(from == 0 ? 14 : 5, 12);
+            rt.offsetMax = new Vector2(to == 1 ? -14 : -5, 58);
+            b.GetComponentInChildren<TextMeshProUGUI>().fontSize = 21;
         }
 
         void EmptySeat(RectTransform banner, LobbySeat s, string state, bool host)
         {
             bool open = state == "open";
             int seat = s.seat;
-            Flat.Across(Flat.Title(banner, open ? "Open seat" : "Closed", 34, TextAlignmentOptions.Center), 206, 50, 12, 12);
-            Flat.Across(Flat.Line(banner, open ? "Waiting for a friend" : "Nobody can sit here", 22, Flat.Dim, TextAlignmentOptions.Center), 260, 32, 12, 12);
-            if (!host || !session.LobbyV2 || s.boss) return;
+            bool mine = host && session.LobbyV2 && !s.boss; // the host's to fill
+            PlayerBanner.EmptyMark(banner, new Vector2(0, -230), open);
+            Flat.Across(Flat.Title(banner, open ? "Open seat" : "Closed", 34, TextAlignmentOptions.Center), 408, 50, 12, 12);
+            Flat.Rule(banner, 496, 260);
+            if (!mine) return;
             if (decks.Count > 0)
-                Flat.Across(Flat.Quiet(banner, "Add computer player", () => OpenDecks(seat), "Add computer " + seat), 330, 58, 24, 24);
-            Flat.Across(Flat.Quiet(banner, open ? "Close this seat" : "Open this seat",
-                () => session?.SendLobbySeat(seat, open ? "closed" : "open"), (open ? "Close seat " : "Open seat ") + seat), 400, 58, 24, 24);
+                Flat.AcrossBottom(Flat.Quiet(banner, "Add computer", () => OpenDecks(seat), "Add computer " + seat), 78, 58, 24, 24);
+            Flat.AcrossBottom(Flat.Quiet(banner, open ? "Close seat" : "Open seat",
+                () => session?.SendLobbySeat(seat, open ? "closed" : "open"), (open ? "Close seat " : "Open seat ") + seat), 12, 54, 24, 24);
         }
 
         // ---- Picking a deck --------------------------------------------------------------------------------------
@@ -496,7 +510,6 @@ namespace MTGFabric.UI
             chooser = Flat.Textured(Ui.Panel(left, "Deck chooser", Flat.Side), Flat.Side).rectTransform;
             Ui.Stretch(chooser);
             Flat.Across(Flat.Title(chooser, computerSeat > 0 ? "The computer's deck" : "Your deck", 56), 34, 80, Margin, 240);
-            Flat.Across(Flat.Line(chooser, computerSeat > 0 ? "Pick the deck it plays." : "Pick the deck you play. You ready up again after a change.", 24, Flat.Dim), 114, 34, Margin + 2, 240);
             var back = Flat.Quiet(chooser, "Back", CloseDecks, "Close decks");
             var brt = (RectTransform)back.transform;
             brt.anchorMin = brt.anchorMax = brt.pivot = Vector2.one;

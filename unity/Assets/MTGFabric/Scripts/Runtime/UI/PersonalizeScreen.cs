@@ -57,7 +57,7 @@ namespace MTGFabric.UI
             fallbackArt = commander;
             mine = myCommanders.Where(c => !string.IsNullOrEmpty(c)).Distinct().ToList();
             draft = MyProfile.Load();
-            // A border needs a picture to go around: start from the commander your banner already shows.
+            // Start from the commander your banner already shows.
             if (draft.picture == null && !string.IsNullOrEmpty(commander)) draft.picture = new PlayerProfile.CardArt { card = commander };
 
             root = Ui.Stretch(Flat.Textured(Ui.Panel(parent, "Personalize", Flat.Side), Flat.Side).rectTransform);
@@ -75,12 +75,12 @@ namespace MTGFabric.UI
             right.anchorMax = Vector2.one;
             right.offsetMin = new Vector2(-side - Margin, Foot);
             right.offsetMax = new Vector2(-Margin, -Top);
-            Flat.Across(Flat.Title(right, "How friends see you", 30), 0, 42);
-            preview = Flat.Panel(right, "Your banner", Flat.PanelColor);
-            Flat.Across(preview, 56, 524);
-            Flat.Across(Flat.Line(right, "Your name", 22, Flat.Dim), 604, 30);
+            var frame = Flat.Panel(right, "Your banner", Flat.Ivory); // the lobby frames your own banner the same way
+            Flat.Across(frame, 0, PlayerBanner.HeadHeight + 6);
+            preview = Ui.Stretch(Flat.Panel(frame, "Banner", Flat.PanelColor), 3, 3, 3, 3);
+            Flat.Across(Flat.Line(right, "Your name", 22, Flat.Dim), 566, 30);
             nameField = Flat.Input(right, "What friends call you", MyProfile.MaxName);
-            Flat.Across(nameField, 638, 60);
+            Flat.Across(nameField, 600, 60);
             nameField.text = MyProfile.Name;
             nameField.onValueChanged.AddListener(_ => Preview());
             var save = Flat.Main(right, "Save", Save, "Save profile");
@@ -146,16 +146,14 @@ namespace MTGFabric.UI
 
             Ui.Clear(middle);
             bool cards = part == Part.Picture || part == Part.Banner;
-            Flat.Across(Flat.Title(middle, part == Part.Picture ? "Pick any card's art as your picture" : part == Part.Banner ? "Pick any card's art as your banner"
-                : part == Part.Border ? "Pick a border" : "Pick a title", 30), 0, 42);
             if (cards)
             {
                 var field = Flat.Input(middle, part == Part.Picture ? "Search a card, like Krenko" : "Search a card, like Command Tower", 60);
-                Flat.Across(field, 56, 60);
+                Flat.Across(field, 0, 60);
                 field.onValueChanged.AddListener(t => { search = t.Trim(); typed.StopAllCoroutines(); typed.StartCoroutine(SearchSoon()); });
             }
             results = Ui.ScrollList(middle, "Results", out var scroll);
-            Ui.Stretch((RectTransform)scroll.transform, -8, 0, 0, cards ? 136 : 60);
+            Ui.Stretch((RectTransform)scroll.transform, -8, 0, 0, cards ? 80 : 0);
             UnityEngine.Object.DestroyImmediate(results.GetComponent<VerticalLayoutGroup>());
             var grid = results.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = part == Part.Picture ? new Vector2(190, 236) : part == Part.Border ? new Vector2(236, 290)
@@ -219,8 +217,9 @@ namespace MTGFabric.UI
             });
             if (picture)
             {
-                PlayerBanner.Art(CoverArt.Create(PlayerBanner.Disc(tile, "Picture", Flat.Field, 166, new Vector2(0, -92), true), "Face"), card);
-                PlayerBanner.Edge(tile, current ? Flat.Ivory : Theme.Steel, 166, new Vector2(0, -92));
+                var at = new Vector2(0, -92);
+                PlayerBanner.Disc(tile, "Edge", current ? Flat.Ivory : Flat.Raised, current ? 176 : 170, at);
+                PlayerBanner.Art(CoverArt.Create(PlayerBanner.Disc(tile, "Picture", Flat.Field, 166, at, true), "Face"), card);
             }
             else
             {
@@ -236,7 +235,8 @@ namespace MTGFabric.UI
         {
             bool current = id == (draft.border ?? "ivory");
             var tile = Choice("Border " + id, () => draft.border = id);
-            PlayerBanner.Portrait(tile, draft.picture?.card, id, 170, new Vector2(0, -126));
+            PlayerBanner.Portrait(tile, draft.picture?.card, id, 146, new Vector2(0, -124));
+            if (current) Flat.AcrossBottom(Ui.Panel(tile, "Chosen", Flat.Ivory, false), 0, 3, 78, 78);
             Label(tile, label, current);
         }
 

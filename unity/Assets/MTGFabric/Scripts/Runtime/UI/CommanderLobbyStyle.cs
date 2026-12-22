@@ -32,6 +32,13 @@ namespace MTGFabric.UI
             return seat.ready ? "Ready" : string.IsNullOrEmpty(seat.deckName) ? "Choosing a deck" : "Not ready";
         }
 
+        /// <summary>The seat's label where it says something the banner doesn't already show; otherwise "".</summary>
+        public static string SeatNews(LobbySeat seat)
+        {
+            string label = SeatLabel(seat);
+            return label == "Not ready" || label == "Computer player" ? "" : label;
+        }
+
         /// <summary>The one line that says what the table is waiting for, most useful thing first.</summary>
         /// <param name="problem">What Forge said is wrong with your deck, if it said so.</param>
         public static string StatusLine(LobbyMessage lobby, bool host, bool haveDecks, string problem)
