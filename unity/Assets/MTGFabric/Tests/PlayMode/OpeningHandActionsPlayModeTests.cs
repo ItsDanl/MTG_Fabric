@@ -46,21 +46,23 @@ namespace MTGFabric.Tests
                 var mulligan = Active(queue, "Early Mulligan").GetComponent<Button>();
                 var keep = Active(queue, "Early Keep").GetComponent<Button>();
                 CheckPair(mulligan, keep);
-                StringAssert.DoesNotContain("Queued", Caption(keep));
+                Assert.That(Caption(keep), Is.EqualTo("Play this hand"));
                 // Direct synthetic click tests the real handler without sending a Forge action.
                 keep.onClick.Invoke();
                 keep = Active(Active(curtain, "Choices"), "Early Keep").GetComponent<Button>();
-                StringAssert.StartsWith("Queued", Caption(keep));
-                Assert.That(keep.transform.Find("Label").GetComponent<TextMeshProUGUI>().text, Is.EqualTo("Keep hand"));
+                // The second click takes the choice back, so the button says so.
+                Assert.That(Caption(keep), Is.EqualTo("Keep queued"));
+                Assert.That(keep.transform.Find("Label").GetComponent<TextMeshProUGUI>().text, Is.EqualTo("Undo keep"));
                 keep.onClick.Invoke();
                 keep = Active(Active(curtain, "Choices"), "Early Keep").GetComponent<Button>();
-                StringAssert.DoesNotContain("Queued", Caption(keep));
+                Assert.That(Caption(keep), Is.EqualTo("Play this hand"));
+                Assert.That(keep.transform.Find("Label").GetComponent<TextMeshProUGUI>().text, Is.EqualTo("Keep hand"));
 
                 Push(Buttons("Keep", true, "Mulligan", true));
                 var live = Active(curtain, "Choices");
                 CheckPair(Active(live, "Decision Cancel").GetComponent<Button>(),
                     Active(live, "Decision OK").GetComponent<Button>());
-                StringAssert.DoesNotContain("Queued", Caption(Active(live, "Decision OK").GetComponent<Button>()));
+                Assert.That(Caption(Active(live, "Decision OK").GetComponent<Button>()), Is.EqualTo("Play this hand"));
 
                 Push(Buttons("Keep", true, "Mulligan", false));
                 var keepOnly = Active(curtain, "Choices");

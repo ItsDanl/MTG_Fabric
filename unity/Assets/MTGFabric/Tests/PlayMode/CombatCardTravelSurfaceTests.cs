@@ -1,7 +1,9 @@
+using System.Collections;
 using System.Reflection;
 using MTGFabric.UI;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UI;
 
 namespace MTGFabric.Tests
@@ -9,8 +11,8 @@ namespace MTGFabric.Tests
     [Explicit("Native synthetic geometry on a verified disposable graphics profile only.")]
     public class CombatCardTravelSurfaceTests
     {
-        [Test]
-        public void PaintOnlyProxyHitsTheSidePortraitThenReturnsWithoutTakingTheRealCardsInput()
+        [UnityTest]
+        public IEnumerator PaintOnlyProxyHitsTheSidePortraitThenReturnsWithoutTakingTheRealCardsInput()
         {
             var root=Ui.Rect(null,"Synthetic combat root");
             try
@@ -39,6 +41,8 @@ namespace MTGFabric.Tests
                 {
                     Assert.That((fx.transform.position-contact).magnitude,Is.LessThan(1f));
                     tick.Invoke(fx,null);Assert.AreEqual(1,hit);
+                    // Contact stays drawn for the rest of its frame. The trip home starts on a later one.
+                    yield return null;
                     start.SetValue(fx,Anim.Now-CardWidget.StrikeLength+.018f);tick.Invoke(fx,null);
                     Assert.That((fx.transform.position-home).magnitude,Is.LessThan(24f));
                 }
@@ -81,6 +85,27 @@ namespace MTGFabric.Tests
                 hidden.anchoredPosition=Vector2.zero;
                 CombatCardTravel.Show(root,source,hidden,"Visible fixture",false,0,()=>false,_=>Assert.Fail());
                 Assert.Null(root.GetComponentInChildren<CombatCardTravel>(true));
+            } finally {Object.DestroyImmediate(root.gameObject);}
+        }
+        [Test]
+        public void ACardDrawnOutsideItsRowOnPurposeStillStrikes()
+        {
+            var root=Ui.Rect(null,"Synthetic combat root");
+            try
+            {
+                root.gameObject.AddComponent<Canvas>();
+                root.sizeDelta=new Vector2(1280,720);var source=Ui.Rect(root,"Source");source.sizeDelta=new Vector2(50,70);
+                source.anchoredPosition=new Vector2(-300,0);
+                var viewport=Ui.Rect(root,"Viewport");viewport.sizeDelta=new Vector2(200,100);
+                var mask=viewport.gameObject.AddComponent<RectMask2D>();
+                var card=Ui.Rect(viewport,"Stepping out");card.sizeDelta=new Vector2(60,80);card.anchoredPosition=new Vector2(0,-25);
+                CombatCardTravel Try()=>CombatCardTravel.Show(root,source,card,"Visible fixture",false,0,()=>true,_=>{});
+                Assert.Null(Try(),"Cut by the row");
+                mask.padding=new Vector4(0,-20,0,-20);
+                Assert.NotNull(Try(),"The row leaves room for the step");
+                mask.padding=Vector4.zero;
+                card.gameObject.AddComponent<Canvas>().overrideSorting=true;
+                Assert.NotNull(Try(),"Raised onto its own layer");
             } finally {Object.DestroyImmediate(root.gameObject);}
         }
     }

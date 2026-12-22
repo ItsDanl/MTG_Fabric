@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using MTGFabric.App;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
@@ -760,12 +761,22 @@ namespace MTGFabric.Tests
             Session.SetFullControl(true);
 
             // Pass through blockers only. Wait for a fresh Forge prompt after the Knight hits.
-            var slashes = new System.Collections.Generic.HashSet<Slash>();
+            // The table shows a hit by flying a copy of the attacker to its target. Note whose copy has landed.
+            var landed = new System.Collections.Generic.List<int>();
+            var sourceOf = typeof(CombatCardTravel).GetField("source", BindingFlags.Instance | BindingFlags.NonPublic);
+            var hasStruck = typeof(CombatCardTravel).GetField("struck", BindingFlags.Instance | BindingFlags.NonPublic);
+            var counted = new System.Collections.Generic.HashSet<CombatCardTravel>();
+            void NoteHits()
+            {
+                foreach (var hit in UnityEngine.Object.FindObjectsByType<CombatCardTravel>(FindObjectsSortMode.None))
+                    if ((bool)hasStruck.GetValue(hit) && counted.Add(hit))
+                        landed.Add(((RectTransform)sourceOf.GetValue(hit)).GetComponentInParent<CardWidget>().CardId);
+            }
             PromptMessage passed = null;
             yield return WaitUntil(() =>
             {
                 Assert.IsNull(Session.FatalError);
-                slashes.UnionWith(UnityEngine.Object.FindObjectsByType<Slash>(FindObjectsSortMode.None));
+                NoteHits();
                 if (!Session.Buttons.ok.enabled || Session.Prompt == passed) return false;
                 if (Session.State.phase != "COMBAT_DECLARE_BLOCKERS") return Session.Prompt.message.StartsWith("Priority:");
                 passed = Session.Prompt;
@@ -774,7 +785,7 @@ namespace MTGFabric.Tests
             }, 20, "Priority after first strike");
             Assert.AreEqual("COMBAT_FIRST_STRIKE_DAMAGE", Session.State.phase);
             Assert.AreEqual(initialLife - firstDamage, Me.life);
-            Assert.AreEqual(1, slashes.Count, "Only White Knight has struck");
+            CollectionAssert.AreEqual(new[] { attackers.Single(c => c.name == "White Knight").id }, landed, "Only White Knight has struck");
 
             // A mana update can arrive before Forge returns priority after the tap.
             var beforeTap = Session.Prompt;
@@ -786,10 +797,10 @@ namespace MTGFabric.Tests
             Session.PressOk();
             yield return WaitUntil(() =>
             {
-                slashes.UnionWith(UnityEngine.Object.FindObjectsByType<Slash>(FindObjectsSortMode.None));
+                NoteHits();
                 return Session.State.phase == "COMBAT_DAMAGE" && Me.life == initialLife - attackers.Sum(c => c.power.Value);
             }, 12, "Regular damage");
-            Assert.AreEqual(attackers.Length, slashes.Count, "One portrait strike per attacker");
+            CollectionAssert.AreEquivalent(attackers.Select(c => c.id), landed, "One portrait strike per attacker");
             Session.SetFullControl(false);
 
             var marker = GameObject.Find("Phase Damage/Pip/Stop opponents").GetComponent<Button>();

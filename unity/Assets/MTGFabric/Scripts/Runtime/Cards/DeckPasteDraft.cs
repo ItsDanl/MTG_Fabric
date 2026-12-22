@@ -12,7 +12,7 @@ namespace MTGFabric.Cards
             read = readClipboard ?? throw new ArgumentNullException(nameof(readClipboard));
 
         public static string ButtonLabel(string draft) => string.IsNullOrEmpty(draft)
-            ? "Paste from Clipboard" : "Append from Clipboard";
+            ? "Paste from Clipboard" : "Paste more cards";
 
         public bool TryPaste(string draft, out string next, out string note)
         {
