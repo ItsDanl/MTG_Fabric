@@ -55,6 +55,8 @@ namespace MTGFabric.Protocol
                 case "lobby": msg = json.ToObject<LobbyMessage>(Serializer); break;
                 case "lobbyChat": msg = json.ToObject<LobbyChatMessage>(Serializer); break;
                 case "lobbyNote": msg = json.ToObject<LobbyNoteMessage>(Serializer); break;
+                case "lobbyFriend": msg = json.ToObject<LobbyFriendMessage>(Serializer); break;
+                case "lobbyFriendSeen": msg = json.ToObject<LobbyFriendSeenMessage>(Serializer); break;
                 case "lobbyDeckCheck": msg = json.ToObject<LobbyDeckCheckMessage>(Serializer); break;
                 case "devBoard": msg = json.ToObject<DevBoardMessage>(Serializer); break;
                 case "presence": msg = json.ToObject<PresenceMessage>(Serializer); break;
@@ -122,6 +124,14 @@ namespace MTGFabric.Protocol
         public static string LobbySeatComputer(int seat, string deckText, string deckName, string commander, int bracket = 0) =>
             new JObject { ["type"] = "lobbySeat", ["seat"] = seat, ["to"] = "ai", ["deckText"] = deckText, ["deckName"] = deckName,
                 ["commander"] = commander, ["bracket"] = bracket }.ToString(Newtonsoft.Json.Formatting.None);
+
+        /// <summary>Lobby: the host may invite me by name from now on.</summary>
+        public static string LobbyFriend(string key) =>
+            new JObject { ["type"] = "lobbyFriend", ["key"] = key }.ToString(Newtonsoft.Json.Formatting.None);
+
+        /// <summary>Lobby (host only): the friends who may see this table from their menu, and the ones invited to it.</summary>
+        public static string LobbyFriends(System.Collections.Generic.IEnumerable<string> known, System.Collections.Generic.IEnumerable<string> invited) =>
+            new JObject { ["type"] = "lobbyFriends", ["known"] = new JArray(known), ["invited"] = new JArray(invited) }.ToString(Newtonsoft.Json.Formatting.None);
 
         /// <summary>Lobby (host only): start with the players who are here.</summary>
         public static string LobbyStart() =>

@@ -81,8 +81,16 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Nobody here: a ring of dots where the picture would be (fainter for a closed seat).</summary>
-        public static void EmptyMark(Transform parent, Vector2 at, bool open)
+        public static void EmptyMark(Transform parent, Vector2 at, bool open, bool plus = false)
         {
+            if (plus)
+            {
+                foreach (var arm in new[] { new Vector2(92, 7), new Vector2(7, 92) })
+                {
+                    var line = Ui.Panel(parent, "Plus", Theme.Hex("#8B958F"), false).rectTransform;
+                    Middle(line, 0, at).sizeDelta = arm;
+                }
+            }
             const int dots = 48;
             for (int i = 0; i < dots; i++)
             {

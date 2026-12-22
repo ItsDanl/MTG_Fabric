@@ -34,7 +34,7 @@ public class ClientConnection {
 
     /** Secret the screen gets in "hello" and must send back to rejoin this seat. */
     public final String token = UUID.randomUUID().toString();
-    /** The screen's "join" message (name, deck text, join code); completed with null if it disconnects first. */
+    /** The screen's first message: "join" (name, deck text, join code), or "look" in a lobby; completed with null if it disconnects first. */
     public final CompletableFuture<JsonObject> joined = new CompletableFuture<>();
 
     /** Lobby (before an online game): what the player does there. Messages that arrive before the lobby listens
@@ -206,7 +206,7 @@ public class ClientConnection {
                     continue;
                 }
                 String type = msg.has("type") ? msg.get("type").getAsString() : "";
-                if (type.equals("join")) {
+                if (type.equals("join") || type.equals("look")) { // look: asks who is here, without sitting down
                     joined.complete(msg);
                 } else if (type.startsWith("lobby") || type.equals("ready")) {
                     toLobby(msg);

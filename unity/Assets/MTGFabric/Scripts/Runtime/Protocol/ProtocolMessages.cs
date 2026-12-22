@@ -350,6 +350,8 @@ namespace MTGFabric.Protocol
         public int you;
         /// <summary>The host's seat number (0 from an engine without <see cref="HelloMessage.lobbyV2"/>).</summary>
         public int host;
+        /// <summary>Names the host's PC, so that your game can look for their next table (null from an older engine).</summary>
+        public string hostId;
         /// <summary>The host may start now: everyone present is ready (more players can still join until then).</summary>
         public bool canStart;
     }
@@ -381,6 +383,19 @@ namespace MTGFabric.Protocol
     public sealed class LobbyNoteMessage : ServerMessage
     {
         public string note, name;
+    }
+
+    /// <summary>For the host: the player in this seat can be invited by name from now on (see Game/Friends.cs).</summary>
+    public sealed class LobbyFriendMessage : ServerMessage
+    {
+        public int seat;
+        public string key;
+    }
+
+    /// <summary>For the host: a friend's game is open, in the menu, and just asked about this table.</summary>
+    public sealed class LobbyFriendSeenMessage : ServerMessage
+    {
+        public string key;
     }
 
     /// <summary>Forge checked the deck you picked (or the one you gave the computer in <see cref="seat"/>).</summary>

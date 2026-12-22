@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MTGFabric.App;
 using MTGFabric.Cards;
+using MTGFabric.Engine;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
 using TMPro;
@@ -13,7 +15,7 @@ namespace MTGFabric.UI
 {
     /// <summary>
     /// Before an online game: everyone waits here. A tall banner per seat (who sits there, their deck, ready or not),
-    /// the invite and the chat beside them, your own deck below. The host can put the computer in a seat, close it or
+    /// the chat beside them, your own deck below. An open seat is where the host invites someone. The host can put the computer in a seat, close it or
     /// open it again. The game starts when every open seat is taken and everyone is ready, or when the host presses
     /// Start now. The engine decides; this screen only shows and sends.
     /// </summary>
@@ -27,15 +29,18 @@ namespace MTGFabric.UI
 
         static readonly Color Outline = Theme.Hex("#36423D");
 
-        readonly RectTransform root, left, side, inviteBox, chatBox, seats, chat;
-        readonly TextMeshProUGUI title, inviteText, deckName, status;
+        readonly RectTransform root, left, side, warning, chatBox, seats, chat;
+        readonly TextMeshProUGUI title, warningText, deckName, status;
         readonly RawImage deckCard;
         readonly TMP_InputField say;
         readonly ScrollRect chatScroll;
-        readonly Button readyButton, notReadyButton, startButton, copyButton, changeDeck, personalize;
+        readonly Button readyButton, notReadyButton, startButton, warningFix, changeDeck, personalize;
         readonly string repoRoot;
         readonly Func<string> invite;   // the host's invite code ("" while it's being made); null for players who joined
         readonly Action leave;
+        readonly FriendTables friends;
+        readonly Func<HostWarning> hostWarning;
+        InvitePanel inviting;           // the friends list, while it's open
         GameSession session;
         LobbyMessage shown;
         LobbyDeckCheckMessage shownCheck;
@@ -49,8 +54,18 @@ namespace MTGFabric.UI
 
         public bool Visible => root.gameObject.activeSelf;
 
-        public LobbyScreen(Transform canvas, string repoRoot, Func<string> invite, Action leave)
+        /// <summary>Something that keeps friends from reaching this PC, and what the button beside it does.</summary>
+        public sealed class HostWarning
         {
+            public string Text, Button;
+            public Action Fix;
+        }
+
+        /// <param name="hostWarning">What keeps friends out right now; null when nothing does.</param>
+        public LobbyScreen(Transform canvas, string repoRoot, Func<string> invite, Action leave, FriendTables friends, Func<HostWarning> hostWarning)
+        {
+            this.friends = friends;
+            this.hostWarning = hostWarning;
             this.repoRoot = repoRoot;
             this.invite = invite;
             this.leave = leave;
@@ -87,19 +102,17 @@ namespace MTGFabric.UI
             brt.sizeDelta = new Vector2(170, 54);
             brt.anchoredPosition = new Vector2(-40, 40);
 
-            // Right: the invite, the chat, and the one big button.
+            // Right: the chat and the one big button (and, above them, what keeps friends out).
             side = Flat.Textured(Ui.Panel(root, "Side", Flat.Side), Flat.Side).rectTransform;
-            inviteBox = Ui.Rect(side, "Invite");
-            Flat.Across(inviteBox, 48, 130, 48, 48);
-            Flat.Across(Flat.Title(inviteBox, "Invite friends", 30), 0, 42, 0, 0);
-            inviteText = Flat.Line(inviteBox, "", 24, Flat.Ivory, TextAlignmentOptions.MidlineLeft, "Invite code");
-            inviteText.fontStyle = FontStyles.Bold;
-            Flat.Across(inviteText, 54, 56, 0, 150);
-            copyButton = Flat.Quiet(inviteBox, "Copy", CopyInvite, "Copy invite");
-            var crt = (RectTransform)copyButton.transform;
-            crt.anchorMin = crt.anchorMax = crt.pivot = Vector2.one;
-            crt.sizeDelta = new Vector2(132, 56);
-            crt.anchoredPosition = new Vector2(0, -54);
+            warning = Ui.Rect(side, "Host warning");
+            Flat.Across(warning, 48, 76, 48, 48);
+            warningText = Flat.Line(warning, "", 23, Flat.Problem, TextAlignmentOptions.MidlineLeft, "Warning");
+            warningText.textWrappingMode = TextWrappingModes.Normal;
+            Ui.Stretch(warningText.rectTransform, 0, 0, 150, 0);
+            warningFix = Flat.Quiet(warning, "Fix", () => hostWarning()?.Fix(), "Fix warning");
+            var wrt = (RectTransform)warningFix.transform;
+            wrt.anchorMin = wrt.anchorMax = wrt.pivot = new Vector2(1, 0.5f);
+            wrt.sizeDelta = new Vector2(132, 56);
 
             chatBox = Ui.Rect(side, "Chat");
             Flat.Across(Flat.Title(chatBox, "Chat", 30), 0, 42, 0, 0);
@@ -161,7 +174,8 @@ namespace MTGFabric.UI
             }
             if (!Visible) { root.gameObject.SetActive(true); root.SetAsLastSibling(); }
             Fit();
-            ShowInvite();
+            ShowWarning();
+            inviting?.Tick();
             ShowTalk();
             var check = s.LobbyDeckCheck(s.Lobby.you);
             if (ReferenceEquals(s.Lobby, shown) && check == shownCheck) return;
@@ -187,31 +201,38 @@ namespace MTGFabric.UI
 
         // ---- The side column --------------------------------------------------------------------------------------
 
-        void ShowInvite()
+        void ShowWarning()
         {
-            // The code can arrive after the lobby (the router is asked first).
-            string code = invite?.Invoke(); // null: you joined (no invite to share); "": still being made
-            bool hosting = code != null, talk = session.LobbyV2;
-            if (!sidePlaced || inviteBox.gameObject.activeSelf != hosting || chatBox.gameObject.activeSelf != talk)
+            var news = hostWarning?.Invoke();
+            bool talk = session.LobbyV2;
+            if (!sidePlaced || warning.gameObject.activeSelf != (news != null) || chatBox.gameObject.activeSelf != talk)
             {
                 sidePlaced = true;
-                inviteBox.gameObject.SetActive(hosting);
+                warning.gameObject.SetActive(news != null);
                 chatBox.gameObject.SetActive(talk); // a host with an older engine has no chat
-                Ui.Stretch(chatBox, 48, 214, 48, hosting ? 206 : 48);
+                Ui.Stretch(chatBox, 48, 214, 48, news != null ? 156 : 48);
             }
-            if (!hosting) return;
-            inviteText.text = code.Length > 0 ? code : "Preparing the code";
-            inviteText.color = code.Length > 0 ? Flat.Ivory : Flat.Dim;
-            copyButton.interactable = code.Length > 0;
+            if (news == null || warningText.text == news.Text) return;
+            warningText.text = news.Text;
+            Ui.SetLabel(warningFix, news.Button);
         }
 
-        void CopyInvite()
+        /// <summary>One press for someone new; with friends to pick from, their list.</summary>
+        void OpenInvite(Button pressed)
+        {
+            if (friends.Book.People.Count == 0) { CopyLink(pressed); return; }
+            inviting?.Close();
+            inviting = new InvitePanel(left, friends, CopyLink, () => inviting = null);
+        }
+
+        bool CopyLink(Button pressed)
         {
             string code = invite?.Invoke();
-            if (string.IsNullOrEmpty(code)) return;
-            GUIUtility.systemCopyBuffer = code;
-            Ui.SetLabel(copyButton, "Copied");
+            if (string.IsNullOrEmpty(code)) return false; // still being made (a few seconds at most)
+            GUIUtility.systemCopyBuffer = InviteLink.For(code);
+            Ui.SetLabel(pressed, "Link copied");
             Sfx.Play("confirm");
+            return true;
         }
 
         void Say(string text)
@@ -461,21 +482,31 @@ namespace MTGFabric.UI
             bool open = state == "open";
             int seat = s.seat;
             bool mine = host && session.LobbyV2 && !s.boss; // the host's to fill
-            PlayerBanner.EmptyMark(banner, new Vector2(0, -230), open);
-            Flat.Across(Flat.Title(banner, open ? "Open seat" : "Closed", 34, TextAlignmentOptions.Center), 408, 50, 12, 12);
-            Flat.Rule(banner, 496, 260);
+            bool invites = mine && open;
+            PlayerBanner.EmptyMark(banner, new Vector2(0, -230), open, plus: invites);
+            Flat.Across(Flat.Title(banner, open ? "Open seat" : "Closed", 34, TextAlignmentOptions.Center), 392, 50, 12, 12);
+            Flat.Rule(banner, 472, 260);
             if (!mine) return;
+            if (open)
+            {
+                Button ask = null;
+                ask = Flat.Quiet(banner, friends.Book.People.Count > 0 ? "Invite a friend" : "Copy invite link", () => OpenInvite(ask), "Invite to seat " + seat);
+                Flat.AcrossBottom(ask, 134, 58, 24, 24);
+            }
             if (decks.Count > 0)
-                Flat.AcrossBottom(Flat.Quiet(banner, "Add computer", () => OpenDecks(seat), "Add computer " + seat), 78, 58, 24, 24);
-            Flat.AcrossBottom(Flat.Quiet(banner, open ? "Close seat" : "Open seat",
-                () => session?.SendLobbySeat(seat, open ? "closed" : "open"), (open ? "Close seat " : "Open seat ") + seat), 12, 54, 24, 24);
+                Flat.AcrossBottom(Flat.Quiet(banner, "Add computer", () => OpenDecks(seat), "Add computer " + seat), 68, 58, 24, 24);
+            var toggle = Flat.Quiet(banner, open ? "Close seat" : "Open seat",
+                () => session?.SendLobbySeat(seat, open ? "closed" : "open"), (open ? "Close seat " : "Open seat ") + seat);
+            if (open) toggle.GetComponent<Image>().color = Color.clear; // rarely wanted: it stays in the background
+            Flat.AcrossBottom(toggle, 12, 48, 24, 24);
         }
 
         // ---- Picking a deck --------------------------------------------------------------------------------------
 
-        /// <summary>Closes the deck list or Personalize (Esc). False if neither was open.</summary>
+        /// <summary>Closes the friends list, the deck list or Personalize (Esc). False if neither was open.</summary>
         public bool CloseOverlay()
         {
+            if (inviting != null) { inviting.Close(); return true; }
             if (profile != null) { profile.Close(); return true; }
             if (chooser == null) return false;
             CloseDecks();
@@ -599,13 +630,14 @@ namespace MTGFabric.UI
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
         }
 
-        /// <summary>Shows something only while the mouse is over this (its children included).</summary>
-        sealed class ShowOnHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
-        {
-            public GameObject Target;
-            public Action Left;
-            public void OnPointerEnter(PointerEventData e) => Target.SetActive(true);
-            public void OnPointerExit(PointerEventData e) { Target.SetActive(false); Left?.Invoke(); }
-        }
+    }
+
+    /// <summary>Shows something only while the mouse is over this (its children included).</summary>
+    sealed class ShowOnHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    {
+        public GameObject Target;
+        public Action Left;
+        public void OnPointerEnter(PointerEventData e) => Target.SetActive(true);
+        public void OnPointerExit(PointerEventData e) { Target.SetActive(false); Left?.Invoke(); }
     }
 }

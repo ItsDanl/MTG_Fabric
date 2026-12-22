@@ -438,6 +438,12 @@ namespace MTGFabric.Game
                 case LobbyNoteMessage _:
                     lobbyTalk.Add(msg);
                     break;
+                case LobbyFriendMessage friend:
+                    LobbyFriend?.Invoke(friend);
+                    break;
+                case LobbyFriendSeenMessage seen:
+                    LobbyFriendSeen?.Invoke(seen.key);
+                    break;
                 case LobbyDeckCheckMessage check:
                     lobbyDeckChecks[check.seat] = check;
                     break;
@@ -571,6 +577,11 @@ namespace MTGFabric.Game
         public LobbyDeckCheckMessage LobbyDeckCheck(int seat) => lobbyDeckChecks.TryGetValue(seat, out var c) ? c : null;
         public bool LobbyV2 => Hello?.lobbyV2 == true;
         public bool SendLobbyProfile(PlayerProfile profile, string name) => LobbyV2 && Send(ProtocolParser.LobbyProfile(profile, name));
+        /// <summary>For the host: a player who can be invited by name; a friend whose game is open.</summary>
+        public event Action<LobbyFriendMessage> LobbyFriend;
+        public event Action<string> LobbyFriendSeen;
+        public bool SendLobbyFriend(string key) => LobbyV2 && Send(ProtocolParser.LobbyFriend(key));
+        public bool SendLobbyFriends(IEnumerable<string> known, IEnumerable<string> invited) => LobbyV2 && Send(ProtocolParser.LobbyFriends(known, invited));
         public bool SendLobbyChat(string text) => LobbyV2 && Send(ProtocolParser.LobbyChat(text));
         public bool SendLobbySeat(int seat, string to) => LobbyV2 && Send(ProtocolParser.LobbySeatTo(seat, to));
         public bool SendLobbyComputer(int seat, string deckText, string deckName, string commander, int bracket) =>

@@ -12,7 +12,9 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -73,6 +75,8 @@ final class Lobby {
     private final Deque<JsonObject> chat = new ArrayDeque<>();
     private final LinkedBlockingQueue<Runnable> events = new LinkedBlockingQueue<>();
     private final ExecutorService checker = Executors.newSingleThreadExecutor(r -> daemon(r, "lobby-deck-check"));
+    // Friends (see docs/PROTOCOL.md): secrets the host's friends made up for the host, so they can find this table.
+    private Set<String> friends = Set.of(), invited = Set.of();
     private boolean startAsked;
     private volatile boolean over;
 
@@ -158,6 +162,7 @@ final class Lobby {
 
     void join(ClientConnection c, Socket s, JsonObject hello, JsonObject join) {
         if (join == null) { turnAway(c, s, "No join message."); return; }
+        if (PlayerProfile.string(join, "type").equals("look")) { look(c, s, join); return; }
         if (!code.equalsIgnoreCase(PlayerProfile.string(join, "code"))) { turnAway(c, s, "Wrong join code."); return; }
         if (over) { turnAway(c, s, "This game has already started."); return; }
         // The host's seat is for the host's own screen (on this PC); friends take the others.
@@ -180,6 +185,44 @@ final class Lobby {
         broadcast();
     }
 
+    /**
+     * Someone asks who is here before joining: with the code (they clicked an invite) or as a friend of the host, whose
+     * game asks now and then while it is in the menu. A friend learns the code only once the host invites them.
+     */
+    private void look(ClientConnection c, Socket s, JsonObject ask) {
+        String friend = PlayerProfile.string(ask, "friend");
+        boolean known = !friend.isEmpty() && friends.contains(friend), hasCode = code.equalsIgnoreCase(PlayerProfile.string(ask, "code"));
+        if (host.client == null || !known && !hasCode) { turnAway(c, s, "This invite is no longer valid."); return; }
+        if (known) {
+            JsonObject seen = new JsonObject();
+            seen.addProperty("type", "lobbyFriendSeen");
+            seen.addProperty("key", friend);
+            host.client.send(seen);
+        }
+        JsonObject m = new JsonObject();
+        m.addProperty("type", "table");
+        m.addProperty("mode", setup.mode);
+        m.addProperty("name", host.name);
+        if (host.profile != null) m.add("profile", host.profile.wire());
+        m.addProperty("open", places.stream().filter(p -> p != host && p.open()).count());
+        boolean welcome = hasCode || invited.contains(friend);
+        m.addProperty("invited", welcome);
+        if (welcome) m.addProperty("code", code);
+        c.send(m);
+        c.close();
+    }
+
+    /** A friend's secret: long enough that nobody guesses it. */
+    private static boolean isKey(String s) { return s.matches("[A-Za-z0-9]{20,64}"); }
+
+    private static Set<String> keys(JsonObject msg, String field) {
+        Set<String> found = new HashSet<>();
+        if (msg.has(field) && msg.get(field).isJsonArray())
+            for (var e : msg.getAsJsonArray(field))
+                if (e.isJsonPrimitive() && isKey(e.getAsString()) && found.size() < 200) found.add(e.getAsString());
+        return found;
+    }
+
     void receive(Place p, JsonObject msg) {
         switch (PlayerProfile.string(msg, "type")) {
             case "lobbyDeck" -> { pickDeck(p, msg); broadcast(); }
@@ -197,6 +240,16 @@ final class Lobby {
             case "lobbyChat" -> say(p, msg);
             case "lobbyStart" -> { if (p == host) startAsked = true; }
             case "lobbySeat" -> { if (p == host) changeSeat(msg); }
+            case "lobbyFriends" -> { if (p == host) { friends = keys(msg, "known"); invited = keys(msg, "invited"); } }
+            case "lobbyFriend" -> { // "remember me": for the host alone
+                String key = PlayerProfile.string(msg, "key");
+                if (p == host || !isKey(key) || host.client == null) return;
+                JsonObject m = new JsonObject();
+                m.addProperty("type", "lobbyFriend");
+                m.addProperty("seat", number(p));
+                m.addProperty("key", key);
+                host.client.send(m);
+            }
             default -> { }
         }
     }
@@ -341,6 +394,7 @@ final class Lobby {
         JsonArray seats = new JsonArray();
         for (Place p : places) seats.add(row(p));
         boolean canStart = canStart();
+        String hostId = host.join == null ? "" : PlayerProfile.string(host.join, "hostId");
         for (Place p : places) {
             if (p.client == null) continue;
             JsonObject m = new JsonObject();
@@ -349,6 +403,7 @@ final class Lobby {
             m.add("seats", seats);
             m.addProperty("you", number(p)); // your seat number
             m.addProperty("host", number(host));
+            if (isKey(hostId)) m.addProperty("hostId", hostId); // so that a friend's game knows this host again
             m.addProperty("canStart", canStart); // the host may start now (everyone present is ready)
             p.client.send(m);
         }

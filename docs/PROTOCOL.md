@@ -372,6 +372,19 @@ an older client ignores what it doesn't know and still picks a deck, says ready 
   `bracket`. A player in that seat gets an `error` and is disconnected. Any seat change clears everyone's ready. The
   host's own seat and the Overlord's can't change.
 
+Friends and invites (an older engine doesn't answer `look`; the screen then joins without showing who invites):
+
+- First line `{"type":"look","code":".."}` instead of `join` asks who is here without taking a seat. The answer is
+  `{"type":"table","mode":"Commander","name":"Dan","profile":{..},"open":2,"invited":true,"code":".."}`, or an `error`; then the
+  connection closes. `open` counts free seats.
+- Finding a friend's table without a code: the host's `join` carries `"hostId"` (20 to 64 letters and digits, made once per
+  PC), which `lobby` passes on. A friend's game answers `{"type":"lobbyFriend","key":".."}`: a secret it made for that host
+  alone. Only the host's screen gets it, as `{"type":"lobbyFriend","seat":2,"key":".."}`, and remembers it.
+- The host's screen says whom it knows and invites: `{"type":"lobbyFriends","known":[keys],"invited":[keys]}` (replaces the
+  earlier lists). A friend's game in the menu sends `{"type":"look","friend":key}` to the last address it knew: the host's
+  screen gets `{"type":"lobbyFriendSeen","key":key}`; `invited` and `code` are given only to someone invited. Unknown keys get an
+  `error`.
+
 `tools/lobby_test.py` checks all of this against the real engine.
 
 ### Optional public seat appearance (seatCosmeticsV1)

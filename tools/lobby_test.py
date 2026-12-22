@@ -33,7 +33,7 @@ class Player:
     def __init__(self, name, code=CODE, **join):
         self.messages, self.closed, self.lock = [], False, threading.Lock()
         self.sock = socket.create_connection(("127.0.0.1", port))
-        self.send(type="join", name=name, code=code, **join)
+        self.send(**dict(dict(type="join", name=name, code=code), **join))
         threading.Thread(target=self.loop, daemon=True).start()
 
     def send(self, **m):
@@ -83,7 +83,7 @@ try:
     up = wait(lambda: "READY" in config.with_name("server.log").read_text(encoding="utf-8", errors="replace"), 120)
     check("the engine starts", up)
 
-    host = Player("Dan", profile=dict(picture=dict(card="Omnath, Locus of Mana", set="WWK", number="109"),
+    host = Player("Dan", hostId="dansGame0123456789abcd", profile=dict(picture=dict(card="Omnath, Locus of Mana", set="WWK", number="109"),
                                       border="laurel", title="keeper", path="C:\\secret"))
     check("the host gets seat 1", wait(lambda: host.lobby().get("you") == 1) and host.lobby()["host"] == 1)
     check("the engine offers the new lobby", host.all("hello")[0].get("lobbyV2") is True)
@@ -91,6 +91,8 @@ try:
     check("the profile is passed on, and nothing extra",
           host.seat(1).get("profile") == dict(picture=dict(card="Omnath, Locus of Mana", set="WWK", number="109"),
                                               border="laurel", title="keeper"), host.seat(1))
+
+    check("the table says whose it is", host.lobby().get("hostId") == "dansGame0123456789abcd")
 
     # On one PC every pretend friend comes from the loopback address; the host's seat is taken, so they get the others.
     ana = Player("Ana")
@@ -108,6 +110,30 @@ try:
 
     wrong = Player("Eve", code="ZZZZZZ")
     check("a wrong code is turned away", wait(lambda: any("Wrong join code" in m["message"] for m in wrong.all("error"))))
+
+    # Friends: a look without sitting down, and the host inviting someone by the secret they agreed on.
+    KEY, OTHER = "anasSecret0123456789abc", "nobodysSecret0123456789"
+    look = Player("", type="look")
+    check("the code shows who invites you", wait(lambda: look.all("table")) and look.all("table")[0]["name"] == "Dan"
+          and look.all("table")[0]["profile"]["border"] == "laurel" and look.all("table")[0]["open"] == 2, look.messages[2:])
+    check("looking takes no seat", host.seat(3)["state"] == "open")
+    ana.send(type="lobbyFriend", key=KEY)
+    check("the host hears a friend's secret", wait(lambda: host.all("lobbyFriend") == [dict(type="lobbyFriend", seat=2, key=KEY)]))
+    check("the others don't", KEY not in json.dumps(ana.messages))
+    stranger = Player("", code="", type="look", friend=KEY)
+    check("a secret the host didn't confirm finds nothing", wait(lambda: stranger.all("error")) and not stranger.all("table"))
+    ana.send(type="lobbyFriends", known=[OTHER], invited=[OTHER])
+    host.send(type="lobbyFriends", known=[KEY], invited=[])
+    time.sleep(0.3)
+    friend = Player("", code="", type="look", friend=KEY)
+    check("a friend who isn't invited gets no code", wait(lambda: friend.all("table")) and not friend.all("table")[0]["invited"]
+          and "code" not in friend.all("table")[0], friend.all("table"))
+    check("the host sees them in the menu", wait(lambda: host.all("lobbyFriendSeen") == [dict(type="lobbyFriendSeen", key=KEY)]))
+    host.send(type="lobbyFriends", known=[KEY], invited=[KEY])
+    time.sleep(0.3)
+    friend = Player("", code="", type="look", friend=KEY)
+    check("an invited friend gets the code", wait(lambda: friend.all("table")) and friend.all("table")[0].get("code") == CODE)
+    check("only the host names friends", Player("", code="", type="look", friend=OTHER) and not host.all("lobbyFriendSeen")[2:])
 
     # Decks.
     ana.send(type="ready", ready=True)

@@ -40,7 +40,7 @@ namespace MTGFabric.Protocol
                     {
                         case "hello": case "join": case "rejoin": category = "handshake"; break;
                         case "lobby": case "lobbyDeck": case "lobbyStart": case "ready":
-                        case "lobbyChat": case "lobbyNote": case "lobbyProfile": case "lobbySeat": case "lobbyDeckCheck": category = "lobby"; break;
+                        case "lobbyChat": case "lobbyNote": case "lobbyProfile": case "lobbySeat": case "lobbyDeckCheck": case "lobbyFriend": case "lobbyFriends": case "lobbyFriendSeen": category = "lobby"; break;
                         case "state": case "openView": case "presence": category = "table"; break;
                         case "prompt": case "buttons": case "selection": case "request": category = "decision"; break;
                         case "action": case "reply": case "concedeFor": category = "input"; break;

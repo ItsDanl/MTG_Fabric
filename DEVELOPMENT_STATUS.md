@@ -17,7 +17,14 @@ AI allies tested; friend join over the network not yet tested).**
   own EditMode/PlayMode suites, and a game between two houses.
 - Done: Personalize (`UI/PersonalizeScreen.cs`, saved by `Game/MyProfile.cs` on this PC, drawn by `UI/PlayerBanner.cs`): name, and
   any card's art as picture and banner, a border, a title. Opened from the lobby; the main menu still needs an entry.
-- Next: a better way to invite friends. Then playmats and sleeves, your own pictures, and staying together after a game.
+- Done: inviting. An open seat copies an invite link, or opens the friends list once there are friends
+  (`UI/InvitePanel.cs`). A clicked link opens the game (`Engine/InviteLink.cs`, registered for this Windows user at every start) on
+  `UI/InviteCard.cs`, which first asks the host's engine who is there (`Engine/TableLook.cs`, `look` in `docs/PROTOCOL.md`).
+  Friends (`Game/Friends.cs`, kept in `friends.json` on this PC; `App/FriendTables.cs`): there is no server, a friend's game in the
+  menu asks the last address it knew of each host every 8 seconds.
+- **Before releasing this:** the web page behind the link (`site/`: `join.html`, `invite.jpg`) must be live at
+  https://itsdanl.github.io/MTG_Fabric/join (GitHub Pages, branch `gh-pages`, holding the files of `site/`).
+- Next: playmats and sleeves, your own pictures, and staying together after a game.
 
 ## Environment (verified on the dev PC)
 | Tool | Version | Notes |
