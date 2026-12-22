@@ -64,7 +64,7 @@ namespace MTGFabric.UI
 
         const float LitMargin = .06f; // how much wall the picture of an open door shows on both sides (temple.py)
         const float Shape = 3440f / 1440;
-        const float WalkTime = .85f, BackTime = .5f, StepTime = .45f, SwingTime = .38f, DipTime = .14f;
+        const float WalkTime = .85f, BackTime = .5f, StepTime = .55f, SwingTime = .38f, DipTime = .14f;
         const float Ajar = 58;             // how far a door stands open in its picture, in degrees
         const float Away = 15, Wide = 17.44f; // where temple.py put the camera, and how much wall it sees from there
 
@@ -95,6 +95,7 @@ namespace MTGFabric.UI
 
         Room entrance, modes;
         RectTransform beyond, near;
+        RectMask2D nearEdge;
         RawImage nearPicture;
         HallGlow nearGlow;
         HallAir nearAir;
@@ -142,6 +143,7 @@ namespace MTGFabric.UI
             leftLeaf = DoorLeaf.Create(root, "Left leaf");
             rightLeaf = DoorLeaf.Create(root, "Right leaf");
             near = Ui.Rect(root, "Close up");
+            nearEdge = near.gameObject.AddComponent<RectMask2D>();
             nearPicture = Picture(near, "Door");
             nearGlow = HallGlow.Create(near, NearLamps, new Rect(0, 0, 1, 1));
             nearAir = HallAir.Create(near, NearLamps, new[] { CloseUpDoor.Opening });
@@ -434,6 +436,7 @@ namespace MTGFabric.UI
         void StepCloser(float t)
         {
             near.gameObject.SetActive(t > 0);
+            nearEdge.softness = new Vector2Int(Mathf.RoundToInt(420 * Mathf.Min(1, 3 - 3 * t)), 0); // on the way its left edge is in sight
             foreach (var slab in slabs) // it comes to rest beside the door as you do
             {
                 if (slab.rect == null) continue;
@@ -452,6 +455,9 @@ namespace MTGFabric.UI
                 scaleFar = there.Opening.width * nearSize.x / (p.Opening.width * picture.x);
                 var a = home + new Vector2((p.Opening.center.x - .5f) * picture.x, (p.Opening.center.y - .5f) * picture.y);
                 var b = nearHome + new Vector2((there.Opening.center.x - .5f) * nearSize.x, (there.Opening.center.y - .5f) * nearSize.y);
+                // From the middle of the room a door is seen a little from the side: its name, which stands out of the wall, lies
+                // beside where the close-up has it. The two pictures meet on the name, or it would be read double.
+                b.x += Aside(p.Opening) * .0213f * there.Opening.width * nearSize.x;
                 float s = Anim.Reduced ? 1 : Mathf.Lerp(1, scaleFar, t);
                 var at = Anim.Reduced ? a : Vector2.Lerp(a, b, t);
                 room.Root.localScale = Vector3.one * s;
