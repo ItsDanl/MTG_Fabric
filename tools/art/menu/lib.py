@@ -49,6 +49,7 @@ def M():
      bronze=mat('bronze',(.12,.075,.035),(.34,.21,.10),4,.42,metal=1,bump=.2,bscale=18),
      jade=mat('jade',(.03,.25,.13),(.10,.50,.29),3,.16,bump=.03,vein=(.35,.75,.52),coat=.6,sss=.25),
      gem=mat('gem',(.004,.12,.05),(.02,.34,.16),2,.07,bump=0,trans=.25,emit=((.01,.30,.12),.25),coat=.6,ior=1.6),
+     plate=mat('plate',(.58,.48,.36),(.70,.60,.47),1.0,.5,bump=.05,bscale=10),
      black=mat('black',(.002,.002,.002),(.008,.008,.008),2,.18,bump=.05,coat=.5))
 def add(o,m,bev=0,seg=3,smooth=False):
     if o.data.materials: o.data.materials[0]=m

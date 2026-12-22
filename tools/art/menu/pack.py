@@ -13,12 +13,29 @@ def save(img, slot, jpg=0):
     folder = os.path.dirname(path)
     if not os.path.exists(folder + '.meta'):
         open(folder + '.meta', 'w', newline='\n').write(f'fileFormatVersion: 2\nguid: {guid(os.path.dirname(slot))}\nfolderAsset: yes\nDefaultImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
+def cool(img, name):
+    """No gold in the controls: warm metal becomes pale ivory metal, and the jade gets back the depth the haze took."""
+    import numpy as np
+    a = np.asarray(img).astype(np.float32); rgb = a[..., :3] / 255; hi, lo = rgb.max(-1), rgb.min(-1)
+    warm = np.clip((rgb[..., 0] - rgb[..., 1]) * 6, 0, 1)[..., None]
+    grey = (rgb @ np.float32([.3, .59, .11]))[..., None]
+    tint = np.float32([1.04, 1.0, .92])
+    rgb = rgb * (1 - .85 * warm) + grey * tint * (.85 * warm)
+    if name in ('btn', 'on'):
+        green = np.clip((rgb[..., 1] - rgb[..., 0]) * 8, 0, 1)[..., None]
+        deep = grey + (rgb - grey) * (1.75 if name == 'btn' else 1.15)
+        deep = np.clip((deep - .5) * 1.12 + .43, 0, 1)
+        rgb = rgb * (1 - green) + deep * green
+    if name == 'off': rgb = grey * np.float32([.92, 1.0, .97])
+    a[..., :3] = np.clip(rgb, 0, 1) * 255
+    return Image.fromarray(a.astype(np.uint8), 'RGBA')
 def cut(name, slot, height):
     p = f'{src}/{name}.png'
     if not os.path.exists(p): return
     a = Image.open(p).convert('RGBA'); a = a.crop(a.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox())
     if a.height > height: a = a.resize((round(a.width * height / a.height), height), Image.LANCZOS)
     if name in ('stone', 'field'): r, g, b, al = a.split(); a = Image.merge('RGBA', (r.point(lambda v: v * .90), g.point(lambda v: min(255, v * 1.06)), b.point(lambda v: min(255, v * 1.14)), al)) # the warm key light, taken back out
+    if name in ('btn', 'on', 'off', 'knob', 'mark', 'ivory'): a = cool(a, name)
     save(a, slot); print(slot, a.size)
 for n, s, h in (('btn', 'main', 240), ('stone', 'quiet', 128), ('ivory', 'chosen', 128), ('field', 'field', 128), ('danger', 'danger', 128),
                 ('on', 'switch-on', 96), ('off', 'switch-off', 96), ('knob', 'knob', 96), ('mark', 'mark', 48)): cut(n, 'Controls/' + s, h)

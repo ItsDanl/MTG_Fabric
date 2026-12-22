@@ -21,6 +21,11 @@ for g in(-1,1):
     for z0,z1 in((.28,1.35),):
         tube([(g*.13,-.035,z0),(g*.80,-.035,z0),(g*.80,-.035,z1),(g*.13,-.035,z1)],.009,m['gold'],cyc=True,bez=False)
         prism([(g*.19,z0+.06),(g*.74,z0+.06),(g*.74,z1-.06),(g*.19,z1-.06)][::g],-.075,.0,m['obs'],bev=.03)
+# the ivory name plate, held by four gold pins
+box(0,1.535,1.46,.33,-.115,m['bone'],bev=.022,y1=0); box(0,1.565,1.37,.27,-.122,m['plate'],bev=.008,y1=0)
+for g in(-1,1):
+    for z in(1.585,1.815):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=.018,location=(g*.70,-.125,z)); add(bpy.context.object,m['gold'],smooth=True)
 crystal(0,-.30,S+1.13,.095,.5,m['gem'])
 box(0,-.1,2.5,.1,-.42,m['bone'],bev=.02)
 Z=3.12; Y=-.42

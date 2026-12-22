@@ -28,15 +28,15 @@ elif k in('stone','stoneh','ivory','field','danger'):
 elif k=='mark':
     s=reset(int(220*Q),int(120*Q),64,ortho=2.2,env=.6); m=M(); c=crystal(0,0,0,.2,1.5,m['gem'],n=5); c.rotation_euler=(0,pi/2,0); lights(.8)
 elif k in('on','off'):
-    s=reset(int(240*Q),int(130*Q),64,ortho=2.4,env=.55); m=M(); on=k=='on'
+    s=reset(int(240*Q),int(130*Q),64,ortho=2.4,env=.55); m=M(); on=k=='on'; m['bone']=mat('pb',(.55,.46,.34),(.74,.65,.52),1.2,.4,bump=.05,coat=.3)
     def pill(w,r,n=16): return [(-w+r*cos(pi/2+pi*i/n),r*sin(pi/2+pi*i/n)) for i in range(n+1)]+[(w+r*cos(-pi/2+pi*i/n),r*sin(-pi/2+pi*i/n)) for i in range(n+1)]
     P=pill(.55,.46); I=pill(.55,.39)
     prism(P,-.05,.2,m['bone' if on else 'bronze'],holes=[I[::-1]],bev=.02)
-    prism(I,.08,.2,mat('t',(.03,.25,.13),(.10,.50,.29),3,.2,vein=(.35,.75,.52),coat=.6) if on else m['black'])
+    prism(I,.08,.2,mat('t',(.03,.27,.15),(.07,.42,.25),1.5,.2,bump=.02,coat=.6) if on else m['black'])
     bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=.33,depth=.24,location=(.55*(1 if on else -1),-.06,0),rotation=(pi/2,0,0)); add(bpy.context.object,m['bone'],bev=.05,seg=5)
     lights(1)
 elif k=='knob':
-    s=reset(int(120*Q),int(120*Q),64,ortho=1.2,env=.6); m=M()
+    s=reset(int(120*Q),int(120*Q),64,ortho=1.2,env=.6); m=M(); m['bone']=mat('pb',(.55,.46,.34),(.74,.65,.52),1.2,.4,bump=.05,coat=.3)
     bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=.5,depth=.25,rotation=(pi/2,0,0)); add(bpy.context.object,m['bone'],bev=.07,seg=5)
     crystal(0,-.12,0,.12,.5,m['gem'],n=4); lights(1)
 elif k in('win','lose'):
