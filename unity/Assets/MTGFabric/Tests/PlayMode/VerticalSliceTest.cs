@@ -334,7 +334,7 @@ namespace MTGFabric.Tests
             void AssertPortrait(string deck)
             {
                 var labels = GameObject.Find("Seat You").GetComponentsInChildren<TMPro.TextMeshProUGUI>();
-                Assert.IsTrue(labels.Any(t => t.text.Contains(deck)), "Expected player portrait for " + deck);
+                Assert.IsTrue(labels.Any(t => t.text.Contains(MTGFabric.Cards.DeckLibrary.SpokenName(deck))), "Expected player portrait for " + deck);
                 Assert.AreEqual(deck, Path.GetFileNameWithoutExtension(PlayerPrefs.GetString("MyDeck")));
             }
 

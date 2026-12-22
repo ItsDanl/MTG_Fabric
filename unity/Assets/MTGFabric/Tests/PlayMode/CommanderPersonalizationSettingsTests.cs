@@ -50,7 +50,7 @@ namespace MTGFabric.Tests
                 Assert.IsNotNull(page,"The sleeve and mat page opens");
                 Canvas.ForceUpdateCanvases();
                 Transform Named(string name)=>page.GetComponentsInChildren<Transform>(true).FirstOrDefault(t=>t.name==name);
-                foreach (var name in new[]{"Sleeve Compass","Sleeve Tideweave","Sleeve Emberglass","Sleeve Moonveil","Mat Stone","Badge None","Badge Owl"})
+                foreach (var name in new[]{"Sleeve Default","Sleeve Waves","Sleeve Fire","Sleeve Moon","Mat Stone","Badge None","Badge Owl"})
                     Assert.IsNotNull(Named(name),name);
                 Assert.IsFalse(Named("This deck").GetComponent<Button>().interactable,"An unsaved deck has no looks of its own yet.");
                 Named("Looks back").GetComponent<Button>().onClick.Invoke();

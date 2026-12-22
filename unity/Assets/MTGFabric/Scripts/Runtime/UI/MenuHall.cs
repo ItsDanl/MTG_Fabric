@@ -232,6 +232,21 @@ namespace MTGFabric.UI
             else if (inside != on) walkStarted = Anim.Now;
             inside = on;
             standing = null;
+            Reach();
+        }
+
+        /// <summary>
+        /// The doors you are on your way to can be chosen with the keys at once: the menu puts its focus on one before you
+        /// have arrived. The mouse waits until they stand still.
+        /// </summary>
+        void Reach()
+        {
+            bool here = standing == null;
+            entrance.Group.interactable = here && !inside;
+            modes.Group.interactable = here && inside;
+            entrance.Root.gameObject.SetActive(walk < 1 && step < 1 || here && !inside);
+            beyond.gameObject.SetActive(walk > 0 && step < 1 || here && inside);
+            modes.Group.alpha = walk > 0 ? 1 : 0;
         }
 
         /// <summary>Steps up to one door.</summary>
@@ -345,10 +360,9 @@ namespace MTGFabric.UI
 
             Glimmer(entrance, dt, walk > 0 ? through : null);
             Glimmer(modes, dt, standing != null && modes.Lit.ContainsKey(standing) ? standing : null);
-            entrance.Group.blocksRaycasts = entrance.Group.interactable = standing == null && walk <= 0;
-            modes.Group.blocksRaycasts = modes.Group.interactable = standing == null && walk >= 1;
-            entrance.Root.gameObject.SetActive(walk < 1 && step < 1);
-            beyond.gameObject.SetActive(walk > 0 && step < 1);
+            entrance.Group.blocksRaycasts = standing == null && walk <= 0;
+            modes.Group.blocksRaycasts = standing == null && walk >= 1;
+            Reach();
             Walk(Smooth(walk));
             StepCloser(Smooth(step));
 

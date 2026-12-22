@@ -24,10 +24,11 @@ namespace MTGFabric.Tests
             settings.onClick.Invoke();
             yield return null;
 
-            var page = GameObject.Find("Settings page");
-            var input = page.transform.Find("Settings search bar/Search settings").GetComponent<TMP_InputField>();
-            var clear = page.transform.Find("Settings search bar/Clear settings search").GetComponent<Button>();
-            var list = page.transform.Find("Settings").GetComponent<ScrollRect>();
+            var page = GameObject.Find("Settings page").transform.Find("Sheet");
+            page.Find("Tab Display").GetComponent<Button>().onClick.Invoke(); // without a search only one tab's rows show
+            var input = page.Find("Settings search bar/Search settings").GetComponent<TMP_InputField>();
+            var clear = page.Find("Settings search bar/Clear settings search").GetComponent<Button>();
+            var list = page.Find("Settings").GetComponent<ScrollRect>();
             var motion = Preferences.ReducedMotion;
             var volume = Preferences.Volume;
             bool Visible(string name) => list.content.Cast<Transform>().Any(t => t.name == name && t.gameObject.activeSelf);

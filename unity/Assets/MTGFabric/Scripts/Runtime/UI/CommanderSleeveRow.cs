@@ -77,7 +77,7 @@ namespace MTGFabric.UI
                 bool alternate = profile.Selected != CommanderSleeveChoice.Compass;
                 scope.text = profile.SaveUncertain ? Uncertain : "Built-in card back for your library.\nVisible to supported peers."
                     + (viewport != null ? "\nPress 5 or 6 to equip." : "");
-                Style(compass, (viewport != null ? "5   " : "") + (alternate ? "Reset to Compass" : "Compass equipped"), !alternate);
+                Style(compass, (viewport != null ? "5   " : "") + (alternate ? "Reset to default" : "Default equipped"), !alternate);
                 Style(tide, (viewport != null ? "6   " : "") + (profile.Selected == CommanderSleeveChoice.Tideweave ? "Waves equipped" : "Waves"), profile.Selected == CommanderSleeveChoice.Tideweave);
                 Style(ember, profile.Selected == CommanderSleeveChoice.Emberglass ? "Fire equipped" : "Fire", profile.Selected == CommanderSleeveChoice.Emberglass);
                 Style(moon, profile.Selected == CommanderSleeveChoice.Moonveil ? "Moon equipped" : "Moon", profile.Selected == CommanderSleeveChoice.Moonveil);

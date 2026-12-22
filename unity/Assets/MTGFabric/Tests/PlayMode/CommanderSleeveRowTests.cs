@@ -24,8 +24,8 @@ namespace MTGFabric.Tests
                 row.sizeDelta = new Vector2(800, 164);
                 int equipped = 0;
                 CommanderSleeveRow.Bind(row, profile, () => equipped++, view, () => false);
-                var first = row.Find("Equip Compass").GetComponent<Button>();
-                var second = row.Find("Equip Tideweave").GetComponent<Button>();
+                var first = row.Find("Equip Default").GetComponent<Button>();
+                var second = row.Find("Equip Waves").GetComponent<Button>();
                 Image Preview(Button button) => button.transform.Find("Preview").GetComponent<Image>();
                 Assert.That(first.GetComponentInChildren<TMP_Text>().text, Does.StartWith("5"));
                 Assert.That(second.GetComponentInChildren<TMP_Text>().text, Does.StartWith("6"));
