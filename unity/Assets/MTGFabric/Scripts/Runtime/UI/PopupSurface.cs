@@ -26,9 +26,7 @@ namespace MTGFabric.UI
 
         internal static void Action(Button button, bool primary)
         {
-            var face = button.GetComponent<Image>();
-            face.color = primary ? Theme.Accent : Theme.PanelActive;
-            CommanderUiMaterial.Apply(face, inset: 5);
+            Metalwork.Apply(button, primary ? Metalwork.Finish.Gold : Metalwork.Finish.Steel);
             var label = button.GetComponentInChildren<TextMeshProUGUI>();
             label.color = primary ? Theme.OnGold : Theme.Text;
             label.fontStyle = FontStyles.Bold;

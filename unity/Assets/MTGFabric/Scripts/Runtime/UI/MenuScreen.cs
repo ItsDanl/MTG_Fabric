@@ -347,10 +347,10 @@ namespace MTGFabric.UI
                 TextAlignmentOptions.Center, "Encounter teams");
             soloEncounterSummary.fontStyle = FontStyles.Bold;
             Ui.Anchor(soloEncounterSummary.rectTransform, .075f, .649f, .925f, .693f);
-            var encounter = Ui.Panel(overlordPane, "Encounter tray", Theme.Hex("#18252E"), false).rectTransform;
+            var encounter = Ui.Panel(overlordPane, "Encounter tray", Theme.Hex("#1E2A26"), false).rectTransform;
             Ui.Anchor(encounter, .075f, .215f, .925f, .645f);
             CommanderUiMaterial.Apply(encounter.GetComponent<Image>(), inset: 9);
-            var split = Ui.Panel(encounter, "Encounter divider", Theme.Hex("#43515B"), false).rectTransform;
+            var split = Ui.Panel(encounter, "Encounter divider", Theme.Hex("#46544F"), false).rectTransform;
             Ui.Anchor(split, .44f, .12f, .44f, .88f);
             split.sizeDelta = new Vector2(2, 0);
             EncounterSide(overlordPane, "Opposing boss", .083f, .442f);
@@ -658,16 +658,24 @@ namespace MTGFabric.UI
             string tag = dev ? "<color=#BDB7A8>DEV TEST DECK</color>"
                 : legal == false ? "<color=#F87171>Not legal</color>"
                 : legal == null ? "<color=#8A93A6>Checking with Forge…</color>" : $"<color=#80E3D2>{CommanderBracket.Label(CommanderBracket.Estimate(model).level)}</color>";
-            var label = Ui.Text(cell, "<b>" + model.Name + "</b>" + NLS + "<size=13><color=#8A93A6>" + (commander?.Name ?? "no commander") + "</color>"
+            var label = Ui.Text(cell, "<b>" + model.Name + "</b>" + NLS + "<size=14><color=#BDB7A8>" + (commander?.Name ?? "no commander") + "</color>"
                 + (tag.Length > 0 ? NLS + tag : "") + "</size>",
                 17, selected ? Theme.Gold : Theme.Text, TextAlignmentOptions.Top, "Label");
             if (legal == true && !dev) Tooltip.Attach(label, CommanderBracket.Estimate(model).reason);
             if (legal == false && !dev)
                 Tooltip.Attach(label, "<b>Forge: not a legal Commander deck</b>\n" + string.Join("\n", DeckLegality.Problems(file)));
+            // A solid caption plate: names stay readable over any painting.
+            var plate = Ui.Panel(cell, "Caption", Theme.Panel, false).rectTransform;
+            plate.SetSiblingIndex(label.transform.GetSiblingIndex());
+            plate.anchorMin = plate.anchorMax = new Vector2(0.5f, 0.5f);
+            plate.pivot = new Vector2(0.5f, 1);
+            plate.sizeDelta = new Vector2(w, 78);
+            plate.anchoredPosition = new Vector2(0, TileY(false) - h / 2 - 3);
             label.rectTransform.anchorMin = new Vector2(0, 0.5f);
             label.rectTransform.anchorMax = new Vector2(1, 0.5f);
             label.rectTransform.pivot = new Vector2(0.5f, 1);
-            label.rectTransform.sizeDelta = new Vector2(0, 74);
+            label.rectTransform.sizeDelta = new Vector2(-28, 70);
+            label.overflowMode = TextOverflowModes.Ellipsis;
             label.rectTransform.anchoredPosition = new Vector2(0, TileY(false) - h / 2 - 8);
             var hit = cell.gameObject.AddComponent<Image>();
             hit.color = Color.clear;
@@ -997,8 +1005,10 @@ namespace MTGFabric.UI
             input.lineType = multiline ? TMP_InputField.LineType.MultiLineNewline : TMP_InputField.LineType.SingleLine;
             if (multiline) input.scrollSensitivity = 6; // lines per wheel notch (Unity's 1: a pasted deck took ages)
             input.textComponent.alignment = multiline ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.MidlineLeft;
+            if (Theme.Body != null) input.fontAsset = Theme.Body; // the game's own face, not Unity's default
             input.textComponent.fontSize = 14;
             var ph = (TextMeshProUGUI)input.placeholder;
+            if (Theme.Body != null) ph.font = Theme.Body;
             ph.text = placeholder;
             ph.fontSize = 14;
             ph.alignment = input.textComponent.alignment;
@@ -1010,7 +1020,7 @@ namespace MTGFabric.UI
             bg.color = new Color(0.726f, 0.698f, 0.649f);
             input.textComponent.color = Theme.Text;
             ph.color = new Color(Theme.TextDim.r, Theme.TextDim.g, Theme.TextDim.b, 0.7f);
-            ph.fontStyle = FontStyles.Italic;
+            ph.fontStyle = FontStyles.Normal;
             input.caretColor = Theme.Gold;
             input.customCaretColor = true;
             input.selectionColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
@@ -1171,7 +1181,7 @@ namespace MTGFabric.UI
             float soloCentering = solo ? (captionGap + captionHeight - 2 * ringBottom - diameter) * .5f : 0;
             badge.rectTransform.anchoredPosition = new Vector2(0, ringBottom + diameter * .5f + soloCentering);
             badge.rectTransform.sizeDelta = new Vector2(diameter, diameter);
-            var center = Ui.Panel(badge.transform, "Player token face", Theme.Hex("#22343D"), false);
+            var center = Ui.Panel(badge.transform, "Player token face", Theme.Hex("#293833"), false);
             center.sprite = Theme.Circle;
             Ui.Stretch(center.rectTransform, 2, 2, 2, 2);
             var label = Ui.Text(center.transform, "YOU", 31, Theme.Hex("#F1D69A"),
@@ -1403,6 +1413,11 @@ namespace MTGFabric.UI
                 campaignLibraryNotice.text = "Some save slots are unavailable. Refresh to check again.";
             if (catalog.Checkpoints.Count == 0 && !catalog.SlotsDirectoryUnavailable)
                 campaignLibraryNotice.text = "No saved adventures yet. Create a run to get started.";
+            // Nothing saved: the line stands in the middle of the panel, not lost at its foot.
+            bool none = catalog.Checkpoints.Count == 0;
+            campaignLibraryNotice.alignment = none ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
+            campaignLibraryNotice.fontSize = none ? 22 : 16;
+            campaignLibraryNotice.rectTransform.anchorMax = new Vector2(1, none ? 1 : 0);
             foreach (var checkpoint in catalog.Checkpoints) DrawCheckpoint(checkpoint);
         }
 

@@ -1,0 +1,223 @@
+// Every table effect is drawn here, from noise and distance fields (original, no textures).
+// Output is premultiplied: light is added, "cover" darkens what is behind it. That is what lets the same effect
+// read on dark jade mats, on pale travertine and on white card faces, where plain additive glow washes out.
+// uv.xy: position in the quad (0..1), uv.z: progress (0..1), uv.w: seed. Vertex colour: tint, alpha = strength.
+Shader "MTGFabric/UI/TableFx"
+{
+    Properties {
+        [PerRendererData] _MainTex ("Unused", 2D) = "white" {}
+        _Shape ("Shape", Float) = 0
+    }
+    SubShader {
+        Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" }
+        Cull Off Lighting Off ZWrite Off ZTest [unity_GUIZTestMode]
+        Blend One OneMinusSrcAlpha
+        Pass {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.0
+            #include "UnityCG.cginc"
+
+            struct Input { float4 vertex : POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; };
+            struct Output { float4 position : SV_POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; };
+            float _Shape;
+
+            Output vert(Input v) {
+                Output o;
+                o.position = UnityObjectToClipPos(v.vertex);
+                o.color = v.color;
+                o.uv = v.uv;
+                return o;
+            }
+
+            float hash(float2 p) {
+                float3 q = frac(float3(p.xyx) * 0.1031);
+                q += dot(q, q.yzx + 33.33);
+                return frac((q.x + q.y) * q.z);
+            }
+            float noise(float2 p) {
+                float2 i = floor(p), f = frac(p);
+                f = f * f * (3 - 2 * f);
+                return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x),
+                            lerp(hash(i + float2(0, 1)), hash(i + 1), f.x), f.y);
+            }
+            float fbm(float2 p) {
+                float s = noise(p) * 0.55;
+                p = p * 2.03 + 17.1; s += noise(p) * 0.28;
+                p = p * 2.01 + 9.7;  s += noise(p) * 0.17;
+                return s;
+            }
+            float ease(float t) { t = 1 - saturate(t); return 1 - t * t * t; }
+
+            // heat 0..2: deep tint, tint, then white-hot. cover: how much it hides what is behind.
+            float4 light(float3 tint, float heat, float cover) {
+                float h = max(heat, 0);
+                float3 c = tint * lerp(0.55, 1.0, saturate(h)) * min(h, 1.15) + pow(saturate(h - 0.72), 1.5) * 1.1;
+                return float4(c, saturate(max(cover, h * 0.8)));
+            }
+
+            // 0: a shockwave: sharp leading edge, torn trailing light, rays and a first-frames flash.
+            float4 shock(float2 p, float t, float seed, float3 tint) {
+                float r = length(p);
+                float2 dir = p / max(r, 1e-3);
+                float n = fbm(dir * 5.5 + seed + r * 2.6);
+                float R = lerp(0.14, 0.84, ease(t));
+                float w = lerp(0.20, 0.045, t);
+                float d = r - R - (n - 0.5) * 0.075;
+                float ring = d > 0 ? exp(-d / (w * 0.13)) : exp(d / (w * 0.62));
+                ring *= smoothstep(t * 1.15 - 0.20, t * 1.15 + 0.08, n + 0.10);
+                // Splinters thrown outward: long thin rays that race the ring (noise round a circle has no seam).
+                float ray = pow(noise(dir * 13 + seed * 5), 7) * 3.2 * (1 - t) * smoothstep(R + 0.25, R * 0.4, r) * smoothstep(0.02, 0.22, r);
+                float flash = exp(-r * r * 16) * (1 - smoothstep(0.0, 0.30, t)) * 2.2;
+                float fade = pow(1 - t, 0.9);
+                float heat = (ring * 1.35 + ray * 1.6) * fade + flash;
+                float dust = smoothstep(0.26, 0.0, abs(r - R * 0.86)) * n * (1 - t) * 0.42;
+                return light(tint, heat, dust) * smoothstep(1.0, 0.88, r);
+            }
+
+            // 1: a blade cut: races in from the left, hot leading edge, torn lower edge, then thins away.
+            float4 slash(float2 p, float t, float seed, float3 tint) {
+                float curve = 0.42 * p.x * p.x - 0.20;
+                float n = fbm(float2(p.x * 2.4 - t * 2, p.y * 9 + seed));
+                float body = pow(saturate(1 - p.x * p.x), 1.15);
+                float thick = 0.17 * body * (1 - 0.55 * t) + 1e-3;
+                float e = (p.y - curve) / thick;
+                float torn = lerp(-1.0, -3.4, n);
+                float blade = smoothstep(1.0, 0.55, e) * smoothstep(torn, torn * 0.25, e);
+                float core = exp(-(e - 0.25) * (e - 0.25) * 5);
+                float head = lerp(-1.25, 1.35, ease(t / 0.28));
+                float tail = lerp(-1.6, 1.25, saturate((t - 0.22) / 0.78));
+                float seen = smoothstep(head + 0.04, head - 0.10, p.x) * smoothstep(tail - 0.25, tail + 0.55, p.x + (n - 0.5) * 0.7);
+                float glow = exp(-abs(e) * 0.75) * 0.30 * body;
+                float heat = (blade * 0.95 + core * 1.25 + glow) * seen;
+                return light(tint, heat, blade * seen * 0.8);
+            }
+
+            // 2: a ribbon of energy (uv.x 0 = tail, 1 = head): streaming filaments round a hot thread.
+            float4 ribbon(float2 uv, float t, float seed, float3 tint) {
+                float y = uv.y * 2 - 1, x = uv.x;
+                float n = fbm(float2(x * 7 - t * 9 + seed, y * 2.2 + seed));
+                float wave = (noise(float2(x * 5 - t * 7, seed)) - 0.5) * 0.7 * (1 - x);
+                float thread = exp(-pow((y - wave) * lerp(3.2, 5.5, x), 2));
+                float veil = exp(-y * y * 4.2) * smoothstep(0.30, 0.75, n + x * 0.35);
+                float along = smoothstep(0, 0.55, x) * x;
+                float heat = (thread * 1.45 + veil * 0.75) * along;
+                return light(tint, heat * smoothstep(1, 0.8, abs(y)), veil * along * 0.45);
+            }
+
+            // 3: the glint of contact: a white heart and four needles, gone in a few frames.
+            float4 flare(float2 p, float t, float seed, float3 tint) {
+                float s, c; sincos(seed * 6.28, s, c);
+                float2 q = float2(c * p.x - s * p.y, s * p.x + c * p.y);
+                float r = length(p);
+                float env = smoothstep(0, 0.10, t + 0.05) * pow(1 - t, 2.2);
+                float reach = lerp(5.0, 2.6, env);
+                float needles = 0.010 / (abs(q.y) + 0.010) * exp(-abs(q.x) * reach) + 0.007 / (abs(q.x) + 0.007) * exp(-abs(q.y) * reach * 1.5);
+                float heart = exp(-r * r * lerp(70, 16, env)) * 2.0;
+                float halo = exp(-r * 4.2) * 0.45;
+                return light(tint, (needles * 1.4 + heart + halo) * env * smoothstep(1.0, 0.75, r), 0);
+            }
+
+            // 4: ash or dust: a body that hides what is behind, eaten away by noise with a glowing edge.
+            float4 ash(float2 p, float t, float seed, float3 tint) {
+                float2 q = p * 1.9 + float2(seed * 7, seed * 3 - t * 1.6);
+                float n = fbm(q + fbm(q * 1.4) * 0.8);
+                float r = length(p) + (n - 0.5) * 0.7;
+                float body = smoothstep(lerp(0.55, 0.95, ease(t)), 0.10, r);
+                float eaten = smoothstep(t * 0.95 - 0.02, t * 0.95 + 0.20, n);
+                float edge = smoothstep(0.10, 0.0, abs(n - t * 0.95 - 0.05)) * body * (1 - t);
+                float a = body * eaten * (1 - t) * 0.72;
+                float3 dust = lerp(float3(0.07, 0.07, 0.065), float3(0.36, 0.34, 0.30), n) * a;
+                return float4(dust, a) + light(tint, edge * 0.95, 0);
+            }
+
+            // 5: a card arriving (the quad is 1.9 times the card): light runs up its edge and lifts off it.
+            float4 aura(float2 p, float t, float seed, float3 tint) {
+                const float aspect = 0.716;
+                float2 q = p * float2(aspect, 1), b = float2(aspect, 1) * 0.526 - 0.035;
+                float2 e = abs(q) - b;
+                float d = length(max(e, 0)) + min(max(e.x, e.y), 0) - 0.035;
+                float climb = lerp(-0.75, 1.05, ease(t * 1.15));
+                float band = exp(-pow((q.y - climb) * 2.6, 2));
+                float n = noise(float2(q.x * 15 + seed * 9, q.y * 2.1 - t * 6));
+                float streak = pow(noise(float2(q.x * 26 + seed * 3, q.y * 1.3 - t * 4)), 3);
+                float fade = pow(1 - t, 1.25);
+                float rim = exp(-abs(d) * 85) * (band * 1.7 + 0.45 * fade);
+                float halo = d > 0 ? exp(-d * lerp(7.5, 15, t)) * (0.20 + n * 0.55 + streak * 1.3) * (band * 0.8 + fade * 0.55) : 0;
+                float2 m = max(abs(p) - 0.8, 0);
+                return light(tint, (rim + halo) * smoothstep(1.0, 0.72, t) * saturate(1 - length(m) * 5), halo * 0.35);
+            }
+
+            // 6: mending or readiness: a calm ring closes in while light rises through it.
+            float4 rise(float2 p, float t, float seed, float3 tint) {
+                float r = length(p);
+                float R = lerp(0.80, 0.44, ease(t));
+                float ring = exp(-pow((r - R) * lerp(16, 34, t), 2));
+                float lift = pow(noise(float2(p.x * 13 + seed * 9, p.y * 2.0 - t * 5)), 3) * exp(-p.x * p.x * 5);
+                lift *= smoothstep(-0.8, -0.2, p.y) * smoothstep(0.95, 0.1, p.y);
+                float env = smoothstep(0, 0.14, t + 0.03) * smoothstep(1, 0.45, t);
+                return light(tint, (ring * 0.95 + lift * 1.9 + exp(-r * r * 9) * 0.20) * env * smoothstep(1.0, 0.85, r), ring * env * 0.4);
+            }
+
+            // 7: a steady orb of mana: a glassy bead with a moving inner swirl and a lit rim.
+            float4 orb(float2 p, float t, float seed, float3 tint) {
+                float r = length(p);
+                float R = 0.40;
+                float inside = smoothstep(R + 0.02, R - 0.02, r);
+                float n = fbm(p * 5 + float2(seed * 5 + t * 3, t * 2));
+                float shade = 0.42 + 0.35 * n + 0.45 * saturate(dot(p / R, float2(-0.45, 0.65)));
+                float rim = exp(-pow((r - R + 0.03) * 26, 2)) * 0.8;
+                float glint = exp(-dot(p - float2(-0.14, 0.18), p - float2(-0.14, 0.18)) * 160) * 1.3;
+                float halo = r > R ? exp(-(r - R) * 9) * 0.55 : 0;
+                float4 bead = float4(tint * shade + rim * tint + glint, 1) * inside;
+                return bead + light(tint, halo * (1 - inside) * smoothstep(1.0, 0.7, r), 0);
+            }
+
+            // 8: a rift: a spiral of light round a dark well, opening then snapping shut.
+            float4 rift(float2 p, float t, float seed, float3 tint) {
+                float open = ease(t / 0.25) * (1 - smoothstep(0.72, 1.0, t));
+                float r = length(p) / max(open, 0.02);
+                float a = atan2(p.y, p.x);
+                float2 swirl = float2(cos(a + r * 4 + t * 9), sin(a + r * 4 + t * 9));
+                float n = fbm(swirl * 2.2 + seed + r);
+                float well = smoothstep(0.62, 0.42, r);
+                float rim = exp(-pow((r - 0.60 - (n - 0.5) * 0.16) * 9, 2));
+                float arms = smoothstep(0.45, 0.8, n) * smoothstep(0.95, 0.5, r) * smoothstep(0.05, 0.5, r);
+                float4 dark = float4(tint * 0.05, 1) * well * 0.92;
+                float4 lit = light(tint, (rim * 1.4 + arms * 0.9) * smoothstep(1.0, 0.8, r), rim * 0.6);
+                return (dark * (1 - lit.a) + lit) * smoothstep(0, 0.1, open);
+            }
+
+            // 9: a pillar of light standing on the table: streaming shafts, brightest at the foot.
+            float4 pillar(float2 p, float t, float seed, float3 tint) {
+                float env = smoothstep(0, 0.18, t) * smoothstep(1, 0.55, t);
+                float w = lerp(0.35, 0.62, ease(t)) * lerp(1, 0.25, smoothstep(0.55, 1, t));
+                float x = p.x / w, y = p.y * 0.5 + 0.5;
+                float shafts = noise(float2(p.x * 9 + seed * 5, y * 1.2 - t * 5)) * 0.6 + noise(float2(p.x * 24 + seed, y * 2 - t * 8)) * 0.4;
+                float column = exp(-x * x * 2.2), edge = exp(-pow((abs(x) - 0.85) * 7, 2)) * 0.5;
+                float fall = smoothstep(0, 0.12, y) * pow(saturate(1 - y), 0.7);
+                return light(tint, (column * (0.35 + shafts * 0.95) + edge * shafts) * fall * env * smoothstep(1, 0.8, abs(p.x)), column * fall * env * 0.3);
+            }
+
+            float4 frag(Output i) : SV_Target {
+                float2 p = i.uv.xy * 2 - 1;
+                float t = saturate(i.uv.z), seed = i.uv.w;
+                float3 tint = i.color.rgb;
+                float4 c;
+                if (_Shape < 0.5) c = shock(p, t, seed, tint);
+                else if (_Shape < 1.5) c = slash(p, t, seed, tint);
+                else if (_Shape < 2.5) c = ribbon(i.uv.xy, i.uv.z, seed, tint);
+                else if (_Shape < 3.5) c = flare(p, t, seed, tint);
+                else if (_Shape < 4.5) c = ash(p, t, seed, tint);
+                else if (_Shape < 5.5) c = aura(p, t, seed, tint);
+                else if (_Shape < 6.5) c = rise(p, t, seed, tint);
+                else if (_Shape < 7.5) c = orb(p, i.uv.z, seed, tint);
+                else if (_Shape < 8.5) c = rift(p, t, seed, tint);
+                else c = pillar(p, t, seed, tint);
+                return c * i.color.a;
+            }
+            ENDCG
+        }
+    }
+}

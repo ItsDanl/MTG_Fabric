@@ -248,6 +248,11 @@ namespace MTGFabric.UI
         /// <summary>Thin soft ring (impacts, pulses).</summary>
         public static Sprite Ring => ring != null ? ring : ring = Radial(128, d => Mathf.Exp(-Mathf.Pow((d - 0.82f) / 0.07f, 2)));
 
+        /// <summary>A crisp, smooth band just inside a circle's edge (portraits).</summary>
+        public static Sprite PortraitRing => portraitRing != null ? portraitRing : portraitRing = Radial(256, d =>
+            Mathf.Clamp01((d - 0.875f) / 0.02f) * Mathf.Clamp01((1f - d) / 0.015f));
+        static Sprite portraitRing;
+
         static Sprite vignette, ornateFrame, flourish;
 
         /// <summary>
@@ -459,7 +464,8 @@ namespace MTGFabric.UI
         public static Button Button(Transform parent, string label, UnityAction onClick, float fontSize = 18, string name = null)
         {
             var img = Panel(parent, name ?? ("Button " + label), new Color(0.12f, 0.16f, 0.15f, 0.97f));
-            Round(img);
+            img.sprite = Metalwork.Blank;
+            img.type = Image.Type.Sliced;
             var b = img.gameObject.AddComponent<Button>();
             var colors = b.colors;
             colors.highlightedColor = new Color(1.25f, 1.45f, 1.35f);
@@ -506,8 +512,7 @@ namespace MTGFabric.UI
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null)
             {
-                // Ivory on flat emerald: no underlay (flat type on a flat plate).
-                t.color = Theme.Hex("#F4EFE3");
+                t.color = Theme.OnGold;
                 t.fontStyle = FontStyles.Bold;
                 if (Theme.Display != null) t.font = Theme.Display;
             }

@@ -25,7 +25,7 @@ namespace MTGFabric.Tests
                 var trim = MTGFabric.UI.MenuTrim.Add(layer, MTGFabric.UI.MenuTrim.Style.Frame);
                 Assert.IsNotNull(trim.GetComponent<CanvasRenderer>());
                 MTGFabric.UI.SpellPulse.Play(layer, Vector3.zero, Color.white, 40, MTGFabric.UI.SpellPulse.Style.Strike);
-                var pulse = layer.GetComponentInChildren<MTGFabric.UI.SpellPulse>();
+                var pulse = layer.GetComponentInChildren<MTGFabric.UI.FxQuad>();
                 if (MTGFabric.UI.Anim.Reduced) Assert.IsNull(pulse);
                 else Assert.IsNotNull(pulse.GetComponent<CanvasRenderer>());
             }
@@ -193,7 +193,7 @@ namespace MTGFabric.Tests
             go.GetComponent<Button>().onClick.Invoke();
         }
 
-        static IEnumerator Shot(string name)
+        internal static IEnumerator Shot(string name)
         {
             string dir = Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS");
             if (string.IsNullOrEmpty(dir)) yield break;
@@ -214,6 +214,7 @@ namespace MTGFabric.Tests
                     camera.targetTexture = target;
                     canvas.worldCamera = camera;
                     canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                    for (int i = 0; i < 3; i++) { camera.Render(); yield return null; } // panels fit themselves to the new size
                     Canvas.ForceUpdateCanvases();
                     camera.Render();
                     RenderTexture.active = target;

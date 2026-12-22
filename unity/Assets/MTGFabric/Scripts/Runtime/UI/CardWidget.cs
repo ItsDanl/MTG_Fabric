@@ -702,7 +702,6 @@ namespace MTGFabric.UI
             restingShadow = shadow.rectTransform.anchoredPosition;
             restingAlpha = shadow.color.a;
 
-            KeywordEffects(cell, card, w, h);
             CombatGlow(cell, combatNote, w, h);
 
             // Highlight: a glow around the card (behind the frame), never a hard border.
@@ -979,46 +978,6 @@ namespace MTGFabric.UI
             label.characterSpacing = 6;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.raycastTarget = false;
-        }
-
-        static void KeywordEffects(Transform cell, CardState c, float w, float h)
-        {
-            if (c.keywords == null || c.faceDown) return;
-            Color? glow = c.HasKeyword("Deathtouch") ? new Color(0.25f, 0.9f, 0.35f, 0.55f)
-                : c.HasKeyword("Lifelink") ? new Color(1f, 0.82f, 0.3f, 0.5f)
-                : c.HasKeyword("Hexproof") ? new Color(0.35f, 0.65f, 1f, 0.5f)
-                : c.HasKeyword("Shroud") ? new Color(0.746f, 0.717f, 0.667f, 0.45f)
-                : (Color?)null;
-            if (glow != null)
-            {
-                var g = Ui.Panel(cell, "Glow", new Color(glow.Value.r, glow.Value.g, glow.Value.b, Mathf.Min(1, glow.Value.a * 1.5f)), false);
-                g.sprite = Theme.Soft;
-                g.type = Image.Type.Sliced;
-                g.rectTransform.sizeDelta = new Vector2(w + 48, h + 48);
-                g.gameObject.AddComponent<Pulse>();
-            }
-            if (c.HasKeyword("Indestructible"))
-            {
-                var o = Ui.Panel(cell, "Indestructible", new Color(0.95f, 0.78f, 0.3f, 0.95f), false);
-                Ui.Round(o);
-                o.rectTransform.sizeDelta = new Vector2(w + 6, h + 6);
-            }
-            if (c.HasKeyword("Menace"))
-            {
-                var m = Ui.Panel(cell, "Menace", new Color(0.9f, 0.12f, 0.12f, 0.85f), false);
-                m.sprite = Theme.Soft;
-                m.type = Image.Type.Sliced;
-                m.rectTransform.sizeDelta = new Vector2(w + 40, h * 0.45f);
-                m.rectTransform.anchoredPosition = new Vector2(0, -h * 0.45f);
-                m.gameObject.AddComponent<Pulse>();
-            }
-            if (c.HasKeyword("Haste"))
-                for (int i = 0; i < 3; i++)
-                {
-                    var streak = Ui.Panel(cell, "Haste", new Color(1, 1, 1, 0.35f - 0.08f * i), false);
-                    streak.rectTransform.sizeDelta = new Vector2(16 + 6 * i, 2);
-                    streak.rectTransform.anchoredPosition = new Vector2(-w / 2 - 12 - 4 * i, (i - 1) * h * 0.22f);
-                }
         }
 
         /// <summary>Combat role as light on the table under the card: red-orange attacking, blue blocking.</summary>

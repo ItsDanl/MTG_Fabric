@@ -17,14 +17,18 @@ namespace MTGFabric.UI
             if (cache[key]) return cache[key];
             switch (finish)
             {
-                case Finish.Ember: return cache[key] = Flat(finish, "#1C7F57", "#8FE8BF");
+                case Finish.Ember: return cache[key] = Flat(finish, "#5FCF9B", "#D2F7E5");
                 case Finish.Jade: return cache[key] = Flat(finish, "#0D3125", "#3F9C75");
                 case Finish.Slate: return cache[key] = Flat(finish, "#101412", "#2C3330");
                 case Finish.Gold: return cache[key] = Flat(finish, "#5FCF9B", "#D2F7E5");
                 case Finish.Steel: return cache[key] = Flat(finish, "#121715", "#6B716C");
-                default: return cache[key] = Flat(finish, "#151A18", "#4E5551");
+                default: return cache[key] = Flat(finish, "#151A18", "#6B716C");
             }
         }
+
+        static Sprite blank;
+        /// <summary>The same cut-corner plate in white, for buttons that carry their own tint.</summary>
+        public static Sprite Blank => blank ? blank : blank = Flat(Finish.Iron, "#D6D6D6", "#FFFFFF");
 
         /// <summary>A flat face with a 1 px hairline round a box whose corners are cut at 45 degrees (6 px).</summary>
         static Sprite Flat(Finish finish, string faceHex, string edgeHex)

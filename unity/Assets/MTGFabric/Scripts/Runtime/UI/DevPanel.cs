@@ -199,7 +199,7 @@ namespace MTGFabric.UI
                     var b = Ui.Button(results, "", () => Add(name), 15, "Result " + name);
                     b.GetComponent<Image>().color = new Color(0.09f, 0.103f, 0.096f, 0.8f);
                     var t = b.GetComponentInChildren<TextMeshProUGUI>();
-                    t.text = name + "  <color=#6B7280><size=12>" + (c.type_line ?? "") + "</size></color>";
+                    t.text = name + "  <color=#949B91><size=12>" + (c.type_line ?? "") + "</size></color>";
                     t.alignment = TextAlignmentOptions.MidlineLeft;
                     t.overflowMode = TextOverflowModes.Ellipsis;
                     t.rectTransform.offsetMin = new Vector2(10, 0);

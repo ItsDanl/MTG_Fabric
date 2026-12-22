@@ -189,10 +189,8 @@ namespace MTGFabric.UI
             backing.sprite = Metalwork.Plate(secondary ? Metalwork.Finish.Steel : Metalwork.Finish.Gold);
             backing.type = Image.Type.Sliced;
             backing.pixelsPerUnitMultiplier = 1.15f;
-            backing.color = secondary ? Theme.Hex("#ADBCC9") :
-                frame.parent.name == "Play modes" ? Theme.Hex("#C9B28E") : Theme.Hex("#E4D1AC");
             backing.raycastTarget = false;
-            var ink = Theme.Hex(secondary ? "#E7EDF2" : "#20170D");
+            var ink = secondary ? Theme.Text : Theme.OnGold;
             var text = Ui.Text(footer, label, secondary ? 23 : 26, ink, TextAlignmentOptions.MidlineLeft, "Continue");
             text.fontStyle = FontStyles.Bold;
             Ui.Stretch(text.rectTransform, 16, 0, 52, 0);
@@ -223,7 +221,7 @@ namespace MTGFabric.UI
             art.anchorMin = art.anchorMax = new Vector2(.5f, .5f);
             art.sizeDelta = Vector2.zero;
             float scale = audience ? 1.32f : 1.16f;
-            var ink = Theme.Hex("#17202B");
+            var ink = Theme.Hex("#1C2824");
             var metal = Theme.Hex(group || kind == PlayKind.Campaign ? "#8AB8C6" :
                 kind == PlayKind.Overlord ? "#E4A0A8" : "#D7B47A");
             var faded = new Color(metal.r, metal.g, metal.b, .45f);

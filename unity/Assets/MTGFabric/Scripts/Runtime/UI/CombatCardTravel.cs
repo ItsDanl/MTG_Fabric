@@ -137,7 +137,8 @@ namespace MTGFabric.UI
 
         RectTransform source, target, layer, body;
         Anchor sourceClip, targetClip;
-        CanvasGroup ink;
+        CanvasGroup ink, home;
+        FxRibbon trail;
         Func<bool> mayDraw;
         Action<Vector3> impact;
         bool portrait, struck;
@@ -173,8 +174,11 @@ namespace MTGFabric.UI
             var fx = body.gameObject.AddComponent<CombatCardTravel>();
             fx.layer=layer; fx.source=frame; fx.target=target; fx.body=body;
             fx.sourceClip=sc; fx.targetClip=tc; fx.ink=group;
+            fx.home=Ui.GetOrAdd<CanvasGroup>(frame.gameObject);
+            fx.trail=FxRibbon.Create(layer,new Color(1f,.52f,.22f),70f);
+            if (fx.trail) fx.trail.transform.SetSiblingIndex(body.GetSiblingIndex());
             fx.mayDraw=valid; fx.impact=impact; fx.portrait=portrait; fx.start=Anim.Now+delay;
-            float h=Mathf.Clamp(frame.rect.height * frame.lossyScale.y / Mathf.Max(.0001f,layer.lossyScale.y) * .77f,24,100);
+            float h=Mathf.Clamp(frame.rect.height * frame.lossyScale.y / Mathf.Max(.0001f,layer.lossyScale.y) *1f,24,260); // the card itself, at its own size
             body.sizeDelta=new Vector2(h*frame.rect.width/Mathf.Max(1f,frame.rect.height),h);
             return fx;
         }
@@ -203,6 +207,7 @@ namespace MTGFabric.UI
         void Land(Vector3 end)
         {
             struck=true;
+            if (trail) { trail.Release(); trail=null; }
             impact?.Invoke(end);
         }
         void DrawAtContact(Vector3 end)
@@ -232,9 +237,21 @@ namespace MTGFabric.UI
             if (age>=CardWidget.StrikeLength || age>=CardWidget.StrikeHit && Anim.Reduced) { Destroy(gameObject); return; }
             if (Anim.Reduced) { ink.alpha=0; return; }
             float p=Progress(age);
-            body.position=Vector3.LerpUnclamped(home,end,p);
+            // It draws back, then throws itself at the target; the slot it left stays as a ghost until it returns.
+            float back=struck ? 0 : .07f*Anim.Bump(Mathf.Clamp01(age/(CardWidget.StrikeHit*.55f)));
+            float reach=struck ? p : p*p;
+            body.position=Vector3.LerpUnclamped(home,end,reach-back);
+            body.localScale=Vector3.one*(1+.16f*Anim.Bump(reach)-(portrait ? .22f*reach : 0));
+            if (!struck && trail) trail.Set(home,Vector3.Lerp(home,end,.5f),end,reach-.55f,reach);
+            if (this.home) this.home.alpha=1-.75f*Mathf.Clamp01(p*6);
             body.rotation=Quaternion.Slerp(source.rotation,layer.rotation,.72f*p);
-            ink.alpha=Mathf.Clamp01(p*6);
+            ink.alpha=Mathf.Clamp01(Mathf.Max(p*6,back*40));
+        }
+
+        void OnDestroy()
+        {
+            if (home) home.alpha=1;
+            if (trail) trail.Release();
         }
 
         /// <summary>Applies only to the exact queued snapshot. May keep one frame of live old anchors to draw contact,

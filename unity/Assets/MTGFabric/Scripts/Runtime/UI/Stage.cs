@@ -160,10 +160,69 @@ namespace MTGFabric.UI
                 col.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             }
             else
+            {
                 Ui.Anchor(col, side ? 0.22f : 0.08f, 0.05f, side ? 0.96f : 0.92f, 0.92f);
-            PopupSurface.Style(col.gameObject.AddComponent<Image>()).raycastTarget = false;
-            Ui.VCol(col, compact ? 22 : 14, 24).childAlignment = TextAnchor.UpperCenter;
+                col.gameObject.AddComponent<ColumnFit>();
+            }
+            var stone = col.gameObject.AddComponent<Image>();
+            stone.raycastTarget = false;
+            stone.color = Theme.Panel;
+            SlabMesh.Apply(stone);
+            Ui.VCol(col, compact ? 22 : 14, 30).childAlignment = TextAnchor.UpperCenter;
             return col;
+        }
+
+        /// <summary>A narrower panel, still centred, for questions that are only text or a number.</summary>
+        public static void Narrow(RectTransform col, float width)
+        {
+            float spare = Mathf.Max(0, col.rect.width - width) / 2;
+            col.offsetMin += new Vector2(spare, 0);
+            col.offsetMax -= new Vector2(spare, 0);
+        }
+
+        /// <summary>
+        /// Makes a centre-stage panel exactly as tall as what it holds (a one-line question used to open a near full
+        /// screen panel), centred, never taller than the room it was given; longer lists scroll as before.
+        /// </summary>
+        sealed class ColumnFit : MonoBehaviour
+        {
+            float low, high;
+
+            void Awake()
+            {
+                var rt = (RectTransform)transform;
+                low = rt.anchorMin.y;
+                high = rt.anchorMax.y;
+            }
+
+            void LateUpdate()
+            {
+                var rt = (RectTransform)transform;
+                var layout = GetComponent<VerticalLayoutGroup>();
+                float room = ((RectTransform)rt.parent).rect.height * (high - low);
+                if (layout == null || room <= 0) return;
+                float need = layout.padding.vertical;
+                int shown = 0;
+                foreach (RectTransform child in rt)
+                {
+                    if (!child.gameObject.activeSelf || child.TryGetComponent<LayoutElement>(out var e) && e.ignoreLayout) continue;
+                    float height = LayoutUtility.GetPreferredHeight(child);
+                    if (child.TryGetComponent<ScrollRect>(out var scroll) && scroll.content != null)
+                        height = scroll.vertical ? scroll.content.rect.height + 2
+                            : Mathf.Max(height, LayoutUtility.GetPreferredHeight(scroll.content)); // a sideways strip
+                    // Something that only says "give me the rest" (no size of its own): keep the full height.
+                    if (height < 1 && LayoutUtility.GetFlexibleHeight(child) > 0) { need = room; shown = 0; break; }
+                    need += height;
+                    shown++;
+                }
+                need = Mathf.Min(room, need + Mathf.Max(0, shown - 1) * layout.spacing);
+                float middle = (low + high) / 2;
+                if (rt.anchorMin.y == middle && Mathf.Abs(rt.rect.height - need) < 1) return;
+                rt.anchorMin = new Vector2(rt.anchorMin.x, middle);
+                rt.anchorMax = new Vector2(rt.anchorMax.x, middle);
+                rt.offsetMin = new Vector2(rt.offsetMin.x, -need / 2);
+                rt.offsetMax = new Vector2(rt.offsetMax.x, need / 2);
+            }
         }
 
         /// <summary>
@@ -176,7 +235,7 @@ namespace MTGFabric.UI
             var group = Ui.GetOrAdd<CanvasGroup>(root.gameObject);
             group.alpha = 1; // a redraw never stays faded
             bool compact = header != null;
-            var eye = Ui.Round(Ui.Panel((Transform)header ?? root, "Peek", new Color(0.05f, 0.07f, 0.1f, 0.95f)));
+            var eye = Ui.Round(Ui.Panel((Transform)header ?? root, "Peek", new Color(0.05f, 0.07f, 0.062f, 0.95f)));
             var rt = eye.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
             rt.sizeDelta = new Vector2(64, 64);
@@ -191,7 +250,7 @@ namespace MTGFabric.UI
                 rt.anchoredPosition = new Vector2(-24, -18);
                 // A secondary toolbar button: opaque enough to read over the frame,
                 // but quieter than the full-width effect plates.
-                eye.color = Theme.Hex("#202D38");
+                eye.color = Theme.Hex("#26342F");
                 var border = eye.gameObject.AddComponent<Outline>();
                 border.effectColor = new Color(.65f, .73f, .79f, .68f);
                 border.effectDistance = new Vector2(1, -1);
@@ -208,7 +267,7 @@ namespace MTGFabric.UI
                 var white = Ui.Panel(rt, "Eye", Theme.Gold, false);
                 white.sprite = Theme.Circle;
                 white.rectTransform.sizeDelta = new Vector2(38, 22);
-                var iris = Ui.Panel(rt, "Iris", new Color(0.05f, 0.07f, 0.1f), false);
+                var iris = Ui.Panel(rt, "Iris", new Color(0.05f, 0.07f, 0.062f), false);
                 iris.sprite = Theme.Circle;
                 iris.rectTransform.sizeDelta = new Vector2(14, 14);
                 var pupil = Ui.Panel(rt, "Pupil", Theme.Gold, false);
@@ -272,7 +331,7 @@ namespace MTGFabric.UI
                 detail.overflowMode = TextOverflowModes.Overflow;
             }
             var measure = scroll.gameObject.AddComponent<PopupHeaderFit>();
-            measure.Setup(budget != null ? budget : col, t, detail, reserve);
+            measure.Setup(budget != null ? budget : (RectTransform)col.parent, t, detail, reserve);
         }
 
         /// <summary>Forge's ids "(123)" and its leading "- " (ability descriptions) removed.</summary>

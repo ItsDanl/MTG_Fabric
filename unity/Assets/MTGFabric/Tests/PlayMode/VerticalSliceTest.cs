@@ -1660,8 +1660,9 @@ namespace MTGFabric.Tests
         static IEnumerator Screenshot(string name)
         {
             string dir = Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS");
-            // Batch mode never reaches the end of a frame (WaitForEndOfFrame would hang the run): no screenshots there.
-            if (string.IsNullOrEmpty(dir) || Application.isBatchMode) yield break;
+            if (string.IsNullOrEmpty(dir)) yield break;
+            // Batch mode never reaches the end of a frame (WaitForEndOfFrame would hang the run).
+            if (Application.isBatchMode) { yield return MenuTourTest.Shot(name); yield break; }
             yield return new WaitForSecondsRealtime(0.3f);
             // The real mouse may rest over the window: a card preview under it would cover the table in the shot.
             var preview = GameObject.Find("Hover Preview");

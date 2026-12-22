@@ -263,7 +263,7 @@ namespace MTGFabric.UI
                 }
                 else
                 {
-                    var name = Ui.Text(pill.transform, h.name + (h.ai ? " <color=#6B7280>AI</color>" : ""), 18, me ? Theme.Gold : Theme.Text, TextAlignmentOptions.TopLeft);
+                    var name = Ui.Text(pill.transform, h.name + (h.ai ? " <color=#949B91>AI</color>" : ""), 18, me ? Theme.Gold : Theme.Text, TextAlignmentOptions.TopLeft);
                     Ui.Stretch(name.rectTransform, 14, 26, 70, 6);
                     name.overflowMode = TextOverflowModes.Ellipsis;
                     name.textWrappingMode = TextWrappingModes.NoWrap;
@@ -1545,7 +1545,7 @@ namespace MTGFabric.UI
         /// <summary>EDHPlay's stats panel, at the end of the deck: curve, types, what the cards do, colours, keywords.</summary>
         void StatsPanel(RectTransform content, Cards.DeckStats st, float width)
         {
-            var head = Ui.Text(content, "DECK STATS" + (st.unknown > 0 ? $"  <color=#6B7280>{st.unknown} cards loading</color>" : ""), 14, Theme.TextDim, TextAlignmentOptions.BottomLeft);
+            var head = Ui.Text(content, "DECK STATS" + (st.unknown > 0 ? $"  <color=#949B91>{st.unknown} cards loading</color>" : ""), 14, Theme.TextDim, TextAlignmentOptions.BottomLeft);
             head.characterSpacing = 6;
             Ui.Size(head, -1, 40);
             var panel = Ui.Round(Ui.Panel(content, "Stats", new Color(0.063f, 0.071f, 0.067f, 0.9f), false));

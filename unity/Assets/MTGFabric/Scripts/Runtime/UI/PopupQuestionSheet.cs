@@ -29,7 +29,8 @@ namespace MTGFabric.UI
         internal static RectTransform Create(RectTransform host, string title, string detail, string commander,
             System.Action<RectTransform,float> addArt)
         {
-            var face = PopupSurface.Style(Ui.Panel(host, "Question", Theme.Panel));
+            var face = Ui.Panel(host, "Question", Theme.Panel);
+            SlabMesh.Apply(face);
             var sheet = face.gameObject.AddComponent<PopupQuestionSheet>();
             sheet.host = host;
             sheet.panel = face.rectTransform;
