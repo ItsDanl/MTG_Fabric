@@ -263,7 +263,7 @@ namespace MTGFabric.UI
             Ui.Size(row, -1, height);
             var line = Ui.Panel(row, "Line", Flat.Raised, false).rectTransform;
             Ui.Anchor(line, 0, 0, 1, 0);
-            line.offsetMax = new Vector2(0, 1);
+            line.offsetMax = new Vector2(0, Flat.Hairline);
             var t = Flat.Line(row, label, 23, Flat.Ivory, TextAlignmentOptions.MidlineLeft, "Name");
             Ui.Stretch(t.rectTransform);
             if (!string.IsNullOrEmpty(hint))

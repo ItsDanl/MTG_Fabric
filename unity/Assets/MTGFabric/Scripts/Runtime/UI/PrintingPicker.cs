@@ -308,7 +308,7 @@ namespace MTGFabric.UI
             if (picture.Printings.Count < 2) return;
             var view = Ui.Panel(versions, "View", new Color(0, 0, 0, 0.001f));
             Ui.Stretch(view.rectTransform);
-            view.gameObject.AddComponent<RectMask2D>();
+            var cut = view.gameObject.AddComponent<RectMask2D>();
             var row = Ui.Rect(view.transform, "Row");
             Flat.At(row, 0, 0, picture.Printings.Count * SmallStep, 164);
             var scroll = view.gameObject.AddComponent<ScrollRect>();
@@ -317,6 +317,16 @@ namespace MTGFabric.UI
             scroll.vertical = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = Ui.ScrollSpeed;
+            if (picture.Printings.Count * SmallStep > versions.rect.width)
+            {
+                // The row goes on past the edge: what the edge cuts through fades out, at the left only once it was scrolled.
+                const int fade = 64;
+                row.sizeDelta += new Vector2(fade, 0); // so the last one can be scrolled clear of it
+                cut.softness = new Vector2Int(fade, 0);
+                void Edges() => cut.padding = new Vector4(row.anchoredPosition.x < -1 ? 0 : -fade, 0, 0, 0);
+                scroll.onValueChanged.AddListener(_ => Edges());
+                Edges();
+            }
             for (int i = 0; i < picture.Printings.Count; i++)
             {
                 var p = picture.Printings[i];

@@ -196,6 +196,7 @@ namespace MTGFabric.UI
             public void Add(RectTransform root)
             {
                 view = CoverArt.Create(root, "Hall", .5f);
+                view.GetComponent<CoverArt>().Face = new Vector2(.5595f, .4f); // the great crystal, so it stands above the slab
                 Ui.Stretch(Ui.Panel(root, "Veil", new Color(.03f, .04f, .036f, .45f), false).rectTransform);
                 Ui.Stretch(Ui.Rect(root, "Motes")).gameObject.AddComponent<Motes>().Tint = new Color(1f, .93f, .8f, .4f);
             }

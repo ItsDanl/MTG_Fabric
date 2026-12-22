@@ -109,7 +109,7 @@ namespace MTGFabric.UI
                 : "<color=#FF9A8F>●</color> Tailscale isn't running on this PC";
             var local = Addresses().FirstOrDefault(a => !IsTailscale(a));
             var gateway = Gateway();
-            routerStatus.text = "This PC: <b>" + (local?.ToString() ?? "no network") + "</b>" +
+            routerStatus.text = (local == null ? "<color=#FF9A8F>●</color> " : "") + "This PC: <b>" + (local?.ToString() ?? "no network") + "</b>" +
                                 (gateway != null ? "\nRouter: <b>" + gateway + "</b>" : "");
             // The firewall check runs netsh (about a second): in the background, shown when known.
             firewallStatus.text = "";

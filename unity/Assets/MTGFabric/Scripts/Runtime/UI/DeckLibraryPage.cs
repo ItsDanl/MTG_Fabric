@@ -64,7 +64,7 @@ namespace MTGFabric.UI
             tileRoot = DeckParts.PlainScroll(page, "Tiles", out scroll);
             scroll.viewport.GetComponent<Image>().color = Color.clear;
             ((RectTransform)scroll.verticalScrollbar.transform).offsetMax = new Vector2(0, -16); // level with the first row
-            var plus = Ui.Clickable(Ui.Panel(tileRoot, "Button New deck", Slab).gameObject, () => edit(null));
+            var plus = Ui.Clickable(Flat.Textured(Ui.Panel(tileRoot, "Button New deck", Slab), Theme.Hex("#0D1210")).gameObject, () => edit(null));
             newDeck = (RectTransform)plus.transform;
             Light(plus);
             var cross = Ui.Rect(newDeck, "Plus");
@@ -81,10 +81,10 @@ namespace MTGFabric.UI
             card = DeckParts.CardFace(panel, "Commander", 440);
             cardPlace = (RectTransform)card.transform.parent;
             Ui.Clickable(cardPlace.gameObject, () => { if (chosen != null) edit(chosen); }).transition = Selectable.Transition.None;
-            deckName = Flat.Title(panel, "", 44, TextAlignmentOptions.Center, "Deck name");
+            deckName = Flat.Title(panel, "", 38, TextAlignmentOptions.Center, "Deck name");
             deckName.enableAutoSizing = true;
             deckName.fontSizeMin = 26;
-            deckName.fontSizeMax = 44;
+            deckName.fontSizeMax = 38;
             deckName.overflowMode = TextOverflowModes.Ellipsis;
             commanderName = DeckParts.Words(panel, "", 24, Flat.Dim, TextAlignmentOptions.Center, name: "Commander name");
             separator = Ui.Rect(panel, "Separator place");
@@ -273,7 +273,7 @@ namespace MTGFabric.UI
             bool? legal = DeckLegality.IsLegal(file);
             var (level, reason) = CommanderBracket.Estimate(deck);
             bool wrong = legal == false && !isTest(file);
-            rating.text = wrong ? deck.Commanders.Count == 0 ? "No commander" : deck.Total != DeckRules.DeckSize ? "Needs " + DeckRules.DeckSize + " cards" : "Not legal" : legal == null && DeckLegality.Checking && !isTest(file) ? "Checking" : level > 0 ? "Bracket " + level : "";
+            rating.text = wrong ? deck.Commanders.Count == 0 ? "No commander" : deck.Total != DeckRules.DeckSize ? "Needs " + DeckRules.DeckSize + " cards" : "Not legal" : legal == null && DeckLegality.Checking && !isTest(file) ? "Checking" : level > 0 ? CommanderBracket.Label(level) : "";
             rating.color = wrong ? Flat.Problem : Flat.Ivory;
             Tooltip.Attach(rating, wrong ? string.Join("\n", DeckLegality.Problems(file)) : level > 0 ? reason : "");
             var leader = deck.Commanders.FirstOrDefault() ?? deck.Main.FirstOrDefault();

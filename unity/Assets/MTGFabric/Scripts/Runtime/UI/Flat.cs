@@ -93,6 +93,15 @@ namespace MTGFabric.UI
             return t;
         }
 
+        /// <summary>Screen pixels to one layout unit: 1 at 1920x1080, less on a smaller screen.</summary>
+        static float PixelsPerUnit => Mathf.Clamp(Mathf.Min(Screen.width / 1920f, Screen.height / 1080f), .6f, 4);
+
+        /// <summary>A line that is never thinner than one real pixel, or a small screen would skip some of them.</summary>
+        public static float Hairline => Mathf.Max(1, 1 / PixelsPerUnit);
+
+        /// <summary>Small words stay at least 14 real pixels high on a small screen.</summary>
+        static float Readable(float size) => Mathf.Max(size, Mathf.Min(14 / PixelsPerUnit, 22));
+
         /// <summary>One line of plain text. Names and chat come from other players: never read as formatting.</summary>
         public static TextMeshProUGUI Line(Transform parent, string text, float size, Color color, TextAlignmentOptions align = TextAlignmentOptions.TopLeft, string name = "Text")
         {
@@ -100,7 +109,7 @@ namespace MTGFabric.UI
             if (align == TextAlignmentOptions.MidlineLeft) align = TextAlignmentOptions.Left;
             else if (align == TextAlignmentOptions.MidlineRight) align = TextAlignmentOptions.Right;
             else if (align == TextAlignmentOptions.Midline) align = TextAlignmentOptions.Center;
-            var t = Ui.Text(parent, text, size, color, align, name);
+            var t = Ui.Text(parent, text, Readable(size), color, align, name);
             t.richText = t.parseCtrlCharacters = false;
             t.textWrappingMode = TextWrappingModes.NoWrap;
             return t;

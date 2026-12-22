@@ -158,7 +158,7 @@ namespace MTGFabric.UI
             Craft.FadeEnd(scroll, 60);
             UnityEngine.Object.DestroyImmediate(results.GetComponent<VerticalLayoutGroup>());
             var grid = results.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = part == Part.Picture ? new Vector2(190, 236) : part == Part.Border ? new Vector2(236, 290)
+            grid.cellSize = part == Part.Picture ? new Vector2(190, 218) : part == Part.Border ? new Vector2(236, 290)
                 : part == Part.Banner ? new Vector2(318, 240) : new Vector2(484, 76);
             grid.spacing = part == Part.Title ? new Vector2(16, 12) : new Vector2(part == Part.Picture ? 8 : 16, 16);
             grid.padding = new RectOffset(8, 8, 8, 16);
@@ -187,7 +187,8 @@ namespace MTGFabric.UI
                     foreach (var (id, label) in ProfileLook.Titles) TitleChoice(id, label);
                     break;
                 default:
-                    foreach (string card in Cards()) CardChoice(card);
+                    var cards = Cards().ToList();
+                    foreach (string card in cards) CardChoice(card, cards.Count(c => Short(c) == Short(card)) > 1);
                     break;
             }
         }
@@ -208,7 +209,11 @@ namespace MTGFabric.UI
                 .OrderBy(c => c.Name.StartsWith(search, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(c => c.Name.Length).ThenBy(c => c.Name, StringComparer.Ordinal)
                 .Select(c => c.Name).Distinct().Take(MaxFound).ToList();
 
-        void CardChoice(string card)
+        /// <summary>"Kozilek" is enough beside its picture.</summary>
+        static string Short(string card) => card.Split(',')[0];
+
+        /// <param name="twin">Another picture here has the same first name: this one goes by the rest of its name.</param>
+        void CardChoice(string card, bool twin)
         {
             bool picture = part == Part.Picture;
             bool current = card == (picture ? draft.picture?.card : PlayerBanner.Place(draft, fallbackArt));
@@ -229,7 +234,7 @@ namespace MTGFabric.UI
                 PlayerBanner.Art(CoverArt.Create(box.transform, "Face"), card);
                 if (current) Craft.Frame(box.transform, 4);
             }
-            Label(tile, picture ? card.Split(',')[0] : card, current); // "Kozilek" is enough beside its picture
+            Label(tile, !picture ? card : twin && card.Contains(", ") ? card.Substring(card.IndexOf(',') + 2) : Short(card), current);
         }
 
         void BorderChoice(string id, string label)
