@@ -761,7 +761,7 @@ namespace MTGFabric.UI
             Ui.Stretch(turnText.rectTransform, 6, 2, 6, 2);
             turnText.enableAutoSizing = true;
             turnText.fontSizeMax = 20;
-            turnText.fontSizeMin = 13;
+            turnText.fontSizeMin = 10;
 
             fullControlTag = Ui.Text(centre, "", 13, Theme.AutoTap, TextAlignmentOptions.Bottom, "Full Control");
             fullControlTag.rectTransform.anchorMin = fullControlTag.rectTransform.anchorMax = new Vector2(0.5f, SeamY);

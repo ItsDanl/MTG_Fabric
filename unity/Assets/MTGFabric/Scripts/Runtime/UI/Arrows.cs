@@ -262,8 +262,8 @@ namespace MTGFabric.UI
             {
                 // The same living line an attack has, in this colour: its light runs to what is chosen.
                 ribbons.TryGetValue(key, out var old);
-                var stream = Ribbon(old.line, layer, a, b, color, 96, 96, 0, false);
-                stream.Plain = true;
+                var stream = Ribbon(old.line, layer, a, b, color, 46, 46, 0, false);
+                stream.Plain = stream.Braid = true; // one line, not many: the full strand
                 Vector2 bow = (a + b) / 2 + Perp(b - a) * bend;
                 stream.Curve(Vector2.Lerp(a, bow, 2 / 3f), Vector2.Lerp(b, bow, 2 / 3f));
                 stream.material = FxQuad.MaterialFor(FxShape.Stream);
