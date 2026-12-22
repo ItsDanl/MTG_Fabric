@@ -53,6 +53,11 @@ handoff. Keep `DEVELOPMENT_STATUS.md` updated.
 - Two Forge preferences are switched on in `HumanGameServer`: `UI_SHOW_ACTIONABLE_HIGHLIGHTS` and
   `UI_SHOW_AUTOTAP_PREVIEW` (without them the `selection` message has no playable/auto-tap info).
 
+## Checking the UI
+Run `.\tools\ui-tour.ps1` instead of driving the game by hand. It photographs the listed screens hidden and silent. Read
+`build\ui-tour\latest\summary.md`, then open only the pictures in `build\ui-tour\latest\changed`. How to approve a run,
+add a screen, and what it does not cover yet: `docs/UI_TOUR.md`. Drive the game by hand only for what the tour can't show.
+
 ## Updates (friends' copies)
 - Preferred with Unity closed: double-click `Update friends.cmd`, or run `.\tools\release.ps1`
   for a local tested package. For a requested public update use `.\tools\release.ps1 -Publish`.

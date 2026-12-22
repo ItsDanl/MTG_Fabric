@@ -1,6 +1,6 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-12-12._
+_Last updated: 2026-12-21. Newest work first in `docs/CODEX_HANDOFF.md`. The live game is `game-2026.12.22.001054` (the Eclipse look)._
 
 ## Current phase
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
@@ -33,7 +33,7 @@ AI allies tested; friend join over the network not yet tested).**
 | Maven | 3.9.16 | Installed to `%USERPROFILE%\tools\apache-maven-3.9.16` (on user PATH). winget no longer has Maven. |
 | Unity | **6000.3.2f1** (Unity 6.3 LTS) | In `D:\Unity`. Windows Mono build support only (no IL2CPP module) — fine for now. 6000.4.6f1 also installed, unused. |
 | Python | 3.11 | For `tools/scripted_human.py`. |
-| Forge | `24b9d966…` (2.0.17-SNAPSHOT) | Shallow fetch into `vendor/forge`, both patches apply cleanly. |
+| Forge | `24b9d966…` (2.0.17-SNAPSHOT) | Shallow fetch into `vendor/forge`, all three patches apply cleanly. |
 
 ## Build instructions
 ```powershell
@@ -80,6 +80,7 @@ Logs: `%USERPROFILE%\AppData\LocalLow\MTG Fabric\MTG Fabric\Logs\` (`forge-serve
 
 Run the Unity tests: `Unity.exe -projectPath unity -runTests -testPlatform EditMode|PlayMode -testResults <file>.xml`
 (PlayMode opens a window; set `MTGFABRIC_SCREENSHOTS=<folder>` to save screenshots).
+For pictures of the menus, questions and table, run `.\tools\ui-tour.ps1` (hidden and silent, see `docs/UI_TOUR.md`).
 
 ## Architecture (current)
 - **Java (`bridge/`)**: Forge authoritative, `HumanGameServer` + `JsonGuiGame` (Option B), protocol v2 (`docs/PROTOCOL.md`).
