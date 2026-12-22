@@ -123,7 +123,7 @@ namespace MTGFabric.UI
             var leader = deck.Commanders.FirstOrDefault() ?? deck.Main.FirstOrDefault();
             if (leader != null) DeckParts.CoverArtOf(art, leader.Name, leader.Printing, 0.6f);
             Flat.AcrossBottom(Ui.Panel(box, "Edge", Theme.Hex("#8C7B55"), false), Foot - 3, 3);
-            var name = DeckParts.Words(box, deck.Name, 23, Flat.Ivory, TextAlignmentOptions.Left, true, "Label");
+            var name = DeckParts.Words(box, MenuScreen.SpokenName(deck.Name), 23, Flat.Ivory, TextAlignmentOptions.Left, true, "Label");
             name.textWrappingMode = TextWrappingModes.Normal; // a long name takes two smaller lines
             name.enableAutoSizing = true;
             name.fontSizeMin = 18;
@@ -267,7 +267,7 @@ namespace MTGFabric.UI
                 return;
             }
             var deck = model(file);
-            deckName.text = deck.Name;
+            deckName.text = MenuScreen.SpokenName(deck.Name);
             commanderName.text = deck.Commanders.Count == 0 ? "No commander" : string.Join(" and ", deck.Commanders.Select(e => CardData.Front(e.Name)));
             cardCount.text = deck.Total == 1 ? "1 card" : deck.Total + " cards";
             bool? legal = DeckLegality.IsLegal(file);
