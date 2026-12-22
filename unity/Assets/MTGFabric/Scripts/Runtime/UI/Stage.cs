@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
 using TMPro;
@@ -137,8 +138,10 @@ namespace MTGFabric.UI
         }
 
         /// <summary>The middle column (and the "about" card on the left when there is one).</summary>
-        public static RectTransform Column(RectTransform root, CardState about, bool compact = false)
+        /// <param name="open">Cards to choose from: no panel, they lie on the darkened table and get the light.</param>
+        public static RectTransform Column(RectTransform root, CardState about, bool compact = false, bool open = false)
         {
+            if (root.TryGetComponent<Image>(out var dim)) dim.color = open ? new Color(0.012f, 0.02f, 0.017f, 0.84f) : new Color(0, 0, 0, DimAlpha);
             bool side = about != null && !about.faceDown;
             if (!compact) PeekButton(root);
             if (about != null && !about.faceDown)
@@ -164,11 +167,57 @@ namespace MTGFabric.UI
                 Ui.Anchor(col, side ? 0.22f : 0.08f, 0.05f, side ? 0.96f : 0.92f, 0.92f);
                 col.gameObject.AddComponent<ColumnFit>();
             }
-            var stone = col.gameObject.AddComponent<Image>();
-            stone.raycastTarget = false;
-            Surface.Panel(stone, Attention.Answer);
+            if (!open)
+            {
+                var stone = col.gameObject.AddComponent<Image>();
+                stone.raycastTarget = false;
+                Surface.Panel(stone, Attention.Answer);
+            }
             Ui.VCol(col, compact ? 22 : 14, 30).childAlignment = TextAnchor.UpperCenter;
             return col;
+        }
+
+        static bool IsOpen(RectTransform col) => !col.TryGetComponent<Image>(out _);
+
+        /// <summary>
+        /// The question alone. Forge sends "Cultivate / its rules / Select up to 2 cards": the card stands beside the
+        /// question, so its name and its own rules are not repeated.
+        /// </summary>
+        internal static (string title, string detail) Ask(string title, string message, CardState about)
+        {
+            string Plain(string s) => System.Text.RegularExpressions.Regex.Replace(s ?? "", @"[^\p{L}\p{N}+/]+", " ").Trim().ToLowerInvariant();
+            var lines = ((title ?? "") + "\n" + (message ?? "")).Split('\n').Select(Clean).Where(x => x.Length > 0).Distinct().ToList();
+            if (about != null && !about.faceDown)
+            {
+                string name = Plain(about.name), rules = Plain(about.text);
+                var own = lines.Where(x => Plain(x) != name && !(rules.Length > 0 && Plain(x).Length > 12 && rules.Contains(Plain(x)))).ToList();
+                if (own.Count > 0) lines = own;
+            }
+            return lines.Count == 0 ? ("", null) : (lines[0], lines.Count > 1 ? string.Join("\n", lines.Skip(1)) : null);
+        }
+
+        /// <summary>The order a card was picked in, on its top edge (0: not picked).</summary>
+        public static void PickMark(CardWidget w, float scale, int number)
+        {
+            var mark = w.transform.Find("Pick")?.GetComponent<Image>();
+            if (mark == null)
+            {
+                if (number == 0) return;
+                mark = Ui.Panel(w.transform, "Pick", Tokens.Main(UiState.Selected), false);
+                mark.sprite = Theme.Circle;
+                mark.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                mark.rectTransform.anchorMin = mark.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                mark.rectTransform.sizeDelta = new Vector2(48, 48);
+                mark.rectTransform.anchoredPosition = new Vector2(0, CardWidget.BaseHeight * scale / 2);
+                var t = Ui.Text(mark.transform, "", 28, Theme.OnGold, TextAlignmentOptions.Center, "Number");
+                t.fontStyle = FontStyles.Bold;
+                Ui.Stretch(t.rectTransform);
+            }
+            var label = mark.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (number > 0 && (!mark.gameObject.activeSelf || label.text.Length == 0)) Juice.Punch(mark.rectTransform, 0.3f);
+            mark.gameObject.SetActive(number > 0);
+            mark.transform.SetAsLastSibling();
+            label.text = number.ToString();
         }
 
         /// <summary>A narrower panel, still centred, for questions that are only text or a number.</summary>
@@ -257,21 +306,13 @@ namespace MTGFabric.UI
                 peekLabel.raycastTarget = false;
                 Ui.Stretch(peekLabel.rectTransform, 8, 0, 8, 0);
             }
-            if (!compact)
+            else
             {
-                var rim = eye.gameObject.AddComponent<Outline>();
-                rim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.6f);
-                rim.effectDistance = new Vector2(1.5f, -1.5f);
-                // An eye drawn from shapes: a gold almond (a squashed ring) and a pupil.
-                var white = Ui.Panel(rt, "Eye", Theme.Gold, false);
-                white.sprite = Theme.Circle;
-                white.rectTransform.sizeDelta = new Vector2(38, 22);
-                var iris = Ui.Panel(rt, "Iris", new Color(0.05f, 0.07f, 0.062f), false);
-                iris.sprite = Theme.Circle;
-                iris.rectTransform.sizeDelta = new Vector2(14, 14);
-                var pupil = Ui.Panel(rt, "Pupil", Theme.Gold, false);
-                pupil.sprite = Theme.Circle;
-                pupil.rectTransform.sizeDelta = new Vector2(5, 5);
+                Inlay.On(eye, Inlay.Floor, 8, 3);
+                rt.sizeDelta = new Vector2(150, 50);
+                peekLabel = Ui.Text(rt, "View table", 20, Theme.Hex("#E1E8EF"), TextAlignmentOptions.Center);
+                peekLabel.raycastTarget = false;
+                Ui.Stretch(peekLabel.rectTransform);
             }
             // The eye stays visible and clickable while the rest of the view is faded.
             Ui.GetOrAdd<CanvasGroup>(eye.gameObject).ignoreParentGroups = true;
@@ -323,11 +364,19 @@ namespace MTGFabric.UI
             var t = Ui.Text(paper, title, 31, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.fontStyle = FontStyles.Bold;
             t.overflowMode = TextOverflowModes.Overflow;
+            bool open = IsOpen(col);
+            if (open)
+            {
+                t.alignment = TextAlignmentOptions.Midline;
+                t.fontSize = 36;
+                if (Theme.Display != null) { t.font = Theme.Display; t.fontStyle = FontStyles.Normal; }
+            }
             TextMeshProUGUI detail = null;
             if (!string.IsNullOrEmpty(message) && message != title)
             {
                 detail = Ui.Text(paper, Icons.Symbols(message), 21, budget == null ? Theme.TextDim : Theme.Hex("#CBD5DF"), TextAlignmentOptions.MidlineLeft);
                 detail.overflowMode = TextOverflowModes.Overflow;
+                if (open) detail.alignment = TextAlignmentOptions.Midline;
             }
             var measure = scroll.gameObject.AddComponent<PopupHeaderFit>();
             measure.Setup(budget != null ? budget : (RectTransform)col.parent, t, detail, reserve);
@@ -345,7 +394,8 @@ namespace MTGFabric.UI
         public static void Cards(RectTransform root, RectTransform col, IList<CardState> cards, IList<int> counts,
             Action<int, CardWidget, float> made)
         {
-            float areaH = root.rect.height * 0.5f;
+            bool open = IsOpen(col);
+            float areaH = root.rect.height * (open ? 0.56f : 0.5f);
             RectTransform holder;
             float scale;
             float contentWidth = Mathf.Max(120,col.rect.width - col.GetComponent<VerticalLayoutGroup>().padding.horizontal);
@@ -355,7 +405,7 @@ namespace MTGFabric.UI
                 Ui.Size(holder.parent.GetComponent<Image>(), -1, -1, -1, 1);
                 holder.parent.GetComponent<Image>().color = Color.clear;
                 UnityEngine.Object.DestroyImmediate(holder.GetComponent<VerticalLayoutGroup>());
-                scale = 1.5f;
+                scale = open ? 1.8f : 1.5f;
                 var g = holder.gameObject.AddComponent<GridLayoutGroup>();
                 g.cellSize = new Vector2(CardWidget.BaseHeight * scale, CardWidget.BaseHeight * scale);
                 g.spacing = new Vector2(-CardWidget.BaseHeight * scale * 0.22f, 6);
@@ -366,6 +416,8 @@ namespace MTGFabric.UI
                 holder = Ui.Rect(col, "Cards");
                 Ui.Size(holder, -1, areaH, -1, 1);
                 scale = areaH * 0.9f / CardWidget.BaseHeight;
+                // Side by side as long as they stay readable; only then do they overlap.
+                if (open) scale = Mathf.Min(scale, Mathf.Max(1.9f, contentWidth / (0.22f + 0.78f * cards.Count) / CardWidget.BaseHeight));
                 float cell = CardWidget.BaseHeight * scale, width = contentWidth;
                 float step = Mathf.Min(cell * 0.78f, cards.Count > 1 ? (width - cell) / (cards.Count - 1) : cell);
                 Ui.HRow(holder, step - cell, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false;
@@ -463,7 +515,7 @@ namespace MTGFabric.UI
         public static RectTransform Footer(RectTransform col)
         {
             var row = Ui.Rect(col, "Footer");
-            Ui.HRow(row, 16, 4, TextAnchor.MiddleRight);
+            Ui.HRow(row, 16, 4, IsOpen(col) ? TextAnchor.MiddleCenter : TextAnchor.MiddleRight);
             Ui.Size(row, -1, 76, -1, 0); // fixed height: no share of leftover space
             return row;
         }

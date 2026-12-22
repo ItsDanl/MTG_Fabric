@@ -1523,8 +1523,9 @@ namespace MTGFabric.UI
         /// <summary>The centre-stage look shared with Forge's questions (<see cref="Stage"/>); identical cards form a pile.</summary>
         void ShowPopup(CardState about, string title, List<CardState> cards, System.Action<RectTransform> buttons, bool namedCommandZone = false, bool cardKeys = false)
         {
-            var col = Stage.Column(picker, about);
-            Stage.Title(col, title);
+            var col = Stage.Column(picker, about, open: !namedCommandZone);
+            var ask = Stage.Ask(title, null, about);
+            Stage.Title(col, ask.title, ask.detail);
             // Identical cards (same name, printing and state) form one pile; clicking it picks the next unchosen one.
             var piles = cards.GroupBy(c => $"{c.name}|{c.setCode}|{c.tapped}|{CounterKey(c)}|{session.HighlightFor(c.id)}")
                 .Select(p => p.ToList()).ToList();
@@ -6665,17 +6666,18 @@ namespace MTGFabric.UI
             }
             decision.gameObject.SetActive(show);
             dockedQuestion = null;
-            if (!show) { if (stackBox.gameObject.activeSelf) LayoutStackRail(); return; }
+            if (!show) { ShowHand(true); if (stackBox.gameObject.activeSelf) LayoutStackRail(); return; }
             decision.SetAsLastSibling();
             Ui.Clear(decision);
             // A yes/no question is a box over a visible, scrollable table; every other decision keeps the dim curtain.
             bool question = ForgeQuestion() && !waiting;
             var curtain = decision.GetComponent<Image>();
-            curtain.color = new Color(0, 0, 0, question ? 0f : Stage.DimAlpha);
+            curtain.color = question ? Color.clear : new Color(0.012f, 0.02f, 0.017f, 0.84f);
             curtain.raycastTarget = !question;
             var b = session.Buttons;
             bool tucking = Tucking();
             bool mulligan = b.ok.label == "Keep" || tucking;
+            ShowHand(!mulligan && !waiting); // it is up there, big: not a second time below
             if (waiting)
             {
                 ShowWaitingHand();
@@ -6710,7 +6712,6 @@ namespace MTGFabric.UI
             string heading = b.ok.label == "Keep" ? "Keep this hand?"
                 : b.ok.label == "Play" ? "Play first or draw?"
                 : System.Text.RegularExpressions.Regex.Replace((session.Prompt?.message ?? "").Split('\n')[0], @"card\(s\)", "cards");
-            OpeningHeadingSurface(.77f, .91f);
             var title = Ui.Text(decision, heading, 34, Color.white, TextAlignmentOptions.Center);
             Ui.Anchor(title.rectTransform, 0.1f, 0.78f, 0.9f, 0.9f);
             title.fontStyle = FontStyles.Bold;
@@ -6719,9 +6720,7 @@ namespace MTGFabric.UI
             {
                 var cards = Ui.Rect(decision, "Hand");
                 Ui.Anchor(cards, 0.05f, 0.32f, 0.95f, 0.76f);
-                // Big and overlapping like a held hand; hovering lifts a card and shows it large.
-                float scale = root.rect.height * 0.4f / CardWidget.BaseHeight;
-                Ui.HRow(cards, -CardWidget.BaseHeight * scale * 0.45f, 0, TextAnchor.MiddleCenter);
+                float scale = OpeningHand(cards, session.Me.hand.Count);
                 foreach (var c in session.Me.hand)
                 {
                     var w = CardWidget.Create(cards, c, tucking ? session.HighlightFor(c.id) : CardHighlight.None, scale, _ => { },
@@ -6752,6 +6751,8 @@ namespace MTGFabric.UI
             okB.interactable = b.ok.enabled;
             Face(okB, true);
         }
+
+        void ShowHand(bool on) => Ui.GetOrAdd<CanvasGroup>(myHand.gameObject).alpha = on ? 1 : 0;
 
         /// <summary>
         /// One of Forge's yes/no questions, asked like a request dialog: the card it is about on the left (with the
@@ -6857,7 +6858,6 @@ namespace MTGFabric.UI
         /// </summary>
         void ShowWaitingHand()
         {
-            OpeningHeadingSurface(.775f, .948f);
             var title = Ui.Text(decision, keptHand ? "You kept this hand" : "Your opening hand", 34, Color.white, TextAlignmentOptions.Center);
             Ui.Anchor(title.rectTransform, 0.1f, 0.84f, 0.9f, 0.94f);
             title.fontStyle = FontStyles.Bold;
@@ -6867,8 +6867,7 @@ namespace MTGFabric.UI
 
             var cards = Ui.Rect(decision, "Hand");
             Ui.Anchor(cards, 0.05f, 0.32f, 0.95f, 0.76f);
-            float scale = root.rect.height * 0.4f / CardWidget.BaseHeight;
-            Ui.HRow(cards, -CardWidget.BaseHeight * scale * 0.45f, 0, TextAnchor.MiddleCenter);
+            float scale = OpeningHand(cards, session.Me.hand.Count);
             foreach (var c in session.Me.hand)
             {
                 var w = CardWidget.Create(cards, c, CardHighlight.None, scale, _ => { }, (System.Action<CardState>)(_ => { }));
@@ -6894,11 +6893,14 @@ namespace MTGFabric.UI
             OpeningHandActions.WaitingHint(decision, earlyChoice != null);
         }
 
-        // Leave the open hand, lift room, coin animation and existing waiting/live action strip intact.
-        void OpeningHeadingSurface(float low, float high)
+        /// <summary>The opening hand, side by side and big enough to read; it overlaps only when the screen is too narrow.</summary>
+        float OpeningHand(RectTransform cards, int count)
         {
-            var plate = PopupSurface.Style(Ui.Panel(decision, "Opening heading surface", Theme.Panel, false));
-            Ui.Anchor(plate.rectTransform, .095f, low, .905f, high);
+            float width = root.rect.width * 0.9f, high = root.rect.height * 0.42f;
+            high = Mathf.Min(high, Mathf.Max(root.rect.height * 0.31f, width / (0.24f + 0.76f * Mathf.Max(1, count))));
+            float step = count > 1 ? Mathf.Min(high * 0.76f, (width - high) / (count - 1)) : high;
+            Ui.HRow(cards, step - high, 0, TextAnchor.MiddleCenter);
+            return high / CardWidget.BaseHeight;
         }
 
         /// <summary>Campaign fights: the game-over screen offers only Continue (back to the run's map).</summary>

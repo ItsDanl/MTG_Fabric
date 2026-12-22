@@ -111,7 +111,10 @@ namespace MTGFabric.UI
             bool compactOptions = (r.kind == "confirm" || r.kind == "option") && r.options.Count > 3;
             bool compactOrder = AbilityOrderDrag.IsAbilityOrder(r);
             bool compactStage = compactOptions || compactOrder;
-            var col = Stage.Column(root, about, compactStage);
+            bool open = (r.kind.StartsWith("choose") || r.kind == "reveal") && r.options.Count > 0
+                && r.options.All(o => o.kind == "card" && o.cardId >= 0);
+            if (open) (title, message) = Stage.Ask(title, message, about);
+            var col = Stage.Column(root, about, compactStage, open);
             var detail = compactOptions && string.Equals(title?.Trim(), message?.Trim(), StringComparison.Ordinal)
                 ? null : message;
             if (compactOptions && r.kind == "option" && string.IsNullOrWhiteSpace(detail))
@@ -284,7 +287,10 @@ namespace MTGFabric.UI
                 hint.gameObject.SetActive(hint.text.Length > 0);
                 foreach (var kv in rows) kv.Value.color = picked.Contains(kv.Key) ? PickedColor : RowColor;
                 foreach (var kv in cards)
+                {
                     kv.Value.w.Bind(kv.Value.c, picked.Contains(kv.Key) ? CardHighlight.Chosen : CardHighlight.None, kv.Value.scale);
+                    Stage.PickMark(kv.Value.w, kv.Value.scale, picked.IndexOf(kv.Key) + 1);
+                }
                 if (done != null)
                 {
                     done.interactable = picked.Count >= min && picked.Count <= max;
