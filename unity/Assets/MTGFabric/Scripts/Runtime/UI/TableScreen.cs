@@ -6199,7 +6199,7 @@ namespace MTGFabric.UI
                 : Mathf.Max(0, bannerEnd - Anim.Now);
             // Once the blows have landed (damage step, end of combat) the arrows have said their piece: clear them.
             bool fought = IsDamageStep(s.phase) || s.phase == "COMBAT_END" || Anim.Now < swingingUntil;
-            var badges = fought ? null : IncomingDamage(s);
+            if (!fought) IncomingDamage(s);
             bool choosingBlocks = DeclaringBlocks;
             foreach (var a in fought ? Enumerable.Empty<CombatEntry>() : s.combat)
             {
@@ -6209,12 +6209,7 @@ namespace MTGFabric.UI
                 if (a.blockerIds.Count > 0 || s.phase == "COMBAT_DECLARE_BLOCKERS" && !choosingBlocks) continue;
                 if (a.defenderIsPlayer)
                 {
-                    // An attack on you, or on the only other player, needs no line: the marks and your damage badge say
-                    // it. Otherwise a thin line from the mark to the badge on the attacked player's mat.
-                    if (attacker == null || !attacker.TryGetComponent<CardWidget>(out var w) || !badges.TryGetValue(a.defenderId, out var badge)) continue;
-                    seamLines = true;
-                    arrows.Thread(threads, w.MarkTip, badge, EdgeMark.Ember, "atk" + a.attackerId + ">p" + a.defenderId,
-                        Mathf.Max(afterBanner, w.FlightLeft + 0.05f));
+                    if (attacker != null && attacker.TryGetComponent<CardWidget>(out var w)) Attack(s, a, w, Mathf.Max(afterBanner, w.FlightLeft + 0.05f));
                     continue;
                 }
                 // Stable across Forge snapshot order and bounded even for a large token attack.
@@ -6231,9 +6226,41 @@ namespace MTGFabric.UI
             RectTransform b = VisibleAnchor(blocker), a = VisibleAnchor(attacker);
             if (a == null || b == null || !a.TryGetComponent<CardWidget>(out var aw) || !b.TryGetComponent<CardWidget>(out var bw)) return;
             seamLines = true;
-            arrows.Thread(threads, bw.MarkTip, aw.MarkTip, EdgeMark.Gold, "blk" + blocker + ">" + attacker,
-                Mathf.Max(after, Mathf.Max(aw.FlightLeft, bw.FlightLeft) + 0.05f), braid: true);
+            arrows.Thread(threads, bw.MarkTip, Out(bw), aw.MarkTip, Out(aw), EdgeMark.Gold, "blk" + blocker + ">" + attacker,
+                Mathf.Max(after, Mathf.Max(aw.FlightLeft, bw.FlightLeft) + 0.05f));
         }
+
+        /// <summary>The line from an attacker into the portrait of the player it attacks. All of them share the lane between
+        /// the mats, side by side and never crossing, so no card is covered however many attack.</summary>
+        void Attack(StateMessage s, CombatEntry a, CardWidget w, float delay)
+        {
+            var portrait = Get(playerAnchors, a.defenderId);
+            if (portrait == null) return;
+            float unit = root.lossyScale.y, radius = portrait.rect.width * portrait.lossyScale.x / 2;
+            Vector3 centre = portrait.TransformPoint(portrait.rect.center), tip = w.MarkTip;
+            bool low = centre.y < root.position.y;
+            // Yours is reached from its upper right, theirs from the free edge of their mat (clear of name and life).
+            float side = low ? centre.x + radius * 1.9f : centre.x - radius * 1.25f;
+            // Its place among the attackers on the same player: the farther away, the farther out in the lane.
+            int rank = 0, others = 0;
+            foreach (var x in s.combat)
+            {
+                if (!x.defenderIsPlayer || x.defenderId != a.defenderId || x.blockerIds.Count > 0) continue;
+                var o = VisibleAnchor(x.attackerId);
+                if (o == null || !o.TryGetComponent<CardWidget>(out var ow)) continue;
+                others++;
+                if (Mathf.Abs(ow.MarkTip.x - side) < Mathf.Abs(tip.x - side)) rank++;
+            }
+            float step = Mathf.Min(6, 30f / Mathf.Max(1, others)) * unit, place = (rank - (others - 1) / 2f) * step;
+            float outward = Out(w).y, turn = low ? -1 : 1, toward = Mathf.Sign(tip.x - side);
+            float angle = (low ? 50 : 200) * Mathf.Deg2Rad + (others > 1 ? (rank / (others - 1f) - 0.5f) * 0.7f : 0);
+            var rim = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            arrows.Trail(threads, tip, phaseStrip.position.y + outward * place, side + (outward == turn ? toward : -toward) * place * 0.5f,
+                centre + (Vector3)(rim * radius), rim, EdgeMark.Ember, "atk" + a.attackerId + ">p" + a.defenderId, delay);
+        }
+
+        /// <summary>The way a card's combat mark points.</summary>
+        static Vector2 Out(CardWidget w) => w.MarkTip.y < w.transform.position.y ? Vector2.down : Vector2.up;
 
         bool revealArrows;
         int questionWhenSent = -1;
@@ -6282,12 +6309,8 @@ namespace MTGFabric.UI
         /// (all attackers, before blocks are declared), and how much of it is commander damage. No predictions about
         /// blocked creatures (the user's choice): just what is aimed at players.
         /// </summary>
-        /// <returns>Where attack lines land, for the players whose badge stands on their mat's near edge (three or more
-        /// players): the badge is drawn between the sides there, so nothing crosses their cards or life.</returns>
-        Dictionary<int, Vector3> IncomingDamage(StateMessage s)
+        void IncomingDamage(StateMessage s)
         {
-            var ends = new Dictionary<int, Vector3>();
-            bool many = s.players.Count(p => !p.lost) > 2;
             foreach (var group in s.combat.Where(a => a.defenderIsPlayer && a.blockerIds.Count == 0).GroupBy(a => a.defenderId))
             {
                 int total = 0, commander = 0;
@@ -6302,22 +6325,12 @@ namespace MTGFabric.UI
                 if (total <= 0 || !playerAnchors.TryGetValue(group.Key, out var at) || at == null) continue;
                 // Icons and numbers only: crossed swords = damage coming at this player; a gold crown = commander damage.
                 string text = Icons.Game(Icons.CrossedSwords) + " " + total + (commander > 0 ? "   " + Icons.Game(Icons.Crown, "#6FDCA8") + " " + commander : "");
-                if (many && panels.TryGetValue(group.Key, out var panel))
-                {
-                    var mat = panel.Root.rectTransform;
-                    var pill = arrows.Label(mat, text, DamageFill, Vector2.zero);
-                    float drop = mat.rect.height * mat.lossyScale.y / root.lossyScale.y / 2;
-                    pill.anchoredPosition += new Vector2(-pill.sizeDelta.x / 2, -drop + 4);
-                    ends[group.Key] = pill.TransformPoint(new Vector3(pill.rect.center.x, pill.rect.yMin, 0));
-                    continue;
-                }
                 // Above a portrait at the bottom (yours), below one at the top (theirs): never over the name.
                 float k = at.lossyScale.y / root.lossyScale.y;
                 float half = at.rect.height * k / 2 + 24;
                 bool bottom = at.position.y < root.position.y;
                 arrows.Label(at, text, DamageFill, new Vector2(-at.rect.width * k / 2, bottom ? half : -half - 34)); // clear of the life plate under theirs
             }
-            return ends;
         }
 
         static readonly Color DamageFill = new Color(0.66f, 0.24f, 0.05f, 1f);

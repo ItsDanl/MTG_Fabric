@@ -259,8 +259,10 @@ Shader "MTGFabric/UI/TableFx"
                 y -= (noise(float2(x * 0.02 - t * 0.7, seed)) - 0.5) * 5 * ends;
                 float hair = exp(-pow(y / 1.0, 2)) * (0.55 + 0.35 * noise(float2(x * 0.08 - t * 3, seed + 3)));
                 float lane = x / 95 - t * 1.5 + seed, bead = frac(lane), id = floor(lane);
-                float ahead = (1 - bead) * 95;                                        // behind the spark's head
-                float spark = exp(-pow(y / lerp(2.6, 0.7, saturate(ahead / 40)), 2)) * exp(-ahead / 15) * step(0.35, hash(float2(id, seed)));
+                float tail = (0.9 - bead) * 95;                                        // behind the spark's round head (below 0: in front)
+                float spark = tail < 0 ? exp(-(tail * tail + y * y) / 4) : exp(-pow(y / lerp(2.0, 0.6, saturate(tail / 34)), 2)) * exp(-tail / 13);
+                spark *= step(0.35, hash(float2(id, seed)));
+                hair *= lerp(0.55, 1.35, uv.x);                                       // gathers toward the target
                 float h = (hair * 0.75 + spark * 1.7 + exp(-abs(y) * 0.35) * 0.10) * ends * smoothstep(1, 0.7, abs(uv.y * 2 - 1));
                 return light(tint, h, hair * 0.8 * ends);
             }
