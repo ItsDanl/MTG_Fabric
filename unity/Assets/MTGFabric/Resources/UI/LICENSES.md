@@ -11,3 +11,5 @@ The files are the original PNGs, renamed to `.bytes` so Unity keeps them as raw 
 EclipseHome.png is the original ECLIPSE home hall supplied for MTG Fabric on 2026-12-21 (docs/ui_review/eclipse). No Magic: The Gathering or Arena assets.
 
 EclipseHome.png is the original ECLIPSE home hall supplied for MTG Fabric on 2026-12-21 (docs/ui_review/eclipse). No Magic: The Gathering or Arena assets.
+
+obsidian.bytes and everything in Profile/ (portrait borders, metal edges, separators) are our own, drawn by the scripts in tools/art. No outside art.

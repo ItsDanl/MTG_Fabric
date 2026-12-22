@@ -220,11 +220,13 @@ public class HumanGameServer {
         Map<GameSetup.Seat, JsonObject> helloBySeat = new LinkedHashMap<>();
         boolean claims = humanSeats.stream().anyMatch(x -> x.claim != null);
         // An online game (a join code, not a Campaign fight): players come and go in a lobby, pick decks there and say
-        // ready; the game starts when the table is full and everyone is ready, or when the host starts it (see runLobby).
+        // ready; the game starts when the table is full and everyone is ready, or when the host starts it (see Lobby).
         final boolean lobby = code != null && !claims;
         System.out.println("READY - waiting for " + humans + " player screen(s) on " + address.getHostAddress() + ":" + port + " ...");
         if (lobby) {
-            runLobby(server, code, setup, bySeat, helloBySeat, joins);
+            Lobby table = new Lobby(setup, code, text -> mtgbridge.DeckCheck.problems(List.of(text.split("\\r?\\n"))));
+            if (!table.run(server)) { System.exit(0); return; }
+            table.seat(bySeat, helloBySeat, joins);
         } else {
             for (int i = 0; i < humans; i++) {
                 Socket s = server.accept();
@@ -421,6 +423,7 @@ public class HumanGameServer {
         hello.addProperty("type", "hello");
         hello.addProperty("protocolVersion", PROTOCOL_VERSION);
         hello.addProperty("seatCosmeticsV1", true); // additive; older clients send no cosmetics
+        hello.addProperty("lobbyV2", true); // additive: chat, profiles, deck checks, the host changing seats
         hello.addProperty("gameType", setup.mode);
         hello.addProperty("seat", seat);
         hello.addProperty("token", c.token); // proves it's this seat when rejoining
@@ -439,208 +442,5 @@ public class HumanGameServer {
         err.addProperty("message", why);
         c.send(err);
         try { Thread.sleep(200); s.close(); } catch (Exception ignored) { }
-    }
-
-    /**
-     * The online lobby. Players join with the code (any time until the game starts) and take the first free seat;
-     * a player who leaves frees their seat for someone else; the host leaving ends it for everyone (they're told).
-     * Everyone picks a deck and says ready. The game starts when every seat is taken and everyone is ready, or
-     * earlier when the host presses Start (allowed once everyone present is ready and there are at least two
-     * players, people or AI). Seats nobody took are dropped (an Overlord's life is recounted for the heroes playing).
-     */
-    static void runLobby(ServerSocket server, String code, GameSetup setup, Map<GameSetup.Seat, ClientConnection> bySeat,
-                         Map<GameSetup.Seat, JsonObject> helloBySeat, Map<GameSetup.Seat, JsonObject> joins) throws Exception {
-        final Object lock = new Object();
-        final List<GameSetup.Seat> humanSeats = setup.seats.stream().filter(x -> x.human).toList();
-        final GameSetup.Seat hostSeat = humanSeats.get(0); // the host's own screen connects first, as soon as we're READY
-        final java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(true);
-        final java.util.concurrent.atomic.AtomicBoolean startAsked = new java.util.concurrent.atomic.AtomicBoolean(false);
-        final java.util.concurrent.atomic.AtomicInteger screens = new java.util.concurrent.atomic.AtomicInteger();
-        final Runnable broadcast = () -> {
-            synchronized (lock) { sendLobby(setup, humanSeats, bySeat, joins, canStart(setup, humanSeats, bySeat, joins)); }
-        };
-
-        // New screens, on their own thread (accept wakes every half second to see whether the lobby closed).
-        server.setSoTimeout(500);
-        Thread acceptor = new Thread(() -> {
-            while (open.get() && !server.isClosed()) {
-                Socket s;
-                try { s = server.accept(); }
-                catch (java.net.SocketTimeoutException t) { continue; }
-                catch (Exception e) { continue; }
-                Thread join = new Thread(() -> {
-                    try {
-                        s.setSoTimeout(0);
-                        int n = screens.incrementAndGet();
-                        ClientConnection c = new ClientConnection(s, "player" + n);
-                        JsonObject hello = hello(setup, n, c);
-                        JsonObject msg = c.joined.get(120, java.util.concurrent.TimeUnit.SECONDS);
-                        String sent = msg == null || !msg.has("code") ? null : msg.get("code").getAsString();
-                        String problem = null;
-                        GameSetup.Seat seat = null;
-                        synchronized (lock) {
-                            if (msg == null) problem = "No join message.";
-                            else if (!code.equalsIgnoreCase(sent)) problem = "Wrong join code.";
-                            else if (!open.get()) problem = "This game has already started.";
-                            else {
-                                // The host's seat is for the host's own screen (on this PC); friends take the others.
-                                boolean local = s.getInetAddress().isLoopbackAddress();
-                                seat = local && !bySeat.containsKey(hostSeat) ? hostSeat
-                                        : humanSeats.stream().filter(x -> x != hostSeat && !bySeat.containsKey(x)).findFirst().orElse(null);
-                                if (seat == null) problem = "The table is full.";
-                                else {
-                                    bySeat.put(seat, c);
-                                    helloBySeat.put(seat, hello);
-                                    joins.put(seat, msg);
-                                }
-                            }
-                        }
-                        if (problem != null) { refuse(c, s, problem); return; }
-                        c.lobbyChanged = broadcast;
-                        if (seat == hostSeat) c.startAsked = () -> startAsked.set(true);
-                        System.out.println("Lobby: " + (seat == hostSeat ? "the host" : "a player") + " joined (seat " + (setup.seats.indexOf(seat) + 1) + ")");
-                        broadcast.run();
-                    } catch (Exception e) {
-                        System.out.println("Lobby: a join failed");
-                    }
-                }, "lobby-join");
-                join.setDaemon(true);
-                join.start();
-            }
-        }, "lobby-acceptor");
-        acceptor.setDaemon(true);
-        acceptor.start();
-
-        System.out.println("Lobby: waiting for players to join, pick a deck and be ready ...");
-        while (true) {
-            boolean go = false, changed = false, hostLeft = false;
-            synchronized (lock) {
-                ClientConnection host = bySeat.get(hostSeat);
-                if (host != null && !host.isOpen()) hostLeft = true;
-                // Players who left free their seat.
-                for (GameSetup.Seat seat : new ArrayList<>(bySeat.keySet())) {
-                    if (seat == hostSeat || bySeat.get(seat).isOpen()) continue;
-                    bySeat.remove(seat);
-                    helloBySeat.remove(seat);
-                    joins.remove(seat);
-                    changed = true;
-                    System.out.println("Lobby: the player in seat " + (setup.seats.indexOf(seat) + 1) + " left");
-                }
-                boolean full = humanSeats.stream().allMatch(bySeat::containsKey);
-                boolean ask = startAsked.getAndSet(false);
-                if (!hostLeft && canStart(setup, humanSeats, bySeat, joins) && (full || ask)) {
-                    go = true;
-                    open.set(false);
-                }
-            }
-            if (hostLeft) {
-                System.out.println("Lobby: the host left. Stopping.");
-                JsonObject err = new JsonObject();
-                err.addProperty("type", "error");
-                err.addProperty("title", "The host left");
-                err.addProperty("message", "The host closed the lobby.");
-                synchronized (lock) { for (ClientConnection c : bySeat.values()) c.send(err); }
-                Thread.sleep(500);
-                System.exit(0);
-            }
-            if (changed) broadcast.run();
-            if (go) break;
-            Thread.sleep(150);
-        }
-        acceptor.join(2000);
-        server.setSoTimeout(0);
-
-        synchronized (lock) {
-            // Seats nobody took are dropped; the decks picked in the lobby are the ones played.
-            setup.seats.removeIf(x -> x.human && !bySeat.containsKey(x));
-            if ("Overlord".equals(setup.mode)) {
-                long heroes = setup.seats.stream().filter(x -> x.team == 1).count();
-                for (GameSetup.Seat seat : setup.seats) if (seat.team == 2 && seat.life != null) seat.life = (int) (30 * heroes);
-            }
-            for (Map.Entry<GameSetup.Seat, ClientConnection> e : bySeat.entrySet()) {
-                ClientConnection c = e.getValue();
-                // Read once: appearance and deck payload must belong to the very same submission.
-                JsonObject picked = c.lobbyDeck;
-                if (picked == null) continue;
-                JsonObject join = joins.computeIfAbsent(e.getKey(), k -> new JsonObject());
-                PublicSeatCosmetics.useSubmittedDeck(join, picked);
-                e.getKey().deck = null;
-            }
-            JsonObject go = new JsonObject();
-            go.addProperty("type", "lobbyStart");
-            for (ClientConnection c : bySeat.values()) c.send(go);
-        }
-        System.out.println("Lobby: starting with " + bySeat.size() + " player(s)");
-    }
-
-    /** Everyone present has a deck and is ready, the host is here, and there are at least two players (people or AI). */
-    static boolean canStart(GameSetup setup, List<GameSetup.Seat> humanSeats, Map<GameSetup.Seat, ClientConnection> bySeat,
-                            Map<GameSetup.Seat, JsonObject> joins) {
-        if (humanSeats.isEmpty() || !bySeat.containsKey(humanSeats.get(0))) return false;
-        int present = 0;
-        for (GameSetup.Seat seat : humanSeats) {
-            ClientConnection c = bySeat.get(seat);
-            if (c == null) continue;
-            if (!c.isOpen() || !c.ready || lobbyDeckText(seat, c, joins.get(seat)) == null) return false;
-            present++;
-        }
-        long ai = setup.seats.stream().filter(x -> !x.human).count();
-        return present + ai >= 2;
-    }
-
-    /** The deck text a lobby seat would play: picked in the lobby, else sent with the join, else its deck file. */
-    static String lobbyDeckText(GameSetup.Seat seat, ClientConnection c, JsonObject join) {
-        if (c != null && c.lobbyDeck != null && c.lobbyDeck.has("deckText")) return c.lobbyDeck.get("deckText").getAsString();
-        if (join != null && join.has("deckText")) return join.get("deckText").getAsString();
-        return seat.deck;
-    }
-
-    /** Tells every screen in the lobby who is at the table: names, decks, ready, empty seats, AI seats. */
-    static void sendLobby(GameSetup setup, List<GameSetup.Seat> humanSeats, Map<GameSetup.Seat, ClientConnection> bySeat,
-                          Map<GameSetup.Seat, JsonObject> joins, boolean canStart) {
-        com.google.gson.JsonArray seats = new com.google.gson.JsonArray();
-        int n = 0;
-        for (GameSetup.Seat seat : setup.seats) {
-            n++;
-            JsonObject o = new JsonObject();
-            o.addProperty("seat", n);
-            ClientConnection c = bySeat.get(seat);
-            JsonObject join = joins.get(seat);
-            if (!seat.human) {
-                o.addProperty("ai", true);
-                o.addProperty("name", seat.name != null ? seat.name : "AI");
-                if (seat.deck != null) o.addProperty("deckName", new File(seat.deck).getName().replaceFirst("\\.[^.]+$", ""));
-                o.addProperty("ready", true);
-            } else {
-                o.addProperty("connected", c != null && c.isOpen());
-                o.addProperty("name", join != null && join.has("name") ? join.get("name").getAsString() : c == null ? "Waiting for a player" : "Player " + n);
-                JsonObject picked = c == null ? null : c.lobbyDeck;
-                if (c != null && c.isOpen())
-                    PublicSeatCosmetics.emit(o, PublicSeatCosmetics.from(picked != null ? picked : join));
-                if (picked != null) {
-                    if (picked.has("deckName")) o.add("deckName", picked.get("deckName"));
-                    if (picked.has("bracket") && picked.get("bracket").isJsonPrimitive()
-                            && picked.get("bracket").getAsString().matches("[1-5]"))
-                        o.addProperty("bracket", picked.get("bracket").getAsInt());
-                    if (picked.has("commander")) o.add("commander", picked.get("commander"));
-                } else if (join != null && join.has("deckText")) o.addProperty("deckName", "Their deck");
-                else if (seat.deck != null && c != null) o.addProperty("deckName", new File(seat.deck).getName().replaceFirst("\\.[^.]+$", ""));
-                o.addProperty("ready", c != null && c.ready);
-            }
-            seats.add(o);
-        }
-        int index = 0;
-        for (GameSetup.Seat seat : humanSeats) {
-            index++;
-            ClientConnection c = bySeat.get(seat);
-            if (c == null) continue;
-            JsonObject m = new JsonObject();
-            m.addProperty("type", "lobby");
-            m.addProperty("mode", setup.mode);
-            m.add("seats", seats);
-            m.addProperty("you", setup.seats.indexOf(seat) + 1); // your seat number
-            m.addProperty("canStart", canStart); // the host may start now (everyone present is ready)
-            c.send(m);
-        }
     }
 }

@@ -269,6 +269,7 @@ namespace MTGFabric.Engine
         /// files that weren't overwritten stay, the log says why, and the game starts anyway.
         /// </summary>
         const string InstallerScript = @"param([int]$GamePid, [string]$GameZip, [string]$Install, [string]$EngineZip, [string]$Exe, [string]$Log)
+$Install = $Install.Replace('/', '\'); $Exe = $Exe.Replace('/', '\') # as Windows reports the paths of running programs
 function Say($m) { Add-Content -Path $Log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $m) }
 try {
     Say ""Updating $Install""
@@ -277,6 +278,11 @@ try {
     for ($i = 0; $i -lt 30; $i++) {
         $java = Get-Process java -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ""$Install\*"" }
         if (-not $java) { break }
+        Start-Sleep -Seconds 1
+    }
+    # A copy opened meanwhile (a clicked invite link) would lock the files halfway: wait until none is open.
+    for ($i = 0; Get-Process | Where-Object { $_.Path -eq $Exe }; $i++) {
+        if ($i -ge 600) { throw 'The game is still open; nothing was changed' }
         Start-Sleep -Seconds 1
     }
     foreach ($Part in 'engine','game') {
@@ -289,7 +295,7 @@ try {
         $src = Join-Path $tmp 'MTG Fabric'
         if ($Part -eq 'engine') {
             foreach ($sub in 'engine\runtime', 'engine\build') {
-                robocopy (Join-Path $src $sub) (Join-Path $Install $sub) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+                robocopy (Join-Path $src $sub) (Join-Path $Install $sub) /MIR /R:10 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
                 if ($LASTEXITCODE -ge 8) { throw ""Copy failed: $sub (robocopy $LASTEXITCODE)"" }
             }
             # version.json: only the engine line changes
@@ -303,9 +309,9 @@ try {
             $file = Join-Path $Install 'version.json'
             $oldEngine = if (Test-Path $file) { (Get-Content $file -Raw | ConvertFrom-Json).engine } else { $null }
             # The Unity data folder is mirrored (old files removed); everything else is copied over.
-            robocopy (Join-Path $src 'MTG Fabric_Data') (Join-Path $Install 'MTG Fabric_Data') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+            robocopy (Join-Path $src 'MTG Fabric_Data') (Join-Path $Install 'MTG Fabric_Data') /MIR /R:10 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
             if ($LASTEXITCODE -ge 8) { throw ""Copy failed: game data (robocopy $LASTEXITCODE)"" }
-            robocopy $src $Install /E /XD (Join-Path $src 'MTG Fabric_Data') /NFL /NDL /NJH /NJS /NP | Out-Null
+            robocopy $src $Install /E /XD (Join-Path $src 'MTG Fabric_Data') /R:10 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
             if ($LASTEXITCODE -ge 8) { throw ""Copy failed: game files (robocopy $LASTEXITCODE)"" }
             if ($oldEngine) {
                 $v = Get-Content $file -Raw | ConvertFrom-Json

@@ -71,4 +71,13 @@ public class DeckCheck {
         result.add("problems", list);
         return result;
     }
+
+    /** Why this deck text can't be played in Commander (empty = it can): the same rules as {@link #check}. */
+    public static List<String> problems(List<String> lines) {
+        List<String> problems = new ArrayList<>();
+        Deck deck = DeckText.read("Lobby deck", lines, problems);
+        String rules = deck == null ? null : DeckFormat.Commander.getDeckConformanceProblem(deck);
+        if (rules != null) problems.add(rules);
+        return problems;
+    }
 }

@@ -350,6 +350,43 @@ An online game (one with a join code, not a Campaign fight) waits in a lobby onc
   disconnects frees their seat. If the host disconnects, everyone gets `{"type":"error","title":"The host left",..}`
   and the engine stops. A join after the start, with the wrong code or to a full table gets an `error` and is closed.
 
+### Chat, profiles, deck checks and seats (lobbyV2)
+
+An engine with `"lobbyV2": true` in `hello` also understands and sends the following. Everything is additive:
+an older client ignores what it doesn't know and still picks a deck, says ready and starts.
+
+- Each `lobby` seat also has `"state"` (`player|ai|open|closed`), `"deckState"` (`none|checking|ok|problem`, for taken
+  seats), `"boss":true` for the Overlord and an optional `"profile"`; `lobby` has `"host"`, the host's seat number.
+- `join` may carry `"profile"`, and `{"type":"lobbyProfile","profile":{..},"name":"Ana"}` replaces it (`name` optional):
+  `{"picture":{"card":"Omnath, Locus of Mana","set":"WWK","number":"109"},"banner":{"card":".."},"border":"laurel","title":"keeper"}`.
+  All fields are optional. Names and ids only, never image data or paths; the engine copies known fields and drops
+  malformed ones. Screens show their default for an id they don't know. Player names are cut to 24 letters.
+- Every picked deck is checked with Forge's Commander rules. The owner alone gets
+  `{"type":"lobbyDeckCheck","seat":2,"ok":false,"problems":[".."]}`. `ready` only counts with an accepted deck; sent during
+  the check, it counts once the deck passes. A deck picked for the computer reports to the host.
+- `{"type":"lobbyChat","text":".."}` is sent on to everyone as `{"type":"lobbyChat","seat":2,"name":"Ana","text":".."}`:
+  one line, 300 letters, at most 8 per player in 10 seconds. A player who joins gets the last 50 lines.
+- `{"type":"lobbyNote","note":"joined|left|removed","name":"Ana"}`, and `"note":"tableChanged"` when a seat change
+  took back everyone's ready.
+- Host only: `{"type":"lobbySeat","seat":3,"to":"open"}`, `"closed"`, or `"ai"` with `deckText`, `deckName`, `commander` and
+  `bracket`. A player in that seat gets an `error` and is disconnected. Any seat change clears everyone's ready. The
+  host's own seat and the Overlord's can't change.
+
+Friends and invites (an older engine doesn't answer `look`; the screen then joins without showing who invites):
+
+- First line `{"type":"look","code":".."}` instead of `join` asks who is here without taking a seat. The answer is
+  `{"type":"table","mode":"Commander","name":"Dan","profile":{..},"open":2,"invited":true,"code":".."}`, or an `error`; then the
+  connection closes. `open` counts free seats.
+- Finding a friend's table without a code: the host's `join` carries `"hostId"` (20 to 64 letters and digits, made once per
+  PC), which `lobby` passes on. A friend's game answers `{"type":"lobbyFriend","key":".."}`: a secret it made for that host
+  alone. Only the host's screen gets it, as `{"type":"lobbyFriend","seat":2,"key":".."}`, and remembers it.
+- The host's screen says whom it knows and invites: `{"type":"lobbyFriends","known":[keys],"invited":[keys]}` (replaces the
+  earlier lists). A friend's game in the menu sends `{"type":"look","friend":key}` to the last address it knew: the host's
+  screen gets `{"type":"lobbyFriendSeen","key":key}`; `invited` and `code` are given only to someone invited. Unknown keys get an
+  `error`.
+
+`tools/lobby_test.py` checks all of this against the real engine.
+
 ### Optional public seat appearance (seatCosmeticsV1)
 
 A compatible host advertises `"seatCosmeticsV1": true` in `hello`. The client may attach the following

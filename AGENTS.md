@@ -31,6 +31,12 @@
 - Prioritize readability, responsiveness, and spatial consistency.
 - Use MTG Arena as a presentation benchmark without copying proprietary assets.
 
+## Checking the UI
+
+- Run `.\tools\ui-tour.ps1` instead of driving the game by hand. It photographs the listed screens hidden and silent.
+- Read `build\ui-tour\latest\summary.md`, then open only the pictures in `build\ui-tour\latest\changed`.
+- `docs/UI_TOUR.md` explains approving a run, adding a screen, and what the tour does not cover yet.
+
 ## Session Continuity
 
 - Use docs/CODEX_HANDOFF.md for current development status.

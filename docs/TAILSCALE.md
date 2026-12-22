@@ -34,12 +34,13 @@ simpler and safer, so use that unless you have a reason not to.)
 - Commander: **Play > Multiplayer > Commander > Host**.
 - Eldrazi Overlord: **Play > Multiplayer > Eldrazi Overlord > Host**.
 - Campaign: **Play > Multiplayer > Campaign > Create Run**, or choose **Resume** on a saved adventure.
-- Copy the lobby invite code and send it to your friends.
+- On an open seat, choose **Copy invite link** and send the link to your friends. Friends who joined you before can be
+  invited by name from the same place.
 
 **Friends**
 - Make sure Tailscale says Connected.
-- Commander or Eldrazi Overlord: open the same setup under **Play > Multiplayer**, paste the code under
-  **Join a friend**, choose **Join**, then pick your deck in the lobby.
+- Commander or Eldrazi Overlord: click the link; the game opens and shows who invites you. Choose **Join**, then pick your
+  deck in the lobby. (Or paste the link under **Play > Multiplayer > Join a friend**.)
 - Campaign: **Play > Multiplayer > Campaign**. Paste the code under **Join a friend** and choose **Join**.
 
 ## Ports (for the curious)

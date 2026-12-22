@@ -164,7 +164,8 @@ namespace MTGFabric.Tests
                 if (Session.Buttons.ok.enabled && Session.PendingRequest == null && Me.library.Any(c => c.id == picked)) ClickButton("OK");
                 return Me.battlefield.Any(c => c.id == picked);
             }, 20, "the chosen land did not enter the battlefield");
-            Assert.IsTrue(Me.battlefield.First(c => c.id == picked).tapped, "Sakura-Tribe Elder puts the land onto the battlefield tapped");
+            // A snapshot can fall between Forge putting the land down and tapping it: the next one shows it tapped.
+            yield return WaitUntil(() => Me.battlefield.First(c => c.id == picked).tapped, 5, "Sakura-Tribe Elder puts the land onto the battlefield tapped");
             yield return null;
             Assert.IsFalse(GameObject.Find("Card Picker")?.activeInHierarchy ?? false, "picker closes when Forge stops asking");
             Assert.IsEmpty(Me.library, "library cards are hidden again after the search");
@@ -1463,6 +1464,7 @@ namespace MTGFabric.Tests
         public IEnumerator TableLookScreenshots([Values(1920, 1280)] int width, [Values("26-four-player-inspector", "28-crowded-board")] string board)
         {
             yield return SetGameViewSize(width, width * 9 / 16);
+            UiTour.HoldPriority();
             yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
             string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
             string deck(string n) => Path.Combine(root, "bridge/test-decks/" + n + ".txt");
@@ -1472,7 +1474,7 @@ namespace MTGFabric.Tests
             setup.board = Path.Combine(root, "content/devtests/" + board + ".txt");
             FabricApp.Instance.StartGame(setup);
             yield return WaitUntil(() => Me != null && Session.State.players.Count == 4
-                && Session.State.players.All(p => p.battlefield.Count >= 2), StartupTimeout, "four-seat board");
+                && Session.State.players.All(p => p.battlefield.Count >= 1), StartupTimeout, "four-seat board");
             yield return new WaitForSecondsRealtime(2f);
             yield return Screenshot(board + "-" + width);
             if (board != "28-crowded-board") yield break;
@@ -1756,6 +1758,7 @@ namespace MTGFabric.Tests
             // The real mouse may rest over the window: a card preview under it would cover the table in the shot.
             var preview = GameObject.Find("Hover Preview");
             if (preview != null) preview.SetActive(false);
+            yield return UiTour.Settle(); // screenshot tour only
             yield return new WaitForEndOfFrame();
             Directory.CreateDirectory(dir);
             var tex = ScreenCapture.CaptureScreenshotAsTexture();

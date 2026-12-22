@@ -35,10 +35,10 @@ namespace MTGFabric.UI
         static int closedFrame = -1;
 
         /// <summary>
-        /// True while the Esc menu or the online help is open, and on the frame one of them closed: other screens leave
+        /// True while the Esc menu, the online help or an invite is open, and on the frame one of them closed: other screens leave
         /// the keyboard alone then (so the Esc that closed the menu doesn't also cancel a spell or close the deck).
         /// </summary>
-        public static bool HasKeyboard => (current != null && current.IsOpen) || OnlineHelp.IsOpen || Time.frameCount == closedFrame;
+        public static bool HasKeyboard => (current != null && current.IsOpen) || OnlineHelp.IsOpen || InviteCard.IsOpen || Time.frameCount == closedFrame;
 
         public static void MarkClosed() => closedFrame = Time.frameCount;
         readonly RectTransform root, panel, list, exits;

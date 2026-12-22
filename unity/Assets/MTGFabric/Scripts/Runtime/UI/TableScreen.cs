@@ -3048,6 +3048,7 @@ namespace MTGFabric.UI
             gy.sizeDelta = new Vector2(w, h);
             System.Action open = () => { viewPlayerId = id; viewZone = "graveyard"; Refresh(); };
             var topCard = p.graveyard.Count > 0 ? p.graveyard[p.graveyard.Count - 1] : null;
+            TextMeshProUGUI count = null;
             if (topCard == null)
             {
                 var slot = Ui.Round(Ui.Panel(gy, "Empty", new Color(1, 1, 1, 0.05f)));
@@ -3096,13 +3097,14 @@ namespace MTGFabric.UI
                     {
                         if (hide == null) return;
                         hide.alpha = 1f;
+                        count.text = p.graveyard.Count.ToString(); // nothing else may redraw the pile for a while
                         Juice.Punch(holder, 0.25f);
                     });
                 }
             }
             // While the newest card's death still plays, the count waits too (it gave the death away).
             bool holding = topCard != null && graveHold.TryGetValue(topCard.id, out float holdEnd) && holdEnd > Anim.Now;
-            PileCount(gy, p.graveyard.Count - (holding ? 1 : 0), w);
+            count = PileCount(gy, p.graveyard.Count - (holding ? 1 : 0), w);
             zoneAnchors[(id, "graveyard")] = gy;
         }
 
@@ -3224,7 +3226,7 @@ namespace MTGFabric.UI
         }
 
         /// <summary>The number of cards in a pile, on a small plate at its foot.</summary>
-        static void PileCount(RectTransform pile, int count, float width)
+        static TextMeshProUGUI PileCount(RectTransform pile, int count, float width)
         {
             var plate = Ui.Round(Ui.Panel(pile, "Count", new Color(0.036f, 0.042f, 0.039f, 0.88f), false));
             var rt = plate.rectTransform;
@@ -3235,6 +3237,7 @@ namespace MTGFabric.UI
             var t = Ui.Text(plate.transform, count.ToString(), 13, Theme.Text, TextAlignmentOptions.Center);
             Ui.Stretch(t.rectTransform);
             t.raycastTarget = false;
+            return t;
         }
 
         /// <summary>
