@@ -48,9 +48,9 @@ namespace MTGFabric.Tests
                 Assert.IsTrue(window.gameObject.activeSelf, "Filtering must reuse the existing control");
                 input.text = "  ACCESSIBILITY  motion ";
                 Assert.IsTrue(clear.interactable);
-                Assert.IsTrue(Visible("Option Reduced motion (no shaking, sparks or drifting effects)"));
+                Assert.IsTrue(Visible("Option Reduced motion"));
                 Assert.IsFalse(Visible("Option Window"));
-                CollectionAssert.AreEqual(new[] { "DISPLAY" }, Headings());
+                CollectionAssert.AreEqual(new[] { "Display" }, Headings());
 
                 settings.onClick.Invoke(); // same redraw route as preference and background status changes
                 yield return null;
@@ -59,16 +59,16 @@ namespace MTGFabric.Tests
                 input.text = "sounds dealing";
                 Assert.IsTrue(Visible("Sound draw"));
                 Assert.IsFalse(Visible("Sound click"));
-                CollectionAssert.AreEqual(new[] { "SOUNDS" }, Headings());
+                CollectionAssert.AreEqual(new[] { "Sounds" }, Headings());
 
                 input.text = "reset opponents";
                 Assert.IsTrue(Visible("Reset opponents settings"));
                 Assert.IsFalse(Visible("Reset passing settings"));
-                CollectionAssert.AreEqual(new[] { "OPPONENTS" }, Headings());
+                CollectionAssert.AreEqual(new[] { "Opponents" }, Headings());
                 input.text = "passing reset";
                 Assert.IsTrue(Visible("Reset passing settings"));
                 Assert.IsFalse(Visible("Reset opponents settings"));
-                CollectionAssert.AreEqual(new[] { "PASSING" }, Headings());
+                CollectionAssert.AreEqual(new[] { "Passing" }, Headings());
 
                 input.text = "not-a-real-setting";
                 Assert.IsTrue(Visible("No matching settings"));

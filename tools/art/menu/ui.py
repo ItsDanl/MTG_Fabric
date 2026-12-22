@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0,'/tmp/art'); from lib import *
+import sys; import os; ART=os.environ.get('MENU_ART','.'); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from lib import *
 from math import *
 k=sys.argv[1]; Q=float(sys.argv[2])
 def lights(p=1,o=1): area((o*2.5,-6,4),(0,0,0),2.5,360*p,(1,.9,.76)); area((-5,-5,1),(0,0,0),4,110*p,(.75,.88,1))
@@ -64,4 +64,4 @@ elif k in('win','lose'):
     lights(1.0 if win else .9)
 elif k=='logo':
     s=reset(int(1500*Q),int(240*Q),64,ortho=7.5,env=.5,cam=(0,-12,0)); m=M(); text('MTG FABRIC',.92,0,0,-.32,mat('iv',(.62,.53,.41),(.84,.77,.65),3,.42,bump=.12,vein=(.5,.4,.28)),ext=.05,bev=.022,sp=1.12); lights(1.3)
-shot(f'/tmp/art/r/{k}.png')
+shot(f'{ART}/r/{k}.png')

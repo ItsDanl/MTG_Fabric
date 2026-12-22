@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0,'/tmp/art'); from lib import *
+import sys; import os; ART=os.environ.get('MENU_ART','.'); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from lib import *
 from math import *
 kind=sys.argv[1]; lit=sys.argv[2]=='1'; q=float(sys.argv[3]) if len(sys.argv)>3 else 1
 s=reset(int(760*q),int(1560*q),int(56),cam=(0,-15.5,2.3),look=(0,0,2.3),lens=88,env=.5 if lit else .3)
@@ -82,4 +82,4 @@ else:
         c=crystal(0,0,0,.055,1.75,mm,n=4); c.location=(0,Y-.26,Z); c.rotation_euler=(0,a,0)
 area((3.2,-3.5,6.5),(0,0,2.6),1.6,520 if lit else 170,(1,.86,.68)); area((-4,-6,3),(0,0,2),4,150 if lit else 60,(.72,.86,1))
 area((-2.6,-1.2,5.2),(0,-.3,2.8),1,150 if lit else 40,(1,.9,.75))
-shot(f'/tmp/art/r/gate-{kind}-{int(lit)}.png')
+shot(f'{ART}/r/gate-{kind}-{int(lit)}.png')

@@ -159,7 +159,7 @@ namespace MTGFabric.UI
                 Juice.Appear(standardPage.gameObject, 0.985f);
                 var slab = GateSlab(standardPage, "Standard", out standardBack);
                 var content = Ui.Rect(slab, "Standard setup");
-                Put(content, Pad, 140, SlabWidth - 2 * Pad, SlabHeight - 164);
+                Put(content, Pad, 140, SlabWidth - 2 * Pad, SlabHeight - 176);
                 standardBack.transform.SetAsLastSibling();
                 standardQuickPlay = new StandardQuickPlayPage(content,
                     () => StandardQuickPlayDeckFiles.Read(DeckLibrary.UserFolder),
@@ -704,14 +704,13 @@ namespace MTGFabric.UI
         void BoardRow(string file, string name, string about)
         {
             bool selected = board == file;
-            var b = Ui.Button(boardList, "", () => { board = file; DrawBoards(); }, 16, "Board " + name);
-            b.GetComponent<Image>().color = selected ? new Color(0.08f, 0.3f, 0.21f, 0.95f) : new Color(0.09f, 0.103f, 0.096f, 0.6f);
+            var b = Ui.Button(boardList, "", () => { board = file; DrawBoards(); }, 22, "Board " + name);
+            Craft.Chosen(b, selected);
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            t.text = "<b>" + name + "</b>" + (string.IsNullOrEmpty(about) ? "" : "\n<size=14><color=#A9A297>" + about + "</color></size>");
-            t.color = selected ? Theme.Gold : Theme.Text;
+            t.text = "<b>" + name + "</b>" + (string.IsNullOrEmpty(about) ? "" : "\n<size=18><color=" + (selected ? "#3A342A" : "#D6CEBF") + ">" + about + "</color></size>");
             t.alignment = TextAlignmentOptions.MidlineLeft;
             t.rectTransform.offsetMin = new Vector2(16, 0);
-            Ui.Size(b, -1, string.IsNullOrEmpty(about) ? 44 : 60);
+            Ui.Size(b, -1, string.IsNullOrEmpty(about) ? 52 : 76);
         }
 
         /// <summary>Name: / Description: from the board's [metadata] block; the file name otherwise.</summary>

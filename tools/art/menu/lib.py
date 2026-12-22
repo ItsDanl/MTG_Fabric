@@ -1,3 +1,4 @@
+import os; ART=os.environ.get('MENU_ART','.') # where EclipseHome.png is and the r/ folder for finished pictures
 import bpy,math,random,sys,time
 from mathutils import Vector
 def reset(w,h,samples=48,ortho=None,cam=(0,-12,0),look=(0,0,0),lens=85,env=.55,exp=0):
@@ -16,7 +17,7 @@ def reset(w,h,samples=48,ortho=None,cam=(0,-12,0),look=(0,0,0),lens=85,env=.55,e
     bg=n.nodes.get('Background') or n.nodes.new('ShaderNodeBackground')
     if not n.nodes.get('World Output'):
         out=n.nodes.new('ShaderNodeOutputWorld'); n.links.new(bg.outputs[0],out.inputs[0])
-    t=n.nodes.new('ShaderNodeTexEnvironment'); t.image=bpy.data.images.load('/tmp/art/EclipseHome.png'); n.links.new(t.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=env
+    t=n.nodes.new('ShaderNodeTexEnvironment'); t.image=bpy.data.images.load(os.path.join(ART,'EclipseHome.png')); n.links.new(t.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=env
     return s
 def area(loc,look,size,power,col=(1,1,1)):
     l=bpy.data.lights.new('a','AREA'); l.size=size; l.energy=power; l.color=col; o=bpy.data.objects.new('a',l); bpy.context.scene.collection.objects.link(o)
@@ -81,7 +82,7 @@ def crystal(x,y,z,r,h,m,top=.62,n=6,tw=.3):
         v+=[(x+rr*math.cos(tw+i*2*math.pi/n),y+rr*math.sin(tw+i*2*math.pi/n),z+zz) for i in range(n)]
     v.append((x,y,z-h*.5)); f=[(0,1+i,1+(i+1)%n) for i in range(n)]+[(1+i,1+n+i,1+n+(i+1)%n,1+(i+1)%n) for i in range(n)]+[(1+2*n,1+n+(i+1)%n,1+n+i) for i in range(n)]
     return mesh('c',v,f,m,bev=r*.05,seg=1)
-def text(t,size,x,y,z,m,ext=.02,bev=.006,font='/home/user/src/unity/Assets/MTGFabric/Resources/Fonts/Cinzel.ttf',sp=1.08,align='CENTER'):
+def text(t,size,x,y,z,m,ext=.02,bev=.006,font=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../../unity/Assets/MTGFabric/Resources/Fonts/Cinzel.ttf'),sp=1.08,align='CENTER'):
     c=bpy.data.curves.new('x','FONT'); c.body=t; c.font=bpy.data.fonts.load(font); c.size=size; c.extrude=ext; c.bevel_depth=bev; c.bevel_resolution=2; c.align_x=align; c.space_character=sp
     o=bpy.data.objects.new('x',c); bpy.context.scene.collection.objects.link(o); o.rotation_euler=(math.pi/2,0,0); o.location=(x,y,z); c.materials.append(m); return o
 def shot(path):

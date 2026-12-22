@@ -123,10 +123,10 @@ namespace MTGFabric.UI
         /// <summary>Steps up to one gate.</summary>
         public void StepUp(PlayKind gate)
         {
-            if (!lit.ContainsKey(gate)) gate = PlayKind.Commander;
+            veilWanted = 0;
+            if (!lit.ContainsKey(gate)) { Stand("empty", ""); return; } // Standard and Test have no gate of their own
             Favour(gate);
             Stand(gate.ToString().ToLowerInvariant(), gate.ToString());
-            veilWanted = 0;
         }
 
         /// <summary>Turns away from the gates, to the quiet end of the hall: behind the pages that aren't about playing.</summary>

@@ -221,6 +221,8 @@ namespace MTGFabric.UI
             drawing = Online;
             Section("Hosting");
             FirewallRow();
+            var help = Row("How to connect", "Playing with friends", "network router tailscale invite link help");
+            RowButton(help, "How to connect", () => OnlineHelp.Show(list.GetComponentInParent<Canvas>().rootCanvas.transform), "Show how to connect", 210);
 
             drawing = System;
             Section("Updates");

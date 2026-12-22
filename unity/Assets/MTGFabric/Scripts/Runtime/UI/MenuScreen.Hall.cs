@@ -410,7 +410,7 @@ namespace MTGFabric.UI
                 if (p != null) p.gameObject.SetActive(p == page);
             if (page == hallPage) hall.FromAfar();
             else if (!play) hall.Aside();
-            else if (page == standardPage) hall.StepUp(PlayKind.Commander);
+            else if (page == standardPage) hall.StepUp(PlayKind.Standard);
             if (page == hallPage) RefreshHall();
             foreach (var kv in navButtons)
                 Craft.SetTab(kv.Value, kv.Key == "Play" ? play : kv.Key == "Decks" ? page == decksPage : page == settingsPage);

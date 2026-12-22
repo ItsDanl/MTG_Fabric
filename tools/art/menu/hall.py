@@ -1,6 +1,6 @@
-import sys; view,lit,Q,smp=sys.argv[1],sys.argv[2],float(sys.argv[3]),int(sys.argv[4]); sys.path.insert(0,'/tmp/art'); import lib; from lib import *
+import sys; view,lit,Q,smp=sys.argv[1],sys.argv[2],float(sys.argv[3]),int(sys.argv[4]); import os; ART=os.environ.get('MENU_ART','.'); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import lib; from lib import *
 from math import *
-src=open('/tmp/art/gate.py').read()
+src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'gate.py')).read()
 a=src.index("def arch"); b=src.index("area((3.2"); body=src[a:b]
 KX=dict(commander=-2.95,overlord=.35,campaign=3.65); KR=dict(commander=.16,overlord=0,campaign=-.16)
 if view=='wide': RW,RH,UH,zc,cx,D=3440,1440,7.0,2.6,-.95,15.2
@@ -31,7 +31,7 @@ W=31 if not near else 27; H=W*941/1672; y=11; ex=GX+(GX-cx)*.72 if not near else
 d=mesh('sky',[(x0,y,z1-H),(x0+W,y,z1-H),(x0+W,y,z1),(x0,y,z1)],[(0,1,2,3)],m['black'])
 uv=d.data.uv_layers.new(); 
 for i,c in enumerate([(0,0),(1,0),(1,1),(0,1)]): uv.data[i].uv=c
-sm=bpy.data.materials.new('sky'); sm.use_nodes=True; N=sm.node_tree.nodes; N.clear(); t=N.new('ShaderNodeTexImage'); t.image=bpy.data.images.load('/tmp/art/EclipseHome.png'); e=N.new('ShaderNodeEmission'); e.inputs[1].default_value=1.0; o=N.new('ShaderNodeOutputMaterial'); sm.node_tree.links.new(t.outputs[0],e.inputs[0]); sm.node_tree.links.new(e.outputs[0],o.inputs[0]); d.data.materials[0]=sm
+sm=bpy.data.materials.new('sky'); sm.use_nodes=True; N=sm.node_tree.nodes; N.clear(); t=N.new('ShaderNodeTexImage'); t.image=bpy.data.images.load(os.path.join(ART,'EclipseHome.png')); e=N.new('ShaderNodeEmission'); e.inputs[1].default_value=1.0; o=N.new('ShaderNodeOutputMaterial'); sm.node_tree.links.new(t.outputs[0],e.inputs[0]); sm.node_tree.links.new(e.outputs[0],o.inputs[0]); d.data.materials[0]=sm
 px=x0+W; pw=1.5
 for w,yy in((pw,10.7),(pw*.74,10.5)): 
     bpy.ops.mesh.primitive_cube_add(size=1,location=(px,yy,5)); o=bpy.context.object; o.scale=(w,.5,24); bpy.ops.object.transform_apply(location=False,scale=True); add(o,m['bone'],bev=.05)
@@ -65,9 +65,9 @@ if near==False:
         for lx,z in((-1.25,-.1),(1.25,-.1),(-1.25,5.1),(1.25,5.1),(-.9,1.4),(.9,1.4),(0,1.70)):
             yy=.55 if k=='overlord' else 0; v=w2c(s,s.camera,Vector((KX[k]+lx*cos(KR[k]),yy+lx*sin(KR[k]),z))); P.append((round(v.x,4),round(v.y,4)))
         out[k]=P
-    json.dump(out,open(f'/tmp/art/r/{view}.json','w'))
+    json.dump(out,open(f'{ART}/r/{view}.json','w'))
 if not near and lit!='idle' and Q>.5:
     xs=[p[0] for p in out[lit][:4]]; r=s.render; r.use_border=True; r.use_crop_to_border=True; r.border_min_x=max(0,min(xs)-.045); r.border_max_x=min(1,max(xs)+.045); r.border_min_y=0; r.border_max_y=1
-    json.dump([r.border_min_x,r.border_max_x],open(f'/tmp/art/r/{view}-{lit}.json','w'))
+    json.dump([r.border_min_x,r.border_max_x],open(f'{ART}/r/{view}-{lit}.json','w'))
 s.camera.data.dof.use_dof=True; s.camera.data.dof.focus_distance=D-.3; s.camera.data.dof.aperture_fstop=1.6
-shot(f'/tmp/art/r/h-{view}-{lit}'+('' if Q>.5 else '-s')+'.png')
+shot(f'{ART}/r/h-{view}-{lit}'+('' if Q>.5 else '-s')+'.png')
