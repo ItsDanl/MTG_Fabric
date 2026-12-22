@@ -524,13 +524,18 @@ namespace MTGFabric.UI
         }
 
         /// <summary>
-        /// The table's action buttons (Astral Table): <paramref name="primary"/> = the main action, brushed antique gold
-        /// with dark type (<see cref="Theme.OnGold"/>); otherwise blue-black steel with light type. Only the look
-        /// changes: the label's text (rich text included), its size and the button's callbacks stay as they are.
+        /// The table's action buttons: <paramref name="primary"/> = the main action, in jade; otherwise a dark key set in
+        /// the same pale stone lip as the piles and life totals, because it lies on the board. Only the look changes:
+        /// the label's text (rich text included), its size and the button's callbacks stay as they are.
         /// </summary>
         public static Button TableAction(Button b, bool primary)
         {
             Craft.Paint(b, primary ? Craft.Kind.Main : Craft.Kind.Quiet);
+            if (primary) return b;
+            Inlay.On(b.GetComponent<Image>(), Inlay.Key, 5, 3);
+            var colors = b.colors;
+            colors.disabledColor = colors.normalColor * new Color(.5f, .5f, .5f, 1); // unlit stone, never see-through
+            b.colors = colors;
             return b;
         }
 

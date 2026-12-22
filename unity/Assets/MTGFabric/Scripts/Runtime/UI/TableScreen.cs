@@ -1962,8 +1962,8 @@ namespace MTGFabric.UI
             okButton.interactable = live && b.ok.enabled && !answered;
             // A routine pass remains a full-size, enabled action, but only a real response lights up the dock.
             // A docked question is answered here: its yes is the lit action.
-            bool gold = question != null || !answered && (!QuietCommanderActions || okButton.interactable && (awaitingMe ||
-                (asked.StartsWith("Priority:") && session.State?.stack.Count > 0)));
+            bool gold = question != null || !answered && okButton.interactable && (!QuietCommanderActions || awaitingMe ||
+                (asked.StartsWith("Priority:") && session.State?.stack.Count > 0));
             if (goldActionPaint != gold)
             {
                 goldActionPaint = gold;
@@ -1975,6 +1975,7 @@ namespace MTGFabric.UI
                     okButton.colors = colors;
                 }
             }
+            primaryActionLabel.color = gold ? Flat.OnJade : okButton.interactable ? Flat.Ivory : new Color(Theme.TextDim.r, Theme.TextDim.g, Theme.TextDim.b, .5f);
             FitPrimaryActionLabel();
             okGlow.enabled = gold;
             okGlow.gameObject.SetActive(okButton.interactable);
@@ -2275,6 +2276,12 @@ namespace MTGFabric.UI
             var surface = promptBanner.GetComponent<Image>();
             var plate = eclipse ? EclipseInk : PromptFace;
             surface.color = new Color(plate.r, plate.g, plate.b, compact ? 0.78f : awaitingMe ? plate.a : 0.84f);
+            if (eclipse) // the same stone as the buttons under it; the jade line lies inside its lip
+            {
+                Inlay.On(surface, Inlay.Floor, 5, 3);
+                promptStripe.rectTransform.offsetMin = new Vector2(4, -6);
+                promptStripe.rectTransform.offsetMax = new Vector2(-4, -4);
+            }
             // It takes no clicks (what's under it stays playable), unless it was shortened: then it shows it all on hover.
             bool clipped = compact ? promptCompactClipped : promptFullClipped;
             surface.raycastTarget = clipped;

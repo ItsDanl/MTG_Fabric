@@ -45,6 +45,7 @@ namespace MTGFabric.UI
         {
             var face = b.GetComponent<Image>();
             Surface.Remove(face);
+            Inlay.Remove(face);
             face.material = null;
             Face(face, kind == Kind.Main ? "main" : kind == Kind.Chosen ? "chosen" : kind == Kind.Danger ? "danger" : "quiet",
                 kind == Kind.Main ? MainCorner : PlainCorner);

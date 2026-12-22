@@ -11,7 +11,8 @@ namespace MTGFabric.UI
     public sealed class Inlay : BaseMeshEffect
     {
         /// <summary>Dark enough for ivory text.</summary>
-        public static readonly Color Floor = new Color(.070f, .088f, .080f), Danger = new Color(.40f, .055f, .07f);
+        public static readonly Color Floor = new Color(.070f, .088f, .080f), Danger = new Color(.40f, .055f, .07f),
+            Key = new Color(.165f, .20f, .188f); // a button: the same stone, standing a little higher
         const float Margin = 14;
 
         /// <param name="lip">Width of the stone rim; it lies inside the image's rectangle.</param>
@@ -28,9 +29,17 @@ namespace MTGFabric.UI
             image.sprite = null;
             image.type = Image.Type.Simple;
             image.material = material;
-            Ui.GetOrAdd<Inlay>(image.gameObject);
+            Ui.GetOrAdd<Inlay>(image.gameObject).enabled = true;
             image.SetVerticesDirty();
             return image;
+        }
+
+        /// <summary>Gives the image its plain drawing back (its next face is painted by the caller).</summary>
+        public static void Remove(Image image)
+        {
+            if (!image.TryGetComponent<Inlay>(out var inlay)) return;
+            inlay.enabled = false;
+            image.material = null;
         }
 
         /// <summary>A well for a card of this size, centred on <paramref name="slot"/> and behind what is in it.</summary>
