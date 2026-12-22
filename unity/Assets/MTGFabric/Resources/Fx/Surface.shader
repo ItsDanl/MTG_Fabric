@@ -106,7 +106,7 @@ Shader "MTGFabric/UI/Surface"
                         c = lerp(c, float3(0.435, 0.863, 0.659), saturate(wedge / px + 0.5));
                     }
                     float cast = max(shape(p + float2(0, 4), h), 0);
-                    float shadow = exp(-cast / 5) * 0.38 * (1 - inside) * i.color.a * saturate(1 - max(d, 0) / 24);
+                    float shadow = exp(-cast / 5) * 0.38 * (1 - inside) * i.color.a * saturate(1 - max(d, 0) / 24) * step(0.5, _Kind); // buttons lie flat
                     result = float4(c * alpha, alpha + shadow * (1 - alpha));
                 }
                 #ifdef UNITY_UI_CLIP_RECT

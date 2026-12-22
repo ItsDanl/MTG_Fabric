@@ -572,8 +572,7 @@ namespace MTGFabric.UI
             if (!blockTarget)
             {
                 var frame = (RectTransform)turn.Find("Frame");
-                blockTarget = Ui.CardShape(Ui.Panel(turn, "Block target", Color.white, false));
-                blockTarget.rectTransform.sizeDelta = frame.sizeDelta + Vector2.one * 12;
+                blockTarget = Light(turn, "Block target", Color.white, frame.sizeDelta, 2.5f);
                 blockTarget.transform.SetSiblingIndex(frame.GetSiblingIndex());
             }
             blockTarget.color = assigned ? EdgeMark.Gold : Theme.Accent;
@@ -596,9 +595,7 @@ namespace MTGFabric.UI
                 if (frame == null) return;
                 var mint = Tokens.Main(UiState.Playable);
                 mint.a = 0.9f;
-                responseEdge = Ui.CardShape(Ui.Panel(turn, "Response edge", mint, false));
-                responseEdge.pixelsPerUnitMultiplier = frame.pixelsPerUnitMultiplier;
-                responseEdge.rectTransform.sizeDelta = frame.rectTransform.sizeDelta + Vector2.one * 6f;
+                responseEdge = Light(turn, "Response edge", mint, frame.rectTransform.sizeDelta, 2.5f);
                 responseEdge.transform.SetSiblingIndex(frame.transform.GetSiblingIndex());
             }
             responseEdge.enabled = true;
@@ -616,15 +613,20 @@ namespace MTGFabric.UI
             if (!targetRing)
             {
                 var frame = (RectTransform)turn.Find("Frame");
-                targetRing = Ui.Panel(turn, "Target ring", Color.white, false);
-                targetRing.sprite = Theme.Soft;
-                targetRing.type = Image.Type.Sliced;
-                targetRing.raycastTarget = false;
-                targetRing.rectTransform.sizeDelta = frame.sizeDelta + Vector2.one * 26;
+                targetRing = Light(turn, "Target ring", Color.white, frame.sizeDelta, 2.5f);
                 targetRing.transform.SetSiblingIndex(frame.GetSiblingIndex());
             }
             targetRing.color = color;
             targetRing.enabled = true;
+        }
+
+        /// <summary>Light round a card's own edge, behind its face.</summary>
+        static Image Light(Transform parent, string name, Color color, Vector2 card, float line)
+        {
+            const float reach = 20;
+            var light = Ui.Panel(parent, name, color, false);
+            light.rectTransform.sizeDelta = card + Vector2.one * (reach * 2);
+            return EdgeLight.On(light, card.x * Ui.CardCorner, reach, line);
         }
 
         // The plate survives art swaps. Do not draw a second, wrapping title under its translucent band.
@@ -713,38 +715,29 @@ namespace MTGFabric.UI
             restingShadow = shadow.rectTransform.anchoredPosition;
             restingAlpha = shadow.color.a;
 
-            // Highlight: a glow around the card (behind the frame), never a hard border.
-            var border = Ui.Panel(cell, "Highlight", HighlightColor(highlight), false);
-            border.sprite = Theme.Soft;
-            border.type = Image.Type.Sliced;
-            border.rectTransform.sizeDelta = new Vector2(w + 26, h + 26);
-            border.enabled = highlight != CardHighlight.None;
-            if (border.enabled) border.gameObject.AddComponent<Pulse>();
+            // Highlight: light round the card (behind the frame); a legal target or a chosen card has a stronger line.
+            bool choice = highlight == CardHighlight.Selectable || highlight == CardHighlight.Chosen;
+            Light(cell, "Highlight", HighlightColor(highlight), new Vector2(w, h), choice ? 2.5f : 1.5f).enabled = highlight != CardHighlight.None;
             // The occupied pedestal follows the card inside Turn, never its stationary square layout slot.
             if (commandDock && !card.faceDown) CommanderDockContour.Add(cell, w, h, highlight);
-            // A legal target or a chosen card also gets a crisp ring at its edge: the soft glow alone was lost on a
-            // dark mat at table size.
-            if (highlight == CardHighlight.Selectable || highlight == CardHighlight.Chosen)
-            {
-                var ring = Ui.CardShape(Ui.Panel(cell, "Ring", HighlightColor(highlight), false));
-                ring.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1f, (w + 8) * 0.045f));
-                ring.rectTransform.sizeDelta = new Vector2(w + 7, h + 7);
-            }
 
             // A thin physical edge beneath the face, independent of the soft shadow.
             if (battlefield)
             {
                 var edge = Ui.CardShape(Ui.Panel(cell, "Card edge", Theme.Background, false));
-                edge.pixelsPerUnitMultiplier = Mathf.Max(.2f, 12f / Mathf.Max(1f, w * .045f));
+                edge.pixelsPerUnitMultiplier = Mathf.Max(.2f, 12f / Mathf.Max(1f, w * Ui.CardCorner));
                 edge.rectTransform.sizeDelta = new Vector2(w + 1, h + 1);
                 edge.rectTransform.anchoredPosition = new Vector2(.6f, -2.2f) * scale;
             }
             var frame = Ui.Panel(cell, "Frame", FrameColor(card));
             Ui.CardShape(frame);
-            // A printed card's corners: a radius of about 4.5% of its width (the rounded sprite's corner is 12 px).
-            frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1f, w * 0.045f));
+            // A printed card's corners: a radius of about 5% of its width (the rounded sprite's corner is 12 px).
+            frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1f, w * Ui.CardCorner));
             frame.rectTransform.sizeDelta = new Vector2(w, h);
             frame.gameObject.AddComponent<Mask>(); // rounded corners for the art too
+            var rim = Ui.Panel(cell, "Smooth edge", new Color(.035f, .035f, .04f), false);
+            rim.rectTransform.sizeDelta = new Vector2(w, h) + Vector2.one * 3;
+            EdgeLight.Rim(rim, w * Ui.CardCorner, 1.5f);
             turn.localRotation = Quaternion.Euler(0, 0, GetComponent<HandCard>() == null ? shownTapAngle : 0);
             shadow.rectTransform.localRotation = turn.localRotation;
 
@@ -1168,7 +1161,7 @@ namespace MTGFabric.UI
             return rt;
         }
 
-        const float TappedShade = 0.26f; // darker, but the picture and name still read
+        const float TappedShade = 0.14f; // darker, but the picture and name still read
         const float MarkShare = 0.32f;
         /// <summary>How far a mark stands out from its card, as a share of the card's height.</summary>
         public const float MarkReach = MarkShare * (1 - MarkRoot);

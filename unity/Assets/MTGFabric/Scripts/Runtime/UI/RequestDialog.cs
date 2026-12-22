@@ -111,7 +111,10 @@ namespace MTGFabric.UI
             bool compactOptions = (r.kind == "confirm" || r.kind == "option") && r.options.Count > 3;
             bool compactOrder = AbilityOrderDrag.IsAbilityOrder(r);
             bool compactStage = compactOptions || compactOrder;
-            var col = Stage.Column(root, about, compactStage);
+            bool open = r.kind == "arrange" || (r.kind.StartsWith("choose") || r.kind == "reveal") && r.options.Count > 0
+                && r.options.All(o => o.kind == "card" && o.cardId >= 0);
+            if (open) (title, message) = Stage.Ask(title, message, about);
+            var col = Stage.Column(root, about, compactStage, open);
             var detail = compactOptions && string.Equals(title?.Trim(), message?.Trim(), StringComparison.Ordinal)
                 ? null : message;
             if (compactOptions && r.kind == "option" && string.IsNullOrWhiteSpace(detail))
@@ -284,7 +287,10 @@ namespace MTGFabric.UI
                 hint.gameObject.SetActive(hint.text.Length > 0);
                 foreach (var kv in rows) kv.Value.color = picked.Contains(kv.Key) ? PickedColor : RowColor;
                 foreach (var kv in cards)
+                {
                     kv.Value.w.Bind(kv.Value.c, picked.Contains(kv.Key) ? CardHighlight.Chosen : CardHighlight.None, kv.Value.scale);
+                    Stage.PickMark(kv.Value.w, kv.Value.scale, picked.IndexOf(kv.Key) + 1);
+                }
                 if (done != null)
                 {
                     done.interactable = picked.Count >= min && picked.Count <= max;
@@ -502,7 +508,7 @@ namespace MTGFabric.UI
                             art.enabled = tex != null;
                         }, art: true);
                     }
-                    string description = o.label ?? "";
+                    string description = StackText.Clean(o.label);
                     if (!string.IsNullOrEmpty(source) && !Names(description, source))
                         description = source + "  ·  " + description;
                     string symbols = Icons.Symbols(description);
@@ -749,12 +755,21 @@ namespace MTGFabric.UI
         }
 
         // arrange (Scry and similar): two named zones; click a card to move it to the end of the other zone.
+        const float ArrangeScale = 1.75f;
         void BuildArrange(RectTransform col, RequestMessage r)
         {
             var top = r.options.Select(o => o.index).ToList();
             var bottom = new List<int>();
             if (!r.topOK) { bottom.AddRange(top); top.Clear(); }
-            RectTransform topRow = Zone(col, "Top of library"), bottomRow = Zone(col, "Bottom of library");
+            RectTransform topRow = Tray("Top of library"), bottomRow = Tray("Bottom of library");
+            // A place on the table for each end of the library.
+            RectTransform Tray(string title)
+            {
+                Ui.Size(Ui.Text(col, title, 20, Theme.Text, TextAlignmentOptions.Center), -1, 26, -1, 0);
+                var row = PopupChoiceStrip.Create(col, title, CardWidget.BaseHeight * ArrangeScale + 56, 0, 4);
+                Inlay.On(row.parent.GetComponent<Image>(), Inlay.Floor, 14, 5);
+                return row;
+            }
 
             void Redraw(RequestOption moved = null, GameObject former = null, CardState formerFace = null)
             {
@@ -764,6 +779,9 @@ namespace MTGFabric.UI
                 RequestOption replacementOption = null;
                 Fill(topRow, top, bottom, r.bottomOK);
                 Fill(bottomRow, bottom, top, r.topOK);
+                // An empty place says how cards get there.
+                foreach (var (row, cards, open) in new[] { (topRow, top, r.topOK), (bottomRow, bottom, r.bottomOK) })
+                    if (cards.Count == 0 && open) Ui.Text(row, "Click a card to move it here", 20, Theme.TextDim, TextAlignmentOptions.Center, "Empty");
                 RestorePublicFocus(col, r, moved, replacementOption, formerFace, former, replacement);
 
                 void Fill(RectTransform row, List<int> from, List<int> to, bool canMove)
@@ -775,7 +793,7 @@ namespace MTGFabric.UI
                         var card = o.cardId.HasValue ? session.FindCard(o.cardId.Value) : null;
                         if (card == null) card = new CardState { id = o.cardId ?? -1, name = o.label };
                         CardWidget w = null;
-                        w = CardWidget.Create(row, card, CardHighlight.None, 1.4f, _ => { }, _ =>
+                        w = CardWidget.Create(row, card, CardHighlight.None, ArrangeScale, _ => { }, _ =>
                         {
                             if (!canMove) return;
                             var selected = EventSystem.current?.currentSelectedGameObject;
@@ -790,9 +808,7 @@ namespace MTGFabric.UI
                             PopupCardControl.Bind(w);
                             if (ReferenceEquals(o, moved)) { replacement = w.GetComponent<Selectable>(); replacementOption = o; }
                         }
-                        var badge = Ui.Text(w.transform, (pos + 1).ToString(), 18, Color.white, TextAlignmentOptions.TopLeft, "Position");
-                        Ui.Stretch(badge.rectTransform, 4, 0, 0, 2);
-                        badge.fontStyle = FontStyles.Bold;
+                        Stage.PickMark(w, ArrangeScale, pos + 1);
                     }
                 }
             }
@@ -806,12 +822,6 @@ namespace MTGFabric.UI
                 (r.topOK ? top : bottom).AddRange(r.options.Select(o => o.index));
                 Redraw();
             });
-        }
-
-        static RectTransform Zone(RectTransform col, string title)
-        {
-            Ui.Size(Ui.Text(col, title, 16, Theme.TextDim), -1, 24, -1, 0);
-            return PopupChoiceStrip.Create(col, title, CardWidget.BaseHeight * 1.4f + 12, 4, 4);
         }
 
         // assignCombatDamage: split the attacker's damage among its blockers (and the defender with trample).

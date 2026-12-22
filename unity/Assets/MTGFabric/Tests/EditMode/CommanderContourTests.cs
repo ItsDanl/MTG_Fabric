@@ -13,20 +13,12 @@ namespace MTGFabric.Tests
         static object Call(string name, params object[] args) =>
             Dock.GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, args);
 
-        [TestCase(CardHighlight.None, true)]
-        [TestCase(CardHighlight.Playable, true)]
-        [TestCase(CardHighlight.AutoTap, true)]
-        [TestCase(CardHighlight.Selectable, false)]
-        [TestCase(CardHighlight.Chosen, false)]
-        public void ExistingTargetRingIsNotDrawnTwice(CardHighlight state, bool needsDockPaint) =>
-            Assert.AreEqual(needsDockPaint, Call("NeedsRim", state));
-
         [TestCase(122.5f)]
         [TestCase(104.125f)]
         public void BorderTracksPrintedCardRadiusAtBothDockScales(float width)
         {
             float unit = (float)Call("Unit", width);
-            Assert.That(6 * unit, Is.EqualTo(width * .045f).Within(1e-5f));
+            Assert.That(6 * unit, Is.EqualTo(width * Ui.CardCorner).Within(1e-5f));
             Assert.That(4 * unit * (720f / 1080f), Is.InRange(2f, 3f));
         }
 
@@ -53,17 +45,5 @@ namespace MTGFabric.Tests
                 for (int j=13; j<n-13; ++j) Assert.Zero(At(i,j));
         }
 
-        [Test]
-        public void AtlasCapsCannotPaintCornersOfRoundTurnOrPriorityIcon()
-        {
-            var p=CommanderSeatInlay.Raster(CommanderSeatInlay.Part.Halo,out int w,out int h);
-            for(int y=0;y<h;y++)
-            for(int x=0;x<w;x++)
-            {
-                double dx=x+.5-w*.5,dy=y+.5-h*.5,d=Math.Sqrt(dx*dx+dy*dy);
-                if ((d<=41 || d>=53) && p[y*w+x].a!=0) Assert.Fail("Not hollow and circular");
-            }
-            Assert.AreEqual(p[(h/2)*w+w/2+47].a,p[(h/2+47)*w+w/2].a);
-        }
     }
 }

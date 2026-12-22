@@ -15,11 +15,9 @@ namespace MTGFabric.UI
 
         internal static void Add(Transform turn, float width, float height, CardHighlight state)
         {
-            // Selection and legal targets already have a brighter dedicated rim. Never double it.
-            if (!NeedsRim(state)) return;
-            var ink = state == CardHighlight.None
-                ? new Color(.86f, .72f, .44f, .62f) : CardWidget.HighlightColor(state);
-            var rim = Ui.Panel(turn, "Command card rim", ink, false);
+            // A lit card already has its edge light. Never double it.
+            if (state != CardHighlight.None) return;
+            var rim = Ui.Panel(turn, "Command card rim", new Color(.86f, .72f, .44f, .62f), false);
             if (sprite == null)
             {
                 var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
@@ -37,10 +35,8 @@ namespace MTGFabric.UI
             rim.rectTransform.sizeDelta = new Vector2(width, height) + Vector2.one * (2f * Feather * unit);
         }
 
-        static bool NeedsRim(CardHighlight state) =>
-            state == CardHighlight.None || state == CardHighlight.Playable || state == CardHighlight.AutoTap;
-        // Same 4.5% corner radius as the actual printed face at normal and partner sizes.
-        static float Unit(float width) => (width * .045f) / Radius;
+        // Same corner radius as the actual printed face at normal and partner sizes.
+        static float Unit(float width) => (width * Ui.CardCorner) / Radius;
 
         internal static Color32[] Pixels()
         {

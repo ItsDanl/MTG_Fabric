@@ -44,6 +44,9 @@ namespace MTGFabric.UI
             name.text = EncodeName(playerName);
             name.fontStyle = FontStyles.Bold; // Ui.Text's Alegreya face supplies its real bold font.
             SetType(name);
+            name.enableAutoSizing = true; // a long name gets smaller before it is cut off
+            name.fontSizeMin = 15;
+            name.fontSizeMax = 24;
             name.overflowMode = TextOverflowModes.Ellipsis;
             name.margin = new Vector4(inset, 0, inset, 0);
             name.rectTransform.anchorMin = new Vector2(0, 1);

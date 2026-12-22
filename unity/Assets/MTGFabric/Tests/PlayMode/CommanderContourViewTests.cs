@@ -19,17 +19,16 @@ namespace MTGFabric.Tests
                 var turn=Ui.Rect(root.transform,"Turn");
                 var dock=typeof(CardWidget).Assembly.GetType("MTGFabric.UI.CommanderDockContour",true);
                 var add=dock.GetMethod("Add",BindingFlags.Static|BindingFlags.NonPublic);
-                add.Invoke(null,new object[]{turn,122.5f,171.5f,CardHighlight.Playable});
+                add.Invoke(null,new object[]{turn,122.5f,171.5f,CardHighlight.None});
                 var rim=turn.Find("Command card rim").GetComponent<Image>();
                 Assert.False(rim.raycastTarget);
                 Assert.False(rim.fillCenter);
-                Assert.AreEqual(CardWidget.HighlightColor(CardHighlight.Playable),rim.color);
                 Assert.That(rim.rectTransform.sizeDelta.x-122.5f,Is.EqualTo(rim.rectTransform.sizeDelta.y-171.5f).Within(.001f));
                 Assert.That(rim.rectTransform.anchoredPosition,Is.EqualTo(Vector2.zero));
                 turn.anchoredPosition=new Vector2(28,40);
                 turn.localScale=Vector3.one*1.4f;
                 Assert.That(Vector3.Distance(turn.position,rim.rectTransform.position),Is.LessThan(.001f));
-                foreach (var state in new[]{CardHighlight.Selectable,CardHighlight.Chosen})
+                foreach (var state in new[]{CardHighlight.Playable,CardHighlight.Selectable,CardHighlight.Chosen})
                     add.Invoke(null,new object[]{turn,122.5f,171.5f,state});
                 Assert.AreEqual(1,turn.childCount);
                 var ring=Ui.Rect(root.transform,"Portrait");

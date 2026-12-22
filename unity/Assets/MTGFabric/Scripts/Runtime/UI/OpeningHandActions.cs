@@ -18,9 +18,7 @@ namespace MTGFabric.UI
         internal static string Title(bool keep) => keep ? "Keep hand" : "Mulligan";
         internal static string DisplayTitle(bool keep, bool queued) => queued
             ? (keep ? "Undo keep" : "Undo mulligan") : Title(keep);
-        internal static string Caption(bool keep, bool queued) => queued
-            ? (keep ? "Keep queued" : "Redraw queued")
-            : keep ? "Play this hand" : "Draw a new hand";
+        internal static string Caption(bool keep) => keep ? "Keep queued" : "Redraw queued";
 
         internal static void WaitingHint(Transform decision, bool queued)
         {
@@ -46,12 +44,7 @@ namespace MTGFabric.UI
         {
             bool gold = queued || (keep && !waiting);
             var plate = button.GetComponent<Image>();
-            plate.color = gold ? Theme.Accent : Theme.PanelActive;
-            CommanderUiMaterial.Apply(plate);
-            var rule = Ui.Panel(plate.transform, "Inset edge", gold ? Theme.GoldDeep : Theme.Steel, false);
-            var r = rule.rectTransform;
-            r.anchorMin = new Vector2(0, 1); r.anchorMax = Vector2.one;
-            r.offsetMin = new Vector2(14, -5); r.offsetMax = new Vector2(-14, -3);
+            Ui.TableAction(button, gold);
 
             var title = plate.transform.Find("Label").GetComponent<TextMeshProUGUI>();
             title.text = DisplayTitle(keep, queued);
@@ -59,15 +52,15 @@ namespace MTGFabric.UI
             title.fontStyle = FontStyles.Bold;
             title.color = gold ? Theme.OnGold : Theme.Text;
             title.textWrappingMode = TextWrappingModes.NoWrap;
+            Ui.Size(button, Width, Height, 0, 0);
+            if (!queued) return; // the two words say it all
             Ui.Anchor(title.rectTransform, .025f, .435f, .975f, .93f);
 
-            var caption = Ui.Text(plate.transform, Caption(keep, queued), CaptionSize,
+            var caption = Ui.Text(plate.transform, Caption(keep), CaptionSize,
                 gold ? Theme.OnGold : Theme.TextDim, TextAlignmentOptions.Center, "Meaning");
             caption.raycastTarget = false;
             caption.textWrappingMode = TextWrappingModes.NoWrap;
             Ui.Anchor(caption.rectTransform, .025f, .07f, .975f, .42f);
-
-            Ui.Size(button, Width, Height, 0, 0);
         }
     }
 }
