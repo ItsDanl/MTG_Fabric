@@ -1,5 +1,15 @@
 # MTG Fabric development handoff — 2026-12-15
 
+## 2026-12-22 — Lobby, invites, Personalize and the combat look in one update
+
+Branch claude/project-thread-48ci4a, on the live release 2026.12.22.002657 (40f5606). It merges the lobby and invites (0lhnho), the attack-hit fix (ba6u3w), the graveyard count and screenshot tour (lxjn8t) and the combat look (claude/art-critique, b8043ba).
+
+- Personalize also opens from the main menu.
+- Found while combining, fixed: joining an invite now closes a running campaign; Esc in a lobby panel closes that panel, not the game menu; an open invite owns the keyboard; one lost answer no longer brings back an invite you declined; the updater waits until no copy of the game is open and gives up on a locked file after 10 tries. The updater fix helps from the update after this one.
+- Tests: EditMode 1435/1435, the Java checks, lobby_test, decision_test and rejoin_test pass. A new screen works with the old engine and the other way round.
+- Two PlayMode tests were wrong, not the game: the news lane test measured a canvas size no screen produces, and the library search test did not allow a snapshot between a land arriving and being tapped.
+- Not proven: a game between two homes.
+
 ## 2026-12-21 — The seven remaining failing tests
 
 Branch claude/project-thread-ba6u3w, on cc4639f (the live Eclipse build). Not released.

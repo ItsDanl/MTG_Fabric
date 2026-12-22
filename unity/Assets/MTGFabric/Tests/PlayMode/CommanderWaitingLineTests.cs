@@ -99,6 +99,8 @@ namespace MTGFabric.Tests
                 toggle.onClick.Invoke();
                 Check(true, "East");
 
+                viewport.sizeDelta = new Vector2(1920, 1080); // the canvas is this size on any 16:9 screen, 720p too
+                table.Tick();
                 Send(new LogMessage { entries = { new LogEntry { kind = "LAND", text = "East played a land" } } });
                 Assert.That(FindActive("Targets", spotlight), Is.Not.Null);
                 table.Tick();
@@ -106,7 +108,7 @@ namespace MTGFabric.Tests
                 var feed = (RectTransform)viewport.Find("Table/Notices/News");
                 Assert.That(feed, Is.Not.Null);
                 StringAssert.Contains("East", feed.GetComponentInChildren<TextMeshProUGUI>().text);
-                var backing = feed.GetComponentInChildren<TextMeshProUGUI>().transform.parent.GetComponent<Image>();
+                var backing = feed.GetComponentInChildren<TextMeshProUGUI>().transform.parent.Find("Back")?.GetComponent<Image>();
                 Assert.That(backing, Is.Not.Null, "news needs a dark backing over the pale stone");
                 Assert.That(backing.color.a, Is.GreaterThan(.85f));
                 Assert.That(backing.color.grayscale, Is.LessThan(.2f));

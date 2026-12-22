@@ -164,7 +164,8 @@ namespace MTGFabric.Tests
                 if (Session.Buttons.ok.enabled && Session.PendingRequest == null && Me.library.Any(c => c.id == picked)) ClickButton("OK");
                 return Me.battlefield.Any(c => c.id == picked);
             }, 20, "the chosen land did not enter the battlefield");
-            Assert.IsTrue(Me.battlefield.First(c => c.id == picked).tapped, "Sakura-Tribe Elder puts the land onto the battlefield tapped");
+            // A snapshot can fall between Forge putting the land down and tapping it: the next one shows it tapped.
+            yield return WaitUntil(() => Me.battlefield.First(c => c.id == picked).tapped, 5, "Sakura-Tribe Elder puts the land onto the battlefield tapped");
             yield return null;
             Assert.IsFalse(GameObject.Find("Card Picker")?.activeInHierarchy ?? false, "picker closes when Forge stops asking");
             Assert.IsEmpty(Me.library, "library cards are hidden again after the search");

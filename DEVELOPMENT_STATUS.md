@@ -1,12 +1,12 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-12-21. Newest work first in `docs/CODEX_HANDOFF.md`. The live game is `game-2026.12.22.001054` (the Eclipse look)._
+_Last updated: 2026-12-22. Newest work first in `docs/CODEX_HANDOFF.md`. The live game is `game-2026.12.22.001054` (the Eclipse look)._
 
 ## Current phase
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
 AI allies tested; friend join over the network not yet tested).**
 
-## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, not released)
+## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, in the update described first in `docs/CODEX_HANDOFF.md`)
 - Done: the online lobby. Engine side `Lobby.java` / `PlayerProfile.java` (chat, profiles, deck check before Ready, the host
   gives a seat to the computer, closes or reopens it, removes a player); screen `UI/LobbyScreen.cs`, words in
   `CommanderLobbyStyle.cs`, look in `Flat.cs` (on the shared `Surface.cs`), borders and titles in `ProfileLook.cs`.
