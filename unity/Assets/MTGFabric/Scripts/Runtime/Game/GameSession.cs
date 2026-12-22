@@ -138,6 +138,10 @@ namespace MTGFabric.Game
         public event Action<NoticeMessage> Notice;
         /// <summary>A player sent an emote (player id, emote key); not raised while emotes are muted.</summary>
         public event Action<int, string> Emote;
+        /// <summary>Lobby: someone said something, someone came or went, Forge checked a deck.</summary>
+        public event Action<LobbyChatMessage> LobbyChat;
+        public event Action<LobbyNoteMessage> LobbyNote;
+        public event Action<LobbyDeckCheckMessage> LobbyDeckCheck;
         /// <summary>A coin flip or dice roll to show (see <see cref="FxMessage"/>).</summary>
         public event Action<FxMessage> Fx;
         public bool MuteEmotes { get; set; }
@@ -434,6 +438,15 @@ namespace MTGFabric.Game
                             BindDeckSleeve(localLobbyBackdrop.AcceptedSleeve, lobby.you);
                     }
                     break;
+                case LobbyChatMessage said:
+                    LobbyChat?.Invoke(said);
+                    break;
+                case LobbyNoteMessage news:
+                    LobbyNote?.Invoke(news);
+                    break;
+                case LobbyDeckCheckMessage check:
+                    LobbyDeckCheck?.Invoke(check);
+                    break;
                 case PresenceMessage presence:
                     Presence = presence;
                     PresenceReceivedAt = UnityEngine.Time.realtimeSinceStartup;
@@ -554,6 +567,14 @@ namespace MTGFabric.Game
             Send(ProtocolParser.LobbyDeck(deckText, deckName, commander, bracket, IsConnected && appliedHelloOnConnection && Hello?.seatCosmeticsV1 == true && Hello.protocolVersion == ProtocolParser.SupportedProtocolVersion ? cosmetics : null));
         public bool SendReady(bool ready) => Send(ProtocolParser.Ready(ready));
         public bool SendLobbyStart() => Send(ProtocolParser.LobbyStart());
+
+        // An older host's engine doesn't know these: nothing is sent, and the screen hides what they're for.
+        public bool LobbyV2 => Hello?.lobbyV2 == true;
+        public bool SendLobbyProfile(PlayerProfile profile) => LobbyV2 && Send(ProtocolParser.LobbyProfile(profile));
+        public bool SendLobbyChat(string text) => LobbyV2 && Send(ProtocolParser.LobbyChat(text));
+        public bool SendLobbySeat(int seat, string to) => LobbyV2 && Send(ProtocolParser.LobbySeatTo(seat, to));
+        public bool SendLobbyComputer(int seat, string deckText, string deckName, string commander, int bracket) =>
+            LobbyV2 && Send(ProtocolParser.LobbySeatComputer(seat, deckText, deckName, commander, bracket));
 
         /// <summary>Who is at the table and who is away (null until the server says).</summary>
         public PresenceMessage Presence { get; private set; }

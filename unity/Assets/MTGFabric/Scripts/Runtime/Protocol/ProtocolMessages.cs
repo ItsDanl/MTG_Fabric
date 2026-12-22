@@ -21,6 +21,7 @@ namespace MTGFabric.Protocol
     {
         public int protocolVersion;
         public bool seatCosmeticsV1; // optional capability; legacy hosts receive no display IDs
+        public bool lobbyV2; // the lobby has chat, profiles, deck checks and seats the host can change
         public string gameType;
         public int seat;
         /// <summary>Secret for taking this seat back after a dropped connection ("rejoin").</summary>
@@ -347,6 +348,8 @@ namespace MTGFabric.Protocol
         public List<LobbySeat> seats = new List<LobbySeat>();
         /// <summary>Your seat number (1-based, as in <see cref="LobbySeat.seat"/>).</summary>
         public int you;
+        /// <summary>The host's seat number (0 from an engine without <see cref="HelloMessage.lobbyV2"/>).</summary>
+        public int host;
         /// <summary>The host may start now: everyone present is ready (more players can still join until then).</summary>
         public bool canStart;
     }
@@ -358,6 +361,34 @@ namespace MTGFabric.Protocol
         public int bracket;
         public string name, deckName, commander;
         public bool ready, ai, connected;
+        /// <summary>"player", "ai", "open" (anyone may join) or "closed" (the host doesn't want it filled).</summary>
+        public string state;
+        /// <summary>The Overlord's seat: always the computer, the host can't change it.</summary>
+        public bool boss;
+        /// <summary>"none", "checking", "ok" or "problem" (its owner alone is told what's wrong).</summary>
+        public string deckState;
+        public PlayerProfile profile;
+    }
+
+    /// <summary>Someone at the table said something (also sent again to a player who joins later).</summary>
+    public sealed class LobbyChatMessage : ServerMessage
+    {
+        public int seat;
+        public string name, text;
+    }
+
+    /// <summary>News about the table: "joined", "left", "removed" (with a name), or "tableChanged" (ready up again).</summary>
+    public sealed class LobbyNoteMessage : ServerMessage
+    {
+        public string note, name;
+    }
+
+    /// <summary>Forge checked the deck you picked (or the one you gave the computer in <see cref="seat"/>).</summary>
+    public sealed class LobbyDeckCheckMessage : ServerMessage
+    {
+        public int seat;
+        public bool ok;
+        public List<string> problems = new List<string>();
     }
 
     public sealed class FxMessage : ServerMessage

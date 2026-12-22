@@ -53,6 +53,9 @@ namespace MTGFabric.Protocol
                 case "emote": msg = json.ToObject<EmoteMessage>(Serializer); break;
                 case "fx": msg = json.ToObject<FxMessage>(Serializer); break;
                 case "lobby": msg = json.ToObject<LobbyMessage>(Serializer); break;
+                case "lobbyChat": msg = json.ToObject<LobbyChatMessage>(Serializer); break;
+                case "lobbyNote": msg = json.ToObject<LobbyNoteMessage>(Serializer); break;
+                case "lobbyDeckCheck": msg = json.ToObject<LobbyDeckCheckMessage>(Serializer); break;
                 case "devBoard": msg = json.ToObject<DevBoardMessage>(Serializer); break;
                 case "presence": msg = json.ToObject<PresenceMessage>(Serializer); break;
                 case "message":
@@ -99,6 +102,22 @@ namespace MTGFabric.Protocol
             if (cosmetics != null) o["cosmetics"] = cosmetics.ToWire();
             return o.ToString(Newtonsoft.Json.Formatting.None);
         }
+
+        /// <summary>Lobby: how I look to the others.</summary>
+        public static string LobbyProfile(PlayerProfile profile) =>
+            new JObject { ["type"] = "lobbyProfile", ["profile"] = profile.ToWire() }.ToString(Newtonsoft.Json.Formatting.None);
+
+        public static string LobbyChat(string text) =>
+            new JObject { ["type"] = "lobbyChat", ["text"] = text }.ToString(Newtonsoft.Json.Formatting.None);
+
+        /// <summary>Lobby (host only): make a seat "open" or "closed". A player sitting there is removed.</summary>
+        public static string LobbySeatTo(int seat, string to) =>
+            new JObject { ["type"] = "lobbySeat", ["seat"] = seat, ["to"] = to }.ToString(Newtonsoft.Json.Formatting.None);
+
+        /// <summary>Lobby (host only): the computer plays this deck in that seat.</summary>
+        public static string LobbySeatComputer(int seat, string deckText, string deckName, string commander, int bracket = 0) =>
+            new JObject { ["type"] = "lobbySeat", ["seat"] = seat, ["to"] = "ai", ["deckText"] = deckText, ["deckName"] = deckName,
+                ["commander"] = commander, ["bracket"] = bracket }.ToString(Newtonsoft.Json.Formatting.None);
 
         /// <summary>Lobby (host only): start with the players who are here.</summary>
         public static string LobbyStart() =>
