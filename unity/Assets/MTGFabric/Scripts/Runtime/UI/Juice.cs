@@ -30,6 +30,8 @@ namespace MTGFabric.UI
         Button button;
         bool over, down;
         float scale = 1, sentUntil;
+        /// <summary>Its size under the pointer; 1 for buttons that share a frame, which would burst it.</summary>
+        public float Grow = 1.045f;
         CanvasGroup sentGroup;
 
         /// <summary>
@@ -79,7 +81,7 @@ namespace MTGFabric.UI
         {
             if (sentUntil > 0 && Anim.Now >= sentUntil) Answered();
             bool live = button == null || button.interactable;
-            float target = sentUntil > 0 ? 0.95f : !live ? 1 : down ? 0.95f : over ? 1.045f : 1;
+            float target = sentUntil > 0 ? 0.95f : !live ? 1 : down ? 0.95f : over ? Grow : 1;
             if (Mathf.Abs(scale - target) < 0.001f) return;
             scale = Mathf.Lerp(scale, target, 1 - Mathf.Exp(-22 * Anim.Dt));
             transform.localScale = new Vector3(scale, scale, 1);

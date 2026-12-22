@@ -192,7 +192,7 @@ namespace MTGFabric.UI
                     "auto-pass autopass after cast priority yield interrupts stops");
 
             drawing = Display;
-            Section("Display");
+            Section("Display", true);
             Segments("Window", new[] { "Window", "Full screen" }, Preferences.Fullscreen ? 1 : 0,
                 i => Preferences.Fullscreen = i == 1, "fullscreen windowed");
             Segments("Frame rate limit", Preferences.FrameLimitNames, Preferences.FrameLimit,
@@ -388,7 +388,7 @@ namespace MTGFabric.UI
             int mine = Sfx.CustomCount(id), stock = Sfx.BuiltInCount(id);
             var source = Flat.Line(row, mine > 0 ? $"Yours · {mine}" : stock > 0 ? "" : "None", 19, mine > 0 ? Flat.Jade : Flat.Dim, TextAlignmentOptions.MidlineRight, "Source");
             Ui.Stretch(source.rectTransform, 0, 0, 120, 0);
-            RowButton(row, "Play", () => Sfx.Play(id, 0), "Play " + id, 100).interactable = mine + stock > 0;
+            RowButton(row, "Listen", () => Sfx.Play(id, 0), "Play " + id, 100).interactable = mine + stock > 0;
         }
 
         bool? firewallOpen; // null = not checked yet (netsh takes a moment)
@@ -487,13 +487,14 @@ namespace MTGFabric.UI
             Tooltip.Attach(b.GetComponent<Image>(), "<b>Puts every log in one zip on your Desktop</b>\n<color=#D6CEBF>Send it to whoever helps you. It holds logs only: no decks, saves or passwords.</color>");
         }
 
-        void Section(string title)
+        /// <param name="repeatsTab">It says what its tab already says: only a search needs it.</param>
+        void Section(string title, bool repeatsTab = false)
         {
             var t = Flat.Title(list, title, 26, TextAlignmentOptions.BottomLeft, "Heading");
             Ui.Size(t, -1, 66);
             t.margin = new Vector4(0, 0, 0, 10);
             index.Section(t.gameObject, title);
-            tabOf[t.gameObject] = drawing;
+            if (!repeatsTab) tabOf[t.gameObject] = drawing;
         }
 
         void Note(string text)

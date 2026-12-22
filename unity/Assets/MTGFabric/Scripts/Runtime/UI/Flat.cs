@@ -25,9 +25,10 @@ namespace MTGFabric.UI
             return img;
         }
 
-        /// <summary>The texture itself, 512 units wide and high; it repeats without a seam. Its average colour is PanelColor.</summary>
+        /// <summary>The texture itself, wider than any panel (2048 units) so that nobody sees it twice; it has no seam. Its average colour is PanelColor.</summary>
         public static Texture2D Obsidian => obsidian != null ? obsidian : obsidian = RawTexture("UI/obsidian", TextureWrapMode.Repeat);
         static Texture2D obsidian;
+        public const float ObsidianSize = 2048;
 
         /// <summary>What to colour the texture with, to get this colour on average.</summary>
         static Color Tint(Color c) => new Color(c.r / PanelColor.r, c.g / PanelColor.g, c.b / PanelColor.b, c.a);
@@ -93,6 +94,10 @@ namespace MTGFabric.UI
         /// <summary>One line of plain text. Names and chat come from other players: never read as formatting.</summary>
         public static TextMeshProUGUI Line(Transform parent, string text, float size, Color color, TextAlignmentOptions align = TextAlignmentOptions.TopLeft, string name = "Text")
         {
+            // "Midline" centres on the letters actually written, so words with a g or y would sit higher than their neighbours.
+            if (align == TextAlignmentOptions.MidlineLeft) align = TextAlignmentOptions.Left;
+            else if (align == TextAlignmentOptions.MidlineRight) align = TextAlignmentOptions.Right;
+            else if (align == TextAlignmentOptions.Midline) align = TextAlignmentOptions.Center;
             var t = Ui.Text(parent, text, size, color, align, name);
             t.richText = t.parseCtrlCharacters = false;
             t.textWrappingMode = TextWrappingModes.NoWrap;

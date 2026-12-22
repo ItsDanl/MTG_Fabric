@@ -89,7 +89,7 @@ namespace MTGFabric.UI
             var back = Flat.Quiet(root, "Back", Close, "Close personalize");
             var brt = (RectTransform)back.transform;
             brt.anchorMin = brt.anchorMax = brt.pivot = Vector2.zero;
-            brt.sizeDelta = new Vector2(170, 54);
+            brt.sizeDelta = new Vector2(150, 60);
             brt.anchoredPosition = new Vector2(Margin, Foot);
             Show(Part.Picture);
             Preview();
@@ -154,6 +154,10 @@ namespace MTGFabric.UI
             }
             results = Ui.ScrollList(middle, "Results", out var scroll);
             Ui.Stretch((RectTransform)scroll.transform, -8, 0, 0, cards ? 80 : 0);
+            // The row cut by the bottom edge fades out. The mask fades both ends, so its top is moved out of sight.
+            var cut = scroll.GetComponent<RectMask2D>();
+            cut.softness = new Vector2Int(0, 60);
+            cut.padding = new Vector4(0, 0, 0, -60);
             UnityEngine.Object.DestroyImmediate(results.GetComponent<VerticalLayoutGroup>());
             var grid = results.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = part == Part.Picture ? new Vector2(190, 236) : part == Part.Border ? new Vector2(236, 290)
@@ -218,8 +222,7 @@ namespace MTGFabric.UI
             if (picture)
             {
                 var at = new Vector2(0, -92);
-                PlayerBanner.Disc(tile, "Edge", current ? Flat.Ivory : Flat.Raised, current ? 176 : 170, at);
-                PlayerBanner.Art(CoverArt.Create(PlayerBanner.Disc(tile, "Picture", Flat.Field, 166, at, true), "Face"), card);
+                PlayerBanner.Portrait(tile, card, current ? "ivory" : ProfileLook.Steel, 136, at); // the carved ring also hides the mask's hard edge
             }
             else
             {
@@ -228,7 +231,7 @@ namespace MTGFabric.UI
                 Flat.Across(box, 4, 190, 4, 4);
                 PlayerBanner.Art(CoverArt.Create(box.transform, "Face"), card);
             }
-            Label(tile, card, current);
+            Label(tile, picture ? card.Split(',')[0] : card, current); // "Kozilek" is enough beside its picture
         }
 
         void BorderChoice(string id, string label)

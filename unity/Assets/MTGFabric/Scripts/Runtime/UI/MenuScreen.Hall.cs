@@ -95,6 +95,7 @@ namespace MTGFabric.UI
                 int index = i;
                 var b = Ui.Button(row, labels[i], () => pick(index), 22, names != null ? names[i] : "Button " + labels[i]);
                 Craft.Chosen(b, i == chosen);
+                if (b.TryGetComponent<ButtonJuice>(out var juice)) juice.Grow = 1;
                 Ui.GetOrAdd<ChosenMark>(b.gameObject).On = i == chosen;
                 if (tips != null && tips[i] != null) Tooltip.Attach(b.GetComponent<Image>(), tips[i]);
             }
@@ -265,6 +266,7 @@ namespace MTGFabric.UI
             var plate = Slab(hallFoot, "Who");
             plate.anchorMin = plate.anchorMax = plate.pivot = new Vector2(.5f, .5f);
             plate.sizeDelta = new Vector2(472, 68);
+            hall.KeepUnderMiddle(plate);
             var tray = Tray(plate, "Audience", 6, 6, 460, 56, new[] { "Solo", "With friends" }, mode.WithFriends ? 1 : 0,
                 i => { mode.ChooseAudience(i == 1 ? PlayAudience.Multiplayer : PlayAudience.SinglePlayer); RefreshHall(); },
                 new[] { "Audience Single Player", "Audience Multiplayer" });
@@ -364,6 +366,7 @@ namespace MTGFabric.UI
             rejoinBox.pivot = new Vector2(.5f, 1);
             rejoinBox.anchoredPosition = new Vector2((RailWidth - 40) / 2, -14);
             rejoinBox.sizeDelta = new Vector2(860, 84);
+            hall.KeepUnderMiddle(rejoinBox);
             var body = Flat.Textured(Ui.Panel(rejoinBox, "Stone", Color.white, false), Flat.PanelColor);
             Ui.Stretch(body.rectTransform, 3, 3, 3, 3);
             Head(rejoinBox, "Game in progress", 25, 28, 12, 400, 34);

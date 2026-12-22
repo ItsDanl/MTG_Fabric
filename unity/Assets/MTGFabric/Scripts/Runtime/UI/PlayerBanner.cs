@@ -189,8 +189,8 @@ namespace MTGFabric.UI
                 else
                 {
                     var foot = new Vector2(at.x, rect.yMin);
-                    mesh.AddVert(at, color, new Vector2(at.x - rect.xMin, at.y - rect.yMax) / 512);
-                    mesh.AddVert(foot, color, new Vector2(foot.x - rect.xMin, foot.y - rect.yMax) / 512);
+                    mesh.AddVert(at, color, new Vector2(at.x - rect.xMin, at.y - rect.yMax) / Flat.ObsidianSize);
+                    mesh.AddVert(foot, color, new Vector2(foot.x - rect.xMin, foot.y - rect.yMax) / Flat.ObsidianSize);
                 }
                 if (i == 0) continue;
                 int v = i * 2;

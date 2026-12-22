@@ -550,6 +550,20 @@ namespace MTGFabric.UI
             DeckPicker(seat == "Your" ? "Choose your deck" : "Choose a deck for " + seat, current, null, set);
         }
 
+        /// <summary>A deck's last line in the chooser: its strength, or why it can't be used as it is.</summary>
+        void DeckNote(Image plate, string file)
+        {
+            var hover = plate.GetComponent<SeatHover>();
+            hover.NoteAnswers = false;
+            bool? legal = DeckLegality.IsLegal(file);
+            bool dev = DeckLegality.IsDevDeck(file, repoRoot);
+            var strength = CommanderBracket.Estimate(Model(file));
+            hover.Note.text = dev ? "Test deck" : legal == false ? "Not legal" : legal == null ? "Checking…" : CommanderBracket.Label(strength.level);
+            hover.Note.color = !dev && legal == false ? Flat.Problem : Flat.Dim;
+            if (dev || legal == null) return;
+            Tooltip.Attach(plate, legal == true ? strength.reason : "<b>Forge: not a legal Commander deck</b>\n" + string.Join("\n", DeckLegality.Problems(file)));
+        }
+
         /// <param name="go">The confirm button's label; null = a click on a tile chooses at once.</param>
         void DeckPicker(string title, string current, string go, Action<string> chosen)
         {
@@ -557,43 +571,33 @@ namespace MTGFabric.UI
             var dim = Ui.Panel(root, "Deck chooser", new Color(0.01f, 0.013f, 0.012f, 0.94f));
             deckChooser = Ui.Stretch(dim.rectTransform);
             Juice.Appear(deckChooser.gameObject, 0.97f);
-            var sheet = PopupSurface.Style(Ui.Panel(deckChooser, "Deck gallery", Theme.Panel, false)).rectTransform;
-            DeckPopupFrame.Fit(sheet, new Vector2(.92f, .91f), true);
-            var t = Flat.Title(sheet, title, 42, TextAlignmentOptions.MidlineLeft);
-            Ui.Anchor(t.rectTransform, 0.035f, 0.895f, 0.965f, 0.975f);
+            var sheet = Slab(deckChooser, "Deck gallery");
+            sheet.anchorMin = sheet.anchorMax = sheet.pivot = new Vector2(.5f, .5f);
+            const float width = 1500, plate = 337, gap = 18;
+            sheet.sizeDelta = new Vector2(width, SlabHeight);
+            Head(sheet, title, 46, Pad, 34, width - 2 * Pad, 64, "Title");
+            Flat.Rule(sheet, 118, SlabWidth - 2 * Pad);
             System.Action close = () => { if (deckChooser != null) UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; };
             string selected = current != null && decks.Contains(current) ? current : decks.FirstOrDefault();
 
             var gridHolder = Ui.ScrollList(sheet, "Decks", out var scroll);
-            scroll.scrollSensitivity = Ui.ScrollSpeed;
-            Ui.Anchor((RectTransform)gridHolder.parent, 0.035f, 0.17f, 0.965f, 0.885f);
-            gridHolder.parent.GetComponent<Image>().color = Color.clear;
+            Put(scroll, Pad, 152, width - 2 * Pad + 24, SlabHeight - 152 - 134); // the bar stands in the margin
             UnityEngine.Object.DestroyImmediate(gridHolder.GetComponent<VerticalLayoutGroup>());
             var grid = gridHolder.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(TileWidth + 20, TileWidth * 1.4f + 70);
-            grid.spacing = new Vector2(18, 18);
-            Ui.CenterGrid(grid, (RectTransform)gridHolder.parent);
+            grid.cellSize = new Vector2(plate, 318);
+            grid.spacing = new Vector2(gap, gap);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 4;
 
-            var selectedWords = SecondaryPopupChrome.ReadingPane(sheet, "Selected deck", "", 24, Theme.Text,
-                TextAlignmentOptions.TopLeft, out var selectionViewport);
-            selectedWords.richText = false;
-            var selectionScroll = selectionViewport.GetComponent<ScrollRect>();
-            DeckPopupFrame.IndicateOverflow(selectionScroll);
-            Ui.Anchor(selectionViewport, 0.035f, 0.018f, 0.66f, 0.147f);
-            selectionViewport.gameObject.SetActive(go != null); // choosing for a seat happens at once
-            var bar = Ui.Rect(sheet, "Buttons");
-            Ui.Anchor(bar, 0.675f, 0.03f, 0.965f, 0.14f);
-            Ui.HRow(bar, 16, 0, TextAnchor.MiddleRight).childForceExpandHeight = false;
-            var back = Ui.Button(bar, "Back", () => close(), 20, "Deck chooser: back");
+            var back = Flat.Quiet(sheet, "Back", () => close(), "Deck chooser: back");
             deckChooserBack = back;
-            PopupSurface.Action(back, false);
-            Ui.Size(back, 150, 64);
+            Put(back, Pad, SlabHeight - 100, 150, 60);
             Button confirm = null;
             if (go != null)
             {
-                confirm = Ui.Button(bar, go, () => { if (selected == null) return; close(); chosen(selected); }, 24, "Deck chooser: " + go);
-                PopupSurface.Action(confirm, true);
-                Ui.Size(confirm, 240, 64);
+                confirm = Flat.Main(sheet, go, () => { if (selected == null) return; close(); chosen(selected); }, "Deck chooser: " + go);
+                confirm.GetComponentInChildren<TextMeshProUGUI>().fontSize = 32;
+                Put(confirm, width - Pad - 320, SlabHeight - 110, 320, 76);
             }
 
             void Fill()
@@ -608,22 +612,17 @@ namespace MTGFabric.UI
                 foreach (string d in decks)
                 {
                     string deck = d;
-                    var tile = DeckTile(gridHolder, d, d == selected, () =>
+                    var tile = DeckPlate(gridHolder, "Choose " + DeckLibrary.DisplayName(d), d, plate, 318, "", d == selected, () =>
                     {
-                        if (go == null) { close(); chosen(deck); return; } // a seat: chosen at once
-                        if (deck == selected) { close(); chosen(deck); return; } // a second click on your choice: go
+                        if (go == null || deck == selected) { close(); chosen(deck); return; } // a seat, or a second click: chosen at once
                         selected = deck;
                         Fill();
-                    }, "Choose " + DeckLibrary.DisplayName(d));
+                    });
+                    DeckNote(tile, d);
                     if (d == selected) selectedButton = tile.GetComponent<Button>();
                 }
                 if (restoreTile && selectedButton != null) es.SetSelectedGameObject(selectedButton.gameObject);
-                if (confirm != null) confirm.interactable = selected != null;
-                var picked = selected == null ? null : Model(selected);
-                selectedWords.text = picked == null ? "" : "Selected: " + picked.Name
-                    + (picked.Commanders.Count == 0 ? "" : "\n" + string.Join(" · ", picked.Commanders.Select(c => c.Name)));
-                selectionScroll.StopMovement();
-                selectionScroll.content.anchoredPosition = Vector2.zero;
+                if (confirm != null) Craft.SetUsable(confirm, selected != null);
             }
             Fill();
             if (decks.Count == 0)

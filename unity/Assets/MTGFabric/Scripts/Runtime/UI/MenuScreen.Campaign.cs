@@ -74,7 +74,8 @@ namespace MTGFabric.UI
                 scroll.GetComponent<Image>().color = Color.clear;
                 var column = list.GetComponent<VerticalLayoutGroup>();
                 column.spacing = 12;
-                column.padding = new RectOffset(0, 16, 0, 0);
+                bool scrolls = catalog.Checkpoints.Count * 124 - 12 > top - 152 - 24;
+                column.padding = new RectOffset(0, scrolls ? 20 : 0, 0, 0);
                 foreach (var checkpoint in catalog.Checkpoints
                              .OrderBy(c => c.Availability == Campaign.RunCheckpointAvailability.Resumable ? 0 : 1)
                              .ThenByDescending(c => c.LastWriteUtc ?? DateTime.MinValue))
@@ -139,22 +140,32 @@ namespace MTGFabric.UI
         {
             bool resumable = checkpoint.Availability == Campaign.RunCheckpointAvailability.Resumable;
             bool broken = checkpoint.Availability == Campaign.RunCheckpointAvailability.Unavailable;
-            var row = Ui.Panel(list, "Adventure " + checkpoint.Id, Flat.Field, false).rectTransform;
+            var row = Ui.Panel(list, "Adventure " + checkpoint.Id, new Color(1, 1, 1, .05f), false).rectTransform;
             Ui.Size(row, -1, 112);
             const float width = 600;
             string title = broken ? "Damaged save" : resumable ? $"Act {checkpoint.Act} · {CheckpointStage(checkpoint)}" : CheckpointStage(checkpoint);
             Head(row, title, 26, 24, 14, width, 36).color = resumable ? Flat.Ivory : Flat.Dim;
             string party = string.Join(", ", checkpoint.Party.Select(hero => hero.Name));
             string detail = broken ? CheckpointProblem(checkpoint.Problem)
-                : (party.Length > 0 ? party + " · " : "") + (checkpoint.Difficulty ?? "Original difficulty") + $" · {checkpoint.Floor} cleared";
+                : string.Join(" · ", new[] { party, checkpoint.Difficulty, checkpoint.Floor + " cleared" }.Where(x => !string.IsNullOrEmpty(x)));
             Say(row, detail, 20, Flat.Dim, 24, 50, width, 26);
             if (checkpoint.LastWriteUtc.HasValue)
-                Say(row, checkpoint.LastWriteUtc.Value.ToLocalTime().ToString("d MMMM, HH:mm"), 18, Theme.Hex("#8F968F"), 24, 76, width, 24);
+                Say(row, checkpoint.LastWriteUtc.Value.ToLocalTime().ToString("d MMMM, HH:mm"), 18, Theme.Hex("#A3A99F"), 24, 76, width, 24);
             var button = Flat.Quiet(row, resumable ? "Continue" : broken ? "Can't open" : "Finished", () =>
             {
                 if (resumable) CampaignHost?.Invoke(checkpoint);
             }, "Resume adventure " + checkpoint.Id);
             button.interactable = resumable;
+            if (!resumable)
+            {
+                // Nothing to press: only words, without the stone of a button.
+                button.image.color = Color.clear;
+                var words = button.GetComponentInChildren<TextMeshProUGUI>();
+                words.color = Flat.Dim;
+                words.fontStyle = FontStyles.Normal;
+                words.fontSize = 22;
+                words.alignment = TextAlignmentOptions.Right;
+            }
             var rt = (RectTransform)button.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, .5f);
             rt.anchoredPosition = new Vector2(-20, 0);

@@ -13,7 +13,7 @@ namespace MTGFabric.UI
     /// <summary>Setting up a game beside its gate: against the computer, against the boss, or a table with friends.</summary>
     public sealed partial class MenuScreen
     {
-        const float Half = 412, RightColumn = 500, BodyTop = 210, BodyHeight = 590;
+        const float Half = 412, RightColumn = 500, BodyTop = 210, BodyHeight = 590, HostTop = 352;
         RectTransform playPage, setupSlab, setupBody, joinBand, boardList;
         TextMeshProUGUI setupTitle, joinStatus;
         TMP_InputField inviteField;
@@ -67,7 +67,8 @@ namespace MTGFabric.UI
         /// <summary>The boss: your side on the left, how strong it starts on the right.</summary>
         void DrawBattle()
         {
-            Say(setupBody, "Allies", 24, Flat.Dim, Pad, 152, 200, 44);
+            Say(setupBody, "You", 24, Flat.Dim, Pad, 152, 120, 44);
+            Say(setupBody, "Allies", 24, Flat.Dim, Pad + Half - 186 - 116, 152, 100, 44, TextAlignmentOptions.MidlineRight);
             Tray(setupBody, "AI ally count", Pad + Half - 186, 152, 186, 44, new[] { "0", "1", "2" }, allyDecks.Count, i => { SetAllies(i); Redraw(); });
             Stack(allyDecks.Count + 1, Pad, BodyTop, BodyHeight, (i, y, h) =>
             {
@@ -107,7 +108,7 @@ namespace MTGFabric.UI
             int lines = detail.Split('\n').Length;
             float block = 40 + 6 + lines * 28, top = (h - block) / 2;
             Ui.Stretch(name.rectTransform, 28, h - top - 42, 16, top - 2);
-            var t = Ui.Text(b.transform, detail, 21, chosen ? Theme.Hex("#3A342A") : Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
+            var t = Ui.Text(b.transform, detail, 21, chosen ? Theme.Hex("#201C15") : Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
             t.raycastTarget = false;
             Ui.Stretch(t.rectTransform, 28, 0, 16, top + 46);
             return b;
@@ -129,34 +130,40 @@ namespace MTGFabric.UI
             DrawProfile();
         }));
 
-        /// <summary>Who sits there and with which deck: its commander's art and the names. Click it to change the deck.</summary>
-        void DeckSeat(string role, string file, float x, float y, float height, Action choose)
+        /// <summary>Who sits there and with which deck. Click it to change the deck.</summary>
+        void DeckSeat(string role, string file, float x, float y, float height, Action choose) =>
+            Put(DeckPlate(setupBody, "Seat " + role, file, Half, height, "Change deck", false, choose), x, y, Half, height);
+
+        /// <summary>A deck as a picture of its commander with the names under it (beside it when low). Ivory edge = the chosen one.</summary>
+        Image DeckPlate(Transform parent, string objectName, string file, float width, float height, string note, bool chosen, Action click)
         {
             var model = file == null ? null : Model(file);
             var commander = model?.Commanders.FirstOrDefault();
-            var frame = Ui.Panel(setupBody, "Seat " + role, Theme.Hex("#46524D"));
-            Put(frame, x, y, Half, height);
-            var seat = Ui.Clickable(frame.gameObject, choose);
-            var box = Ui.Stretch(Ui.Panel(frame.transform, "Body", Flat.Field, false).rectTransform, 1, 1, 1, 1);
+            var frame = Ui.Panel(parent, objectName, SeatHover.Rest);
+            frame.rectTransform.sizeDelta = new Vector2(width, height);
+            Ui.Clickable(frame.gameObject, click);
+            float edge = chosen ? 4 : 1;
+            var box = Ui.Stretch(Ui.Panel(frame.transform, "Body", Flat.Field, false).rectTransform, edge, edge, edge, edge);
             bool tall = height > 240; // art above the names, or beside them
             const float strip = 122;
             var window = Ui.Rect(box, "Window");
             window.gameObject.AddComponent<RectMask2D>();
-            if (tall) Ui.Stretch(window, 0, strip, 0, 0);
+            if (tall) Ui.Stretch(window, 0, strip - edge, 0, 0);
             else { Ui.Anchor(window, 0, 0, 0, 1); window.offsetMax = new Vector2(168, 0); }
             var art = CoverArt.Create(window, "Art", .7f);
             PlayerBanner.Art(art, commander?.Name);
-            var glow = Ui.GetOrAdd<SeatHover>(frame.gameObject);
-            glow.Art = art;
-            glow.Edge = frame;
+            var hover = Ui.GetOrAdd<SeatHover>(frame.gameObject);
+            hover.Art = art;
+            hover.Edge = frame;
+            hover.Chosen = chosen;
 
-            float left = tall ? 20 : 188, width = Half - left - 20, top = tall ? height - strip + 12 : (height - 92) / 2;
-            var name = Head(box, model?.Name ?? "Choose a deck", 25, left, top, width, 34, "Deck");
+            float left = (tall ? 20 : 188) - edge, words = width - left - 20, top = (tall ? height - strip + 12 : (height - 92) / 2) - edge;
+            var name = Head(box, model?.Name ?? "Choose a deck", 25, left, top, words, 34, "Deck");
             name.overflowMode = TextOverflowModes.Ellipsis;
-            var who = Say(box, commander?.Name ?? "", 20, Flat.Dim, left, top + 36, width, 26, name: "Commander");
+            var who = Say(box, commander?.Name ?? "", 20, Flat.Dim, left, top + 36, words, 26, name: "Commander");
             who.overflowMode = TextOverflowModes.Ellipsis;
-            var change = Say(box, "Change deck", 19, Flat.Jade, left, top + 62, width, 26, name: "Change");
-            glow.Change = change;
+            hover.Note = Say(box, note, 19, Flat.Jade, left, top + 62, words, 26, name: "Note");
+            return frame;
         }
 
         /// <summary>A seat answers the pointer: its art comes forward and its edge turns ivory.</summary>
@@ -164,8 +171,9 @@ namespace MTGFabric.UI
         {
             public RawImage Art;
             public Image Edge;
-            public TextMeshProUGUI Change;
-            static readonly Color Rest = Theme.Hex("#46524D");
+            public TextMeshProUGUI Note;
+            public bool Chosen, NoteAnswers = true;
+            public static readonly Color Rest = Theme.Hex("#46524D");
             bool over, focused;
             float shown;
             public void OnPointerEnter(PointerEventData e) => over = true;
@@ -175,10 +183,10 @@ namespace MTGFabric.UI
             void LateUpdate()
             {
                 shown = Mathf.MoveTowards(shown, over || focused ? 1 : 0, Anim.Dt * 8);
-                Edge.color = Color.Lerp(Rest, Flat.Ivory, shown);
+                Edge.color = Chosen ? Flat.Ivory : Color.Lerp(Rest, Flat.Ivory, shown);
                 Art.color = Color.Lerp(new Color(.86f, .86f, .86f), Color.white, shown);
                 if (!Anim.Reduced) Art.rectTransform.localScale = Vector3.one * (1 + .035f * shown);
-                Change.color = Color.Lerp(Flat.Jade, Flat.Ivory, shown);
+                if (NoteAnswers) Note.color = Color.Lerp(Flat.Jade, Flat.Ivory, shown);
             }
         }
 
@@ -187,29 +195,33 @@ namespace MTGFabric.UI
         void DrawHost()
         {
             // Four seats at most. Against the boss it takes one, so computers here are your allies.
-            Say(setupBody, "Friends", 24, Flat.Dim, Pad, 152, 110, 48);
+            Head(setupBody, "Open a table", 32, Pad, HostTop, 400, 48);
+            float row = HostTop + 66;
+            Say(setupBody, "Friends", 24, Flat.Dim, Pad, row, 110, 48);
             var friends = Enumerable.Range(1, mode.MaxOnlineFriends).Select(n => n.ToString()).ToList();
-            Tray(setupBody, "Online friend seats", Pad + 114, 152, friends.Count * 62 - 6, 48, friends, mode.OnlineFriendSeats - 1,
+            Tray(setupBody, "Online friend seats", Pad + 114, row, friends.Count * 62 - 6, 48, friends, mode.OnlineFriendSeats - 1,
                 i => { mode.SetOnlineFriendSeats(i + 1); Redraw(); });
             if (mode.MaxOnlineAi > 0)
             {
                 var ai = Enumerable.Range(0, mode.MaxOnlineAi + 1).Select(n => n.ToString()).ToList();
                 float width = ai.Count * 62 - 6;
-                Say(setupBody, overlord ? "Computer allies" : "Computers", 24, Flat.Dim, SlabWidth - Pad - width - 186, 152, 172, 48, TextAlignmentOptions.MidlineRight);
-                Tray(setupBody, "Online computer seats", SlabWidth - Pad - width, 152, width, 48, ai, mode.OnlineAiSeats,
+                Say(setupBody, overlord ? "Computer allies" : "Computers", 24, Flat.Dim, SlabWidth - Pad - width - 186, row, 172, 48, TextAlignmentOptions.MidlineRight);
+                Tray(setupBody, "Online computer seats", SlabWidth - Pad - width, row, width, 48, ai, mode.OnlineAiSeats,
                     i => { mode.SetOnlineAiSeats(i); Redraw(); });
             }
-            float top = 226;
+            float top = row + 104;
             if (overlord)
             {
-                Say(setupBody, "Boss", 24, Flat.Dim, Pad, 214, 110, 48);
+                Say(setupBody, "Boss", 24, Flat.Dim, Pad, row + 60, 110, 48);
                 var levels = GameSetup.OverlordDifficulties.Keys.ToList();
-                Tray(setupBody, "Overlord difficulty", Pad + 114, 214, 480, 48, levels, levels.IndexOf(difficulty),
+                Tray(setupBody, "Overlord difficulty", Pad + 114, row + 60, 480, 48, levels, levels.IndexOf(difficulty),
                     i => { difficulty = levels[i]; Redraw(); }, tips: levels.Select(TipDifficulty).ToList());
-                top = 280;
+                var emblems = GameSetup.OverlordDifficulties[difficulty].Select(e => e.Replace("Boss Emblem - ", "")).ToList();
+                Say(setupBody, emblems.Count == 0 ? "The boss starts with nothing extra" : "The boss starts with " + string.Join(", ", emblems), 20, Flat.Dim, Pad + 114, row + 112, SlabWidth - 2 * Pad - 114, 30, name: "Boss start");
+                top = row + 150;
             }
 
-            // The table as it will be: you, a dotted place for each friend, the computers.
+            // The table as it will be: you, an empty ring for each friend, the computers.
             int seats = 1 + mode.OnlineFriendSeats + mode.OnlineAiSeats;
             var profile = MyProfile.Load();
             for (int i = 0; i < seats; i++)
@@ -223,47 +235,35 @@ namespace MTGFabric.UI
                 else PlayerBanner.Portrait(place, CommanderOf(Pick(i - mode.OnlineFriendSeats)), ProfileLook.Steel, 108, new Vector2(0, -88));
                 Say(place, me ? "You" : friend ? "Friend" : overlord ? "Ally" : "Computer", 22, me ? Flat.Ivory : Flat.Dim, 0, 166, 208, 30, TextAlignmentOptions.Center);
             }
-            hostButton = Flat.Main(setupBody, "Open table", Host, "Host game");
-            hostButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 32;
-            Put(hostButton, SlabWidth / 2 - 160, 500, 320, 76);
+            hostButton = SlabMain(setupBody, "Open table", Host, "Host game");
             PaintJoin();
         }
 
+        /// <summary>The same carved ring as everyone's, empty and unlit.</summary>
         static void FriendPlace(RectTransform place)
         {
-            const int dots = 40;
-            for (int i = 0; i < dots; i++)
-            {
-                float a = 2 * Mathf.PI * i / dots;
-                PlayerBanner.Disc(place, "Dot", Theme.Hex("#8B958F"), 4, new Vector2(Mathf.Sin(a) * 58, Mathf.Cos(a) * 58 - 88));
-            }
-            foreach (var arm in new[] { new Vector2(38, 4), new Vector2(4, 38) })
-            {
-                var line = Ui.Panel(place, "Plus", Theme.Hex("#8B958F"), false).rectTransform;
-                line.anchorMin = line.anchorMax = new Vector2(.5f, 1);
-                line.anchoredPosition = new Vector2(0, -88);
-                line.sizeDelta = arm;
-            }
+            PlayerBanner.Portrait(place, null, ProfileLook.Steel, 108, new Vector2(0, -88));
+            place.gameObject.AddComponent<CanvasGroup>().alpha = .6f;
         }
 
         /// <summary>Joining stays put while the choices above it are redrawn, so a half-typed link is never lost.</summary>
         void BuildJoinBand()
         {
             joinBand = Ui.Rect(setupSlab, "Join a friend");
-            Put(joinBand, 0, 596, SlabWidth, 230);
-            Flat.Rule(joinBand, 20, SlabWidth - 2 * Pad);
-            Head(joinBand, "Join a friend", 32, Pad, 52, 400, 48);
+            Put(joinBand, 0, 146, SlabWidth, HostTop - 146);
+            Head(joinBand, "Join a friend", 32, Pad, 0, 400, 48);
             inviteField = Input(joinBand, "Paste an invite link", false);
             inviteField.name = "Invite link";
             inviteField.textComponent.fontSize = ((TextMeshProUGUI)inviteField.placeholder).fontSize = 22;
-            Put(inviteField, Pad, 116, 660, 60);
+            Put(inviteField, Pad, 62, 660, 60);
             joinButton = Flat.Quiet(joinBand, "Join", Join, "Join game");
-            Put(joinButton, Pad + 676, 116, SlabWidth - 2 * Pad - 676, 60);
-            joinStatus = Say(joinBand, "", 20, Flat.Problem, Pad, 184, SlabWidth - 2 * Pad, 30, name: "Status");
+            Put(joinButton, Pad + 676, 62, SlabWidth - 2 * Pad - 676, 60);
+            joinStatus = Say(joinBand, "", 20, Flat.Problem, Pad, 128, SlabWidth - 2 * Pad, 30, name: "Status");
             inviteField.onValueChanged.AddListener(_ => { joinStatus.text = ""; PaintJoin(); });
             var help = Flat.Quiet(joinBand, "How to connect", () => OnlineHelp.Show(canvasRoot), "How to connect");
             help.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
-            Put(help, SlabWidth - Pad - 220, 840 - 596, 220, 60);
+            Put(help, SlabWidth - Pad - 220, 0, 220, 48);
+            Flat.Rule(joinBand, 178, SlabWidth - 2 * Pad);
         }
 
         /// <summary>The one main button is Open table, until there is a link to join with.</summary>

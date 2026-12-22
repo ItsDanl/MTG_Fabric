@@ -6757,9 +6757,9 @@ namespace MTGFabric.UI
             if (UseCommanderResultCaptions(session.Hello?.gameType, Continue != null, CommanderSeats, over))
             {
                 var captions = CommanderResultCaptions(over);
-                line = string.Join("  ·  ", new[] { captions.winner, captions.turns }.Where(x => !string.IsNullOrEmpty(x)));
+                line = string.Join("  ·  ", new[] { over.seats.Count == 0 ? captions.winner : "", captions.turns }.Where(x => !string.IsNullOrEmpty(x)));
             }
-            else if (Continue == null) line = (over.draw ? "" : Short(over.winner) + " won ") + "after " + over.turns + " turns";
+            else if (Continue == null) line = (over.draw || over.seats.Count > 0 ? "After " : Short(over.winner) + " won after ") + over.turns + " turns";
             string Face(string seat)
             {
                 var player = session.State?.players.FirstOrDefault(x => x.name == seat);

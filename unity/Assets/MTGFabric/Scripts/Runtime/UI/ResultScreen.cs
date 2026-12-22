@@ -68,7 +68,7 @@ namespace MTGFabric.UI
                 bool alive = !draw && !s.lost;
                 var row = Ui.Rect(standings, "Standing");
                 Flat.Across(row.gameObject.AddComponent<CanvasGroup>(), i * rowHeight, rowHeight);
-                if (s.lost) row.GetComponent<CanvasGroup>().alpha = .62f;
+                if (s.lost) row.GetComponent<CanvasGroup>().alpha = .8f;
                 float face = rowHeight - 26;
                 var holder = Ui.Rect(row, "Face");
                 holder.anchorMin = holder.anchorMax = holder.pivot = new Vector2(0, .5f);

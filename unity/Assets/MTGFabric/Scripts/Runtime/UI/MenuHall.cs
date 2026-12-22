@@ -198,6 +198,24 @@ namespace MTGFabric.UI
             veil.color = new Color(.03f, .04f, .036f, veiled);
         }
 
+        readonly List<RectTransform> centred = new List<RectTransform>();
+        float middle;
+        /// <summary>Keeps something in line with the middle gate, whatever the screen's shape.</summary>
+        public void KeepUnderMiddle(RectTransform thing)
+        {
+            centred.RemoveAll(t => t == null);
+            centred.Add(thing);
+            Centre(thing);
+        }
+
+        void Centre(RectTransform thing)
+        {
+            if (thing == null || size.x < 1) return;
+            var at = thing.position;
+            at.x = transform.TransformPoint(middle, 0, 0).x;
+            thing.position = at;
+        }
+
         void Arrange()
         {
             bool nowWide = size.x / size.y > 2.05f;
@@ -219,6 +237,8 @@ namespace MTGFabric.UI
             float spare = Mathf.Max(0, picture.x - size.x); // a squarer screen loses more on the left, behind the rail
             float left = picture.x > size.x ? -size.x / 2 - spare * .7f : -picture.x / 2;
             far.anchoredPosition = new Vector2(left + picture.x * far.pivot.x, picture.y * (far.pivot.y - .5f));
+            middle = left + picture.x * places[PlayKind.Overlord].Middle;
+            foreach (var thing in centred) Centre(thing);
             foreach (var gate in Gates)
             {
                 var p = places[gate];
