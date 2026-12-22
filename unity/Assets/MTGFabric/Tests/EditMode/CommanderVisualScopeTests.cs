@@ -314,10 +314,10 @@ namespace MTGFabric.Tests
         }
 
         [TestCase(0, 2)]
-        [TestCase(1, 231)]
-        [TestCase(7, 214)]
-        [TestCase(8, 108)]
-        [TestCase(9, 3)]
+        [TestCase(1, 241)]
+        [TestCase(7, 204)]
+        [TestCase(8, 98)]
+        [TestCase(9, 2)]
         [TestCase(10, 2)]
         [TestCase(24, 2)]
         public void HandAlignmentSpendsOnlySpareSpaceAndResets(int count, int expectedRight)

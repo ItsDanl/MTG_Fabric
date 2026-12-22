@@ -258,6 +258,19 @@ namespace MTGFabric.UI
                 // The head lands on the target itself (just inside its edge), so it is never ambiguous which card is meant.
                 if (radius > 1 && (b - a).magnitude > radius + 40) b -= (b - a).normalized * (radius * 0.45f);
             }
+            if (flow && useOrreryTracers && !dashed && rail == null)
+            {
+                // The same living line an attack has, in this colour: its light runs to what is chosen.
+                ribbons.TryGetValue(key, out var old);
+                var stream = Ribbon(old.line, layer, a, b, color, 62, 62, 0, false);
+                stream.Plain = true;
+                Vector2 bow = (a + b) / 2 + Perp(b - a) * bend;
+                stream.Curve(Vector2.Lerp(a, bow, 2 / 3f), Vector2.Lerp(b, bow, 2 / 3f));
+                stream.material = FxQuad.MaterialFor(FxShape.Stream);
+                stream.Born = pendingBorn;
+                ribbons[key] = (stream, stream);
+                return;
+            }
             // The tracer has a narrow dark underlay for separation; legacy modes keep their existing glow.
             ribbons.TryGetValue(key, out var previous);
             var glow = Ribbon(previous.glow, layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), rail ? 4 : 18, rail ? 6 : 46, bend, false);

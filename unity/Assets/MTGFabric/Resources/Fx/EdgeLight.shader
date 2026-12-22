@@ -1,12 +1,13 @@
 // Light round the edge of a card, a button or a portrait: a thin hot line, a tight bloom and a long uneven falloff that
 // follow its real shape. No stretched picture, so nothing smears or bands. Premultiplied, and it covers a little, so it
 // also reads on pale stone. uv0 = position from the centre (xy) and half size of the lit shape (zw), in canvas units;
-// uv1 = corner radius (below 0: a 45 degree cut), reach, line width, movement (0: still; below 0: no light, only a
+// _Look = corner radius (below 0: a 45 degree cut), reach, line width, movement (0: still; below 0: no light, only a
 // smooth line on the edge). See EdgeLight.cs.
 Shader "MTGFabric/UI/EdgeLight"
 {
     Properties {
         [PerRendererData] _MainTex ("Unused", 2D) = "white" {}
+        _Look ("Look", Vector) = (0,0,0,0)
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
         _StencilOp ("Stencil Operation", Float) = 0
@@ -29,17 +30,16 @@ Shader "MTGFabric/UI/EdgeLight"
             #include "UnityCG.cginc"
             #include "UnityUI.cginc"
 
-            struct Input { float4 vertex : POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; float4 look : TEXCOORD1; };
-            struct Output { float4 position : SV_POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; float4 look : TEXCOORD1; float2 world : TEXCOORD2; };
+            struct Input { float4 vertex : POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; };
+            struct Output { float4 position : SV_POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; float2 world : TEXCOORD1; };
             float _FxNow;
-            float4 _ClipRect;
+            float4 _ClipRect, _Look;
 
             Output vert(Input v) {
                 Output o;
                 o.position = UnityObjectToClipPos(v.vertex);
                 o.color = v.color;
                 o.uv = v.uv;
-                o.look = v.look;
                 o.world = v.vertex.xy;
                 return o;
             }
@@ -52,17 +52,17 @@ Shader "MTGFabric/UI/EdgeLight"
             }
 
             float shape(float2 p, float2 h, float r) {
-                if (r < 0) { float2 a = abs(p) - h; return max(max(a.x, a.y), (a.x + a.y - r) * 0.70711); }
+                if (r < 0) { float2 a = abs(p) - h; return max(max(a.x, a.y), (a.x + a.y + h.y * 0.36) * 0.70711); }
                 float2 a = abs(p) - h + r;
                 return length(max(a, 0)) + min(max(a.x, a.y), 0) - r;
             }
 
             float4 frag(Output i) : SV_Target {
                 float2 p = i.uv.xy, h = i.uv.zw;
-                float reach = i.look.y, t = _FxNow * i.look.w;
-                float d = shape(p, h, i.look.x), px = max(length(float2(ddx(p.x), ddy(p.x))), 0.0001), away = max(d, 0);
-                if (i.look.w < 0) {
-                    float rim = saturate((i.look.z * 0.5 - abs(d)) / px + 0.5) * i.color.a;
+                float reach = _Look.y, t = _FxNow;
+                float d = shape(p, h, min(_Look.x, min(h.x, h.y))), px = max(length(float2(ddx(p.x), ddy(p.x))), 0.0001), away = max(d, 0);
+                if (_Look.w < 0) {
+                    float rim = saturate((_Look.z * 0.5 - abs(d)) / px + 0.5) * i.color.a;
                     #ifdef UNITY_UI_CLIP_RECT
                     rim *= UnityGet2DClipping(i.world, _ClipRect);
                     #endif
@@ -70,7 +70,7 @@ Shader "MTGFabric/UI/EdgeLight"
                 }
                 float drift = noise(p * 0.028 + float2(t * 0.35, -t * 0.22));                      // slow patches of brighter light
                 float lick = noise(p * 0.085 - normalize(p + 0.001) * t * 0.9 + 40);               // finer, moving outward
-                float width = i.look.z;
+                float width = _Look.z;
                 float line_ = saturate((width - abs(d - width * 0.5) + 0.35 * width) / max(width * 0.7, px));
                 float bloom = exp(-away / (reach * 0.13)) * 0.62;
                 float air = exp(-away / (reach * (0.20 + 0.24 * lick))) * (0.16 + 0.42 * drift);

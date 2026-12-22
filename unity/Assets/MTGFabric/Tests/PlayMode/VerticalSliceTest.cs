@@ -173,7 +173,7 @@ namespace MTGFabric.Tests
             // The sacrificed Elder is in the graveyard: open it from the player bar, then close it.
             var elder = Me.graveyard.FirstOrDefault(c => c.name == "Sakura-Tribe Elder");
             Assert.IsNotNull(elder, "Sakura-Tribe Elder should be in the graveyard");
-            GameObject.Find("Graveyard " + Me.id).GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("Hand/Piles/Graveyard").GetComponentInChildren<CardWidget>().OnPointerClick(new UnityEngine.EventSystems.PointerEventData(null));
             yield return null;
             Assert.IsNotNull(FindCardWidget("Card Picker", elder.id), "graveyard popup shows the Elder");
             yield return Screenshot("08-graveyard");
