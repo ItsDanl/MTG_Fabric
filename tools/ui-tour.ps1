@@ -60,20 +60,23 @@ try {
     New-Item -ItemType Directory -Force $raw, $shots, $changed | Out-Null
 
     # The tour's own profile starts clean each time: no real decks, saves, names or settings. Card art and card facts
-    # are copied from the real cache (never the other way), so nothing is downloaded again.
+    # are copied from the real cache (never the other way). The game downloads what is missing, as it does for a player.
+    # Pictures saved before 26 November 2026 stay out: until then a wrong collector number could save another card's picture.
+    $artFrom = [datetime]'2026-11-26'
+    Get-ChildItem "$tourProfile\CardImages" -File -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt $artFrom | Remove-Item
     foreach ($folder in 'Decks', 'Campaign', 'Games', 'Logs') {
         if (Test-Path "$tourProfile\$folder") { Remove-Item -LiteralPath "$tourProfile\$folder" -Recurse -Force }
     }
     foreach ($folder in 'CardImages', 'CardData', 'CardIndex') {
         if (Test-Path "$real\$folder") {
-            & robocopy "$real\$folder" "$tourProfile\$folder" /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+            $age = if ($folder -eq 'CardImages') { "/MAXAGE:$($artFrom.ToString('yyyyMMdd'))" }
+            & robocopy "$real\$folder" "$tourProfile\$folder" $age /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
             if ($LASTEXITCODE -ge 8) { throw "Could not copy $folder to the tour's profile." }
         }
     }
 
     $env:MTGFABRIC_UI_TOUR = '1'
     $env:MTGFABRIC_SCREENSHOTS = $raw
-    $env:MTGFABRIC_QA_CACHE_ONLY_ART = '1'
     # Unity reads the filter as regular expressions. Menu screens are named one by one, so -Only and -Size skip the rest.
     $tests = @($screens | Where-Object { !$_.Steps } | ForEach-Object { 'MTGFabric.Tests.' + $_.Test.Split('(')[0] } | Select-Object -Unique)
     $menus = @($screens | Where-Object { $_.Steps } | ForEach-Object { $_.Name })
@@ -91,7 +94,7 @@ try {
     } finally {
         [IO.File]::WriteAllBytes($project, $projectBytes)
         [IO.File]::WriteAllBytes($audio, $audioBytes)
-        $env:MTGFABRIC_UI_TOUR = $env:MTGFABRIC_SCREENSHOTS = $env:MTGFABRIC_QA_CACHE_ONLY_ART = $null
+        $env:MTGFABRIC_UI_TOUR = $env:MTGFABRIC_SCREENSHOTS = $null
     }
 
     $cases = @{}

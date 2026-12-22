@@ -25,7 +25,7 @@ namespace MTGFabric.Tests
         static IEnumerable<string> PageNames => UiTour.Menus.Keys;
         MenuStage stage;
 
-        [UnityTest, Explicit, Timeout(90000)]
+        [UnityTest, Explicit, Timeout(180000)]
         public IEnumerator Menu([Values(1920, 1280)] int width, [ValueSource(nameof(PageNames))] string page)
         {
 #if UNITY_EDITOR
@@ -320,20 +320,22 @@ namespace MTGFabric.Tests
         public static IEnumerator Settle()
         {
             if (!On) yield break;
+            // Pictures first: the first run after a cache was emptied downloads them.
+            for (float end = Time.realtimeSinceStartup + 60; MTGFabric.Cards.CardImages.Loading && Time.realtimeSinceStartup < end;) yield return null;
             byte[] before = null;
             int same = 0; // a count or a card can still change after one quiet moment: ask for three in a row
-            for (float end = Time.realtimeSinceStartup + 10; Time.realtimeSinceStartup < end;)
+            for (float end = Time.realtimeSinceStartup + 20; Time.realtimeSinceStartup < end;)
             {
                 yield return new WaitForEndOfFrame();
                 var tex = ScreenCapture.CaptureScreenshotAsTexture();
                 byte[] now = tex.GetRawTextureData();
                 UnityEngine.Object.Destroy(tex);
-                if (before != null && now.SequenceEqual(before)) { if (++same == 3) yield break; }
+                if (before != null && now.SequenceEqual(before) && !MTGFabric.Cards.CardImages.Loading) { if (++same == 3) yield break; }
                 else same = 0;
                 before = now;
                 yield return new WaitForSecondsRealtime(0.4f);
             }
-            Debug.Log("[tour] the screen was still changing after 10 seconds");
+            Debug.Log("[tour] the screen was still changing after 20 seconds" + (MTGFabric.Cards.CardImages.Loading ? ", card pictures still loading" : ""));
         }
 
         /// <summary>Call at the end of a frame.</summary>

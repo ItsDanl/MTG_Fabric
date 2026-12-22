@@ -64,7 +64,9 @@ prepared board from `content/devtests` or recorded messages, as `PromptLook` in 
 ## How it stays reliable
 
 - It uses its own Unity product name for the run, so it has its own settings, decks and saves. The real ones are not
-  touched; card art is copied from the real cache. The script puts the project settings back afterwards.
+  touched; card art is copied from the real cache, and what is missing is downloaded from Scryfall as in the game. Each
+  picture waits for its card art. Only `menu-decks-no-art` shows missing art on purpose. The script puts the project
+  settings back afterwards.
 - Reduced motion is on and the PC's mouse is ignored. Each picture waits until the screen stops changing, and the table
   waits on your turn, because AI turns involve chance. Differences too small to see are ignored.
 - Every menu screen starts again from the start screen, so one broken page does not hide the others.

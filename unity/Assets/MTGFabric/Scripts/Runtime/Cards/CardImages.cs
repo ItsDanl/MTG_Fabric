@@ -17,6 +17,10 @@ namespace MTGFabric.Cards
         const string UserAgent = "MTGFabric/0.1 (free fan project)";
 
         static CardImages instance;
+
+        /// <summary>A picture asked for by something on screen is still on its way (not the ones fetched ahead of time).</summary>
+        public static bool Loading => instance != null && instance.waiting.Count > instance.ahead.Count;
+
         readonly Dictionary<string, Texture2D> memory = new Dictionary<string, Texture2D>();
         readonly Dictionary<string, List<Action<Texture2D>>> waiting = new Dictionary<string, List<Action<Texture2D>>>();
         // Two lines: cards on screen now (first), and cards fetched ahead of time (a deck at the start of a game).

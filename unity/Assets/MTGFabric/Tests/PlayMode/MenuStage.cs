@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using MTGFabric.App;
+using MTGFabric.Cards;
 using MTGFabric.Engine;
 using MTGFabric.Game;
 using MTGFabric.UI;
@@ -31,6 +32,7 @@ namespace MTGFabric.Tests
         static string RejoinFile => Path.Combine(Application.persistentDataPath, "rejoin.json");
         TcpListener listener;
         TcpClient client;
+        Action giveArtBack;
 
         static object Field(string name) => (typeof(FabricApp).GetField(name, Hidden) ?? throw new MissingFieldException(nameof(FabricApp), name)).GetValue(App);
         static void SetField(string name, object value) =>
@@ -46,6 +48,7 @@ namespace MTGFabric.Tests
             switch (scene)
             {
                 case "escape menu": Call("OpenAppMenu"); break;
+                case "no card art": HideCardArt(); break;
                 case "waiting": yield return Join(); break;
                 case "lobby": yield return Join(Hello, Lobby(you: 2, full: false)); break;
                 case "lobby full": yield return Join(Hello, Lobby(you: 2, full: true)); break;
@@ -84,6 +87,26 @@ namespace MTGFabric.Tests
             }
         }
 
+        /// <summary>As on a new PC without internet: no picture in memory or on disk, and none can be downloaded.</summary>
+        void HideCardArt()
+        {
+            var images = CardImages.Instance;
+            FieldInfo Of(string name) => typeof(CardImages).GetField(name, Hidden) ?? throw new MissingFieldException(nameof(CardImages), name);
+            FieldInfo folder = Of("folder"), policy = Of("fetchPolicy");
+            object oldFolder = folder.GetValue(images), oldPolicy = policy.GetValue(images);
+            var memory = (Dictionary<string, Texture2D>)Of("memory").GetValue(images);
+            var pictures = new Dictionary<string, Texture2D>(memory);
+            memory.Clear();
+            folder.SetValue(images, Path.Combine(Application.persistentDataPath, "NoCardImages")); // never made
+            policy.SetValue(images, new CardImagesFetchPolicy(true, "1"));
+            giveArtBack = () =>
+            {
+                folder.SetValue(images, oldFolder);
+                policy.SetValue(images, oldPolicy);
+                foreach (var p in pictures) memory[p.Key] = p.Value;
+            };
+        }
+
         /// <summary>The app joins a pretend host, which then says these lines.</summary>
         IEnumerator Join(params string[] lines)
         {
@@ -109,9 +132,11 @@ namespace MTGFabric.Tests
             string Seat(int n, string state, string name, string more) =>
                 $"{{\"seat\":{n},\"state\":\"{state}\",\"connected\":true,\"name\":\"{name}\"{more}}}";
             const string Omnath = ",\"ready\":true,\"deckState\":\"ok\",\"deckName\":\"Green Omnath\",\"commander\":\"Omnath, Locus of Mana\"";
+            // The deck the app itself brings: a clean profile's first one. The strip under the seats shows the same.
+            const string Mine = ",\"ready\":true,\"deckState\":\"ok\",\"deckName\":\"Eldrazi Kozilek\",\"commander\":\"Kozilek, the Great Distortion\"";
             return $"{{\"type\":\"lobby\",\"mode\":\"Commander\",\"you\":{you},\"host\":1,\"canStart\":{(full ? "true" : "false")},\"seats\":[" + string.Join(",",
                 Seat(1, "player", "Ana", Omnath),
-                Seat(2, "player", "Dan", full ? Omnath : ",\"deckState\":\"checking\""),
+                Seat(2, "player", "Dan", full ? Mine : ",\"deckState\":\"checking\""),
                 Seat(3, "ai", "Computer 3", ",\"ai\":true,\"ready\":true,\"deckState\":\"ok\",\"deckName\":\"Eldrazi Kozilek\",\"commander\":\"Kozilek, Butcher of Truth\""),
                 full ? Seat(4, "player", "A friend with a very long name", Omnath) : Seat(4, "open", "", "")) + "]}";
         }
@@ -140,6 +165,7 @@ namespace MTGFabric.Tests
         /// <summary>Closes what outlives a page: popups on their own layer, the pretend host, the saved seat.</summary>
         public void Dispose()
         {
+            giveArtBack?.Invoke();
             (Field("escMenu") as EscapeMenu)?.Close();
             var invite = Field("inviteCard") as InviteCard;
             if (invite?.Visible == true) invite.Close();
