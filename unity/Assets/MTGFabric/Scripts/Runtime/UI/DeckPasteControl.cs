@@ -20,7 +20,6 @@ namespace MTGFabric.UI
             Ui.Size(Ui.Rect(row, "Header space"), 0, -1, 1, 0);
             var paste = Ui.Button(row, DeckPasteDraft.ButtonLabel(null), null, 18, "Paste from Clipboard");
             PopupSurface.Action(paste, false);
-            paste.image.color = Theme.Hex("#263746");
             Ui.Size(paste, 228, -1, 0);
             Tooltip.Attach(paste.GetComponent<Image>(), "Paste plain-text card lines. Existing lines stay in the field.");
 
@@ -34,7 +33,7 @@ namespace MTGFabric.UI
             var ink = input.GetComponent<Image>();
             ink.sprite = null;
             ink.type = Image.Type.Simple;
-            ink.color = Theme.Hex("#101A24");
+            ink.color = Theme.Hex("#16211D");
             Ui.Stretch(input.textViewport, 20, 14, 20, 14);
             input.textComponent.fontSize = 23;
             input.textComponent.lineSpacing = 6;

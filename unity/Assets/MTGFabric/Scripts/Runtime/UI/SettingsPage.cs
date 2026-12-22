@@ -367,7 +367,7 @@ namespace MTGFabric.UI
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.overflowMode = TextOverflowModes.Ellipsis;
             int mine = Sfx.CustomCount(id), stock = Sfx.BuiltInCount(id);
-            string source = mine > 0 ? $"<color=#6FDCA8>Yours · {mine}</color>" : stock > 0 ? "Built-in" : "<color=#6B7280>None</color>";
+            string source = mine > 0 ? $"<color=#6FDCA8>Yours · {mine}</color>" : stock > 0 ? "Built-in" : "<color=#949B91>None</color>";
             var src = Ui.Text(row.transform, source, 15, Theme.TextDim, TextAlignmentOptions.MidlineRight);
             src.raycastTarget = false;
             Ui.Anchor(src.rectTransform, 0.6f, 0, 0.86f, 1);

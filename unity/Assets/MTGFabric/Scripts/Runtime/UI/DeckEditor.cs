@@ -50,10 +50,7 @@ namespace MTGFabric.UI
             new Dictionary<Button, (string, string)>();
         readonly RectTransform[] filterRows = new RectTransform[4];
         readonly List<RectTransform>[] tailFamilies = { new List<RectTransform>(), new List<RectTransform>() };
-        Image[] fileTools;
         TextMeshProUGUI[] barLabels;
-        Color[] fileToolColours;
-        Color compactSearchFace, compactSearchLabel;
         Outline emptySearchKeyline;
         bool expandedFilterLayout;
         bool searchHasResults;
@@ -235,8 +232,6 @@ namespace MTGFabric.UI
             saveButton = Ui.Button(footer, "Save", () => { if (!EditorModalOpen) Save(); }, 18);
             PopupSurface.Action(saveButton, true);
             Ui.Size(saveButton, 180, 44);
-            fileTools = new[] { personalEntry, import, export, validate }.Select(b => b.GetComponent<Image>()).ToArray();
-            fileToolColours = fileTools.Select(f => f.color).ToArray();
             barLabels = new[] { editorBack, personalEntry, import, export, validate, saveButton }
                 .Select(b => b.GetComponentInChildren<TextMeshProUGUI>()).ToArray();
 
@@ -246,13 +241,13 @@ namespace MTGFabric.UI
             AddDeckVerticalThumb(scroll);
             Ui.Stretch((RectTransform)list.parent, 6, 6, 6, 60);
             BuildViews(left);
-            emptyDeckGuide = Ui.Round(Ui.Panel(left, "Empty deck guide", Theme.Hex("#142027"), false)).rectTransform;
+            emptyDeckGuide = Ui.Round(Ui.Panel(left, "Empty deck guide", Theme.Panel, false)).rectTransform;
             Ui.Anchor(emptyDeckGuide, .10f, .55f, .90f, .55f);
             emptyDeckGuide.offsetMin = new Vector2(0, -178);
             emptyDeckGuide.offsetMax = new Vector2(0, 178);
             Ui.VCol(emptyDeckGuide, 7, 17);
             CommanderUiMaterial.Apply(emptyDeckGuide.GetComponent<Image>(), inset: 9);
-            var rule = Ui.Panel(emptyDeckGuide, "Felt inset stitching", Theme.Hex("#3C555B"), false);
+            var rule = Ui.Panel(emptyDeckGuide, "Felt inset stitching", Theme.GoldDeep, false);
             rule.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             Ui.Anchor(rule.rectTransform, .04f, 1, .96f, 1);
             rule.rectTransform.offsetMin = new Vector2(0, -2);
@@ -262,22 +257,22 @@ namespace MTGFabric.UI
             foreach (int i in new[] { -1, 1, 0 })
             {
                 // Recessed setup silhouettes, not cards already in the deck.
-                var plate = Ui.Round(Ui.Panel(cradle, "Empty card outline", Theme.Hex("#597772"), false)).rectTransform;
+                var plate = Ui.Round(Ui.Panel(cradle, "Empty card outline", Theme.Hex("#4E5551"), false)).rectTransform;
                 Ui.Anchor(plate, .5f, .5f, .5f, .5f);
                 plate.anchoredPosition = new Vector2(i * 69, -Mathf.Abs(i) * 2);
                 plate.sizeDelta = new Vector2(92, 129);
                 plate.localRotation = Quaternion.Euler(0, 0, -i * 12);
-                var inset = Ui.Round(Ui.Panel(plate, "Felt recess", Theme.Hex("#1D3035"), false));
+                var inset = Ui.Round(Ui.Panel(plate, "Felt recess", Theme.Hex("#151A18"), false));
                 Ui.Stretch(inset.rectTransform, 2, 2, 2, 2);
                 CommanderUiMaterial.Apply(inset);
                 if (i == 0)
                 {
-                    plate.GetComponent<Image>().color = Theme.Hex("#A69068");
-                    var engraving = Ui.Round(Ui.Panel(inset.transform, "Empty deck seal", Theme.Hex("#648986"), false));
+                    plate.GetComponent<Image>().color = Theme.GoldDeep;
+                    var engraving = Ui.Round(Ui.Panel(inset.transform, "Empty deck seal", Theme.GoldDeep, false));
                     Ui.Anchor(engraving.rectTransform, .5f, .5f, .5f, .5f);
                     engraving.rectTransform.sizeDelta = new Vector2(54, 54);
                     engraving.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
-                    var field = Ui.Round(Ui.Panel(engraving.transform, "Engraved field", Theme.Hex("#253640"), false));
+                    var field = Ui.Round(Ui.Panel(engraving.transform, "Engraved field", Theme.Hex("#2B3B36"), false));
                     Ui.Stretch(field.rectTransform, 2, 2, 2, 2);
                     var suit = Ui.Text(field.transform, Icons.Game(Icons.Cards), 26,
                         Theme.Hex("#BDAE8F"), TextAlignmentOptions.Center, "Deck emblem");
@@ -304,7 +299,6 @@ namespace MTGFabric.UI
                     OpenImport();
             }, 18);
             PopupSurface.Action(importList, false);
-            importList.GetComponent<Image>().color = Theme.Hex("#1F343D");
             Ui.Size(importList, 174, 41);
             emptyDeckGuide.gameObject.SetActive(false);
             list.parent.GetComponent<Image>().color = Color.clear;
@@ -351,14 +345,12 @@ namespace MTGFabric.UI
             searchInput.onValueChanged.AddListener(_ => { PaintSearchEmptyHint(); SearchSoon(); });
             var go = searchButton = Ui.Button(bar, Icons.Game(Icons.Target) + " Search", Search, 16, "Search cards");
             PopupSurface.Action(go, false);
-            compactSearchFace = go.GetComponent<Image>().color;
-            compactSearchLabel = go.GetComponentInChildren<TextMeshProUGUI>().color;
             emptySearchKeyline = searchInput.GetComponent<Image>().gameObject.AddComponent<Outline>();
             emptySearchKeyline.effectColor = Theme.Hex("#8CB4BD");
             emptySearchKeyline.effectDistance = new Vector2(1.2f,-1.2f);
             emptySearchKeyline.enabled = false;
             Ui.Size(go, 108, 36);
-            emptyFilterTray = Ui.Round(Ui.Panel(right, "Empty Search filter tray", Theme.Hex("#111E28"), false)).rectTransform;
+            emptyFilterTray = Ui.Round(Ui.Panel(right, "Empty Search filter tray", Theme.Hex("#182520"), false)).rectTransform;
             Ui.Anchor(emptyFilterTray, 0, 1, 1, 1);
             emptyFilterTray.offsetMin = new Vector2(8, -322);
             emptyFilterTray.offsetMax = new Vector2(-8, -129);
@@ -806,8 +798,7 @@ namespace MTGFabric.UI
             }
             if (saveButton != null)
             {
-                saveButton.GetComponent<Image>().color = empty ? Theme.PanelActive : Theme.Accent;
-                saveButton.GetComponentInChildren<TextMeshProUGUI>().color = empty ? Theme.Text : Theme.OnGold;
+                PopupSurface.Action(saveButton, !empty);
             }
             RefreshStats();
         }
@@ -1000,13 +991,8 @@ namespace MTGFabric.UI
             searchTitle.rectTransform.offsetMax = new Vector2(-12, -6);
             searchBar.offsetMin = new Vector2(empty ? 14 : 10, empty ? -116 : -78);
             searchBar.offsetMax = new Vector2(empty ? -14 : -10, empty ? -57 : -36);
-            var searchLabel=searchButton.GetComponentInChildren<TextMeshProUGUI>();
-            searchButton.GetComponent<Image>().color = empty ? Theme.Hex("#344C55") : compactSearchFace;
-            searchLabel.color = empty ? Theme.Hex("#E6EEF0") : compactSearchLabel;
             emptySearchKeyline.enabled = empty;
             PaintAdvancedFilters();
-            for (int i = 0; i < fileTools.Length; i++)
-                fileTools[i].color = empty ? Theme.Hex("#192831") : fileToolColours[i];
         }
 
         void ToggleAdvancedFilters()
@@ -1097,7 +1083,7 @@ namespace MTGFabric.UI
             var names = deck.Commanders.Concat(deck.Main).SelectMany(e => Enumerable.Repeat(e.Name, e.Count));
             var st = DeckStats.Of(names, CardData.Instance.Cached);
 
-            StatsHead("DECK STATS" + (st.unknown > 0 ? "  <color=#6B7280>" + st.unknown + " cards loading</color>" : ""));
+            StatsHead("DECK STATS" + (st.unknown > 0 ? "  <color=#949B91>" + st.unknown + " cards loading</color>" : ""));
             var summary = Ui.Text(statsContent, $"<color=#8A93A6>Average mana value</color>  {st.averageMv:0.00}\n"
                 + $"<color=#8A93A6>Lands</color>  {st.lands}     <color=#8A93A6>Spells</color>  {st.spells}", 16, Theme.Text);
             summary.lineSpacing = 6;
@@ -1284,7 +1270,7 @@ namespace MTGFabric.UI
             sr.horizontal = sr.vertical = true;
             sr.movementType = ScrollRect.MovementType.Clamped;
             sr.scrollSensitivity = Ui.ScrollSpeed;
-            var track = Ui.Round(Ui.Panel(panel, "Scroll mana piles", Theme.Hex("#1A2831")));
+            var track = Ui.Round(Ui.Panel(panel, "Scroll mana piles", Theme.Hex("#202D29")));
             stackScrollTrack = Ui.Anchor(track.rectTransform, 0, 0, 1, 0);
             stackScrollTrack.offsetMin = new Vector2(8, 5);
             stackScrollTrack.offsetMax = new Vector2(-8, 19);
@@ -1312,12 +1298,12 @@ namespace MTGFabric.UI
         // leaves the content position, Grid width and column breakpoints untouched.
         static void AddDeckVerticalThumb(ScrollRect scroll)
         {
-            var track = Ui.Round(Ui.Panel(scroll.viewport, "Scroll deck cards", Theme.Hex("#182630")));
+            var track = Ui.Round(Ui.Panel(scroll.viewport, "Scroll deck cards", Theme.Hex("#1E2C28")));
             Ui.Anchor(track.rectTransform, 1, 0, 1, 1);
             track.rectTransform.offsetMin = new Vector2(-8, 7);
             track.rectTransform.offsetMax = new Vector2(-1, -7);
             var trackInset = Ui.Stretch(Ui.Rect(track.transform, "Sliding area"), 1, 1, 1, 1);
-            var thumb = Ui.Round(Ui.Panel(trackInset, "Thumb", Theme.Hex("#54717D")));
+            var thumb = Ui.Round(Ui.Panel(trackInset, "Thumb", Theme.Hex("#5C736B")));
             Ui.Stretch(thumb.rectTransform);
             var bar = track.gameObject.AddComponent<Scrollbar>();
             bar.direction = Scrollbar.Direction.BottomToTop;
@@ -1343,7 +1329,7 @@ namespace MTGFabric.UI
         void PaintDeckView(DeckView mode, Image face, bool selected)
         {
             bool empty = deck != null && deck.Commanders.Count == 0 && deck.Main.Count == 0;
-            face.color = !selected ? Theme.PanelLight : empty ? Theme.AllyPanel : Theme.Accent;
+            PopupSurface.Action(face.GetComponent<Button>(), selected && !empty);
             var border = face.GetComponent<Outline>();
             if (border != null) border.enabled = selected && empty;
             var text = face.GetComponentInChildren<TextMeshProUGUI>();
@@ -1925,7 +1911,7 @@ namespace MTGFabric.UI
         static void InsetField(TMP_InputField field)
         {
             var face = field.GetComponent<Image>();
-            face.color = new Color(.44f, .48f, .54f);
+            face.color = new Color(.46f, .50f, .47f);
             var placeholder = (TextMeshProUGUI)field.placeholder;
             placeholder.color = Theme.TextDim;
             placeholder.fontStyle = FontStyles.Normal;
@@ -2068,7 +2054,7 @@ namespace MTGFabric.UI
 
         static void PaintChip(Button b, bool on)
         {
-            b.GetComponent<Image>().color = on ? Theme.Hex("#695532") : Theme.Hex("#2A3946");
+            b.GetComponent<Image>().color = on ? Theme.Hex("#245944") : Theme.Hex("#30403B");
             b.transform.Find("Selected mark").gameObject.SetActive(on);
         }
 
@@ -2383,7 +2369,12 @@ namespace MTGFabric.UI
             if (validate == null || deck == null) return;
             bool? legal = Changed ? null : DeckLegality.IsLegal(path);
             var img = validate.GetComponent<Image>();
-            img.color = checking ? Theme.Steel : legal == true ? Green : legal == false ? Red : Theme.PanelLight;
+            PopupSurface.Action(validate, false);
+            if (!checking && legal.HasValue)
+            {
+                img.sprite = Metalwork.Blank; // the verdict is the plate's own colour
+                img.color = legal.Value ? Green : Red;
+            }
             Ui.SetLabel(validate, checking ? "Validating…" : legal == true ? "Valid" : legal == false ? "Not legal" : "Validate");
             validate.interactable = !checking;
         }

@@ -9,14 +9,14 @@ AI allies tested; friend join over the network not yet tested).**
 ## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, not released)
 - Done: the online lobby. Engine side `Lobby.java` / `PlayerProfile.java` (chat, profiles, deck check before Ready, the host
   gives a seat to the computer, closes or reopens it, removes a player); screen `UI/LobbyScreen.cs`, words in
-  `CommanderLobbyStyle.cs`, look in `Flat.cs` (to be replaced by the shared `Surface.cs`), borders and titles in `ProfileLook.cs`.
+  `CommanderLobbyStyle.cs`, look in `Flat.cs` (on the shared `Surface.cs`), borders and titles in `ProfileLook.cs`.
   Banner art (carved borders, metal edges, separators) is made by `tools/art/profile-art.py` into `Resources/Profile`.
   Protocol: `lobbyV2` in `docs/PROTOCOL.md`. The next release must ship the new bridge jar.
 - Checked in the cloud: `python tools/lobby_test.py` (real engine, 30 checks), the lobby and profile EditMode tests outside Unity, and
   the real game under Wine at 1920x1080 and 3440x1440 (Commander and Overlord, host and friend). **Not run yet:** Unity's
   own EditMode/PlayMode suites, and a game between two houses.
 - Done: Personalize (`UI/PersonalizeScreen.cs`, saved by `Game/MyProfile.cs` on this PC, drawn by `UI/PlayerBanner.cs`): name, and
-  any card's art as picture and banner, a border, a title. Opened from the lobby; the main menu still needs an entry.
+  any card's art as picture and banner, a border, a title. Opened from the lobby and the main menu.
 - Done: inviting. An open seat copies an invite link, or opens the friends list once there are friends
   (`UI/InvitePanel.cs`). A clicked link opens the game (`Engine/InviteLink.cs`, registered for this Windows user at every start) on
   `UI/InviteCard.cs`, which first asks the host's engine who is there (`Engine/TableLook.cs`, `look` in `docs/PROTOCOL.md`).
@@ -25,6 +25,26 @@ AI allies tested; friend join over the network not yet tested).**
 - The web page behind the link is live at https://itsdanl.github.io/MTG_Fabric/join (GitHub Pages, branch `gh-pages`). Change it
   in `site/`, then copy `join.html` and `invite.jpg` to that branch.
 - Next: playmats and sleeves, your own pictures, and staying together after a game.
+
+## Visual overhaul (branch `claude/art-critique`, paused 2026-12-21, not merged)
+Independent critique: 4.5 before, **5.5** after round 1 (target: competes with commercial games). The re-score does not
+include the burning death, which came after it.
+
+Done: stone mats and centred ultrawide table, shader effects (`Resources/Fx/TableFx.shader`, `UI/Fx.cs`), colliding
+cards, one button family, popups that fit their content, new result screen, cards that burn away when they die.
+
+Next, by how much each holds the score down:
+1. While choosing targets at 16:9 the hand and commander sit mid-table (seen in the decision gallery test pictures;
+   first check whether it also happens in the real game).
+2. Too many glowing outlines at once: light only valid cards and nameplates.
+3. Four players: minimum card width, buffs on the power/toughness plate, opponents get the full nameplate.
+4. Combat: impact on the victim instead of the phase bar, no dimmed copy left behind, recoil. The ember that flies to
+   the graveyard shows on the card before it has burned away.
+5. Card-picking popups: cards overlap and hide counts; the number popup is too wide.
+6. Art picker, deck import, campaign and settings lack the stone frame; the result screen has no commander art.
+
+Checks: the build has no errors. After the last popup and death changes only the divide-damage popup test and a short
+film were run, so run the full EditMode suite and the menu tour before merging.
 
 ## Environment (verified on the dev PC)
 | Tool | Version | Notes |

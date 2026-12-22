@@ -25,7 +25,7 @@ namespace MTGFabric.Tests
                 var trim = MTGFabric.UI.MenuTrim.Add(layer, MTGFabric.UI.MenuTrim.Style.Frame);
                 Assert.IsNotNull(trim.GetComponent<CanvasRenderer>());
                 MTGFabric.UI.SpellPulse.Play(layer, Vector3.zero, Color.white, 40, MTGFabric.UI.SpellPulse.Style.Strike);
-                var pulse = layer.GetComponentInChildren<MTGFabric.UI.SpellPulse>();
+                var pulse = layer.GetComponentInChildren<MTGFabric.UI.FxQuad>();
                 if (MTGFabric.UI.Anim.Reduced) Assert.IsNull(pulse);
                 else Assert.IsNotNull(pulse.GetComponent<CanvasRenderer>());
             }
@@ -205,7 +205,7 @@ namespace MTGFabric.Tests
             go.GetComponent<Button>().onClick.Invoke();
         }
 
-        static IEnumerator Shot(string name)
+        internal static IEnumerator Shot(string name)
         {
             string dir = Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS");
             if (string.IsNullOrEmpty(dir)) yield break;
@@ -218,7 +218,9 @@ namespace MTGFabric.Tests
                 var camera = new GameObject("Review camera").AddComponent<Camera>();
                 camera.enabled = false;
                 camera.clearFlags = CameraClearFlags.SolidColor;
-                var target = RenderTexture.GetTemporary(1440, 810, 24);
+                // A test that asked for a screen size gets it: another size here would lay the table out anew mid-game.
+                bool sized = Screen.width > 1440;
+                var target = RenderTexture.GetTemporary(sized ? Screen.width : 1440, sized ? Screen.height : 810, 24);
                 var saved = RenderTexture.active;
                 var frame = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
                 try
@@ -226,6 +228,8 @@ namespace MTGFabric.Tests
                     camera.targetTexture = target;
                     canvas.worldCamera = camera;
                     canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                    // Panels fit themselves to the new size, and cards slide to where it puts them.
+                    for (float end = Time.realtimeSinceStartup + 0.8f; Time.realtimeSinceStartup < end;) { camera.Render(); yield return null; }
                     Canvas.ForceUpdateCanvases();
                     camera.Render();
                     RenderTexture.active = target;

@@ -97,21 +97,18 @@ namespace MTGFabric.UI
                 }
 
                 int top = h - 1 - y, dx = Math.Min(x, w - 1 - x), dy = Math.Min(y, top);
-                int edge = Math.Min(Math.Min(dx, dy), dx + dy - (name ? 2 : 8)); // cut corners
-                if (edge < 0) continue;
+                int edge = Math.Min(dx, dy);
 
-                // Flat enamel under the names; the shared tile supplies the grain. Preserve the life plate's paint.
-                int light = name ? 8 : 14 * y / h + ((x * 17 + y * 43) % 7) / 3 + (y * 13 % 3);
+                const int light = 8; // one flat colour
                 var paint = low
                     ? new Color32((byte)(98 + 3 * light), (byte)(12 + light), (byte)(22 + light), 255)
                     : new Color32((byte)(11 + light), (byte)(15 + light), (byte)(13 + light), 255); // ECLIPSE: obsidian
                 if (edge == 1) paint = new Color32(6, 9, 8, 255);
-                if (edge == 0) paint = top < 2 ? new Color32(92, 104, 98, 255) : new Color32(34, 42, 39, 255);
+                if (edge == 0) paint = new Color32(44, 54, 50, 255);
 
                 // A single cut of gold, never another crown (the command zone already uses one).
                 // It sits beside, not behind, the name, and survives a target ring over the portrait.
-                if (turn && (top < 2 || Math.Abs(x - 41) + top < 11))
-                    paint = top == 0 ? new Color32(200, 255, 225, 255) : new Color32(111, 220, 168, 255);
+                if (turn && top < 3) paint = new Color32(111, 220, 168, 255);
                 pixels[y * w + x] = paint;
             }
             return pixels;

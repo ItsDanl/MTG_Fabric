@@ -12,7 +12,11 @@ namespace MTGFabric.UI
         // ECLIPSE (approved 2026-12-21, docs/ui_review/eclipse): obsidian and graphite surfaces with a faint jade cast,
         // ivory type, one emerald accent. Card art and the gameplay state colours (Tokens) carry the other colour.
         public static readonly Color Background = Hex("#0A0D0C");
-        public static readonly Color Panel = Hex("#131816");
+        public static readonly Color Panel = Hex("#141A18");
+        /// <summary>A seat's mat.</summary>
+        public static readonly Color Mat = Hex("#12201B");
+        /// <summary>A side action.</summary>
+        public static readonly Color ButtonFace = Hex("#2A3330");
         public static readonly Color PanelLight = Hex("#1C2421");   // raised: dialogs, inspectors
         public static readonly Color PanelActive = Hex("#26332E");
         public static readonly Color AllyPanel = Hex("#152420");
@@ -205,9 +209,13 @@ namespace MTGFabric.UI
             return Mathf.Sqrt(ox * ox + oy * oy) + Mathf.Min(Mathf.Max(qx, qy), 0) - r;
         }
 
-        /// <summary>White rounded rectangle (radius 12), 9-sliced: tint it for panels and buttons.</summary>
-        /// <summary>ECLIPSE (flat, precise): panels keep a small crisp 4 px corner instead of a soft 12 px round.</summary>
-        public static Sprite Rounded => rounded != null ? rounded : rounded = Shape(48, 4, 1f, (x, y) => Color.white);
+        /// <summary>The panel shape: a plain white box with straight corners. Tint it one solid colour.</summary>
+        public static Sprite Rounded => rounded != null ? rounded : rounded = Sprite.Create(Texture2D.whiteTexture,
+            new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), Vector2.one * .5f, 100, 0, SpriteMeshType.FullRect, Vector4.one);
+
+        static Sprite cardRounded;
+        /// <summary>A printed card's shape, for cards and what outlines them only.</summary>
+        public static Sprite CardRounded => cardRounded != null ? cardRounded : cardRounded = Shape(48, 4, 1f, (x, y) => Color.white);
 
         /// <summary>Soft blurred rectangle, 9-sliced: tinted black it is a drop shadow, tinted bright it is a glow.</summary>
         public static Sprite Soft => soft != null ? soft : soft = Shape(64, 24, 24f, (x, y) => Color.white);
@@ -248,11 +256,16 @@ namespace MTGFabric.UI
         /// <summary>Thin soft ring (impacts, pulses).</summary>
         public static Sprite Ring => ring != null ? ring : ring = Radial(128, d => Mathf.Exp(-Mathf.Pow((d - 0.82f) / 0.07f, 2)));
 
+        /// <summary>A crisp, smooth band just inside a circle's edge (portraits).</summary>
+        public static Sprite PortraitRing => portraitRing != null ? portraitRing : portraitRing = Radial(256, d =>
+            Mathf.Clamp01((d - 0.875f) / 0.02f) * Mathf.Clamp01((1f - d) / 0.015f));
+        static Sprite portraitRing;
+
         static Sprite vignette, ornateFrame, flourish;
 
         /// <summary>
-        /// ECLIPSE frame (generated, replaces the knotted Kenney frame): a fine double hairline with chamfered,
-        /// faceted corners and a small diamond on each; white, 96 px, 9-sliced at 32 px; tint it.
+        /// ECLIPSE frame (generated, replaces the knotted Kenney frame): one plain hairline with straight
+        /// corners; white, 96 px, 9-sliced at 32 px; tint it.
         /// </summary>
         public static Sprite OrnateFrame => ornateFrame != null ? ornateFrame : ornateFrame = EclipseFrame();
 
@@ -292,19 +305,14 @@ namespace MTGFabric.UI
 
         static Sprite EclipseFrame()
         {
-            const int n = 96, chamfer = 14;
+            const int n = 96;
             var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[n * n];
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
                     float dx = Mathf.Min(x, n - 1 - x) + .5f, dy = Mathf.Min(y, n - 1 - y) + .5f;
-                    // Distance inward from a box with chamfered corners.
-                    float d = Mathf.Min(Mathf.Min(dx, dy), (dx + dy - chamfer) * .7071f);
-                    float a = Mathf.Max(Line(d - 3, 1.4f), Line(d - 7, .9f) * .55f);
-                    // A small faceted diamond on each corner's chamfer.
-                    float cx = Mathf.Abs(dx - 9), cy = Mathf.Abs(dy - 9);
-                    if (cx + cy < 4.2f) a = Mathf.Max(a, Mathf.Clamp01(4.2f - (cx + cy)));
+                    float a = Line(Mathf.Min(dx, dy) - 3, 1.4f);
                     px[y * n + x] = new Color(1, 1, 1, a);
                 }
             tex.SetPixels32(px);
@@ -459,7 +467,8 @@ namespace MTGFabric.UI
         public static Button Button(Transform parent, string label, UnityAction onClick, float fontSize = 18, string name = null)
         {
             var img = Panel(parent, name ?? ("Button " + label), new Color(0.12f, 0.16f, 0.15f, 0.97f));
-            Round(img);
+            img.sprite = Metalwork.Blank;
+            img.type = Image.Type.Sliced;
             var b = img.gameObject.AddComponent<Button>();
             var colors = b.colors;
             colors.highlightedColor = new Color(1.25f, 1.45f, 1.35f);
@@ -491,7 +500,15 @@ namespace MTGFabric.UI
             void Update() => transform.Rotate(0, 0, -200 * Anim.Dt);
         }
 
-        /// <summary>Rounded corners for a panel or button.</summary>
+        /// <summary>A card's own round corners (cards and what outlines them; panels are square).</summary>
+        public static Image CardShape(Image img)
+        {
+            img.sprite = Theme.CardRounded;
+            img.type = Image.Type.Sliced;
+            return img;
+        }
+
+        /// <summary>The shared panel shape: straight corners, one flat colour.</summary>
         public static Image Round(Image img)
         {
             img.sprite = Theme.Rounded;
@@ -506,8 +523,7 @@ namespace MTGFabric.UI
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null)
             {
-                // Ivory on flat emerald: no underlay (flat type on a flat plate).
-                t.color = Theme.Hex("#F4EFE3");
+                t.color = Theme.OnGold;
                 t.fontStyle = FontStyles.Bold;
                 if (Theme.Display != null) t.font = Theme.Display;
             }
@@ -537,7 +553,7 @@ namespace MTGFabric.UI
 
         /// <summary>A soft shadow (black) or glow (colour) behind <paramref name="target"/>, as its previous sibling.</summary>
         /// <summary>
-        /// An ornamental frame (ECLIPSE: faceted chamfered corners, emerald) just outside a panel's edge. Draws over the panel's edge, never
+        /// A plain hairline frame just outside a panel's edge. Draws over the panel's edge, never
         /// takes clicks or a layout slot. <paramref name="corner"/> = how big the corner knots are drawn.
         /// </summary>
         public static Image Ornament(RectTransform panel, float corner = 24, float alpha = 0.8f, float outset = 5)
@@ -731,7 +747,7 @@ namespace MTGFabric.UI
         /// <summary>Rounded corners like a printed card's, for a picture inside <paramref name="frame"/> (a mask).</summary>
         public static void RoundCorners(Image frame, float cardWidth)
         {
-            Round(frame);
+            CardShape(frame);
             frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1, cardWidth * 0.045f)); // ~4.5% of the width
             if (frame.GetComponent<Mask>() == null) frame.gameObject.AddComponent<Mask>();
         }

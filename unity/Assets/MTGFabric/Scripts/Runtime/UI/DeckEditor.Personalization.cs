@@ -322,10 +322,9 @@ namespace MTGFabric.UI
             personalProfile.gameObject.SetActive(profile);
             void Tab(Button tab, string caption, bool active)
             {
-                PopupSurface.Action(tab,false);
-                tab.GetComponent<Image>().color=active ? Theme.Hex("#304958") : Theme.Hex("#192831");
+                Metalwork.Apply(tab, active ? Metalwork.Finish.Jade : Metalwork.Finish.Steel);
                 var label=tab.GetComponentInChildren<TextMeshProUGUI>();
-                label.color=active ? Theme.Hex("#E6C992") : Theme.TextDim;
+                label.color=active ? Theme.Text : Theme.TextDim;
                 Ui.SetLabel(tab,active ? "✓  "+caption : caption);
             }
             Tab(deckScope,"This deck",!profile);
