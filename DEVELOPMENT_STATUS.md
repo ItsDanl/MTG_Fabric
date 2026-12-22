@@ -7,8 +7,10 @@ _Last updated: 2026-12-22._
 AI allies tested; friend join over the network not yet tested).**
 
 ## Menu overhaul (branch `claude/project-thread-msiknp`, 2026-12-22, not released)
-- The hall is the menu: `UI/MenuHall.cs` (hall, three gates, close-ups), `UI/MenuScreen.Hall.cs` (left column, Solo / With friends, rejoin),
-  `.Setup.cs` (match, boss battle, online table, test table), `.Campaign.cs` (saved adventures). There is no separate mode page any more.
+- The hall is the menu: first two doors (Singleplayer, Multiplayer); walking through one leads to three (Commander, Overlord, Campaign), and
+  setup opens beside the chosen door. `UI/MenuHall.cs` = pictures and camera moves (any key or click skips them), `UI/MenuScreen.Hall.cs` =
+  left column, both door pages, rejoin and joining by invite link, `.Setup.cs` = match, Overlord, online table, `.Campaign.cs` = campaigns.
+- Wording rule from Dan: clear words before pretty ones ("Host game", "Start match", "Can't reach this game").
 - Shared controls: `UI/Craft.cs`. Jade with cut corners = the ONE main action, ivory = chosen, dark stone = other buttons, red stone = ends
   something. New screens use `Flat.Main` / `Flat.Quiet` / `Craft.Chosen`, never their own button colours.
 - Settings: five tabs plus search, the same sheet in a match. Results: `UI/ResultScreen.cs`.
@@ -19,8 +21,7 @@ AI allies tested; friend join over the network not yet tested).**
   can't run there; the same 152 fail on cbffcc4 too, so nothing that passed before the overhaul fails now.
 - Standard vs AI now shows two decks like the Commander page (`UI/StandardQuickPlayPage.cs`; the menu draws the decks and the chooser).
 - Cropped card art keeps the face in view: `UI/CardFaces.cs` lists where it is for 40 commanders; other cards are cropped round their middle.
-- Five critic rounds; the last two found nothing broken. Left: a sharper hall painting (the old one is 1672 px wide), drawn sleeves, mats and
-  badges, boss emblem pictures, and one set of difficulty names for Overlord and Campaign.
+- Five critic rounds; the last two found nothing broken. Left: drawn mats and badges, boss emblem pictures, and one set of difficulty names for Overlord and Campaign.
 
 ## Deck screens (branch `claude/project-thread-fyyln9`, 2026-12-22, contains the menu overhaul, not released)
 - Library `UI/DeckLibraryPage.cs` (wall of commander art, the chosen deck beside it; double click edits), import box `UI/DeckImportBox.cs`.
@@ -31,7 +32,7 @@ AI allies tested; friend join over the network not yet tested).**
 - Stone, lanes and signs are drawn by `tools/art/deck-table.py` into `Resources/Deck`.
 - Checked: compiles against Unity's libraries, the real game under Wine at 1280, 1920 and 2580 wide, three critic rounds, and the pure
   tests that run without Unity. **Not run yet:** the Unity editor and its EditMode/PlayMode suites (deck tests were updated).
-- Left: painted sleeve art; `CommanderSleeveRow`, `CommanderBackdropRow` and `CommanderHeroIconRow` are now used by tests only.
+- Card sleeves are paintings in `Resources/Sleeves` (`tools/art/sleeves.py`). `CommanderSleeveRow`, `CommanderBackdropRow` and `CommanderHeroIconRow` are now used by tests only.
 
 ## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, not released)
 - Done: the online lobby. Engine side `Lobby.java` / `PlayerProfile.java` (chat, profiles, deck check before Ready, the host

@@ -287,7 +287,7 @@ namespace MTGFabric.UI
             modes.Root.localScale = Vector3.one * (walking ? depth : 1);
             modes.Root.anchoredPosition = walking ? home * depth : home;
             if (!walking) return;
-            float turn = Mathf.Lerp(34, 86, Mathf.Clamp01(t * 1.9f)) * Mathf.Deg2Rad, eye = 13 / scale; // both in door widths
+            float turn = Mathf.Lerp(58, 88, Mathf.Clamp01(t * 1.9f)) * Mathf.Deg2Rad, eye = 13 / scale; // both in door widths
             leftLeaf.Set(entrance.Idle.texture, new Rect(opening.x, opening.y, opening.width / 2, opening.height), at, gap * scale, turn, eye, -1);
             rightLeaf.Set(entrance.Idle.texture, new Rect(opening.center.x, opening.y, opening.width / 2, opening.height), at, gap * scale, turn, eye, 1);
         }

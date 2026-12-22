@@ -2,36 +2,7 @@ import sys, os; ART=os.environ.get('MENU_ART','.'); sys.path.insert(0,os.path.di
 from math import *
 k=sys.argv[1]; Q=float(sys.argv[2])
 def lights(p=1,o=1): area((o*2.5,-6,4),(0,0,0),2.5,360*p,(1,.9,.76)); area((-5,-5,1),(0,0,0),4,110*p,(.75,.88,1))
-def cut(w,h,c): return [(-w,-h+c),(-w,h-c),(-w+c,h),(w-c,h),(w,h-c),(w,-h+c),(w-c,-h),(-w+c,-h)]
-if k in('btn','btnh'):
-    s=reset(int(1040*Q),int(300*Q),64,ortho=5.2,env=.5); m=M(); w,h,c=2.42,.60,.2
-    prism(cut(w+.09,h+.09,c+.035),-.03,.3,m['obs'],bev=.02)
-    prism(cut(w+.035,h+.035,c+.015),-.09,.1,m['gold'],holes=[cut(w-.005,h-.005,c)[::-1]],bev=.012)
-    j=mat('jb',(.085,.40,.235),(.20,.60,.40),.8,.2,bump=.05,bscale=2.5,coat=.7,sss=.15,emit=((.06,.5,.27),.35 if k=='btnh' else .12))
-    prism(cut(w-.01,h-.01,c),-.17,.1,j,bev=.055,seg=5); lights(1.25 if k=='btnh' else 1)
-elif k=='slab':
-    s=reset(int(1200*Q),int(1000*Q),48,ortho=12,env=.35); m=M(); w,h=5.92,4.92
-    o=mat('os',(.0045,.007,.006),(.0085,.013,.0115),.35,.42,bump=.12,bscale=2.2,vein=(.013,.02,.0175),coat=.1)
-    prism([(-w,-h),(-w,h),(w,h),(w,-h)],-.2,.1,o,bev=.06,seg=3)
-    for a,p,c in(((.75,.35,.3),1.1,(1,.92,.8)),((.5,-.6,-.3),.5,(.8,.9,1))):
-        l=bpy.data.lights.new('s','SUN'); l.energy=p; l.color=c; l.angle=.6; o=bpy.data.objects.new('s',l); s.collection.objects.link(o); o.rotation_euler=(a[0],a[1],0)
-elif k in('stoneb','ivoryb'): # the large ones, for a choice with a few words on it
-    s=reset(int(700*Q),int(500*Q),64,ortho=7.0,env=.5); m=M(); w,h=3.44,2.44
-    c=dict(stoneb=((.022,.033,.029),(.040,.055,.049)),ivoryb=((.52,.43,.31),(.72,.63,.50)))[k]
-    prism([(-w,-h),(-w,h),(w,h),(w,-h)],-.10,.1,mat('st',*c,.8,.42,bump=.12,bscale=3,coat=.1),bev=.035,seg=4)
-    for a,p,c in(((.75,.35,.3),1.5,(1,.95,.88)),((.5,-.6,-.3),.8,(.85,.93,1))):
-        l=bpy.data.lights.new('s','SUN'); l.energy=p; l.color=c; l.angle=.6; o=bpy.data.objects.new('s',l); s.collection.objects.link(o); o.rotation_euler=(a[0],a[1],0)
-elif k in('stone','stoneh','ivory','field','danger'):
-    s=reset(int(600*Q),int(180*Q),64,ortho=3.0,env=.5); m=M(); w,h=1.44,.39
-    B=[(-w,-h),(-w,h),(w,h),(w,-h)]
-    if k=='field':
-        I=[(-w+.03,-h+.03),(-w+.03,h-.03),(w-.03,h-.03),(w-.03,-h+.03)]
-        prism(B,-.05,.15,mat('fr',(.03,.04,.037),(.06,.075,.07),2,.45,bump=.1,bscale=8),holes=[I[::-1]],bev=.01); prism(I,.03,.15,mat('fi',(.004,.006,.005),(.007,.01,.009),2,.5,bump=.08,bscale=6))
-    else:
-        c=dict(stone=((.022,.033,.029),(.040,.055,.049)),stoneh=((.045,.066,.058),(.075,.10,.09)),danger=((.05,.010,.010),(.09,.02,.018)),ivory=((.52,.43,.31),(.72,.63,.50)))[k]
-        prism(B,-.10,.1,mat('st',*c,1.4,.42,bump=.12,bscale=5,coat=.15),bev=.028,seg=4)
-    lights(1.1)
-elif k=='mark':
+if k=='mark':
     s=reset(int(220*Q),int(120*Q),64,ortho=2.2,env=.6); m=M(); c=crystal(0,0,0,.2,1.5,m['gem'],n=5); c.rotation_euler=(0,pi/2,0); lights(.8)
 elif k in('on','off'):
     s=reset(int(240*Q),int(130*Q),64,ortho=2.4,env=.55); m=M(); on=k=='on'; m['bone']=mat('pb',(.55,.46,.34),(.74,.65,.52),1.2,.4,bump=.05,coat=.3)
