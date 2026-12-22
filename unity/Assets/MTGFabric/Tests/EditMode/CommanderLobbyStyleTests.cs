@@ -1,4 +1,5 @@
-using System;
+using System.Collections.Generic;
+using MTGFabric.Protocol;
 using MTGFabric.UI;
 using NUnit.Framework;
 using static MTGFabric.UI.CommanderLobbyStyle;
@@ -18,39 +19,6 @@ namespace MTGFabric.Tests
         public void PaintUsesOnlyTheExactAuthoritativeCommanderMode(string mode, bool expected) =>
             Assert.AreEqual(expected, AppliesTo(mode));
 
-        [TestCase(false, false, false, false, SeatState.ChoosingDeck, "Choosing a deck")]
-        [TestCase(false, false, false, true, SeatState.NotReady, "Not ready")]
-        [TestCase(false, false, true, true, SeatState.Ready, "Ready")]
-        [TestCase(false, true, true, true, SeatState.Waiting, "Waiting to join")]
-        [TestCase(true, false, true, true, SeatState.Computer, "Computer")]
-        public void SeatStatusRemainsDistinctWithoutColour(bool ai, bool vacant, bool ready, bool deck, SeatState state, string label)
-        {
-            Assert.AreEqual(state, SeatStatus(ai, vacant, ready, deck));
-            Assert.AreEqual(label, StatusLabel(state));
-        }
-
-        [Test]
-        public void DisconnectedSeatDoesNotInheritStaleReadiness()
-        {
-            Assert.AreEqual(SeatState.Disconnected, SeatStatus(false, false, true, true, false));
-            Assert.AreEqual("Disconnected", StatusLabel(SeatState.Disconnected));
-            Assert.AreEqual(SeatState.Waiting, SeatStatus(false, true, false, false, false));
-            Assert.AreEqual(SeatState.Computer, SeatStatus(true, false, true, true, false));
-        }
-
-        [TestCase(false, true, 0, 0, true, "disconnected")]
-        [TestCase(false, true, 0, 0, false, "Waiting for the lobby to confirm readiness.")]
-        [TestCase(false, true, 1, 0, false, "Waiting for players to join. Send them the invite code.")]
-        [TestCase(false, false, 1, 0, false, "Waiting for players to join.")]
-        [TestCase(false, true, 0, 1, false, "1 to go")]
-        [TestCase(true, true, 0, 0, false, "Starting")]
-        [TestCase(true, true, 1, 0, false, "START now")]
-        [TestCase(true, false, 1, 0, false, "waiting for the host")]
-        public void ProgressDoesNotImplyStartWithoutForgeReadiness(bool canStart, bool host, int empty,
-            int notReady, bool disconnected, string fragment) =>
-                        Assert.That(ProgressLabel(canStart, host, empty, notReady, disconnected), !canStart && notReady == 0 && !disconnected
-                ? Is.EqualTo(fragment) : Does.Contain(fragment));
-
         [TestCase("Waiting for a player", false, false, false, null, null, 0, true)]
         [TestCase("WaitingGame", false, false, false, null, null, 0, false)]
         [TestCase("waiting for a player", false, false, false, null, null, 0, false)]
@@ -66,19 +34,7 @@ namespace MTGFabric.Tests
             var seat = new MTGFabric.Protocol.LobbySeat { name = name, ai = ai, connected = connected,
                 ready = ready, deckName = deck, commander = commander, bracket = bracket };
             Assert.AreEqual(expected, IsVacant(seat));
-            if (!expected && !ai && !connected) Assert.AreEqual(SeatState.Disconnected,
-                SeatStatus(ai, IsVacant(seat), ready, !string.IsNullOrEmpty(deck), connected));
         }
-
-        [TestCase(false, true, false, false, PrimaryAction.Ready)]
-        [TestCase(false, true, true, true, PrimaryAction.Ready)]
-        [TestCase(true, true, true, true, PrimaryAction.Start)]
-        [TestCase(true, true, false, true, PrimaryAction.None)]
-        [TestCase(true, true, true, false, PrimaryAction.None)]
-        [TestCase(false, false, false, true, PrimaryAction.None)]
-        public void OnlyAnAlreadyAvailableProgressionActionGetsEmphasis(bool ready, bool readyEnabled, bool startVisible,
-            bool startEnabled, PrimaryAction expected) =>
-            Assert.AreEqual(expected, Primary(ready, readyEnabled, startVisible, startEnabled));
 
         [Test]
         public void DisplayLabelsStayOneLiteralLineAndEllipsizeWithoutSplittingUnicode()
@@ -90,26 +46,68 @@ namespace MTGFabric.Tests
             Assert.AreEqual(new string('A', 95) + "…", DisplayLabel(new string('A', 95) + "\U0001F31F tail"));
         }
 
+        static LobbySeat Player(int seat, string name, bool ready = false, string deck = "Deck", string deckState = "ok") =>
+            new LobbySeat { seat = seat, state = "player", connected = true, name = name, ready = ready, deckName = deck, deckState = deckState };
+        static LobbySeat Open(int seat) => new LobbySeat { seat = seat, state = "open", name = "Waiting for a player" };
+        static LobbySeat Computer(int seat, string deckState = "ok") =>
+            new LobbySeat { seat = seat, state = "ai", ai = true, name = "Computer " + seat, deckName = "Deck", deckState = deckState };
+        static string Line(bool canStart, bool host, params LobbySeat[] seats) =>
+            StatusLine(new LobbyMessage { you = 1, host = host ? 1 : 2, canStart = canStart, seats = new List<LobbySeat>(seats) }, host, true, null);
+
         [Test]
-        public void SeatStatusInksExceedTextContrastOnTheirRealFills()
+        public void SeatWordsSayHowFarSomeoneIs()
         {
-            Assert.GreaterOrEqual(Contrast(ReadyInk, ReadyInlay), 4.5);
-            Assert.GreaterOrEqual(Contrast(QuietInk, QuietInlay), 4.5);
+            Assert.AreEqual("Ready", SeatLabel(Player(1, "Dan", true)));
+            Assert.AreEqual("Not ready", SeatLabel(Player(1, "Dan")));
+            Assert.AreEqual("Choosing a deck", SeatLabel(Player(1, "Dan", deck: null, deckState: "none")));
+            Assert.AreEqual("Checking deck", SeatLabel(Player(1, "Dan", true, deckState: "checking")));
+            Assert.AreEqual("Deck can't be played", SeatLabel(Player(1, "Dan", deckState: "problem")));
+            Assert.AreEqual("Computer player", SeatLabel(Computer(2)));
+            Assert.AreEqual("Open", SeatLabel(Open(3)));
+            Assert.AreEqual("Closed", SeatLabel(new LobbySeat { state = "closed" }));
         }
 
-        static double Contrast(string a, string b)
+        [Test]
+        public void OnlyAPresentPlayerWithAPassedDeckLooksReady()
         {
-            double Luminance(string hex)
-            {
-                double Ch(int at)
-                {
-                    double n = Convert.ToInt32(hex.Substring(at, 2), 16) / 255.0;
-                    return n <= 0.04045 ? n / 12.92 : Math.Pow((n + 0.055) / 1.055, 2.4);
-                }
-                return 0.2126 * Ch(1) + 0.7152 * Ch(3) + 0.0722 * Ch(5);
-            }
-            double aa = Luminance(a), bb = Luminance(b);
-            return (Math.Max(aa, bb) + .05) / (Math.Min(aa, bb) + .05);
+            Assert.IsTrue(IsReady(Player(1, "Dan", true)));
+            Assert.IsTrue(IsReady(new LobbySeat { connected = true, ready = true, deckName = "Deck" }), "an older engine");
+            Assert.IsFalse(IsReady(Player(1, "Dan", true, deckState: "checking")));
+            Assert.IsFalse(IsReady(Computer(2)));
+            Assert.IsFalse(IsReady(new LobbySeat { state = "player", ready = true, deckState = "ok" }));
+        }
+
+        [Test]
+        public void TheStatusLineNamesWhoTheTableWaitsFor()
+        {
+            Assert.AreEqual("Waiting for you", Line(false, true, Player(1, "Dan"), Player(2, "Ana", true)));
+            Assert.AreEqual("Waiting for you, Ana and Theo", Line(false, true, Player(1, "Dan"), Player(2, "Ana"), Player(3, "Theo")));
+            Assert.AreEqual("Waiting for Ana", Line(false, true, Player(1, "Dan", true), Player(2, "Ana"), Open(3)));
+            Assert.AreEqual("Checking your deck", Line(false, true, Player(1, "Dan", true, deckState: "checking"), Player(2, "Ana", true)));
+            Assert.AreEqual("Send a friend the invite, or add a computer player", Line(false, true, Player(1, "Dan", true), Open(2)));
+            Assert.AreEqual("Checking the computer's deck", Line(false, true, Player(1, "Dan", true), Computer(2, "checking")));
+            Assert.AreEqual("The host is picking a deck for the computer",
+                Line(false, false, Player(1, "Ana", true), Player(2, "Dan", true), Computer(3, "problem")));
+        }
+
+        [Test]
+        public void StartingIsOnlyPromisedWhenTheEngineSaysSo()
+        {
+            var ready = new[] { Player(1, "Dan", true), Player(2, "Ana", true) };
+            Assert.AreEqual("Everyone is ready. Starting", Line(true, true, ready));
+            Assert.AreEqual("Everyone is ready. Start now, or wait for more friends.", Line(true, true, ready[0], ready[1], Open(3)));
+            Assert.AreEqual("Everyone is ready. Waiting for the host to start.", Line(true, false, ready[0], ready[1], Open(3)));
+            Assert.That(Line(false, true, ready), Does.Not.Contain("Everyone"));
+        }
+
+        [Test]
+        public void ADeckProblemComesFirstAndReadsAsASentence()
+        {
+            var lobby = new LobbyMessage { you = 1, seats = new List<LobbySeat> { Player(1, "Dan", deckState: "problem"), Player(2, "Ana") } };
+            Assert.AreEqual("Your deck contains one or more bad cards", StatusLine(lobby, true, true, "contains one or more bad cards"));
+            Assert.AreEqual("Your deck can't be played. Unknown card: X", StatusLine(lobby, true, true, "Unknown card: X"));
+            Assert.That(StatusLine(lobby, true, true, null), Does.StartWith("Your deck can't be played. Pick another one"));
+            Assert.That(StatusLine(lobby, true, false, null), Does.StartWith("You have no Commander deck yet"));
         }
     }
 }

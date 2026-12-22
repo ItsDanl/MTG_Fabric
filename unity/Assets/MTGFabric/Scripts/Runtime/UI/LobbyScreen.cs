@@ -21,6 +21,7 @@ namespace MTGFabric.UI
     {
         const float Margin = 64, Gap = 24, BannerTop = 176, BannerFoot = 220;
         const int MaxChat = 200;
+        const string BossArt = "Emrakul, the Aeons Torn"; // the Overlord's deck has no commander to show
 
         readonly RectTransform root, left, side, inviteBox, chatBox, seats, chat;
         readonly TextMeshProUGUI title, sub, inviteText, deckName, deckLine, status, nothingSaid;
@@ -39,7 +40,7 @@ namespace MTGFabric.UI
         string myDeck, shownDeck;
         int chatShown, toBottom, removing;
         float shownWidth;
-        bool sentFirst;
+        bool sentFirst, sidePlaced;
 
         public bool Visible => root.gameObject.activeSelf;
 
@@ -58,7 +59,7 @@ namespace MTGFabric.UI
             // Left: what table this is, the seats, your deck and what everyone is waiting for.
             left = Ui.Rect(root, "Table");
             title = Flat.Title(left, "", 56);
-            Flat.Across(title, 40, 72, Margin, Gap);
+            Flat.Across(title, 34, 80, Margin, Gap);
             sub = Flat.Line(left, "", 24, Flat.Dim);
             Flat.Across(sub, 114, 34, Margin + 2, Gap);
             seats = Ui.Rect(left, "Seats");
@@ -66,10 +67,8 @@ namespace MTGFabric.UI
             var row = Ui.HRow(seats, Gap, 0, TextAnchor.UpperLeft, true);
             row.childForceExpandHeight = true;
 
-            deckCard = Ui.Rect(left, "Your commander").gameObject.AddComponent<RawImage>();
-            deckCard.raycastTarget = false;
-            deckCard.enabled = false;
-            Foot(deckCard, Margin, 40, 102, 142);
+            deckCard = CardPlace(left, "Your commander", 102, out var place);
+            Foot(place, Margin, 40, 102, 142);
             deckName = Flat.Title(left, "", 34, name: "Your deck");
             Flat.AcrossBottom(deckName, 138, 46, Margin + 126, 40);
             deckLine = Flat.Line(left, "", 22, Flat.Dim, name: "Your deck details");
@@ -122,7 +121,6 @@ namespace MTGFabric.UI
                 Sfx.Play("confirm");
             }, "Start game");
             Flat.AcrossBottom(startButton, 102, 80, 48, 48);
-            Tooltip.Attach(startButton.GetComponent<Image>(), "Starts with the players here. Open seats are left out.");
             notReadyButton = Flat.Quiet(side, "I'm not ready", () => SetReady(false), "Not ready");
             Flat.AcrossBottom(notReadyButton, 40, 50, 48, 48);
             root.gameObject.SetActive(false);
@@ -193,8 +191,9 @@ namespace MTGFabric.UI
             // The code can arrive after the lobby (the router is asked first).
             string code = invite?.Invoke(); // null: you joined (no invite to share); "": still being made
             bool hosting = code != null, talk = session.LobbyV2;
-            if (inviteBox.gameObject.activeSelf != hosting || chatBox.gameObject.activeSelf != talk || chatBox.anchorMax.x == 0)
+            if (!sidePlaced || inviteBox.gameObject.activeSelf != hosting || chatBox.gameObject.activeSelf != talk)
             {
+                sidePlaced = true;
                 inviteBox.gameObject.SetActive(hosting);
                 chatBox.gameObject.SetActive(talk); // a host with an older engine has no chat
                 Ui.Stretch(chatBox, 48, 214, 48, hosting ? 206 : 48);
@@ -317,7 +316,7 @@ namespace MTGFabric.UI
             bool start = host && ready && lobby.canStart && lobby.seats.Any(s => CommanderLobbyStyle.StateOf(s) == "open");
             if (start && !startButton.gameObject.activeSelf) Juice.Punch(startButton.transform);
             readyButton.gameObject.SetActive(!ready);
-            readyButton.interactable = myDeck != null && mine?.deckState != "problem";
+            Flat.SetUsable(readyButton, myDeck != null && mine?.deckState != "problem");
             startButton.gameObject.SetActive(start);
             startButton.interactable = true;
             notReadyButton.gameObject.SetActive(ready);
@@ -330,6 +329,7 @@ namespace MTGFabric.UI
             if (shownDeck == myDeck) return;
             shownDeck = myDeck;
             deckCard.enabled = false;
+            deckCard.transform.parent.gameObject.SetActive(myDeck != null);
             deckName.text = deckLine.text = "";
             if (myDeck == null) return;
             try
@@ -340,6 +340,19 @@ namespace MTGFabric.UI
                 Card(deckCard, model.Commanders.FirstOrDefault(), () => shownDeck);
             }
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
+        }
+
+        /// <summary>A place for a whole card, with a real card's round corners (the pictures have white ones).</summary>
+        static RawImage CardPlace(Transform parent, string name, float width, out Image place)
+        {
+            place = Ui.Panel(parent, name, Flat.Field, false);
+            Ui.RoundCorners(place, width);
+            var picture = Ui.Rect(place.transform, "Picture").gameObject.AddComponent<RawImage>();
+            picture.raycastTarget = false;
+            picture.enabled = false;
+            picture.uvRect = new Rect(0.012f, 0.009f, 0.976f, 0.982f); // without the last sliver of white
+            Ui.Stretch(picture.rectTransform);
+            return picture;
         }
 
         /// <summary>Puts a card's picture in place when it arrives, unless the place shows something else by then.</summary>
@@ -381,7 +394,7 @@ namespace MTGFabric.UI
             var artBox = Ui.Panel(banner, "Art box", Flat.Field, false);
             Flat.Across(artBox, 0, artHeight);
             var art = CoverArt.Create(artBox.transform, "Art");
-            Art(art, backdrop ?? s.commander, profile?.banner != null ? profile.banner.set : profile?.picture?.set);
+            Art(art, backdrop ?? (string.IsNullOrEmpty(s.commander) && s.boss ? BossArt : s.commander), profile?.banner != null ? profile.banner.set : profile?.picture?.set);
             if (portrait) Portrait(banner, profile, Mathf.Min(214, width / 1.5f), artHeight);
 
             var name = Flat.Title(banner, CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat), 42, TextAlignmentOptions.Center, "Player name");
@@ -393,15 +406,15 @@ namespace MTGFabric.UI
             if (line.Length == 0) line = s.boss ? "The boss" : me ? "You" : s.seat == shown.host ? "Host" : "";
             Flat.Across(Flat.Line(banner, line, 22, Flat.Dim, TextAlignmentOptions.Center, "Title"), 464, 32, 16, 16);
 
-            if (string.IsNullOrEmpty(s.deckName))
+            if (s.boss) { } // its deck is a file of ours, not something to read
+            else if (string.IsNullOrEmpty(s.deckName))
                 Flat.Across(Flat.Line(banner, "No deck picked yet", 22, Flat.Dim, TextAlignmentOptions.Center, "Deck"), 542, 32, 16, 16);
             else
             {
-                var card = Ui.Rect(banner, "Commander card").gameObject.AddComponent<RawImage>();
-                card.raycastTarget = false;
-                card.enabled = false;
-                Flat.At(card, 24, 508, 76, 106);
+                var card = CardPlace(banner, "Commander card", 76, out var place);
+                Flat.At(place, 24, 508, 76, 106);
                 bool known = !string.IsNullOrEmpty(s.commander);
+                place.gameObject.SetActive(known);
                 if (known) Card(card, new DeckModel.Entry { Name = s.commander });
                 float x = known ? 116 : 24;
                 var deck = Flat.Line(banner, CommanderLobbyStyle.DisplayLabel(s.deckName), 24, Flat.Ivory, TextAlignmentOptions.BottomLeft, "Deck");
@@ -414,10 +427,11 @@ namespace MTGFabric.UI
 
             bool ready = CommanderLobbyStyle.IsReady(s);
             // Words and a mark, no fill: only things you can press look like buttons.
-            var label = Flat.Line(banner, (ready ? "✓ " : "") + CommanderLobbyStyle.SeatLabel(s), 26,
+            var label = Flat.Line(banner, CommanderLobbyStyle.SeatLabel(s), 26,
                 ready ? Flat.Jade : s.deckState == "problem" ? Flat.Problem : Flat.Dim, TextAlignmentOptions.Center, "State");
             label.fontStyle = FontStyles.Bold;
             Flat.AcrossBottom(label, 8, 48, 8, 8);
+            if (ready) Flat.Tick(label, Flat.Jade);
 
             if (host && session.LobbyV2 && !me && !s.boss) HostButtons(banner, s, person);
         }
@@ -499,7 +513,7 @@ namespace MTGFabric.UI
             decks = MyDecks();
             chooser = Flat.Textured(Ui.Panel(left, "Deck chooser", Flat.Side), Flat.Side).rectTransform;
             Ui.Stretch(chooser);
-            Flat.Across(Flat.Title(chooser, computerSeat > 0 ? "The computer's deck" : "Your deck", 56), 40, 72, Margin, 240);
+            Flat.Across(Flat.Title(chooser, computerSeat > 0 ? "The computer's deck" : "Your deck", 56), 34, 80, Margin, 240);
             Flat.Across(Flat.Line(chooser, computerSeat > 0 ? "Pick the deck it plays." : "Pick the deck you play. You ready up again after a change.", 24, Flat.Dim), 114, 34, Margin + 2, 240);
             var back = Flat.Quiet(chooser, "Back", CloseDecks, "Close decks");
             var brt = (RectTransform)back.transform;
@@ -511,7 +525,7 @@ namespace MTGFabric.UI
             Ui.Stretch((RectTransform)scroll.transform, Margin - 8, 32, 32, BannerTop);
             UnityEngine.Object.DestroyImmediate(content.GetComponent<VerticalLayoutGroup>());
             var grid = content.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(212, 352);
+            grid.cellSize = new Vector2(212, 380);
             grid.spacing = new Vector2(20, 24);
             grid.padding = new RectOffset(8, 8, 8, 16);
             foreach (string file in decks) DeckTile(content, file, computerSeat);
@@ -527,16 +541,15 @@ namespace MTGFabric.UI
             hit.color = current ? Flat.Ivory : Color.clear; // the outline of the one you have
             var face = Ui.Panel(tile, "Face", Flat.Side, false).rectTransform;
             Ui.Stretch(face, 4, 4, 4, 4);
-            var card = Ui.Rect(face, "Card").gameObject.AddComponent<RawImage>();
-            card.raycastTarget = false;
-            card.enabled = false;
-            Flat.At(card, 4, 4, 196, 273);
+            var card = CardPlace(face, "Card", 196, out var place);
+            Flat.At(place, 4, 4, 196, 273);
             Card(card, model.Commanders.FirstOrDefault());
             var name = Flat.Line(face, CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck"), 22, Flat.Ivory, name: "Name");
             name.fontStyle = FontStyles.Bold;
-            Flat.Across(name, 282, 30, 6, 6);
-            Flat.Across(Flat.Line(face, (current ? "✓ Picked, bracket " : "Bracket ") + CommanderBracket.Estimate(model).level, 20,
-                current ? Flat.Ivory : Flat.Dim, name: "Bracket"), 311, 28, 6, 6);
+            name.textWrappingMode = TextWrappingModes.Normal;
+            Flat.Across(name, 282, 58, 6, 6);
+            Flat.Across(Flat.Line(face, (current ? "Picked, bracket " : "Bracket ") + CommanderBracket.Estimate(model).level, 20,
+                current ? Flat.Ivory : Flat.Dim, name: "Bracket"), 340, 28, 6, 6);
             Juice.HoverGrow(tile.gameObject, 1.03f);
             Ui.Clickable(tile.gameObject, () =>
             {

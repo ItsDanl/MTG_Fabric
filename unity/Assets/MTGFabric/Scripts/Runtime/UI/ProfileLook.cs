@@ -70,7 +70,7 @@ namespace MTGFabric.UI
                         float off = (angle - i * step) * d; // sideways from the ray's middle
                         float foot = r + w * 1.15f, tip = r + w * (i % 3 == 0 ? 3.7f : 2.4f);
                         float half = w * 0.72f * Mathf.Clamp01((tip - d) / (tip - foot));
-                        float ray = Mathf.Max(foot - d, (Mathf.Abs(off) - half) * 0.93f);
+                        float ray = Mathf.Max(Mathf.Max(foot - d, d - tip), (Mathf.Abs(off) - half) * 0.93f);
                         float ring = Mathf.Abs(d - (r + w * 0.45f)) - w * 0.55f;
                         bool onRay = ray < ring;
                         colour = onRay ? sun : dark;

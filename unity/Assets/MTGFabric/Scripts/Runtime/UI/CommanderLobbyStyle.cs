@@ -39,7 +39,11 @@ namespace MTGFabric.UI
             var me = lobby.seats.Find(s => s.seat == lobby.you);
             if (!haveDecks) return "You have no Commander deck yet. Leave, then import or build one under Decks.";
             if (me != null && me.deckState == "problem")
-                return "Your deck can't be played. " + DisplayLabel(problem, "Pick another one, or fix it in the deck editor.");
+            {
+                // Forge words most of them to follow the deck's name ("contains one or more cards that ...").
+                string why = DisplayLabel(problem, "Pick another one, or fix it in the deck editor.", 240);
+                return (char.IsLower(why[0]) ? "Your deck " : "Your deck can't be played. ") + why;
+            }
 
             var waiting = new List<string>();
             int open = 0, playing = 0;
@@ -81,10 +85,9 @@ namespace MTGFabric.UI
             string.Equals(seat.name, "Waiting for a player", System.StringComparison.Ordinal);
 
         /// <summary>One inert display line. The original names are still used by the lobby and as deck identifiers.</summary>
-        public static string DisplayLabel(string label, string fallback = "")
+        public static string DisplayLabel(string label, string fallback = "", int limit = 96)
         {
             if (string.IsNullOrEmpty(label)) return fallback;
-            const int limit = 96;
             var result = new StringBuilder(System.Math.Min(label.Length, limit));
             int i = 0;
             for (; i < label.Length && result.Length < limit; i++)

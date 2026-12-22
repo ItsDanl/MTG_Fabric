@@ -6,6 +6,17 @@ _Last updated: 2026-12-12._
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
 AI allies tested; friend join over the network not yet tested).**
 
+## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, not released)
+- Done: the online lobby. Engine side `Lobby.java` / `PlayerProfile.java` (chat, profiles, deck check before Ready, the host
+  gives a seat to the computer, closes or reopens it, removes a player); screen `UI/LobbyScreen.cs`, words in
+  `CommanderLobbyStyle.cs`, look in `Flat.cs` (to be replaced by the shared `Surface.cs`), borders and titles in `ProfileLook.cs`.
+  Protocol: `lobbyV2` in `docs/PROTOCOL.md`. The next release must ship the new bridge jar.
+- Checked in the cloud: `python tools/lobby_test.py` (real engine, 28 checks), the 32 lobby EditMode tests outside Unity, and
+  the real game under Wine at 1920x1080 and 3440x1440 (Commander and Overlord, host and friend). **Not run yet:** Unity's
+  own EditMode/PlayMode suites, and a game between two houses.
+- Next: the Personalize screen, where you pick the picture, banner, border and title the lobby already shows. Then playmats
+  and sleeves, your own pictures, and staying together after a game.
+
 ## Environment (verified on the dev PC)
 | Tool | Version | Notes |
 |---|---|---|

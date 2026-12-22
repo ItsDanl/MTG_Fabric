@@ -14,7 +14,7 @@ namespace MTGFabric.UI
     {
         const float MainCut = 0.18f; // of the button's height
         const int Grain = 256, Cut = 32;
-        static Sprite stone, cut;
+        static Sprite stone, cut, tick;
 
         /// <summary>The faint stone texture, for a big panel (never under a list's rows or on a button).</summary>
         public static Image Textured(Image img, Color color)
@@ -118,7 +118,7 @@ namespace MTGFabric.UI
             colors.normalColor = colors.selectedColor = Color.white;
             colors.highlightedColor = main ? new Color(1.12f, 1.12f, 1.12f) : new Color(1.3f, 1.3f, 1.3f);
             colors.pressedColor = new Color(0.82f, 0.82f, 0.82f);
-            colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.55f);
+            colors.disabledColor = main ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.55f);
             b.colors = colors;
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             t.color = main ? OnJade : Ivory;
@@ -126,11 +126,20 @@ namespace MTGFabric.UI
             return b;
         }
 
+        /// <summary>A main button that can't be used now keeps its shape and place but loses its colour.</summary>
+        public static void SetUsable(Button main, bool usable)
+        {
+            main.interactable = usable;
+            main.GetComponent<Image>().color = usable ? Jade : Raised;
+            main.GetComponentInChildren<TextMeshProUGUI>().color = usable ? OnJade : Dim;
+        }
+
         /// <summary>A name or a screen title: the display face.</summary>
         public static TextMeshProUGUI Title(Transform parent, string text, float size, TextAlignmentOptions align = TextAlignmentOptions.TopLeft, string name = "Title")
         {
             var t = Line(parent, text, size, Ivory, align, name);
             if (Theme.Display != null) t.font = Theme.Display;
+            t.fontStyle = FontStyles.Bold;
             return t;
         }
 
@@ -143,6 +152,38 @@ namespace MTGFabric.UI
             return t;
         }
 
+        /// <summary>A tick just before a line of centred text (our fonts have no tick of their own).</summary>
+        public static void Tick(TextMeshProUGUI beside, Color color)
+        {
+            if (tick == null) tick = TickMark();
+            var mark = Ui.Panel(beside.transform, "Tick", color, false);
+            mark.sprite = tick;
+            var rt = mark.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(1, 0.5f);
+            float size = beside.fontSize;
+            rt.sizeDelta = new Vector2(size, size);
+            float words = beside.GetPreferredValues(beside.text).x;
+            beside.margin = new Vector4(size + 8, 0, 0, 0); // the pair stays centred
+            rt.anchoredPosition = new Vector2((size + 8) / 2 - words / 2 - 8, 0);
+        }
+
+        static Sprite TickMark()
+        {
+            const int size = 64;
+            float Line(Vector2 p, Vector2 a, Vector2 b) =>
+                (p - a - (b - a) * Mathf.Clamp01(Vector2.Dot(p - a, b - a) / (b - a).sqrMagnitude)).magnitude;
+            var pixels = new Color32[size * size];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                var p = new Vector2(i % size + 0.5f, i / size + 0.5f);
+                float d = Mathf.Min(Line(p, new Vector2(9, 32), new Vector2(25, 15)), Line(p, new Vector2(25, 15), new Vector2(55, 50)));
+                pixels[i] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01(5 - d)));
+            }
+            return Draw("Tick", size, 0, pixels, TextureWrapMode.Clamp);
+        }
+
+        /// <summary>A one-line box to type in.</summary>
         public static TMP_InputField Input(Transform parent, string placeholder, int limit)
         {
             var input = MenuScreen.Input(parent, placeholder, false);
@@ -154,6 +195,7 @@ namespace MTGFabric.UI
             input.textComponent.fontSize = 24;
             input.textComponent.richText = input.textComponent.parseCtrlCharacters = false;
             var hint = (TextMeshProUGUI)input.placeholder;
+            if (Theme.Body != null) input.fontAsset = Theme.Body;
             hint.fontSize = 24;
             hint.fontStyle = FontStyles.Normal;
             hint.color = Dim;
