@@ -34,7 +34,7 @@ namespace MTGFabric.UI
         bool everyDeck;
         List<CardPicture> pictures = new List<CardPicture>();
         CardInfo chosen;
-        RectTransform root, wall, versions, waiting;
+        RectTransform root, wall, versions, waiting, pick;
         ScrollRect wallScroll;
         Button back, use, thisDeck, allDecks;
         RawImage newFace;
@@ -93,14 +93,13 @@ namespace MTGFabric.UI
                 }, "Original art"), Left + LeftWidth - 184, 38, 184, 48);
 
             var now = Reader(Left, "Current", Flat.Dim, out nowArtist, out nowSet);
-            CardImages.Instance.Get(card, inUse, tex =>
-            {
-                if (now == null) return;
-                now.texture = tex;
-                now.enabled = true;
-            }, exact: true);
+            Standin.Load(now, Standin.Kind.Card, card, inUse, exact: true);
             newFace = Reader(Left + LeftWidth - ReaderWidth, "New", Flat.Ivory, out newArtist, out newSet);
             newFace.transform.parent.GetComponent<RoundPicture>().color = DeckParts.Well;
+            // Until you pick one: a dark niche that says what to do.
+            pick = Ui.Stretch(Ui.Rect(newFace.transform.parent, "Nothing picked"));
+            Ui.Stretch(Flat.Title(pick, "Pick a picture", 30, TextAlignmentOptions.Center).rectTransform, 0, 40, 0, 0);
+            Flat.Rule(pick, DeckParts.CardHeight(ReaderWidth) / 2 + 34, 260);
 
             var line = Ui.Rect(root, "Separator place");
             Flat.At(line, Left, 0, LeftWidth, 10);
@@ -135,11 +134,11 @@ namespace MTGFabric.UI
             Flat.At(face.transform.parent, x, ReaderY, ReaderWidth, DeckParts.CardHeight(ReaderWidth));
             var head = Flat.Title(root, label, 28, TextAlignmentOptions.TopLeft, label);
             head.color = color;
-            Flat.At(head, x, 686, 84, 40);
+            Flat.At(head, x, 686, 124, 40);
             artist = DeckParts.Words(root, "", 24, Flat.Ivory, bold: true, name: label + " artist");
-            Flat.At(artist, x + 88, 684, ReaderWidth - 88, 32);
+            Flat.At(artist, x + 132, 684, ReaderWidth - 132, 32);
             set = DeckParts.Words(root, "", 20, Flat.Dim, name: label + " printing");
-            Flat.At(set, x + 88, 716, ReaderWidth - 88, 28);
+            Flat.At(set, x + 132, 716, ReaderWidth - 132, 28);
             return face;
         }
 
@@ -273,7 +272,7 @@ namespace MTGFabric.UI
                 var holder = tile.art = Ui.Stretch(Ui.Rect(tile.box.Find("Face"), "Art"));
                 var picture = FadeIn.Add(Ui.Rect(holder, "Picture"));
                 picture.gameObject.AddComponent<CoverArt>().Focus = 0.5f;
-                CardImages.Instance.BindPrintingThumbnail(tile.picture.Best, picture, () =>
+                Show(tile.picture.Best, picture, Standin.Kind.Art, PrintingThumbnail.Size.Art, () =>
                 {
                     foreach (var strip in tile.behind)
                     {
@@ -281,8 +280,19 @@ namespace MTGFabric.UI
                         strip.texture = picture.texture;
                         strip.enabled = true;
                     }
-                }, PrintingThumbnail.Size.Art);
+                });
             }
+        }
+
+        /// <summary>Loads one printing's picture, with a stand-in that says whether it is still on its way.</summary>
+        static void Show(CardInfo printing, RawImage view, Standin.Kind kind, PrintingThumbnail.Size size, Action loaded = null)
+        {
+            var standin = Standin.Behind(view, kind);
+            CardImages.Instance.BindPrintingThumbnail(printing, view, () =>
+            {
+                if (view != null && view.texture != null) loaded?.Invoke();
+                else if (standin != null) standin.Missing();
+            }, size);
         }
 
         // ---- choosing ----
@@ -296,8 +306,9 @@ namespace MTGFabric.UI
             // A fresh view each time, so an earlier slower download can never land on this card.
             var holder = newFace.transform.parent;
             Destroy(newFace.gameObject);
+            pick.gameObject.SetActive(false);
             newFace = DeckParts.Picture(holder);
-            CardImages.Instance.BindPrintingThumbnail(printing, newFace, null, PrintingThumbnail.Size.Card);
+            Show(printing, newFace, Standin.Kind.Card, PrintingThumbnail.Size.Card);
             ShowVersions(picture);
             PaintUse();
         }
@@ -332,7 +343,7 @@ namespace MTGFabric.UI
                 var p = picture.Printings[i];
                 var face = DeckParts.CardFace(row, p.set_name ?? p.set, SmallWidth);
                 var box = Flat.At(face.transform.parent, 6 + i * SmallStep, 8, SmallWidth, DeckParts.CardHeight(SmallWidth));
-                CardImages.Instance.BindPrintingThumbnail(p, face);
+                Show(p, face, Standin.Kind.Card, PrintingThumbnail.Size.Small);
                 if (p == chosen)
                 {
                     var on = Flat.At(Ui.Panel(row, "On", Flat.Ivory, false), 6 + i * SmallStep, 157, SmallWidth, 4);

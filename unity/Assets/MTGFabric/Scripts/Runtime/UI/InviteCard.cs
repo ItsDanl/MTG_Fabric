@@ -102,7 +102,7 @@ namespace MTGFabric.UI
             var table = asking.Status == TaskStatus.RanToCompletion ? asking.Result : null;
             asking = null;
             Show();
-            if (table == null) Fail("Can't reach this game", "Is it still open on the other PC?\nIn different homes, you both need Tailscale.");
+            if (table == null) Fail("Can't reach this game", "Is it still open on the other PC?\nIn different homes? See \"How to connect\".");
             else if (table.Refused != null) Fail("You can't join this game", table.Refused);
             else ShowHost(table);
         }

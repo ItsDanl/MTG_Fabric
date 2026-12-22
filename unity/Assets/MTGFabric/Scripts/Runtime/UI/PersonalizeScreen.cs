@@ -231,7 +231,7 @@ namespace MTGFabric.UI
             {
                 var box = Ui.Panel(tile, "Picture", Flat.Field, false);
                 Flat.Across(box, 0, 198);
-                PlayerBanner.Art(CoverArt.Create(box.transform, "Face"), card);
+                PlayerBanner.Art(CoverArt.Create(box.transform, "Face"), card, Standin.Kind.Art);
                 if (current) Craft.Frame(box.transform, 4);
             }
             Label(tile, !picture ? card : twin && card.Contains(", ") ? card.Substring(card.IndexOf(',') + 2) : Short(card), current);

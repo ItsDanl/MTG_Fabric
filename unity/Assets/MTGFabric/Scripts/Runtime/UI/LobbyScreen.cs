@@ -336,7 +336,9 @@ namespace MTGFabric.UI
             bool start = host && ready && lobby.canStart && lobby.seats.Any(s => CommanderLobbyStyle.StateOf(s) == "open");
             if (start && !startButton.gameObject.activeSelf) Juice.Punch(startButton.transform);
             readyButton.gameObject.SetActive(!ready);
-            Flat.SetUsable(readyButton, myDeck != null && mine?.deckState != "problem");
+            bool checking = mine?.deckState == "checking"; // Forge may still refuse the deck: nothing to say yes to yet
+            Ui.SetLabel(readyButton, checking ? "Checking deck" : "Ready");
+            Flat.SetUsable(readyButton, myDeck != null && !checking && mine?.deckState != "problem");
             startButton.gameObject.SetActive(start);
             startButton.interactable = true;
             notReadyButton.gameObject.SetActive(ready);
@@ -356,7 +358,7 @@ namespace MTGFabric.UI
             try
             {
                 var model = DeckModel.Load(myDeck);
-                deckName.text = CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck");
+                deckName.text = CommanderLobbyStyle.DisplayLabel(model.Title, "Unnamed deck");
                 Card(deckCard, model.Commanders.FirstOrDefault(), () => shownDeck);
             }
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
@@ -380,12 +382,7 @@ namespace MTGFabric.UI
         {
             if (card == null) return;
             string then = now?.Invoke();
-            CardImages.Instance.Get(card.Name, card.Printing, tex =>
-            {
-                if (view == null || tex == null || now?.Invoke() != then) return;
-                view.texture = tex;
-                view.enabled = true;
-            });
+            Standin.Load(view, Standin.Kind.Card, card.Name, card.Printing, () => now?.Invoke() == then);
         }
 
         /// <summary>One seat's banner: who sits there, their deck, and a foot that says how far they are. The art is dim until they are ready.</summary>
@@ -417,7 +414,7 @@ namespace MTGFabric.UI
                 place.gameObject.SetActive(known);
                 if (known) Card(card, new DeckModel.Entry { Name = s.commander });
                 float x = known ? 104 : 24;
-                var deck = Flat.Line(banner, CommanderLobbyStyle.DisplayLabel(s.deckName), 24, Flat.Ivory, TextAlignmentOptions.BottomLeft, "Deck");
+                var deck = Flat.Line(banner, CommanderLobbyStyle.DisplayLabel(DeckLibrary.SpokenName(s.deckName)), 24, Flat.Ivory, TextAlignmentOptions.BottomLeft, "Deck");
                 deck.fontStyle = FontStyles.Bold;
                 Flat.Across(deck, row + 10, 34, x, 14);
                 // A computer's foot holds the host's buttons, so news about its deck goes here.
@@ -573,7 +570,7 @@ namespace MTGFabric.UI
             var card = CardPlace(face, "Card", 196, out var place);
             Flat.At(place, 4, 4, 196, 273);
             Card(card, model.Commanders.FirstOrDefault());
-            var name = Flat.Line(face, CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck"), 22, Flat.Ivory, name: "Name");
+            var name = Flat.Line(face, CommanderLobbyStyle.DisplayLabel(model.Title, "Unnamed deck"), 22, Flat.Ivory, name: "Name");
             name.fontStyle = FontStyles.Bold;
             name.textWrappingMode = TextWrappingModes.Normal;
             Flat.Across(name, 282, 58, 6, 6);

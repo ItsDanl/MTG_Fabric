@@ -25,6 +25,7 @@ namespace MTGFabric.UI
         public Action Entered, Left, Clicked;
         RoundPicture plate, edge;
         RawImage picture;
+        Standin waiting;
         RectTransform tab, tick;
         TextMeshProUGUI tabCount;
         Image problem;
@@ -55,6 +56,9 @@ namespace MTGFabric.UI
             Flat.At(words, 10, 6, width - 20 - cost, 28);
             var type = DeckParts.Words(card.plate.transform, info?.type_line ?? "", 18, Flat.Dim, TextAlignmentOptions.Left, false, "Type");
             Flat.At(type, 10, DeckParts.CardHeight(width) * 0.565f, width - 20, 26);
+            var art = Ui.Panel(card.plate.transform, "Art place", Flat.Field, false).rectTransform;
+            Flat.At(art, 9, 38, width - 18, DeckParts.CardHeight(width) * 0.565f - 42);
+            card.waiting = Standin.Behind(DeckParts.Picture(art), Standin.Kind.Art);
             card.picture = DeckParts.Picture(card.plate.transform);
             card.Show(printing);
             return card;
@@ -70,7 +74,8 @@ namespace MTGFabric.UI
                 tex.mipMapBias = -0.7f; // names on small cards need the sharper copy
                 picture.texture = tex;
                 picture.enabled = true;
-            });
+                if (waiting != null) waiting.gameObject.SetActive(false); // covered from here on
+            }, missing: () => { if (this != null && mine == version && waiting != null) waiting.Missing(); });
         }
 
         public void SetPlace(float x, float y, bool now = false)

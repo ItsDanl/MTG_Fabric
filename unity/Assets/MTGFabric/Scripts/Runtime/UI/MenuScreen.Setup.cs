@@ -158,14 +158,14 @@ namespace MTGFabric.UI
             if (tall) Ui.Stretch(window, 0, strip - edge, 0, 0);
             else { Ui.Anchor(window, 0, 0, 0, 1); window.offsetMax = new Vector2(168, 0); }
             var art = CoverArt.Create(window, "Art", .7f);
-            PlayerBanner.Art(art, commander?.Name);
+            PlayerBanner.Art(art, commander?.Name, Standin.Kind.Art);
             var hover = Ui.GetOrAdd<SeatHover>(frame.gameObject);
             hover.Art = art;
             hover.Edge = frame;
             hover.Chosen = chosen;
 
             float left = (tall ? 20 : 188) - edge, words = width - left - 20, top = (tall ? height - strip + 12 : (height - 92) / 2) - edge;
-            var name = Head(box, SpokenName(model.Name), 25, left, top, words, 34, "Deck");
+            var name = Head(box, model.Title, 25, left, top, words, 34, "Deck");
             name.overflowMode = TextOverflowModes.Ellipsis;
             var who = Say(box, model.Commanders.FirstOrDefault()?.Name ?? "", 20, Flat.Dim, left, top + 36, words, 26, name: "Commander");
             who.overflowMode = TextOverflowModes.Ellipsis;
@@ -176,9 +176,7 @@ namespace MTGFabric.UI
         static readonly HashSet<string> Basics = new HashSet<string> { "Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes" };
         static DeckModel.Entry Face(DeckModel deck) => deck.Main.Where(e => !Basics.Contains(e.Name)).OrderByDescending(e => e.Count).FirstOrDefault();
 
-        /// <summary>A deck named like a file ("green-omnath") reads like a name; any other name stays as its owner wrote it.</summary>
-        public static string SpokenName(string name) => name.Any(char.IsUpper) || name.Contains(' ') ? name
-            : System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('-', ' ').Replace('_', ' '));
+        public static string SpokenName(string name) => DeckLibrary.SpokenName(name);
 
         /// <summary>A seat answers the pointer: its art comes forward and its edge turns ivory.</summary>
         sealed class SeatHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler
@@ -254,10 +252,10 @@ namespace MTGFabric.UI
             SlabMain(setupBody, "Host game", Host, "Host game");
         }
 
-        /// <summary>The same carved ring as everyone's, empty and unlit.</summary>
+        /// <summary>The same carved ring as everyone's, unlit, with a champion in the dark: a place for a friend.</summary>
         static void FriendPlace(RectTransform place, float size)
         {
-            PlayerBanner.Portrait(place, null, ProfileLook.Steel, size, new Vector2(0, -108));
+            PlayerBanner.Portrait(place, null, ProfileLook.Steel, size, new Vector2(0, -108), someone: false);
             place.Find("Border").GetComponent<RawImage>().color = new Color(.6f, .6f, .6f);
         }
 

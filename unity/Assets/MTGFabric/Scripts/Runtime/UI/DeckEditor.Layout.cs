@@ -251,12 +251,7 @@ namespace MTGFabric.UI
             int mine = ++previewGeneration;
             readerEntry = entry;
             readerArt.interactable = entry != null;
-            CardImages.Instance.Get(cardName, printing, tex =>
-            {
-                if (root == null || mine != previewGeneration) return;
-                reader.texture = tex;
-                reader.enabled = true;
-            });
+            Standin.Load(reader, Standin.Kind.Card, cardName, printing, () => root != null && mine == previewGeneration);
         }
 
         void ReadCommander()

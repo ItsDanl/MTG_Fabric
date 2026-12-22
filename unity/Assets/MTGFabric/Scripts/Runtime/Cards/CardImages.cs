@@ -30,6 +30,10 @@ namespace MTGFabric.Cards
         const int Workers = 3;
         readonly HashSet<string> ahead = new HashSet<string>();
         readonly HashSet<string> failed = new HashSet<string>();
+        // When a picture last failed: a lost connection comes back, so a failure doesn't count for the whole evening.
+        readonly Dictionary<string, float> failedAt = new Dictionary<string, float>();
+        const float RetryAfter = 30;
+        readonly Dictionary<string, List<Action>> refusals = new Dictionary<string, List<Action>>();
         string folder;
         CardImagesFetchPolicy fetchPolicy = default;
 
@@ -59,19 +63,19 @@ namespace MTGFabric.Cards
             for (int i = 0; i < Workers; i++) StartCoroutine(DownloadLoop());
         }
 
-        /// <summary>Calls <paramref name="onReady"/> with the image (now if in memory, later after loading). Never called on failure.</summary>
+        /// <summary>Calls <paramref name="onReady"/> with the image (now if in memory, later after loading). On failure only <paramref name="missing"/> is called.</summary>
         /// <param name="face">True when <paramref name="name"/> may be one side of a double-faced card (e.g. its back,
         /// "The Prismatic Bridge"): the card is looked up first so the picture of that side is used, not the front.</param>
         /// <param name="art">The art alone (Scryfall's art crop), not the whole card: encounter cards frame it themselves.</param>
         /// <param name="exact">This printing, even if you prefer another (the printing pickers).</param>
         /// <param name="small">Scryfall's small image (146×204, a few KB): for grids of many printings.</param>
-        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false, bool exact = false, bool small = false)
+        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false, bool exact = false, bool small = false, Action missing = null)
         {
-            if (string.IsNullOrEmpty(name)) return;
+            if (string.IsNullOrEmpty(name)) { missing?.Invoke(); return; }
             if (!art && !exact) setCode = PreferredPrintings.Resolve(name, setCode); // the art you picked (P)
             string key = Key(name, setCode) + (art ? ArtSuffix : "") + (small ? SmallTag : "");
             string slot = art ? (setCode != null && setCode.Contains("#") ? setCode : "") + ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
-            Request(key, name, slot, face, onReady);
+            Request(key, name, slot, face, onReady, missing);
         }
 
         // Both galleries reuse one small image by exact, remote-supplied printing UUID.
@@ -115,10 +119,14 @@ namespace MTGFabric.Cards
             Destroy(texture);
         }
 
-        void Request(string key, string name, string slot, bool face, Action<Texture2D> onReady)
+        void Request(string key, string name, string slot, bool face, Action<Texture2D> onReady, Action missing = null)
         {
             if (memory.TryGetValue(key, out var tex)) { onReady(tex); return; }
-            if (failed.Contains(key)) return;
+            if (failed.Contains(key))
+            {
+                if (failedAt.TryGetValue(key, out float at) && Time.realtimeSinceStartup - at < RetryAfter) { missing?.Invoke(); return; }
+                failed.Remove(key);
+            }
 
             if (!waiting.TryGetValue(key, out var list))
             {
@@ -127,8 +135,10 @@ namespace MTGFabric.Cards
                 if (source == CardImagesFetchPolicy.Source.TextOnly)
                 {
                     if (PrintingThumbnail.IsThumbnailKey(key)) onReady?.Invoke(null);
+                    missing?.Invoke();
                     return;
                 }
+                if (missing != null) Refusals(key).Add(missing);
                 waiting[key] = list = new List<Action<Texture2D>> { onReady };
                 if (source == CardImagesFetchPolicy.Source.DiskCache)
                     StartCoroutine(LoadFromDisk(key, name, slot, path, face));
@@ -137,6 +147,13 @@ namespace MTGFabric.Cards
             }
             else if (fetchPolicy.AllowsRemote && ahead.Remove(key)) queue.Enqueue((key, name, slot, face)); // fetched ahead, needed now: jump the line
             list.Add(onReady);
+            if (missing != null) Refusals(key).Add(missing);
+        }
+
+        List<Action> Refusals(string key)
+        {
+            if (!refusals.TryGetValue(key, out var list)) refusals[key] = list = new List<Action>();
+            return list;
         }
 
         // Cached images are decoded on a background thread (decoding on the main thread froze frames).
@@ -316,7 +333,17 @@ namespace MTGFabric.Cards
         {
             bool thumbnail = PrintingThumbnail.IsThumbnailKey(key);
             if (thumbnail) galleryViews.Remove(key);
-            if (!thumbnail) failed.Add(key); // existing full-size art policy
+            if (!thumbnail)
+            {
+                failed.Add(key);
+                failedAt[key] = Time.realtimeSinceStartup;
+                if (refusals.TryGetValue(key, out var told))
+                {
+                    refusals.Remove(key);
+                    foreach (var tell in told)
+                        try { tell(); } catch (Exception e) { Debug.LogException(e); }
+                }
+            }
             if (!waiting.TryGetValue(key, out var callbacks)) return;
             waiting.Remove(key);
             if (!thumbnail) return;
@@ -329,6 +356,7 @@ namespace MTGFabric.Cards
         {
             memory[key] = tex;
             galleryViews.Remove(key);
+            refusals.Remove(key);
             if (!waiting.TryGetValue(key, out var callbacks)) return;
             waiting.Remove(key);
             foreach (var cb in callbacks)

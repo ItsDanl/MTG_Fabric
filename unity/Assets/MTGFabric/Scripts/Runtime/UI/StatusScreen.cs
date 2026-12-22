@@ -137,9 +137,12 @@ namespace MTGFabric.UI
                 Flat.Across(detailBox, y, 360, Pad, Pad);
                 y += 360 + 24;
             }
-            float across = (small ? 620 : Width) - 2 * Pad;
+            // A few words stand in a small slab, but never one too narrow for them.
+            float most = title.fontSizeMax / title.fontSize * title.GetPreferredValues(title.text, 9999, 0).x;
+            float wide = small ? Mathf.Clamp(Mathf.Ceil(most) + 2 * Pad + 8, 620, Width) : Width;
+            float across = wide - 2 * Pad;
             rule.sizeDelta = new Vector2(across, across * .08f);
-            slab.sizeDelta = new Vector2(small ? 620 : Width, y + (ways ? 34 + 76 + 6 : 12));
+            slab.sizeDelta = new Vector2(wide, y + (ways ? 34 + 76 + 6 : 12));
         }
 
         /// <summary>A way on. The main one always stands at the right end.</summary>
