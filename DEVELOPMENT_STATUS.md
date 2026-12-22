@@ -22,8 +22,8 @@ AI allies tested; friend join over the network not yet tested).**
   `UI/InviteCard.cs`, which first asks the host's engine who is there (`Engine/TableLook.cs`, `look` in `docs/PROTOCOL.md`).
   Friends (`Game/Friends.cs`, kept in `friends.json` on this PC; `App/FriendTables.cs`): there is no server, a friend's game in the
   menu asks the last address it knew of each host every 8 seconds.
-- **Before releasing this:** the web page behind the link (`site/`: `join.html`, `invite.jpg`) must be live at
-  https://itsdanl.github.io/MTG_Fabric/join (GitHub Pages, branch `gh-pages`, holding the files of `site/`).
+- The web page behind the link is live at https://itsdanl.github.io/MTG_Fabric/join (GitHub Pages, branch `gh-pages`). Change it
+  in `site/`, then copy `join.html` and `invite.jpg` to that branch.
 - Next: playmats and sleeves, your own pictures, and staying together after a game.
 
 ## Environment (verified on the dev PC)
