@@ -97,6 +97,8 @@ namespace MTGFabric.UI
         /// <param name="exitStyle">How a card that left the table goes (dies to the graveyard, exiled, warped away...).</param>
         /// <summary>Set by the table for one state: leaving cards wait this long (the spotlight clears first).</summary>
         public float LeaveDelay;
+        /// <summary>Runs once the rows are laid out, before places are compared (the battle line moves slots here).</summary>
+        public Action LaidOut;
 
         public void End(Func<int, RectTransform> exitTarget, Func<int, RectTransform> entrySource, Action<int> moved = null,
             Action<CardWidget> entered = null, Func<int, FlyingCard.Style> exitStyle = null)
@@ -108,6 +110,7 @@ namespace MTGFabric.UI
                 if (kv.Value != null && !used.Contains(kv.Key))
                     Ui.GetOrAdd<UnityEngine.UI.LayoutElement>(kv.Value.gameObject).ignoreLayout = true;
             Canvas.ForceUpdateCanvases(); // lay out first, then compare positions
+            LaidOut?.Invoke();
             var gone = new List<int>();
             int entering = 0, leaving = 0;
             // While a card dies or is exiled where it stands, its row keeps the gap: the others close in after.

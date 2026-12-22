@@ -875,7 +875,7 @@ namespace MTGFabric.UI
             public readonly RectTransform Area, Content;
             readonly RectTransform viewport;
             readonly RectMask2D mask;
-            readonly GridLayoutGroup grid;
+            readonly BattleGrid grid;
             readonly Button previous, next;
             readonly System.Action redraw;
             int first, columns, visible, rows;
@@ -892,7 +892,7 @@ namespace MTGFabric.UI
                 viewport = Ui.Rect(Area, "Viewport");
                 mask = viewport.gameObject.AddComponent<RectMask2D>();
                 Content = Ui.Rect(viewport, "Cards");
-                grid = Content.gameObject.AddComponent<GridLayoutGroup>();
+                grid = Content.gameObject.AddComponent<BattleGrid>();
                 grid.spacing = Vector2.one * Gap;
                 previous = MakeButton(0, "Earlier cards", -1);
                 next = MakeButton(1, "More cards", 1);
@@ -922,6 +922,7 @@ namespace MTGFabric.UI
                 this.focusCommander = focusCommander;
                 attachmentHostInteractive = hostInteractive;
                 attachmentCues?.Clear();
+                grid.Clear();
                 float width = Area.rect.width, height = Area.rect.height;
                 // Focus Commander seats: a card never grows past its band's height, even below the usual minimum,
                 // so a crowded mat keeps every card (and a tapped one's square) inside its edges.
@@ -963,6 +964,44 @@ namespace MTGFabric.UI
                 else first = 0;
                 return scale;
             }
+
+            /// <summary>
+            /// Combat stands in a line: whoever attacks or blocks steps to the front of the mat, and a blocker stands
+            /// across from its attacker (<paramref name="across"/>: world x to stand at, or null for its own place).
+            /// </summary>
+            public void Line(System.Func<int, bool> fights, System.Func<int, float?> across, bool up)
+            {
+                if (paging || piles == null || piles.Count == 0) return;
+                var slots = new List<CardWidget>();
+                for (int i = 0; i < piles.Count && i < Content.childCount; i++)
+                    if (Content.GetChild(i).TryGetComponent<CardWidget>(out var w)) slots.Add(w);
+                if (slots.Count != piles.Count || !piles.Any(p => fights(p[0].id))) return;
+                float cell = grid.cellSize.x;
+                var area = Content.rect;
+                var home = slots.Select(w => (Vector2)Content.InverseTransformPoint(w.transform.position)).ToList();
+                var places = piles.Select((p, i) =>
+                {
+                    float? x = across(p[0].id);
+                    return new BattleLine.Place
+                    {
+                        Want = x.HasValue ? Content.InverseTransformPoint(new Vector3(x.Value, 0, 0)).x : home[i].x,
+                        Half = cell * (p[0].tapped ? 0.5f : 0.39f), Holds = x.HasValue
+                    };
+                }).ToList();
+                var line = rows == 1 && places.Any(p => p.Holds) ? BattleLine.Solve(places, area.xMin, area.xMax) : null;
+                grid.Shift(piles.Select((p, i) =>
+                {
+                    float x = line != null ? line[i] - home[i].x : 0;
+                    if (!fights(p[0].id)) return new Vector2(x, 0);
+                    // Up to the mat's edge (the badge on its rim), whatever the card's size; a tapped card is lower, so it goes further.
+                    float half = cell * (p[0].tapped ? 0.36f : 0.5f);
+                    float room = (up ? area.yMax - home[i].y : home[i].y - area.yMin) + CombatLane - 16 - half;
+                    float step = Mathf.Clamp(room, cell * 0.1f, cell * AttackStep);
+                    return new Vector2(x, up ? step : -step);
+                }));
+            }
+
+            public bool Holds(System.Func<int, bool> card) => piles != null && piles.Any(p => card(p[0].id));
 
             void Move(int start)
             {
@@ -1426,6 +1465,7 @@ namespace MTGFabric.UI
                 { var sw = MTGFabric.Game.Latency.Clock; RefreshStack(s); MTGFabric.Game.Latency.Section("RefreshStack", sw); }
                 { var sw = MTGFabric.Game.Latency.Clock; PlaceAttachments(s); MTGFabric.Game.Latency.Section("PlaceAttachments", sw); }
                 // What resolved leaves the spotlight first; then its effect plays on the table (one thing at a time).
+                pool.LaidOut = () => LineUpCombat(s);
                 pool.LeaveDelay = spotlightItemId != -1 && !s.stack.Any(i => i.id == spotlightItemId) ? 0.22f : 0f;
                 { var sw = MTGFabric.Game.Latency.Clock; pool.End(ExitTarget, EntrySource, Moved, Entered, ExitStyle); MTGFabric.Game.Latency.Section("pool.End", sw); }
                 pool.LeaveDelay = 0f;
@@ -2297,9 +2337,9 @@ namespace MTGFabric.UI
             if (prompt.StartsWith("Priority:")) return s != null && s.stack.Count > 0 ? "Pass priority" : "Pass";
             if (s != null) forgeLabel = StackText.ActionLabel(forgeLabel, s.activePlayerId == session.Me?.id);
             if (prompt.StartsWith("Select creatures to attack"))
-                return s != null && s.combat.Count > 0 ? "Attack" : "No attacks";
+                return s != null && s.combat.Count > 0 ? "Attack with " + s.combat.Count : "No attacks";
             if (prompt.StartsWith("Select creatures to block"))
-                return s != null && s.combat.Any(a => a.blockerIds.Count > 0) ? "Block" : "No blocks";
+                return MyBlockers().Count > 0 ? "Block with " + MyBlockers().Count : "No blocks";
             if (forgeLabel == "Auto") return "Pay"; // Forge's auto-payment: it pays (the gold-marked lands)
             return string.IsNullOrEmpty(forgeLabel) ? "OK" : forgeLabel;
         }
@@ -2768,8 +2808,7 @@ namespace MTGFabric.UI
                     view == BoardView.Focus && CommanderSeats, !p.lost, supportAlignment);
                 foreach (var group in groups)
                 {
-                    var w = PlacePile(band.Content, group, scale, mine);
-                    if (creatures) w.Lean = AttackLean(group[0].id, scale, mine);
+                    PlacePile(band.Content, group, scale, mine);
                 }
                 // CardPool.Get has now put every live pile first, ahead of departing slots.
                 band.UpdateVisibility();
@@ -3860,21 +3899,42 @@ namespace MTGFabric.UI
         }
 
         static readonly Color BlowLight = new Color(1f, 0.62f, 0.28f); // steel on steel: warm, never the jade of your own actions
-        const float AttackStep = 0.15f; // how far an attacker leans, as a share of its height
+        const float AttackStep = 0.36f; // the most a fighter steps forward, as a share of its height
 
         /// <summary>Life lost or gained floats up next to the player, with a hit sound for damage.</summary>
-        /// <summary>An attacking creature leans toward the other side of the table (up for yours, down for theirs).</summary>
-        Vector2 AttackLean(int cardId, float scale, bool mine)
+        /// <summary>
+        /// Attackers and blockers step to the front of their mats, and each blocker stands across from the attacker it
+        /// blocks, so who fights whom reads from where the cards are. Attackers first: blockers line up on them.
+        /// </summary>
+        void LineUpCombat(StateMessage s)
         {
-            var a = session.CombatOf(cardId);
-            if (a == null) return Vector2.zero;
-            float dir = mine ? 1 : -1;
-            float h = CardWidget.BaseHeight * scale;
-            // Attackers step well out of their row toward the defender (clear at a glance who is attacking);
-            // blockers step forward to meet them, a little less.
-            if (a.attackerId == cardId) return new Vector2(0, dir * h * AttackStep);
-            // A blocker stays under the pointer when its assignment changes.
-            return Vector2.zero;
+            if (s.combat.Count == 0) return;
+            var attackers = new HashSet<int>(s.combat.Select(a => a.attackerId));
+            // A creature blocking several stands across from the first.
+            var blocks = new Dictionary<int, CombatEntry>();
+            foreach (var a in s.combat)
+                foreach (int b in a.blockerIds)
+                    if (!blocks.ContainsKey(b)) blocks[b] = a;
+            float? Across(int id)
+            {
+                if (!blocks.TryGetValue(id, out var a)) return null;
+                var attacker = VisibleAnchor(a.attackerId);
+                var me = Get(cardAnchors, id);
+                if (attacker == null || me == null) return null;
+                // Several blockers of one attacker stand side by side, centred on it.
+                var side = a.blockerIds.Where(b => blocks[b] == a).ToList();
+                return attacker.position.x + (side.IndexOf(id) - (side.Count - 1) / 2f) * me.rect.width * 0.8f * me.lossyScale.x;
+            }
+            foreach (var (rows, up) in CombatRows())
+                rows.Front.Line(attackers.Contains, _ => null, up);
+            foreach (var (rows, up) in CombatRows())
+                if (rows.Front.Holds(blocks.ContainsKey)) rows.Front.Line(id => attackers.Contains(id) || blocks.ContainsKey(id), Across, up);
+        }
+
+        IEnumerable<(BoardRows rows, bool up)> CombatRows()
+        {
+            yield return (myRows, true);
+            foreach (var kv in panels) yield return (kv.Value.Rows, session.Allies.Any(p => p.id == kv.Key));
         }
 
         readonly Dictionary<int, int> lastDamage = new Dictionary<int, int>();
@@ -6079,6 +6139,8 @@ namespace MTGFabric.UI
                     // choosing blocks right now.
                     bool choosingBlocks = (session.Prompt?.message ?? "").StartsWith("Select creatures to block");
                     if (s.phase == "COMBAT_DECLARE_BLOCKERS" && !choosingBlocks) continue;
+                    // Two players left: a step forward can only mean the other one, and the damage badge is on them.
+                    if (a.defenderIsPlayer && s.players.Count(p => !p.lost) == 2) continue;
                     var attackColor = AttackArrow;
                     arrows.Draw(attacker, defender, attackColor, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))),
                         "atk" + a.attackerId + ">" + (a.defenderIsPlayer ? "p" : "c") + a.defenderId, shift, portrait: a.defenderIsPlayer);
@@ -6158,7 +6220,7 @@ namespace MTGFabric.UI
                 float k = at.lossyScale.y / root.lossyScale.y;
                 float half = at.rect.height * k / 2 + 24;
                 bool bottom = at.position.y < root.position.y;
-                arrows.Label(at, text, new Color(0.62f, 0.12f, 0.1f, 0.94f), new Vector2(-at.rect.width * k / 2, bottom ? half : -half));
+                arrows.Label(at, text, new Color(0.62f, 0.12f, 0.1f, 0.94f), new Vector2(-at.rect.width * k / 2, bottom ? half : -half - 34)); // clear of the life plate under theirs
             }
         }
 

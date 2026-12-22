@@ -168,6 +168,14 @@ namespace MTGFabric.UI
                 var land = OrreryTracer.Landing(source, to.rect.size * 0.5f, fan, portrait, out var inner);
                 b = layer.InverseTransformPoint(to.TransformPoint(center + land));
                 Vector2 aim = layer.InverseTransformPoint(to.TransformPoint(center + inner));
+                // Leaves from the source's edge: a line never runs across the card it comes from.
+                if (from.rect.width > 1 && from.rect.height > 1)
+                {
+                    Vector2 middle = from.rect.center;
+                    var exit = OrreryTracer.Landing((Vector2)from.InverseTransformPoint(layer.TransformPoint(b)) - middle, from.rect.size * 0.5f, Vector2.zero, false);
+                    Vector2 edge = layer.InverseTransformPoint(from.TransformPoint(middle + exit));
+                    if (Vector2.Dot(b - edge, b - a) > 0) a = edge;
+                }
                 a = OrreryTracer.MarkerStart(a, b, aim);
             }
             else
