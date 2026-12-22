@@ -28,8 +28,8 @@ namespace MTGFabric.UI
             bannerArt = Ui.Stretch(Ui.Rect(banner, "Art"));
             var shade = Ui.Panel(banner, "Shade", new Color(0.035f, 0.05f, 0.045f, 0.93f), false);
             shade.sprite = Theme.FadeRight;
-            Ui.Stretch(shade.rectTransform);
-            curve = Ui.Rect(banner, "Mana curve");
+            Ui.Anchor(shade.rectTransform, 0, 0, 0.72f, 1);
+            curve = Flat.Textured(Ui.Panel(banner, "Mana curve", Flat.PanelColor, false), Flat.PanelColor).rectTransform;
             Flat.AcrossBottom(Ui.Panel(banner, "Edge", Theme.Hex("#8C7B55"), false), 0, 3);
             rowRoot = DeckParts.PlainScroll(deckSheet, "Cards", out rowScroll);
         }
@@ -47,7 +47,7 @@ namespace MTGFabric.UI
             nameInput.textComponent.fontSizeMax = Wide ? 46 : 38;
             Flat.At(commanderText, deckX + 28, 92, deckWidth * 0.5f, 32);
             PlaceCount(deckX + 28, 146, deckWidth * 0.5f - 20);
-            Flat.At(curve, deckWidth - (Wide ? 412 : 300), 0, Wide ? 392 : 284, BannerHeight);
+            Flat.At(curve, deckWidth - (Wide ? 336 : 272), 0, Wide ? 336 : 272, BannerHeight - 3);
             Ui.Stretch(rowScroll.viewport, 20, 100, 8, BannerHeight + 12);
 
             float small = Wide ? 122 : 100, x = deckX + 24;
@@ -118,6 +118,7 @@ namespace MTGFabric.UI
         {
             var head = Flat.Title(rowRoot, name, 21, TextAlignmentOptions.BottomLeft, "Heading " + name);
             head.raycastTarget = false;
+            if (count < 0) head.color = Flat.Dim; // the group runs on from the column before
             Flat.At(head, x, y, w - 50, HeadHeight - 6);
             if (count > 0) Flat.At(DeckParts.Words(rowRoot, count.ToString(), 21, Flat.Dim, TextAlignmentOptions.BottomRight, true, "Cards"), x + w - 50, y, 46, HeadHeight - 6);
         }
@@ -149,9 +150,12 @@ namespace MTGFabric.UI
                 Tooltip.Attach(mark, wrong);
                 from = 72;
             }
-            view.name = DeckParts.Words(box, "", 19, Flat.Ivory, TextAlignmentOptions.MidlineLeft, false, "Name");
+            view.name = DeckParts.Words(box, "", 19, Flat.Ivory, TextAlignmentOptions.Left, false, "Name");
             view.name.richText = true;
             Flat.At(view.name, from, 0, w - from - cost - 10, RowHeight);
+            view.name.enableAutoSizing = true;
+            view.name.fontSizeMin = 16;
+            view.name.fontSizeMax = 19;
             NameRow(e, view);
             if (!InRole(e.Name))
             {
@@ -202,13 +206,18 @@ namespace MTGFabric.UI
             Ui.Clear(curve);
             var st = DeckStats.Of(deck.Main.SelectMany(e => Enumerable.Repeat(e.Name, e.Count)), CardData.Instance.Cached);
             int first = st.curve[0] > 0 ? 0 : 1, bars = 8 - first, most = Mathf.Max(1, st.curve.Max());
-            float pitch = curve.rect.width / 8, w = pitch - 10;
+            float pitch = (curve.rect.width - 24) / 8, w = pitch - 8;
             for (int i = first; i < 8; i++)
             {
-                float x = curve.rect.width - (8 - i) * pitch, h = Mathf.Max(2, 104f * st.curve[i] / most);
-                Flat.At(Ui.Panel(curve, "Bar " + i, Theme.Hex("#D8CDB6"), false), x, 166 - h, w, h);
+                float x = curve.rect.width - 12 - (8 - i) * pitch, h = Mathf.Max(2, 104f * st.curve[i] / most);
+                var bar = Ui.Rect(curve, "Bar " + i).gameObject.AddComponent<RawImage>(); // cut from the table's stone
+                bar.raycastTarget = false;
+                bar.texture = DeckParts.Stone("stone");
+                bar.uvRect = new Rect(i * 0.11f, 0.2f, 0.06f, 0.06f * h / w);
+                Flat.At(bar, x, 166 - h, w, h);
+                Flat.At(Ui.Panel(curve, "Light", new Color(1, 1, 1, 0.75f), false), x, 166 - h, w, Mathf.Min(2, h));
                 Flat.At(DeckParts.Words(curve, st.curve[i].ToString(), 20, Flat.Ivory, TextAlignmentOptions.Bottom, true, "Cards"), x - 6, 166 - h - 30, w + 12, 28);
-                Flat.At(DeckParts.Words(curve, i == 7 ? "7+" : i.ToString(), 20, Flat.Dim, TextAlignmentOptions.Top, false, "Mana value"), x - 6, 172, w + 12, 28);
+                Flat.At(DeckParts.Words(curve, i == 7 ? "7+" : i.ToString(), 20, Flat.Ivory, TextAlignmentOptions.Top, false, "Mana value"), x - 6, 172, w + 12, 28);
             }
         }
     }

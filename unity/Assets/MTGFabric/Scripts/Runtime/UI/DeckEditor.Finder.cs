@@ -159,11 +159,12 @@ namespace MTGFabric.UI
             if (filterSheet == null) return;
             UnityEngine.Object.Destroy(filterSheet.gameObject);
             filterSheet = null;
+            PaintFilters();
         }
 
         void OpenFilters()
         {
-            const float w = 640, h = 372;
+            const float w = 640, h = 400;
             filterSheet = Ui.Stretch(Ui.Rect(root, "Filter sheet"));
             DeckPopupFrame.PointerOnly(Ui.Clickable(Ui.Stretch(Ui.Panel(filterSheet, "Outside", new Color(0, 0, 0, 0.001f)).rectTransform).gameObject, CloseFilters));
             var box = Flat.Textured(Ui.Panel(filterSheet, "Box", Flat.PanelColor), Theme.Hex("#1B2320")).rectTransform;
@@ -186,21 +187,23 @@ namespace MTGFabric.UI
                 Craft.Chosen(b, on());
                 return b;
             }
+            PaintFilters();
             Heading("Mana value", 18);
             for (int i = 0; i < 8; i++) { int mv = i; Option(i == 7 ? "7+" : i.ToString(), 24 + i * 74.5f, 48, 68, () => chipMv.Contains(mv), () => Toggle(chipMv, mv)); }
-            Heading("Type", 108);
+            Heading("More types", 108);
             string[] more = { "Enchantment", "Planeswalker", "Battle" };
             for (int i = 0; i < 3; i++) { string t = more[i]; Option(t, 24 + i * 199, 138, 192, () => chipTypes.Contains(t), () => Toggle(chipTypes, t)); }
             Heading("Rarity", 198);
             var rarities = new[] { ("C", "Common"), ("U", "Uncommon"), ("R", "Rare"), ("M", "Mythic") };
             for (int i = 0; i < 4; i++) { string r = rarities[i].Item1; Option(rarities[i].Item2, 24 + i * 149, 228, 143, () => chipRarity.Contains(r), () => Toggle(chipRarity, r)); }
-            Flat.At(Small(Flat.Quiet(box, "Sort: " + SortNames[sortMode], () =>
+            Flat.At(Small(Flat.Quiet(box, SortNames[sortMode], () =>
             {
                 sortMode = (sortMode + 1) % SortNames.Length;
                 FiltersChanged();
                 CloseFilters();
                 OpenFilters();
-            }, "Sort")), 24, 304, 292, 48);
+            }, "Sort")), 24, 318 + 12, 292, 48);
+            Heading("Sort by", 292);
             var clear = Small(Flat.Quiet(box, "Clear", () =>
             {
                 chipColours.Clear(); chipTypes.Clear(); chipMv.Clear(); chipRarity.Clear();
@@ -209,7 +212,7 @@ namespace MTGFabric.UI
                 CloseFilters();
             }, "Clear filters"));
             clear.interactable = ChipsOn || sortMode != 0;
-            Flat.At(clear, 324, 304, 292, 48);
+            Flat.At(clear, 324, 330, 292, 48);
         }
 
         void FiltersChanged()
@@ -230,7 +233,7 @@ namespace MTGFabric.UI
             foreach (var (types, b) in typeButtons) Craft.Chosen(b, types.All(chipTypes.Contains));
             int hidden = chipMv.Count + chipRarity.Count + chipTypes.Count(t => !MainTypes.Any(m => m.types.Contains(t))) + (sortMode != 0 ? 1 : 0);
             Ui.SetLabel(filtersButton, hidden == 0 ? "Filters" : "Filters " + hidden);
-            Craft.Chosen(filtersButton, hidden > 0);
+            Craft.Chosen(filtersButton, hidden > 0 || filterSheet != null);
         }
 
         // ---- searching ----

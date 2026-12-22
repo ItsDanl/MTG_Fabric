@@ -23,16 +23,20 @@ namespace MTGFabric.UI
         readonly TextMeshProUGUI feedback, commander, count;
         readonly RawImage card;
         readonly Button[] actions;
-        string shown = "?";
+        string shown = "?", offered = "";
+        readonly Func<string, string> freeName;
+        /// <summary>The name is still the one we offered: the commander's.</summary>
+        bool OwnName => Name.text.Length == 0 || Name.text == offered;
 
-        public DeckImportBox(Transform parent, bool named, Action close, params (string label, string name, bool main, Action act)[] choices)
+        public DeckImportBox(Transform parent, Func<string, string> freeName, Action close, params (string label, string name, bool main, Action act)[] choices)
         {
             Root = DeckEditor.BuildTransferPopup(parent, "Import", 760, close, out var box, out var buttons, 1180);
             var body = Ui.Rect(box, "Body");
             Ui.Size(body, -1, -1, -1, 1);
             var left = Ui.Stretch(Ui.Rect(body, "List side"), 0, 0, Preview + Between, 0);
             Ui.VCol(left, 12, 0);
-            if (named)
+            this.freeName = freeName;
+            if (freeName != null)
             {
                 Name = Flat.Input(left, "Deck name", 60);
                 Name.name = "Import deck name";
@@ -47,9 +51,9 @@ namespace MTGFabric.UI
             float height = DeckParts.CardHeight(Preview);
             card = DeckParts.CardFace(right, "Commander", Preview);
             Flat.At(card.transform.parent, 0, 0, Preview, height);
-            commander = DeckParts.Words(right, "", 24, Flat.Ivory, TextAlignmentOptions.Midline, true, "Commander name");
+            commander = DeckParts.Words(right, "", 24, Flat.Ivory, TextAlignmentOptions.Center, true, "Commander name");
             Flat.At(commander, 0, height + 16, Preview, 34);
-            count = DeckParts.Words(right, "", 24, Flat.Dim, TextAlignmentOptions.Midline, name: "Card count");
+            count = DeckParts.Words(right, "", 24, Flat.Dim, TextAlignmentOptions.Center, name: "Card count");
             Flat.At(count, 0, height + 52, Preview, 34);
 
             buttons.SetAsLastSibling();
@@ -64,7 +68,7 @@ namespace MTGFabric.UI
                 var (label, name, main, act) = choices[i];
                 actions[i] = main ? Flat.Main(buttons, label, () => act(), name) : Flat.Quiet(buttons, label, () => act(), name);
                 if (main) actions[i].GetComponentInChildren<TextMeshProUGUI>().fontSize = 30;
-                Ui.Size(actions[i], main ? 280 : 220, 72);
+                Ui.Size(actions[i], main ? Preview : 220, 72);
             }
             List.onValueChanged.AddListener(_ => Understand());
             Understand();
@@ -92,7 +96,11 @@ namespace MTGFabric.UI
             var leader = deck.Commanders.FirstOrDefault();
             string lead = leader == null ? "" : CardData.Front(leader.Name);
             commander.text = lead;
-            if (Name != null) ((TextMeshProUGUI)Name.placeholder).text = lead.Length > 0 ? lead : "Deck name";
+            if (Name != null && OwnName)
+            {
+                offered = lead.Length > 0 ? freeName(lead) : "";
+                Name.text = offered;
+            }
             if (lead == shown) return;
             shown = lead;
             card.texture = CommanderSleeveArt.For(Preferences.SleeveProfile.Selected)?.texture; // face down until we know it

@@ -23,6 +23,7 @@ namespace MTGFabric.UI
             public CardPicture picture;
             public RectTransform box, frame, art;
             public TextMeshProUGUI artist;
+            public readonly List<RawImage> behind = new List<RawImage>();
         }
 
         static PrintingPicker open;
@@ -78,7 +79,7 @@ namespace MTGFabric.UI
         {
             Ui.Stretch(Flat.Textured(Ui.Panel(root, "Choose art", Flat.PanelColor), Flat.PanelColor).rectTransform);
             bool ownArt = PreferredPrintings.Get(card) != null;
-            var title = Flat.Title(root, card, 46, TextAlignmentOptions.MidlineLeft, "Card name");
+            var title = Flat.Title(root, card, 46, TextAlignmentOptions.Left, "Card name");
             title.enableAutoSizing = true;
             title.fontSizeMin = 26;
             title.fontSizeMax = 46;
@@ -217,7 +218,12 @@ namespace MTGFabric.UI
                 // More printings of the same picture lie behind it, like a small pile.
                 for (int k = Mathf.Min(2, picture.Printings.Count - 1); k > 0; k--)
                 {
-                    var under = Ui.Panel(box, "Behind", k == 2 ? Theme.Hex("#2B322F") : Theme.Hex("#4A524D"), false).rectTransform;
+                    // The upper edge of the same picture, darker the deeper it lies.
+                    var strip = FadeIn.Add(Ui.Rect(box, "Behind"));
+                    strip.color = k == 2 ? new Color(0.3f, 0.3f, 0.3f) : new Color(0.55f, 0.55f, 0.55f);
+                    strip.uvRect = new Rect(0, 0.96f, 1, 0.04f);
+                    tile.behind.Add(strip);
+                    var under = strip.rectTransform;
                     Ui.Anchor(under, 0, 1, 1, 1);
                     under.offsetMin = new Vector2(8 * k, 0);
                     under.offsetMax = new Vector2(-8 * k, 7 * k);
@@ -226,16 +232,14 @@ namespace MTGFabric.UI
                 Ui.Stretch(face.rectTransform);
                 tile.frame = DeckParts.Frame(box, 5, Flat.Ivory);
                 tile.artist = DeckParts.Words(box, picture.Artist ?? "", 21, Flat.Dim, name: "Artist");
-                Flat.At(tile.artist, 0, artHeight + 10, tileWidth - 44, 28);
+                Flat.At(tile.artist, 0, artHeight + 10, tileWidth - (picture.Printings.Count > 1 ? 138 : 0), 28);
                 if (picture.Printings.Count > 1)
-                    Flat.At(DeckParts.Words(box, picture.Printings.Count.ToString(), 21, Flat.Dim, TextAlignmentOptions.TopRight, true, "Printings"),
-                        tileWidth - 44, artHeight + 10, 44, 28);
+                    Flat.At(DeckParts.Words(box, picture.Printings.Count + " printings", 21, Flat.Dim, TextAlignmentOptions.TopRight, name: "Printings"),
+                        tileWidth - 130, artHeight + 10, 130, 28);
                 if (picture.Find(inUse) != null)
                 {
-                    var mark = Flat.At(Ui.Panel(box, "In use", Flat.Jade, false), 0, 0, 42, 42);
-                    var tick = Ui.Panel(mark, "Tick", Flat.OnJade, false);
-                    tick.sprite = Flat.TickSprite;
-                    Ui.Stretch(tick.rectTransform, 8, 8, 8, 8);
+                    var mark = Flat.At(Ui.Panel(box, "In use", DeckParts.Well, false), 0, 0, 78, 38);
+                    Ui.Stretch(DeckParts.Words(mark, "Now", 22, Flat.Ivory, TextAlignmentOptions.Center, true, "Words").rectTransform);
                 }
                 Ui.Clickable(face.gameObject, () => Choose(picture, picture.Find(inUse) ?? picture.Best));
                 Hover.Attach(face.gameObject, () => tile.artist.color = Flat.Ivory, () => PaintTile(tile));
@@ -249,7 +253,7 @@ namespace MTGFabric.UI
         void PaintTile(Tile tile)
         {
             bool on = chosen != null && tile.picture.Printings.Contains(chosen);
-            tile.frame.gameObject.SetActive(on);
+            tile.frame.gameObject.SetActive(on && !CardPictures.Same(chosen, inUse)); // the frame is for a new choice
             tile.artist.color = on || tile.picture.Find(inUse) != null ? Flat.Ivory : Flat.Dim;
         }
 
@@ -267,7 +271,15 @@ namespace MTGFabric.UI
                 var holder = tile.art = Ui.Stretch(Ui.Rect(tile.box.Find("Face"), "Art"));
                 var picture = FadeIn.Add(Ui.Rect(holder, "Picture"));
                 picture.gameObject.AddComponent<CoverArt>().Focus = 0.5f;
-                CardImages.Instance.BindPrintingThumbnail(tile.picture.Best, picture, null, PrintingThumbnail.Size.Art);
+                CardImages.Instance.BindPrintingThumbnail(tile.picture.Best, picture, () =>
+                {
+                    foreach (var strip in tile.behind)
+                    {
+                        if (strip == null || picture == null) continue;
+                        strip.texture = picture.texture;
+                        strip.enabled = true;
+                    }
+                }, PrintingThumbnail.Size.Art);
             }
         }
 

@@ -807,7 +807,7 @@ namespace MTGFabric.UI
         void OpenImport()
         {
             CloseImport();
-            importBox = new DeckImportBox(root, true, CloseImport, ("Import", "Button Import", true, SaveImport));
+            importBox = new DeckImportBox(root, FreeName, CloseImport, ("Import", "Button Import", true, SaveImport));
             importPopup = importBox.Root;
         }
 

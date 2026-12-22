@@ -18,7 +18,7 @@ namespace MTGFabric.UI
             var paste = Flat.Quiet(row, DeckPasteDraft.ButtonLabel(null), null, "Paste from Clipboard");
             paste.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
             Ui.Size(paste, 260, -1, 0);
-            var feedback = Ui.Text(row, "", 20, Flat.Dim, TextAlignmentOptions.MidlineLeft, "Deck import feedback");
+            var feedback = Ui.Text(row, "", 20, Flat.Dim, TextAlignmentOptions.Left, "Deck import feedback");
             Ui.Size(feedback, 0, -1, 1, 0);
             var input = MenuScreen.Input(box, placeholder, true);
             input.gameObject.name = "Deck list input";

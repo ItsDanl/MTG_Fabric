@@ -191,7 +191,7 @@ namespace MTGFabric.Cards
                             if (info.result == UnityWebRequest.Result.Success) exactArt = ExactImage(info.downloadHandler.text, name, "art_crop");
                         }
                     }
-                    string artUrl = thumbnail ? "https://api.scryfall.com/cards/" + set + "?format=image&version=" + PrintingThumbnail.Version(key) : artOnly
+                    string artUrl = thumbnail ? PrintingThumbnail.Url(key) : artOnly
                         ? exactArt ?? Url(name, null).Replace("version=normal", "version=art_crop")
                         : Url(name, set.Substring(0, set.Length - SmallTag.Length) is var s0 && s0.Length > 0 ? s0 : null).Replace("version=normal", "version=small");
                     using (var req = new UnityWebRequest(artUrl, "GET", Decoder(artOnly || thumbnail && !PrintingThumbnail.IsSmall(key)), null))

@@ -119,7 +119,7 @@ namespace MTGFabric.UI
                     var box = Flat.At(Ui.Rect(tile.transform, "Sample"), 0, 0, width, size);
                     if (kind == "Badge")
                     {
-                        Ui.Stretch(Ui.Panel(box, "Plate", Flat.Field, false).rectTransform);
+                        Ui.Stretch(Ui.Panel(box, "Plate", Flat.Raised, false).rectTransform);
                         if (id == CommanderHeroIconChoice.Owl && CommanderHeroIcon.Pin(box) is Image pin)
                         {
                             pin.rectTransform.anchorMin = pin.rectTransform.anchorMax = pin.rectTransform.pivot = new Vector2(0.5f, 0.5f);
@@ -134,7 +134,7 @@ namespace MTGFabric.UI
                         view.enabled = art != null;
                     }
                     var frame = DeckParts.Frame(box, 4, Flat.Ivory).gameObject;
-                    var label = DeckParts.Words(tile.transform, name, 20, Flat.Dim, TextAlignmentOptions.Midline, name: "Label");
+                    var label = DeckParts.Words(tile.transform, name, 20, Flat.Dim, TextAlignmentOptions.Center, name: "Label");
                     Flat.AcrossBottom(label, 0, 30, -8, -8);
                     lookTiles.Add((kind, id, frame));
                     var b = Ui.Clickable(tile.gameObject, () => PickLook(kind, id));

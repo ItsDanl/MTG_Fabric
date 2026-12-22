@@ -82,6 +82,12 @@ namespace MTGFabric.Cards
         public static bool IsThumbnailKey(string key) => Kind(key) >= 0;
         /// <summary>Scryfall's name for the size a gallery key asks for.</summary>
         public static string Version(string key) => Versions[Kind(key)];
+        /// <summary>Where the picture lies: straight on Scryfall's picture server, which has no queue (the card service does).</summary>
+        public static string Url(string key)
+        {
+            string id = Id(key.Substring(15));
+            return "https://cards.scryfall.io/" + Version(key) + "/front/" + id[0] + "/" + id[1] + "/" + id + ".jpg";
+        }
         /// <summary>Larger pictures are drawn at many sizes, so they need their smaller copies (mipmaps).</summary>
         public static bool IsSmall(string key) => Kind(key) == (int)Size.Small;
     }

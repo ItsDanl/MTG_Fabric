@@ -94,12 +94,12 @@ namespace MTGFabric.UI
             try
             {
                 var pixels = Raster(out int side);
-                texture = new Texture2D(side, side, TextureFormat.RGBA32, false)
+                texture = new Texture2D(side, side, TextureFormat.RGBA32, true)
                 {
-                    name = "Owl enamel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                    name = "Owl enamel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear
                 };
                 texture.SetPixels32(pixels);
-                texture.Apply(false, true);
+                texture.Apply(true, true);
                 owl = Sprite.Create(texture, new Rect(0, 0, side, side), Vector2.one * .5f, 100, 0, SpriteMeshType.FullRect);
             }
             catch (Exception e) when (e is UnityException || e is ArgumentException)

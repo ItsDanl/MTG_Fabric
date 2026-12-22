@@ -180,7 +180,7 @@ namespace MTGFabric.UI
                 card.Picked = true;
                 card.SetCount(e.Count, false);
                 float size = Mathf.Min(34, cardWidth * 0.17f);
-                ShowTools(card.transform, e, size, 6, cardWidth * 0.1068f - size / 2 + 2);
+                ShowTools(card.transform, e, size, 12, cardWidth * 0.18f); // on the art: name and cost stay readable
                 Read(e.Name, e.Printing, e);
             };
             card.Left = () =>
@@ -202,7 +202,7 @@ namespace MTGFabric.UI
                 plate.raycastTarget = false;
                 plate.color = Theme.Hex("#2F8F66");
                 ghostSlot = plate.rectTransform;
-                ghostName = DeckParts.Words(ghostSlot, "", 20, Flat.Ivory, TextAlignmentOptions.MidlineLeft, true, "Name");
+                ghostName = DeckParts.Words(ghostSlot, "", 20, Flat.Ivory, TextAlignmentOptions.Left, true, "Name");
             }
             ghostSlot.gameObject.SetActive(true);
             Flat.At(ghostSlot, x, y, cardWidth, DeckParts.CardHeight(cardWidth));

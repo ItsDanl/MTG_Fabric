@@ -33,6 +33,7 @@ namespace MTGFabric.UI
         Button verdict, saveButton, importButton, exportButton, viewButton, readerArt;
         TextMeshProUGUI verdictText;
         Image verdictMark;
+        RectTransform verdictLine;
         readonly Dictionary<string, (Button button, TextMeshProUGUI count)> roleButtons = new Dictionary<string, (Button, TextMeshProUGUI)>();
         DeckModel.Entry readerEntry;
         int previewGeneration;
@@ -71,9 +72,10 @@ namespace MTGFabric.UI
             countText = Flat.Title(root, "", 46, TextAlignmentOptions.BottomLeft, "Card count");
             countText.overflowMode = TextOverflowModes.Overflow;
             ofText = DeckParts.Words(root, "of 100", 24, Flat.Dim, TextAlignmentOptions.BottomLeft, name: "Of 100");
-            verdict = Ui.Clickable(Ui.Panel(root, "Verdict", new Color(0, 0, 0, 0.001f)).gameObject, () => { if (!EditorModalOpen && !checking) Validate(); });
+            verdict = Ui.Clickable(Ui.Panel(root, "Verdict", new Color(0, 0, 0, 0.001f)).gameObject, ExplainVerdict);
             verdictText = DeckParts.Words(verdict.transform, "", 24, Flat.Jade, TextAlignmentOptions.BottomRight, true, "Words");
             Ui.Stretch(verdictText.rectTransform);
+            verdictLine = Flat.AcrossBottom(Ui.Panel(verdict.transform, "Can be clicked", Flat.Problem, false), -4, 2);
             verdictMark = DeckParts.ProblemMark(verdict.transform, 26);
             verdictMark.raycastTarget = false;
 
@@ -87,9 +89,9 @@ namespace MTGFabric.UI
                 var words = b.GetComponentInChildren<TextMeshProUGUI>();
                 words.text = label;
                 words.fontStyle = FontStyles.Normal;
-                words.alignment = TextAlignmentOptions.MidlineLeft;
+                words.alignment = TextAlignmentOptions.Left;
                 Ui.Stretch(words.rectTransform);
-                var count = DeckParts.Words(b.transform, "", 22, Flat.Ivory, TextAlignmentOptions.MidlineRight, true, "Count");
+                var count = DeckParts.Words(b.transform, "", 22, Flat.Ivory, TextAlignmentOptions.Right, true, "Count");
                 Ui.Stretch(count.rectTransform);
                 Hover.Attach(b.gameObject, () => words.color = Flat.Ivory, PaintRoles);
                 roleButtons[role] = (b, count);
@@ -117,6 +119,20 @@ namespace MTGFabric.UI
             busy.gameObject.SetActive(false);
             BuildToolbar();
             Arrange();
+        }
+
+        int problemShown;
+
+        /// <summary>What the verdict means: one problem card after another, large and with its reason. Without any: Forge's own check.</summary>
+        void ExplainVerdict()
+        {
+            if (EditorModalOpen || checking) return;
+            var wrong = problems.Where(p => p.Card != null).ToList();
+            if (wrong.Count == 0) { Validate(); return; }
+            var p0 = wrong[problemShown++ % wrong.Count];
+            var e = deck.Commanders.Concat(deck.Main).FirstOrDefault(c => string.Equals(c.Name, p0.Card, StringComparison.OrdinalIgnoreCase));
+            if (e != null) Read(e.Name, e.Printing, e);
+            Status(Wrong(CardData.Front(p0.Card) + ": " + p0.Reason));
         }
 
         static Button Small(Button b)
@@ -264,6 +280,7 @@ namespace MTGFabric.UI
             var index = CardIndexFile.Current;
             problems = index == null ? new List<DeckRules.Problem>() : DeckRules.Check(deck, index.Find, c => index.IsLegal(c, "Commander"));
             countText.text = deck.Total.ToString();
+            countText.color = deck.Total > DeckRules.DeckSize ? Flat.Problem : Flat.Ivory;
             ofText.rectTransform.anchoredPosition = new Vector2(countText.rectTransform.anchoredPosition.x + countText.GetPreferredValues(countText.text).x + 12,
                 ofText.rectTransform.anchoredPosition.y);
             commanderText.text = string.Join(" and ", deck.Commanders.Select(e => CardData.Front(e.Name)));
@@ -297,11 +314,15 @@ namespace MTGFabric.UI
             else words = legal == true ? "Legal" : "Ready";
             verdictText.text = words;
             verdictText.color = red ? Flat.Problem : Flat.Jade;
+            verdictLine.gameObject.SetActive(red);
             verdictMark.gameObject.SetActive(red);
             if (red)
             {
                 var rt = verdictMark.rectTransform;
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0);
+                float underlined = verdictText.GetPreferredValues(words).x;
+                verdictLine.anchorMin = new Vector2(1, 0);
+                verdictLine.offsetMin = new Vector2(-underlined, verdictLine.offsetMin.y);
                 rt.sizeDelta = new Vector2(26, 26);
                 rt.anchoredPosition = new Vector2(-verdictText.GetPreferredValues(words).x - 8, 3);
             }
@@ -340,7 +361,7 @@ namespace MTGFabric.UI
 
         void BuildToolbar()
         {
-            toolbar = Ui.Rect(root, "Card tools");
+            toolbar = Ui.Panel(root, "Card tools", DeckParts.Well).rectTransform;
             Button Tool(string label, string tip, string name)
             {
                 var b = Flat.Quiet(toolbar, label, null, name);
@@ -378,10 +399,10 @@ namespace MTGFabric.UI
                 Flat.At(t, x, 0, size, size);
                 var label = t.GetComponent<Button>() != null ? t.GetComponentInChildren<TextMeshProUGUI>() : null;
                 if (label != null) label.fontSize = size * (t == minusButton.transform || t == plusButton.transform ? 0.85f : 0.55f);
-                x += size + 3;
+                x += size + 1;
             }
             toolbar.anchorMin = toolbar.anchorMax = toolbar.pivot = Vector2.one;
-            toolbar.sizeDelta = new Vector2(x - 3, size);
+            toolbar.sizeDelta = new Vector2(x - 1, size);
             toolbar.anchoredPosition = new Vector2(-right, -top);
             void Bind(Button b, Action action)
             {

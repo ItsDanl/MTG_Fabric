@@ -17,7 +17,7 @@ namespace MTGFabric.UI
     {
         const float Foot = 66, Gap = 24, Left = 40, Top = 132, Frame = 5;
 
-        static readonly Color Slab = Theme.Hex("#47564F"); // under the stone grain, which darkens it
+        static readonly Color Slab = Theme.Hex("#26302C");
 
         sealed class Tile
         {
@@ -53,7 +53,7 @@ namespace MTGFabric.UI
             this.isTest = isTest;
 
             Ui.Stretch(Flat.Textured(Ui.Panel(page, "Wall", Flat.Side), Flat.Side).rectTransform);
-            title = Flat.Title(page, "Decks", 52, TextAlignmentOptions.MidlineLeft);
+            title = Flat.Title(page, "Decks", 52, TextAlignmentOptions.Left);
             title.overflowMode = TextOverflowModes.Overflow;
             search = Flat.Input(page, "Search decks and cards", 256);
             search.name = "Deck library search";
@@ -63,14 +63,15 @@ namespace MTGFabric.UI
 
             tileRoot = DeckParts.PlainScroll(page, "Tiles", out scroll);
             scroll.viewport.GetComponent<Image>().color = Color.clear;
-            var plus = Ui.Clickable(Flat.Panel(tileRoot, "Button New deck", DeckParts.Well, true).gameObject, () => edit(null));
+            var plus = Ui.Clickable(Ui.Panel(tileRoot, "Button New deck", Slab).gameObject, () => edit(null));
             newDeck = (RectTransform)plus.transform;
             Light(plus);
             var cross = Ui.Rect(newDeck, "Plus");
             cross.anchorMin = cross.anchorMax = new Vector2(0.5f, 0.6f);
-            foreach (var size in new[] { new Vector2(44, 4), new Vector2(4, 44) })
-                Ui.Panel(cross, "Stroke", Flat.Dim, false).rectTransform.sizeDelta = size;
-            Flat.AcrossBottom(Ui.Panel(newDeck, "Lit edge", new Color(1, 1, 1, 0.14f), false), 0, 1);
+            foreach (var size in new[] { new Vector2(56, 7), new Vector2(7, 56) })
+                Ui.Panel(cross, "Stroke", Theme.Hex("#D8CDB6"), false).rectTransform.sizeDelta = size;
+            Flat.AcrossBottom(Ui.Panel(newDeck, "Lit edge", new Color(0, 0, 0, 0.5f), false), 0, 2);
+            Flat.Across(Ui.Panel(newDeck, "Light edge", new Color(1, 1, 1, 0.16f), false), 0, 2);
             var words = DeckParts.Words(newDeck, "New deck", 24, Flat.Ivory, TextAlignmentOptions.Center, true);
             Flat.AcrossBottom(words, 22, 34);
             nothing = DeckParts.Words(page, "No deck has that name or card", 24, Flat.Dim, TextAlignmentOptions.Center, name: "Empty deck library");
@@ -86,11 +87,11 @@ namespace MTGFabric.UI
             deckName.overflowMode = TextOverflowModes.Ellipsis;
             commanderName = DeckParts.Words(panel, "", 24, Flat.Dim, TextAlignmentOptions.Center, name: "Commander name");
             separator = Ui.Rect(panel, "Separator place");
-            cardCount = DeckParts.Words(panel, "", 24, Flat.Ivory, TextAlignmentOptions.MidlineLeft, name: "Card count");
-            rating = DeckParts.Words(panel, "", 24, Flat.Ivory, TextAlignmentOptions.MidlineRight, name: "Rating");
+            cardCount = DeckParts.Words(panel, "", 24, Flat.Ivory, TextAlignmentOptions.Left, name: "Card count");
+            rating = DeckParts.Words(panel, "", 24, Flat.Ivory, TextAlignmentOptions.Right, name: "Rating");
             rating.raycastTarget = true;
             export = Flat.Quiet(panel, "Export", Copy, "Export deck");
-            remove = Flat.Quiet(panel, "Delete", Delete, "Delete deck");
+            remove = Craft.Paint(Flat.Quiet(panel, "Delete", Delete, "Delete deck"), Craft.Kind.Danger);
             editButton = Flat.Main(panel, "Edit deck", () => { if (chosen != null) edit(chosen); }, "Edit deck");
             panel.gameObject.AddComponent<Resized>().Changed = () => { if (Resize()) Lay(); };
         }
@@ -115,14 +116,13 @@ namespace MTGFabric.UI
         {
             var deck = model(file);
             var plate = Ui.Panel(tileRoot, "Tile " + DeckLibrary.DisplayName(file), Slab);
-            Flat.Textured(plate, Slab);
             var box = plate.rectTransform;
             var art = Ui.Panel(box, "Picture place", DeckParts.Well, false).rectTransform;
             Ui.Stretch(art, 0, Foot, 0, 0);
             var leader = deck.Commanders.FirstOrDefault() ?? deck.Main.FirstOrDefault();
             if (leader != null) DeckParts.CoverArtOf(art, leader.Name, leader.Printing, 0.6f);
             Flat.AcrossBottom(Ui.Panel(box, "Edge", Theme.Hex("#8C7B55"), false), Foot - 3, 3);
-            var name = DeckParts.Words(box, deck.Name, 23, Flat.Ivory, TextAlignmentOptions.MidlineLeft, true, "Label");
+            var name = DeckParts.Words(box, deck.Name, 23, Flat.Ivory, TextAlignmentOptions.Left, true, "Label");
             var pips = Ui.Rect(box, "Colours");
             Flat.AcrossBottom(pips, 0, Foot - 3);
             void Colours()
@@ -267,7 +267,7 @@ namespace MTGFabric.UI
             bool? legal = DeckLegality.IsLegal(file);
             var (level, reason) = CommanderBracket.Estimate(deck);
             bool wrong = legal == false && !isTest(file);
-            rating.text = wrong ? "Not legal" : legal == null && DeckLegality.Checking && !isTest(file) ? "Checking" : level > 0 ? "Bracket " + level : "";
+            rating.text = wrong ? deck.Commanders.Count == 0 ? "No commander" : deck.Total != DeckRules.DeckSize ? "Needs " + DeckRules.DeckSize + " cards" : "Not legal" : legal == null && DeckLegality.Checking && !isTest(file) ? "Checking" : level > 0 ? "Bracket " + level : "";
             rating.color = wrong ? Flat.Problem : Flat.Ivory;
             Tooltip.Attach(rating, wrong ? string.Join("\n", DeckLegality.Problems(file)) : level > 0 ? reason : "");
             var leader = deck.Commanders.FirstOrDefault() ?? deck.Main.FirstOrDefault();
@@ -301,7 +301,6 @@ namespace MTGFabric.UI
                 return;
             }
             deleteArmed = true;
-            Craft.Paint(remove, Craft.Kind.Danger);
             Ui.SetLabel(remove, "Delete it?");
         }
 
@@ -309,7 +308,6 @@ namespace MTGFabric.UI
         {
             if (!deleteArmed) return;
             deleteArmed = false;
-            Craft.Paint(remove, Craft.Kind.Quiet);
             Ui.SetLabel(remove, "Delete");
         }
 

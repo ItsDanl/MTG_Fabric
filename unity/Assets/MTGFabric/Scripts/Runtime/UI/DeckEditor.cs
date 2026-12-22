@@ -214,7 +214,7 @@ namespace MTGFabric.UI
             Ui.VCol(box, 16, 32);
             var rim = DeckParts.Frame(box, 2, Theme.Hex("#59635E"), "Rim");
             rim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            var t = Flat.Title(box, title, 40, TextAlignmentOptions.MidlineLeft);
+            var t = Flat.Title(box, title, 40, TextAlignmentOptions.Left);
             t.overflowMode = TextOverflowModes.Overflow;
             Ui.Size(t, -1, 52, -1, 0);
             buttons = Ui.Rect(box, "Buttons");
@@ -250,7 +250,7 @@ namespace MTGFabric.UI
                 UpdateSaved();
                 Status((replace ? "Replaced with " : "Added ") + cards + (cards == 1 ? " card" : " cards"));
             }
-            box = new DeckImportBox(root, false, CloseTransfer, ("Replace deck", "Import: replace", false, () => Apply(true)),
+            box = new DeckImportBox(root, null, CloseTransfer, ("Replace deck", "Import: replace", false, () => Apply(true)),
                 ("Add to deck", "Import: add", true, () => Apply(false)));
             transferPopup = box.Root;
             transferCancel = box.Cancel;
