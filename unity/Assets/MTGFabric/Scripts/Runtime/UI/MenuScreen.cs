@@ -67,7 +67,13 @@ namespace MTGFabric.UI
                 if (overlay == deckChooser) { UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; }
                 else importPopup.gameObject.SetActive(false);
             }
-            if (overlay == null && !editorPopup && !PrintingPicker.IsOpen && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard) TickPlayNavigation();
+            if (personalize != null && !EscapeMenu.HasKeyboard)
+            {
+                bool typing = Ui.Typing();
+                if (!typing && !personalizeWasTyping && UnityEngine.Input.GetKeyDown(KeyCode.Escape)) personalize.Close();
+                personalizeWasTyping = typing; // the first Esc only leaves the text field
+            }
+            else if (overlay == null && !editorPopup && !PrintingPicker.IsOpen && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard) TickPlayNavigation();
             // A gold dot on Settings while an update is waiting.
             bool update = Engine.Updater.GameNew || Engine.Updater.EngineNew;
             if (update != settingsDot && navButtons.TryGetValue("Settings", out var nav))
@@ -79,6 +85,8 @@ namespace MTGFabric.UI
         }
 
         bool settingsDot;
+        PersonalizeScreen personalize; // over the whole menu while it's open
+        bool personalizeWasTyping;
         RectTransform opponents, countRow, difficultyRow, playPage, decksPage, tiles, importPopup;
         RawImage backdrop;
         bool useCommanderArt;
@@ -176,6 +184,7 @@ namespace MTGFabric.UI
         void CloseOverlays()
         {
             editor?.Hide();
+            personalize?.Close();
             importPopup?.gameObject.SetActive(false);
             if (deckChooser != null) { UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; }
         }
@@ -253,7 +262,7 @@ namespace MTGFabric.UI
 
         /// <summary>A chooser over the page (Esc closes it, not the app menu).</summary>
         public bool OverlayOpen => root != null && root.gameObject.activeInHierarchy &&
-            (deckChooser != null || (importPopup != null && importPopup.gameObject.activeSelf) || EditorOwnsPopupInput);
+            (personalize != null || deckChooser != null || (importPopup != null && importPopup.gameObject.activeSelf) || EditorOwnsPopupInput);
         bool EditorOwnsPopupInput => editor != null && (editor.OverlayOpen || editor.PersonalPageOpen);
 
         static Sprite leftShade;
@@ -316,6 +325,7 @@ namespace MTGFabric.UI
             Ui.VCol(nav, 10, 0);
             NavButton(nav, "Play", Icons.CrossedSwords, () => ShowPage(audienceHub));
             NavButton(nav, "Decks", Icons.Cards, () => ShowPage(decksPage));
+            NavButton(nav, "Personalize", Icons.Crown, OpenPersonalize);
             NavButton(nav, "Settings", Icons.Cog, () => ShowPage(settingsPage));
             BuildRejoinBox(rail);
             FpsCounter.SetMenuRail(rail);
@@ -545,6 +555,20 @@ namespace MTGFabric.UI
         }
 
         const float TileWidth = 180;
+
+        /// <summary>Your name, picture and banner, before you join anyone (the lobby opens the same screen).</summary>
+        void OpenPersonalize()
+        {
+            CloseOverlays();
+            string Commander(string file)
+            {
+                try { return file == null ? null : Model(file).Commanders.FirstOrDefault()?.Name; }
+                catch (Exception) { return null; } // a deck that can't be read has no picture to offer
+            }
+            personalizeWasTyping = false;
+            personalize = new PersonalizeScreen(root, Commander(myDeck), decks.Select(Commander),
+                () => { nameField.text = MyProfile.Name; campaignName.text = MyProfile.Name; }, () => personalize = null);
+        }
 
         void NavButton(RectTransform nav, string label, string icon, Action onClick)
         {

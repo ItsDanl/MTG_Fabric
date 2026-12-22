@@ -147,6 +147,18 @@ namespace MTGFabric.Tests
             AssertSelected("Audience Single Player");
 
             FabricApp.Instance.ShowMenu();
+            Click("Nav Personalize");
+            yield return new WaitForSecondsRealtime(1f);
+            Assert.IsNotNull(GameObject.Find("Save profile"), "Personalize opens from the menu");
+            yield return Shot("m4b-personalize");
+            Click("Close personalize");
+            yield return null;
+            Assert.IsNull(GameObject.Find("Personalize"), "Back returns to the menu");
+            Click("Nav Personalize");
+            Click("Nav Play");
+            yield return null;
+            Assert.IsNull(GameObject.Find("Personalize"), "another page closes Personalize");
+
             var settings = GameObject.Find("Nav Settings");
             if (settings != null)
             {
