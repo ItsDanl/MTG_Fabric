@@ -205,7 +205,7 @@ namespace MTGFabric.UI
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (Theme.Body != null) t.font = Theme.Body;
             t.fontStyle = FontStyles.Bold;
-            t.alignment = TextAlignmentOptions.MidlineLeft;
+            t.alignment = TextAlignmentOptions.Left;
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.overflowMode = TextOverflowModes.Overflow;
             Ui.Stretch(t.rectTransform);

@@ -484,7 +484,7 @@ namespace MTGFabric.UI
             return b;
         }
 
-        /// <summary>A turning gold cog: "working on it". Size it like any other element.</summary>
+        /// <summary>A turning jade ring: "working on it". Size it like any other element.</summary>
         public static RectTransform Spinner(Transform parent, float size = 40)
         {
             var ring = Rect(parent, "Spinner").gameObject.AddComponent<RawImage>(); // the jade ring that also stands in for pictures
