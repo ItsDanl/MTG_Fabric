@@ -24,7 +24,7 @@ namespace MTGFabric.UI
         TextMeshProUGUI modeLine;
         RectTransform overlordPane, bossSeat, alliesRow, allies, deckChooser;
         readonly PopupNavigation deckPopupNav = new PopupNavigation();
-        Button deckChooserBack, libraryImportCancel;
+        Button deckChooserBack;
         bool deckPopupWasTyping;
         readonly List<string> allyDecks = new List<string>();
         RectTransform testPane, boardList;
@@ -56,11 +56,11 @@ namespace MTGFabric.UI
                 ? null : deckChooser != null ? deckChooser : importPopup != null && importPopup.gameObject.activeSelf ? importPopup : null;
             bool wasTyping = deckPopupWasTyping;
             deckPopupWasTyping = overlay != null && Ui.Typing();
-            deckPopupNav.Tick(overlay, overlay != null && overlay == deckChooser ? deckChooserBack : libraryImportCancel);
+            deckPopupNav.Tick(overlay, overlay != null && overlay == deckChooser ? deckChooserBack : importBox?.Cancel);
             if (overlay != null && !deckPopupWasTyping && !wasTyping && UnityEngine.Input.GetKeyDown(KeyCode.Escape))
             {
                 if (overlay == deckChooser) { UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; }
-                else importPopup.gameObject.SetActive(false);
+                else CloseImport();
             }
             if (overlay == null && !editorPopup && !PrintingPicker.IsOpen && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard) TickPlayNavigation();
             // A gold dot on Settings while an update is waiting.
@@ -82,8 +82,7 @@ namespace MTGFabric.UI
         DeckEditor editor;
         bool overlord => mode.Mode == PlayKind.Overlord;
         string difficulty = "Normal";
-        TMP_InputField importName, importText;
-        TextMeshProUGUI importStatus;
+        DeckImportBox importBox;
 
         readonly Transform canvasRoot;
         RectTransform campaignDifficultyRow;
@@ -171,28 +170,8 @@ namespace MTGFabric.UI
         void CloseOverlays()
         {
             editor?.Hide();
-            importPopup?.gameObject.SetActive(false);
+            CloseImport();
             if (deckChooser != null) { UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; }
-        }
-
-        /// <summary>
-        /// A menu popup in the menu's look: dimmed page, dark glass box with a gold hairline, the title in the
-        /// display face (gold capitals), an optional muted line under it. Returns the box (a column to fill).
-        /// </summary>
-        RectTransform Popup(string name, string title, string subtitle, float x0, float y0, float x1, float y1, out RectTransform popup)
-        {
-            popup = Ui.Stretch(Ui.Panel(root, name, new Color(0, 0, 0, 0.78f)).rectTransform);
-            Juice.Appear(popup.gameObject);
-            var box = PopupSurface.Style(Ui.Panel(popup, "Box", Theme.Panel)).rectTransform;
-            Ui.Anchor(box, x0, y0, x1, y1);
-            Ui.VCol(box, 12, 28);
-            var t = Ui.Text(box, title, 32, Theme.Text, TextAlignmentOptions.MidlineLeft);
-            if (Theme.Display != null) t.font = Theme.Display;
-            t.fontStyle = FontStyles.Bold;
-            Ui.Size(t, -1, 46, -1, 0);
-            if (subtitle != null)
-                Ui.Size(Ui.Text(box, subtitle, 20, Theme.TextDim, TextAlignmentOptions.MidlineLeft), -1, 52, -1, 0);
-            return box;
         }
 
         public void Hide() => root.gameObject.SetActive(false);
@@ -487,7 +466,6 @@ namespace MTGFabric.UI
             Ui.Stretch(decksPage, 281, 0, 0, 0);
             deckLibrary = new DeckLibraryPage(decksPage, Model, file => editor.Open(file), OpenImport,
                 file => file.StartsWith(DeckLibrary.UserFolder), DeleteDeck, file => DeckLegality.IsDevDeck(file, repoRoot));
-            BuildImportPopup();
             editor = new DeckEditor(root, () => ForgeServerSettings.CreateDefault(Application.dataPath), () => { Reload(); ShowPage(decksPage); RedrawTiles(editor.OpenedFile); });
 
             // Settings page: sound, opponent speed, passing, window.
@@ -828,30 +806,27 @@ namespace MTGFabric.UI
 
         void OpenImport()
         {
-            importStatus.text = "";
-            importPopup.gameObject.SetActive(true);
-            importPopup.SetAsLastSibling();
+            CloseImport();
+            importBox = new DeckImportBox(root, true, CloseImport, ("Import", "Button Import", true, SaveImport));
+            importPopup = importBox.Root;
         }
 
-        void BuildImportPopup()
+        static bool HasDeck(string name) => DeckLibrary.List(null).Any(f => f.StartsWith(DeckLibrary.UserFolder) && DeckLibrary.SameTarget(f, name));
+
+        static string FreeName(string name)
         {
-            var box = Popup("Import popup", "Import Deck",
-                "Paste a deck list to review it. Import saves it to your library and can replace a deck with the same name.", 0.26f, 0.14f, 0.74f, 0.86f, out importPopup);
-            DeckPopupFrame.Fit(box, new Vector2(900, 715));
-            importName = Input(box, "Deck name", false);
-            Ui.Size(importName.GetComponent<RectTransform>(), -1, 40, -1, 0);
-            importText = DeckPasteControl.Build(box, "Paste or type a deck list", out importStatus);
-            var row = Ui.Rect(box, "Buttons");
-            Ui.Size(row, -1, 48, -1, 0);
-            Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
-            var cancelImport = Ui.Button(row, "Cancel", () => importPopup.gameObject.SetActive(false), 18);
-            libraryImportCancel = cancelImport;
-            PopupSurface.Action(cancelImport, false);
-            Ui.Size(cancelImport, 160);
-            var save = Ui.Button(row, "Import", SaveImport, 20);
-            PopupSurface.Action(save, true);
-            Ui.Size(save, 200);
-            importPopup.gameObject.SetActive(false);
+            string free = name;
+            for (int i = 2; HasDeck(free); i++) free = name + " " + i;
+            return free;
+        }
+
+        string importReplaces;
+
+        void CloseImport()
+        {
+            if (importPopup != null) UnityEngine.Object.Destroy(importPopup.gameObject);
+            importPopup = null;
+            importReplaces = null;
         }
 
         static RectTransform Row(RectTransform column, float top)
@@ -1220,21 +1195,25 @@ namespace MTGFabric.UI
         void SaveImport()
         {
             // Saved in our own format, so Forge and the editor read the same thing whatever Moxfield export was pasted.
-            var parsed = DeckModel.Parse(importName.text, importText.text);
+            string name = importBox.Name.text.Trim();
+            var parsed = importBox.Read(name, out bool guessed);
             string error = null;
-            if (parsed.Main.Count + parsed.Commanders.Count == 0) error = "No cards found. Paste the list Moxfield exports.";
-            bool guessed = parsed.ApplyCommanderImportFallback();
-            string path = error == null ? DeckLibrary.SaveImport(importName.text, parsed.ToText(), out error,
+            if (parsed.Main.Count + parsed.Commanders.Count == 0) error = "No cards found";
+            else if (name.Length == 0) name = parsed.Name = FreeName(CardData.Front((parsed.Commanders.FirstOrDefault() ?? parsed.Main[0]).Name));
+            else if (HasDeck(name) && importReplaces != name)
+            {
+                importReplaces = name; // the next click means it
+                error = "You already have \"" + name + "\". Import again to replace it.";
+            }
+            string path = error == null ? DeckLibrary.SaveImport(name, parsed.ToText(), out error,
                 CommanderDeckSleeve.Local.UponRetirement) : null;
-            if (path == null) { importStatus.text = "<color=#F87171>" + error + "</color>"; return; }
+            if (path == null) { importBox.Problem(error); return; }
             CommanderDeckBackdrop.Local.Set(path, null); // a replacement import is a new deck, not a rename
-            importStatus.text = "";
             myDeck = path;
-            importText.text = "";
-            importPopup.gameObject.SetActive(false);
+            CloseImport();
             Reload();
             RedrawTiles(path);
-            editor.Open(path, check: true, note: guessed ? "Commander: " + parsed.Commanders[0].Name + " (first card). Change it with the crowns." : null);
+            editor.Open(path, check: true, note: guessed ? CardData.Front(parsed.Commanders[0].Name) + " leads this deck." : null);
         }
 
         void Start()

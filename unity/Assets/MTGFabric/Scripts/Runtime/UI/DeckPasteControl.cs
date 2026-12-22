@@ -13,45 +13,30 @@ namespace MTGFabric.UI
                                           Func<string> readClipboard = null)
         {
             var row = Ui.Rect(box, "Deck list header");
-            Ui.Size(row, -1, 46, -1, 0);
-            Ui.HRow(row, 10, 4, TextAnchor.MiddleLeft);
-            var heading = Ui.Text(row, "Deck list", 22, Theme.Text, TextAlignmentOptions.MidlineLeft);
-            Ui.Size(heading, 108, -1, 0);
-            Ui.Size(Ui.Rect(row, "Header space"), 0, -1, 1, 0);
-            var paste = Ui.Button(row, DeckPasteDraft.ButtonLabel(null), null, 18, "Paste from Clipboard");
-            PopupSurface.Action(paste, false);
-            paste.image.color = Theme.Hex("#263746");
-            Ui.Size(paste, 228, -1, 0);
-            Tooltip.Attach(paste.GetComponent<Image>(), "Paste plain-text card lines. Existing lines stay in the field.");
-
+            Ui.Size(row, -1, 52, -1, 0);
+            Ui.HRow(row, 16, 0, TextAnchor.MiddleLeft);
+            var paste = Flat.Quiet(row, DeckPasteDraft.ButtonLabel(null), null, "Paste from Clipboard");
+            paste.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
+            Ui.Size(paste, 260, -1, 0);
+            var feedback = Ui.Text(row, "", 20, Flat.Dim, TextAlignmentOptions.MidlineLeft, "Deck import feedback");
+            Ui.Size(feedback, 0, -1, 1, 0);
             var input = MenuScreen.Input(box, placeholder, true);
             input.gameObject.name = "Deck list input";
             input.richText = false;
             input.textComponent.richText = false;
             input.onFocusSelectAll = false;
-            // A plain ink well beneath the brass shell: keep TMP's real editable viewport,
-            // selection and caret instead of inserting a second text display.
-            var ink = input.GetComponent<Image>();
-            ink.sprite = null;
-            ink.type = Image.Type.Simple;
-            ink.color = Theme.Hex("#101A24");
+            // A field's carved picture is made for one line; a whole page of text lies in a plain dark well.
+            var well = input.GetComponent<Image>();
+            well.sprite = null;
+            well.color = DeckParts.Well;
+            DeckParts.Frame((RectTransform)input.transform, 1, Theme.Hex("#59635E"), "Rim");
             Ui.Stretch(input.textViewport, 20, 14, 20, 14);
-            input.textComponent.fontSize = 23;
-            input.textComponent.lineSpacing = 6;
+            input.textComponent.fontSize = 22;
             if (input.placeholder is TextMeshProUGUI prompt)
             {
-                prompt.fontSize = 20;
-                prompt.fontStyle = FontStyles.Normal;
+                prompt.fontSize = 22;
             }
             Ui.Size(input.GetComponent<RectTransform>(), -1, -1, -1, 1);
-            var foot = Ui.Rect(box, "Deck list help");
-            Ui.Size(foot, -1, 38, -1, 0);
-            Ui.HRow(foot, 12, 0, TextAnchor.MiddleLeft);
-            var feedback = Ui.Text(foot, "", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Deck import feedback");
-            Ui.Size(feedback, 0, -1, 1, 0);
-            var keys = Ui.Text(foot, "Ctrl+Tab to leave field", 17, Theme.TextDim,
-                TextAlignmentOptions.MidlineRight, "Deck-list keyboard hint");
-            Ui.Size(keys, 192, -1, 0, 0);
             status = feedback;
             var draft = new DeckPasteDraft(readClipboard ?? (() => GUIUtility.systemCopyBuffer));
             input.onValueChanged.AddListener(text =>

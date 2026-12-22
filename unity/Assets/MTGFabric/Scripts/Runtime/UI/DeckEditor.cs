@@ -206,17 +206,17 @@ namespace MTGFabric.UI
         }
 
         internal static RectTransform BuildTransferPopup(Transform parent, string title, float height, Action dismiss,
-                                               out RectTransform box, out RectTransform buttons)
+                                               out RectTransform box, out RectTransform buttons, float width = 840)
         {
             var overlay = DismissibleBackdrop(parent, title, new Color(0, 0, 0, 0.78f), dismiss);
-            box = PopupSurface.Style(Ui.Panel(overlay, "Box", Theme.Panel)).rectTransform;
-            box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
-            box.sizeDelta = new Vector2(840, height);
-            DeckPopupFrame.Fit(box, new Vector2(840, height));
-            Ui.VCol(box, 12, 28);
-            var t = Ui.Text(box, title + " deck", 32, Theme.Text, TextAlignmentOptions.MidlineLeft);
-            if (Theme.Display != null) t.font = Theme.Display;
-            Ui.Size(t, -1, 44, -1, 0);
+            box = Flat.Textured(Ui.Panel(overlay, "Box", Flat.PanelColor), Flat.PanelColor).rectTransform;
+            DeckPopupFrame.Fit(box, new Vector2(width, height));
+            Ui.VCol(box, 16, 32);
+            var rim = DeckParts.Frame(box, 2, Theme.Hex("#59635E"), "Rim");
+            rim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var t = Flat.Title(box, title, 40, TextAlignmentOptions.MidlineLeft);
+            t.overflowMode = TextOverflowModes.Overflow;
+            Ui.Size(t, -1, 52, -1, 0);
             buttons = Ui.Rect(box, "Buttons");
             Juice.Appear(overlay.gameObject);
             return overlay;
@@ -230,74 +230,51 @@ namespace MTGFabric.UI
 
         void OpenImport()
         {
-            var box = TransferBox("Import", 640, out var buttons);
-            var help = Ui.Text(box, "Add to the deck or replace its contents. Your changes stay in the editor until you save.", 20, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
-            Ui.Size(help, -1, 50, -1, 0);
-            var input = DeckPasteControl.Build(box, "Paste or type a deck list (Moxfield, Archidekt, MTG Arena...)", out var importStatus);
-            buttons.SetAsLastSibling();
-            Ui.Size(buttons, -1, 52, -1, 0);
-            Ui.HRow(buttons, 10, 0, TextAnchor.MiddleRight);
-            var cancel = Ui.Button(buttons, "Cancel", CloseTransfer, 18);
-            PopupSurface.Action(cancel, false);
-            Ui.Size(cancel, 128);
-            Ui.Size(Ui.Rect(buttons, "Separate cancel from import"), 16, -1, 1, 0);
+            CloseTransfer();
+            DeckImportBox box = null;
             void Apply(bool replace)
             {
-                var pasted = DeckModel.Parse(deck.Name, input.text ?? "");
+                var pasted = box.Read(deck.Name, out bool guessed);
                 int cards = pasted.Total + pasted.Sideboard.Sum(e => e.Count);
-                if (cards == 0) { importStatus.text = "Nothing to import. Use card lines such as \"1 Sol Ring\"."; return; }
+                if (cards == 0) { box.Problem("No cards found"); return; }
                 if (replace)
                 {
-                    note = pasted.ApplyCommanderImportFallback() ? "First deck card set as commander." : null;
+                    note = guessed ? CardData.Front(pasted.Commanders[0].Name) + " is the commander." : null;
                     deck.ReplaceCards(pasted);
                 }
-                else deck.AddCards(pasted);
+                else deck.AddCards(DeckModel.Parse(deck.Name, box.List.text)); // your commander stays: nothing is guessed
                 CloseTransfer();
                 Redraw();
                 Search();
                 if (readerEntry == null || !deck.Main.Contains(readerEntry)) ReadCommander();
                 UpdateSaved();
-                Status((replace ? "Replaced with " : "Added ") + cards + (cards == 1 ? " card." : " cards.") + " Save to keep it.");
+                Status((replace ? "Replaced with " : "Added ") + cards + (cards == 1 ? " card" : " cards"));
             }
-            transferCancel = cancel;
-            var add = Ui.Button(buttons, "Add to deck", () => Apply(false), 18, "Import: add");
-            PopupSurface.Action(add, true);
-            Ui.Size(add, 180);
-            var replaceButton = Ui.Button(buttons, "Replace deck", () => Apply(true), 18, "Import: replace");
-            PopupSurface.Action(replaceButton, false);
-            Ui.Size(replaceButton, 200);
-            input.ActivateInputField();
+            box = new DeckImportBox(root, false, CloseTransfer, ("Replace deck", "Import: replace", false, () => Apply(true)),
+                ("Add to deck", "Import: add", true, () => Apply(false)));
+            transferPopup = box.Root;
+            transferCancel = box.Cancel;
         }
 
         void OpenExport()
         {
-            var box = TransferBox("Export", 220, out var buttons);
-            var note = Ui.Text(box, "Exact editions include the set and collector number for each card.",
-                20, Theme.Text, TextAlignmentOptions.MidlineLeft);
-            Ui.Size(note, -1, 44, -1, 0);
+            var box = TransferBox("Export", 204, out var buttons);
             buttons.SetAsLastSibling();
-            Ui.Size(buttons, -1, 52, -1, 0);
-            Ui.HRow(buttons, 10, 0, TextAnchor.MiddleRight);
-            var cancel = Ui.Button(buttons, "Cancel", CloseTransfer, 18);
-            PopupSurface.Action(cancel, false);
-            Ui.Size(cancel, 128);
-            transferCancel = cancel;
-            var names = Ui.Button(buttons, "Copy card names", () =>
+            Ui.Size(buttons, -1, 72, -1, 0);
+            Ui.HRow(buttons, 16, 0, TextAnchor.MiddleRight);
+            transferCancel = Flat.Quiet(buttons, "Cancel", CloseTransfer, "Button Cancel");
+            Ui.Size(transferCancel, 160, 72);
+            Ui.Size(Ui.Rect(buttons, "Space"), 0, -1, 1, 0);
+            void Copy(bool printings)
             {
-                GUIUtility.systemCopyBuffer = deck.ToText(false);
+                GUIUtility.systemCopyBuffer = deck.ToText(printings);
                 CloseTransfer();
-                Status("Copied (names only).");
-            }, 18, "Export: names");
-            PopupSurface.Action(names, false);
-            Ui.Size(names, 250);
-            var full = Ui.Button(buttons, "Copy exact editions", () =>
-            {
-                GUIUtility.systemCopyBuffer = deck.ToText(true);
-                CloseTransfer();
-                Status("Copied with printings.");
-            }, 18, "Export: printings");
-            PopupSurface.Action(full, true);
-            Ui.Size(full, 250);
+                Status("Copied");
+            }
+            Ui.Size(Flat.Quiet(buttons, "Names only", () => Copy(false), "Export: names"), 200, 72);
+            var full = Flat.Main(buttons, "Copy with art", () => Copy(true), "Export: printings");
+            full.GetComponentInChildren<TextMeshProUGUI>().fontSize = 30;
+            Ui.Size(full, 280, 72);
         }
 
         /// <summary>The art picker for a card of this deck: for this deck only, or for every deck.</summary>
@@ -467,31 +444,10 @@ namespace MTGFabric.UI
         {
             if (!Unsaved) { Close(); return; }
             if (leavePopup != null) UnityEngine.Object.Destroy(leavePopup.gameObject);
-            leavePopup = Ui.Stretch(Ui.Panel(root, "Save Changes Popup", new Color(0, 0, 0, 0.7f)).rectTransform);
-            Juice.Appear(leavePopup.gameObject);
-            var box = PopupSurface.Style(Ui.Panel(leavePopup, "Box", Theme.Panel)).rectTransform;
-            Ui.Anchor(box, 0.5f, 0.5f, 0.5f, 0.5f);
-            box.sizeDelta = new Vector2(660, 280);
-            DeckPopupFrame.Fit(box, new Vector2(660, 280));
-            var title = Ui.Text(box, "Save changes?", 32, Theme.Text, TextAlignmentOptions.MidlineLeft, "Title");
-            if (Theme.Display != null) title.font = Theme.Display;
-            Ui.Anchor(title.rectTransform, 0, 1, 1, 1);
-            title.rectTransform.offsetMin = new Vector2(30, -76);
-            title.rectTransform.offsetMax = new Vector2(-30, -22);
-            var changes = new List<string>(3);
-            if (DeckFileEdited) changes.Add("deck list or name");
-            if (playmatEdit.Dirty) changes.Add("deck playmat");
-            if (SleeveDirty) changes.Add(unconfirmedSleeve ? "unconfirmed sleeve save" : "deck sleeve");
-            string change = "Still open: " + string.Join(", ", changes) + ".";
-            var msg = Ui.Text(box, change, 21, Theme.TextDim, TextAlignmentOptions.TopLeft, "Message");
-            Ui.Anchor(msg.rectTransform, 0, 1, 1, 1);
-            msg.rectTransform.offsetMin = new Vector2(30, -184);
-            msg.rectTransform.offsetMax = new Vector2(-30, -92);
-            var row = Ui.Rect(box, "Buttons");
-            Ui.Anchor(row, 0, 0, 1, 0);
-            row.offsetMin = new Vector2(30, 24);
-            row.offsetMax = new Vector2(-30, 82);
-            Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
+            leavePopup = BuildTransferPopup(root, "Save changes?", 204, Dismiss, out _, out var row, 780);
+            leavePopup.name = "Save Changes Popup";
+            Ui.Size(row, -1, 72, -1, 0);
+            Ui.HRow(row, 16, 0, TextAnchor.MiddleRight);
             void Dismiss()
             {
                 if (leavePopup != null)
@@ -501,20 +457,16 @@ namespace MTGFabric.UI
                 }
                 leavePopup = null;
             }
-            var discard = Ui.Button(row, "Don't save", () => { Dismiss(); Close(); }, 17);
-            PopupSurface.Action(discard, false);
-            Ui.Size(discard, 140, 52);
-            var cancel = Ui.Button(row, "Cancel", Dismiss, 17);
-            PopupSurface.Action(cancel, false);
-            Ui.Size(cancel, 120, 52);
-            leaveCancel = cancel;
-            var save = Ui.Button(row, "Save", () =>
+            leaveCancel = Flat.Quiet(row, "Cancel", Dismiss, "Button Cancel");
+            Ui.Size(leaveCancel, 160, 72);
+            Ui.Size(Ui.Rect(row, "Space"), 0, -1, 1, 0);
+            Ui.Size(Flat.Quiet(row, "Don't save", () => { Dismiss(); Close(); }, "Button Don't save"), 200, 72);
+            var save = Flat.Main(row, "Save", () =>
             {
                 Dismiss();
                 if (Save() != null) Close(); // a failed save stays in the editor (the status line says why)
-            }, 18);
-            PopupSurface.Action(save, true);
-            Ui.Size(save, 130, 52);
+            }, "Button Save");
+            Ui.Size(save, 220, 72);
         }
 
         void Close()
