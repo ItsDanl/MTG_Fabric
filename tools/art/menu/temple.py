@@ -19,9 +19,11 @@ s.render.film_transparent = False
 m = M()
 m['wall'] = mat('wall', (.030, .037, .033), (.066, .076, .068), .9, .62, bump=.30, bscale=9, vein=(.085, .098, .085))
 m['bone'] = mat('bone', (.52, .44, .34), (.70, .62, .50), 1.6, .48, bump=.14, bscale=14, vein=(.36, .28, .19))
-m['door'] = mat('door', (.010, .022, .017), (.022, .044, .034), 1.6, .30, bump=.10, bscale=9, vein=(.05, .085, .065), coat=.35)
+m['door'] = mat('door', (.007, .030, .019), (.014, .056, .036), 1.6, .42, bump=.08, bscale=9, vein=(.045, .105, .075))
+next(n for n in m['door'].node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Specular IOR Level'].default_value = .18  # stays green when it stands open and is seen from the side
 m['back'] = mat('back', (.006, .011, .009), (.012, .021, .017), 2, .45, bump=.12, bscale=12)
 m['gold'] = mat('gold', (.61, .385, .15), (.67, .43, .175), 2, .27, metal=1, bump=.03, bscale=24)
+m['star'] = mat('star', (.92, .62, .26), (.96, .67, .30), 2, .34, metal=.85, bump=.03, bscale=24)
 m['letter'] = mat('letter', (.86, .70, .44), (.95, .80, .54), 5, .38, metal=.35, bump=.03, emit=((1, .74, .40), .22))
 m['bronze'] = mat('bronze', (.13, .08, .04), (.33, .21, .105), 4, .40, metal=1, bump=.16, bscale=18)
 for k, spread in (('gold', .035), ('bronze', .06), ('letter', .03)):  # polished: no blotches
@@ -164,7 +166,7 @@ def emblem(kind, cx, z, R):
             tip = Vector((cx + L * cos(a), y - .02, zz + L * sin(a))); mid = Vector((cx, y - .17, zz))
             for g in (-1, 1):
                 e = Vector((cx + w * cos(a + g * pi / 4) * 1.3, y - .03, zz + w * sin(a + g * pi / 4) * 1.3))
-                back = Vector((cx, .02, zz)); mesh('st', [tuple(mid), tuple(e), tuple(tip), (tip.x, .02, tip.z), (e.x, .02, e.z)], [(0, 1, 2), (1, 4, 3, 2)], m['gold'])
+                back = Vector((cx, .02, zz)); mesh('st', [tuple(mid), tuple(e), tuple(tip), (tip.x, .02, tip.z), (e.x, .02, e.z)], [(0, 1, 2), (1, 4, 3, 2)], m['star'])
 
 # ---- a door: opening (half width w, height h), lintel with its name, round field above with its emblem ----
 def door(kind, name, cx, w, h, lintel, opened):
@@ -194,7 +196,7 @@ def door(kind, name, cx, w, h, lintel, opened):
         box(lo - .06, hi + .06, 0, .16, -.25, .3, m['bone'], bev=.02); box(lo - .03, hi + .03, .16, .30, -.20, .3, m['bone'], bev=.03)
         box(lo - .025, hi + .025, h - .28, h - .20, -.19, .3, m['bone'], bev=.02); box(lo - .05, hi + .05, h - .20, h - .03, -.225, .3, m['bone'], bev=.02)
     box(cx - out - .25, cx + out + .25, -.10, 0, -.62, .3, m['bone'], bev=.02)
-    if view != 'modes': box(cx - out - .45, cx + out + .45, -.20, -.10, -.95, .3, m['bone'], bev=.02)
+    box(cx - out - .45, cx + out + .45, -.20, -.10, -.95, .3, m['bone'], bev=.02)
     emblem(kind, cx, z1 + .03, R)
     # two leaves in bronze frames, each on its own hinge
     for g in (-1, 1):
@@ -220,21 +222,22 @@ def door(kind, name, cx, w, h, lintel, opened):
         if opened: hinge.rotation_euler = (0, 0, -g * radians(-58))
     if opened:
         # beyond it the painted world begins
-        u, v, mul = dict(commander=(1235, 560, 1.0), single=(1235, 560, 1.0), multi=(1120, 600, 1.0), overlord=(1253, 260, .9), campaign=(745, 470, 1.15)).get(kind)
-        view_of(cx, h * .5, u, v, 2.4, 1.9 * mul, w * 1.25)
+        # stairs, arches and sky, never the crystal: that belongs to the window
+        u, v, mul, flip = dict(single=(1010, 610, 1, 1), multi=(790, 500, 1, 1), commander=(1010, 610, 1, 1), overlord=(1545, 560, .8, 1), campaign=(790, 500, 1, -1))[kind]
+        view_of(cx, h * .5, u, v, 2.4, 1.9 * mul, w * 1.25, flip)
         box(cx - w, cx + w, -.1, 0, .2, 2.4, m['bone'], bev=0)
         area((cx, 1.9, h * .62), (cx, -3, .1), 1.3, 520, (1, .74, .44))
 
-def view_of(cx, cz, px, py, y, power, half):
+def view_of(cx, cz, px, py, y, power, half, flip=1):
     """Hangs the painting behind an opening so its pixel (px, py) is seen at (cx, cz), at its own sharpness."""
     k = (D + y) / D; u = k / PX * 1.12; X, Z = cx * k, 1.75 + (cz - 1.75) * k; W, H = PAINTING.size
     keep = half / u  # never so wide that it shows behind the next opening
     a, b, c, d = max(0, px - keep), min(W, px + keep), 0, H
-    o = mesh('beyond', [(X + (p - px) * u, y, Z - (q - py) * u) for p, q in ((a, d), (b, d), (b, c), (a, c))], [(0, 1, 2, 3)], emission('beyond', (1, 1, 1), power, PAINTING))
+    o = mesh('beyond', [(X + flip * (p - px) * u, y, Z - (q - py) * u) for p, q in ((a, d), (b, d), (b, c), (a, c))], [(0, 1, 2, 3)], emission('beyond', (1, 1, 1), power, PAINTING))
     uv = o.data.uv_layers.new()
     for i, (p, q) in enumerate(((a, d), (b, d), (b, c), (a, c))): uv.data[i].uv = (p / W, 1 - q / H)
 
-def window(cx, z0, w, z1, look=(1253, 200, -.02), power=1.5, light=1):
+def window(cx, z0, w, z1, look=(1253, 200, -.02), power=1.2, light=1):
     """A tall arched window with a deep sill: the eclipse, and the light of the room."""
     px, py, dz = look; view_of(cx, z1 + dz, px, py, 2.6, power, w * 1.45)
     for a, b, f, k in ((0, .10, -.06, .9), (.09, .34, -.15, .3)):
@@ -251,8 +254,8 @@ def window(cx, z0, w, z1, look=(1253, 200, -.02), power=1.5, light=1):
 NAMES = dict(single='SINGLEPLAYER', multi='MULTIPLAYER', commander='COMMANDER', overlord='OVERLORD', campaign='CAMPAIGN')
 if view == 'entrance': doors = [('single', -2.95, 1.14, 2.85, .62), ('multi', 2.95, 1.14, 2.85, .62)]; win = [(0, 1.05, .98, 3.75), (6.95, 1.05, .98, 3.75, (745, 420, -.6), 1.5, .5)]
 elif view == 'modes': doors = [(k, x, 1.0, 2.75, .50) for k, x in (('commander', -3.3), ('overlord', 0), ('campaign', 3.3))]; win = [(6.95, 1.05, .98, 3.75, (745, 420, -.6), 1.5, .5)]
-elif view == 'empty': doors = []; win = [(9.0, 1.0, 1.15, 3.3, (1253, 200, .1), .9, .35)]
-else: doors = [(view, 0, 1.0, 2.75, .50)]; win = [(9.0, 1.0, 1.15, 3.3, (1253, 200, .1), .9, .35)]
+elif view == 'empty': doors = []; win = [(9.0, 1.0, 1.15, 3.3, (745, 400, -.6), .9, .35)]
+else: doors = [(view, 0, 1.0, 2.75, .50)]; win = [(9.0, 1.0, 1.15, 3.3, (745, 400, -.6), .9, .35)]
 
 # the wall: courses of blocks, left out where a door or the window goes
 random.seed(3); H = .56; z = -.28; row = 0
@@ -300,7 +303,6 @@ for x in P:
 for z0, z2, y in ((0, .22, -.24), (.22, .34, -.31), (.34, .44, -.40), (.44, .60, -.34)): box(-14, 24, top + z0, top + z2, y, .1, m['bone'], bev=.022)
 tube([(-14, -.25, top + .11), (24, -.25, top + .11)], .014, m['bronze'], bez=False)
 for z in door and doors: door(z[0], NAMES[z[0]], *z[1:], lit == z[0])
-if view == 'modes': box(-5.05, 5.05, -.20, -.10, -.95, .3, m['bone'], bev=.02)  # one step in front of all three
 for W in win: window(*W)
 # close to the eye, in shadow: a great column on the left, so the hall goes on behind you
 fy = -5.0; kf = (D + fy) / D; cx, cr = (-7.0, .62) if not near else (-2.75, .42); cx, cr = cx * kf, cr * kf
