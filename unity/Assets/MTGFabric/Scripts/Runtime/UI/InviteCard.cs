@@ -30,9 +30,13 @@ namespace MTGFabric.UI
         /// <summary>The host this invite came from, when a friend sent it by name.</summary>
         public string HostId { get; private set; }
         public bool Visible => root.gameObject.activeSelf;
+        static InviteCard current;
+        /// <summary>An invite waits for an answer: keys belong to it, not to the game behind.</summary>
+        public static bool IsOpen => current != null && current.root != null && current.Visible;
 
         public InviteCard(Transform canvas, Action<List<string>, int, string, string> join, Func<bool> busy, Action help)
         {
+            current = this;
             this.join = join;
             this.busy = busy;
             this.help = help;
@@ -72,6 +76,7 @@ namespace MTGFabric.UI
         {
             asking = null;
             root.gameObject.SetActive(false);
+            EscapeMenu.MarkClosed(); // the key that closed it must not also act behind it
         }
 
         void Show()

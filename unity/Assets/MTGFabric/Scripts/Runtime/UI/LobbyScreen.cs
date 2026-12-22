@@ -503,6 +503,9 @@ namespace MTGFabric.UI
 
         // ---- Picking a deck --------------------------------------------------------------------------------------
 
+        /// <summary>The friends list, the deck list or Personalize is open.</summary>
+        public bool OverlayOpen => root.gameObject.activeInHierarchy && (inviting != null || profile != null || chooser != null);
+
         /// <summary>Closes the friends list, the deck list or Personalize (Esc). False if neither was open.</summary>
         public bool CloseOverlay()
         {
