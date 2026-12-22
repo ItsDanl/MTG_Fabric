@@ -169,6 +169,12 @@ namespace MTGFabric.UI
             name.overflowMode = TextOverflowModes.Ellipsis;
             var who = Say(box, model.Commanders.FirstOrDefault()?.Name ?? "", 20, Flat.Dim, left, top + 36, words, 26, name: "Commander");
             who.overflowMode = TextOverflowModes.Ellipsis;
+            if (chosen)
+            {
+                // The same tag as on the art in use in the art picker.
+                var tag = Flat.At(Ui.Panel(box, "In use", Flat.Ivory, false), 0, 0, 104, 40);
+                Ui.Stretch(Flat.Line(tag, "Current", 22, Theme.Hex("#131816"), TextAlignmentOptions.Center, "Words").rectTransform);
+            }
             hover.Note = Say(box, note, 19, Flat.Jade, left, top + 62, words, 26, name: "Note");
             return frame;
         }

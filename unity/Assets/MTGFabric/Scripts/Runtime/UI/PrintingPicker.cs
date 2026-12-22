@@ -168,6 +168,7 @@ namespace MTGFabric.UI
                 chosen = mine;
                 if (mine != null) ShowVersions(pictures[0]);
                 LayWall();
+                if (pictures.Count == 1) pick.GetComponentInChildren<TextMeshProUGUI>().text = found.Count == 1 ? "No other art" : "Pick a printing";
             });
         }
 
@@ -199,7 +200,7 @@ namespace MTGFabric.UI
             float artHeight = 0, tall = wallScroll.viewport.rect.height - Edge;
             // Few pictures are shown larger: the fewest columns that fit without scrolling.
             int most = width > 1300 ? 4 : 3;
-            for (columns = 2; ; columns++)
+            for (columns = pictures.Count == 1 ? 1 : 2; ; columns++)
             {
                 tileWidth = (width - Gap * (columns - 1)) / columns;
                 artHeight = tileWidth / 1.37f;
@@ -239,7 +240,7 @@ namespace MTGFabric.UI
                         tileWidth - 130, artHeight + 10, 130, 28);
                 if (picture.Find(inUse) != null)
                 {
-                    var mark = Flat.At(Ui.Panel(box, "In use", DeckParts.Well, false), 0, 0, 78, 38);
+                    var mark = Flat.At(Ui.Panel(box, "In use", DeckParts.Well, false), 0, 0, 98, 38);
                     Ui.Stretch(DeckParts.Words(mark, "Current", 22, Flat.Ivory, TextAlignmentOptions.Center, true, "Words").rectTransform);
                 }
                 Ui.Clickable(face.gameObject, () => Choose(picture, picture.Find(inUse) ?? picture.Best));

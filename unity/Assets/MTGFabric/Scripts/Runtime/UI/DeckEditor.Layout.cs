@@ -166,7 +166,7 @@ namespace MTGFabric.UI
             table.gameObject.SetActive(!listView);
             deckSheet.gameObject.SetActive(listView);
             commanderText.gameObject.SetActive(listView);
-            readerArt.gameObject.SetActive(listView);
+            readerArt.gameObject.SetActive(listView && readerEntry != null);
             CloseFilters();
             Ui.SetLabel(viewButton, listView ? "Table" : "List");
             if (listView) ArrangeList(); else ArrangeTable();
@@ -200,6 +200,7 @@ namespace MTGFabric.UI
             Flat.At(plate, 0, 0, laidWidth - w, h - TrayHeight);
             Flat.At(tray, 0, h - TrayHeight, laidWidth - w, TrayHeight);
             LayLanes();
+            Welcome(plate, 640, 250);
             ArrangeFinderInTray(w);
             toastAt = new Vector2(w + (laidWidth - w) / 2, h - TrayHeight - 24);
         }
@@ -250,7 +251,7 @@ namespace MTGFabric.UI
         {
             int mine = ++previewGeneration;
             readerEntry = entry;
-            readerArt.interactable = entry != null;
+            readerArt.gameObject.SetActive(listView && entry != null);
             Standin.Load(reader, Standin.Kind.Card, cardName, printing, () => root != null && mine == previewGeneration);
         }
 
@@ -260,8 +261,9 @@ namespace MTGFabric.UI
             if (e != null) { Read(e.Name, e.Printing, e); return; }
             previewGeneration++;
             readerEntry = null;
-            readerArt.interactable = false;
+            readerArt.gameObject.SetActive(false);
             reader.enabled = false;
+            Standin.Behind(reader, Standin.Kind.Card).Missing("No commander"); // a card lies face down until you choose one
         }
 
         // ---- count, verdict and roles ----
@@ -288,6 +290,7 @@ namespace MTGFabric.UI
             var functions = DeckStats.Of(deck.Commanders.Concat(deck.Main).SelectMany(e => Enumerable.Repeat(e.Name, e.Count)),
                 CardData.Instance.Cached).functions;
             foreach (var kv in roleButtons) kv.Value.count.text = functions.Where(f => f.name == kv.Key).Select(f => f.count).FirstOrDefault().ToString();
+            welcome.gameObject.SetActive(deck.Total == 0);
             UpdateSaved();
         }
 

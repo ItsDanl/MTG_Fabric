@@ -53,6 +53,7 @@ namespace MTGFabric.UI
             Flat.At(curve, deckWidth - (Wide ? 336 : 272), 0, Wide ? 336 : 272, BannerHeight - 3);
             Ui.Stretch(rowScroll.viewport, 20, 100, 8, BannerHeight + 12);
 
+            Welcome(deckSheet, 620, 250);
             float small = Wide ? 122 : 100, x = deckX + 24;
             foreach (var b in new[] { editorBack, importButton, exportButton, personalEntry }) { Flat.At(b, x, h - 84, small, 64); x += small + 12; }
             Flat.At(saveButton, x + 12, h - 84, laidWidth - 24 - x - 12, 64);

@@ -62,6 +62,23 @@ namespace MTGFabric.UI
             lip.transform.SetParent(plate, true);
         }
 
+        RectTransform welcome;
+
+        /// <summary>On the bare stone of a new deck: what to do first.</summary>
+        void Welcome(RectTransform over, float width, float height)
+        {
+            if (welcome != null) UnityEngine.Object.Destroy(welcome.gameObject);
+            welcome = MenuScreen.Slab(over, "First step");
+            welcome.anchorMin = welcome.anchorMax = welcome.pivot = new Vector2(.5f, .5f);
+            welcome.sizeDelta = new Vector2(width, height);
+            Flat.At(Flat.Title(welcome, "Choose a commander", 40, TextAlignmentOptions.Center, "Title"), 32, 34, width - 64, 56);
+            Flat.Rule(welcome, 112, width - 140);
+            Flat.At(DeckParts.Words(welcome, listView ? "Pick one on the left" : "Pick one below", 24, Flat.Ivory, TextAlignmentOptions.Right, name: "How"), 32, 160, width / 2 - 56, 52);
+            Flat.At(DeckParts.Words(welcome, "or", 22, Flat.Dim, TextAlignmentOptions.Center, name: "Or"), width / 2 - 24, 160, 48, 52);
+            Flat.At(Small(Flat.Quiet(welcome, "Import a deck", () => { if (!EditorModalOpen) OpenImport(); }, "Import a deck")), width / 2 + 40, 160, 200, 52);
+            welcome.gameObject.SetActive(deck != null && deck.Total == 0);
+        }
+
         void LayLanes()
         {
             var size = plate.sizeDelta;

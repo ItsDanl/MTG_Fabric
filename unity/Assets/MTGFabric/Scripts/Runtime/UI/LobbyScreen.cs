@@ -116,6 +116,8 @@ namespace MTGFabric.UI
 
             chatBox = Ui.Rect(side, "Chat");
             Flat.Across(Flat.Title(chatBox, "Chat", 30), 0, 42, 0, 0);
+            var under = Flat.Across(Ui.Rect(chatBox, "Separator"), 52, 20, 0, 0);
+            Flat.Rule(under, 10, 384);
             chat = Ui.ScrollList(chatBox, "Chat lines", out chatScroll);
             Ui.Stretch((RectTransform)chatScroll.transform, 0, 80, 0, 52);
             var lines = chat.GetComponent<VerticalLayoutGroup>();

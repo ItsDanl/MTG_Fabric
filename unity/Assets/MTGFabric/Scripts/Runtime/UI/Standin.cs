@@ -81,15 +81,16 @@ namespace MTGFabric.UI
         }
 
         /// <summary>It won't come.</summary>
-        public void Missing()
+        public void Missing(string say = "No picture")
         {
             missing = true;
             if (kind != Kind.Art && kind != Kind.Card) return;
             if (words == null)
             {
-                words = Flat.Line(transform, "No picture", 20, Flat.Ivory, TextAlignmentOptions.Center, "No picture");
+                words = Flat.Line(transform, say, 20, Flat.Ivory, TextAlignmentOptions.Center, "No picture");
                 Ui.Stretch(words.rectTransform, 8, 0, 8, 0);
             }
+            words.text = say;
         }
 
         void LateUpdate()
