@@ -63,6 +63,7 @@ namespace MTGFabric.UI
 
             tileRoot = DeckParts.PlainScroll(page, "Tiles", out scroll);
             scroll.viewport.GetComponent<Image>().color = Color.clear;
+            ((RectTransform)scroll.verticalScrollbar.transform).offsetMax = new Vector2(0, -16); // level with the first row
             var plus = Ui.Clickable(Ui.Panel(tileRoot, "Button New deck", Slab).gameObject, () => edit(null));
             newDeck = (RectTransform)plus.transform;
             Light(plus);
@@ -123,6 +124,11 @@ namespace MTGFabric.UI
             if (leader != null) DeckParts.CoverArtOf(art, leader.Name, leader.Printing, 0.6f);
             Flat.AcrossBottom(Ui.Panel(box, "Edge", Theme.Hex("#8C7B55"), false), Foot - 3, 3);
             var name = DeckParts.Words(box, deck.Name, 23, Flat.Ivory, TextAlignmentOptions.Left, true, "Label");
+            name.textWrappingMode = TextWrappingModes.Normal; // a long name takes two smaller lines
+            name.enableAutoSizing = true;
+            name.fontSizeMin = 18;
+            name.fontSizeMax = 23;
+            name.lineSpacing = -12;
             var pips = Ui.Rect(box, "Colours");
             Flat.AcrossBottom(pips, 0, Foot - 3);
             void Colours()

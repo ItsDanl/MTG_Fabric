@@ -19,7 +19,7 @@ namespace MTGFabric.UI
         List<CardInfo> found = new List<CardInfo>();
         Func<CardInfo, bool> allowed = _ => true;
         bool row;
-        float width, pitch, line, topPad;
+        float width, pitch, line, topPad, inset;
         int columns = 1;
         DeckCard hovered;
 
@@ -36,12 +36,13 @@ namespace MTGFabric.UI
         }
 
         /// <summary>One row of cards that runs off the bottom of the screen; the wheel moves it sideways.</summary>
-        public void AsRow(float cardWidth, float gap)
+        public void AsRow(float cardWidth, float gap, float left)
         {
             row = true;
             width = cardWidth;
             pitch = cardWidth + gap;
             topPad = 18;
+            inset = left;
             scroll.horizontal = true;
             scroll.vertical = false;
             scroll.scrollSensitivity = pitch;
@@ -77,11 +78,11 @@ namespace MTGFabric.UI
             scroll.StopMovement();
             content.anchorMin = content.anchorMax = new Vector2(0, 1);
             content.anchoredPosition = Vector2.zero;
-            content.sizeDelta = row ? new Vector2(found.Count * pitch + 36, 10)
+            content.sizeDelta = row ? new Vector2(found.Count * pitch + inset, 10)
                 : new Vector2(View.rect.width, topPad + (found.Count + columns - 1) / columns * line);
         }
 
-        Vector2 PlaceOf(int i) => row ? new Vector2(36 + i * pitch, topPad) : new Vector2(6 + i % columns * pitch, topPad + i / columns * line);
+        Vector2 PlaceOf(int i) => row ? new Vector2(inset + i * pitch, topPad) : new Vector2(6 + i % columns * pitch, topPad + i / columns * line);
 
         /// <summary>Makes the cards that came into view and lets go of those that left it.</summary>
         public void Tick()

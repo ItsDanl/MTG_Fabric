@@ -142,7 +142,9 @@ namespace MTGFabric.UI
             {
                 float x = (Wide ? 31 : 20) + i * lanePitch + 8;
                 int n = lanes[i].Count + (i == ghostLane ? 1 : 0), slot = 0;
-                float step = Mathf.Min(cardWidth * 0.2136f, room / Mathf.Max(1, n - 1));
+                // Every name stays readable: in a very full lane the last card slips under the tray instead.
+                float step = Mathf.Min(cardWidth * 0.2136f, room / Mathf.Max(1, n - 1)), least = cardWidth * 0.16f;
+                if (step < least) step = Mathf.Min(least, (room + DeckParts.CardHeight(cardWidth) * 0.45f) / (n - 1));
                 for (int k = 0; k < n; k++)
                 {
                     float y = LaneTop + 8 + k * step;
@@ -160,6 +162,7 @@ namespace MTGFabric.UI
                         }
                     }
                     card.SetPlace(x, y);
+                    card.Showing = k < n - 1 ? step : DeckParts.CardHeight(cardWidth);
                     card.transform.SetSiblingIndex(order++);
                     card.SetCount(e.Count, hoveredEntry != e);
                     card.SetProblem(ProblemTip(e.Name));
@@ -179,8 +182,9 @@ namespace MTGFabric.UI
                 hoveredEntry = e;
                 card.Picked = true;
                 card.SetCount(e.Count, false);
-                float size = Mathf.Min(34, cardWidth * 0.17f);
-                ShowTools(card.transform, e, size, 12, cardWidth * 0.18f); // on the art: name and cost stay readable
+                // On the art, where name and cost stay readable; on a covered card in the strip that shows, over the cost.
+                bool covered = card.Showing < cardWidth * 0.5f;
+                ShowTools(card.transform, e, covered ? new Vector2(30, card.Showing - 6) : new Vector2(42, 42), new Vector2(covered ? 7 : 12, covered ? 5 : cardWidth * 0.18f));
                 Read(e.Name, e.Printing, e);
             };
             card.Left = () =>

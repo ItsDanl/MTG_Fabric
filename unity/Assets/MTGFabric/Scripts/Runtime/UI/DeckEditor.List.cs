@@ -11,9 +11,11 @@ namespace MTGFabric.UI
     /// <summary>The list view: the whole deck as rows under its commander's picture, beside a large card finder.</summary>
     public sealed partial class DeckEditor
     {
-        const float RowPitch = 29, RowHeight = 27, HeadHeight = 44, BannerHeight = 216;
+        const float FullPitch = 29, HeadHeight = 44, BannerHeight = 216;
+        float rowPitch = FullPitch; // a little tighter when that shows the whole deck at once
+        float RowHeight => rowPitch - 2;
 
-        RectTransform deckSheet, banner, bannerArt, curve, rowRoot;
+        RectTransform deckSheet, banner, bannerArt, bannerEnd, curve, rowRoot;
         ScrollRect rowScroll;
         string bannerShows;
         readonly Dictionary<DeckModel.Entry, RowView> rows = new Dictionary<DeckModel.Entry, RowView>();
@@ -29,6 +31,9 @@ namespace MTGFabric.UI
             var shade = Ui.Panel(banner, "Shade", new Color(0.035f, 0.05f, 0.045f, 0.93f), false);
             shade.sprite = Theme.FadeRight;
             Ui.Anchor(shade.rectTransform, 0, 0, 0.72f, 1);
+            bannerEnd = Ui.Panel(banner, "Shade before the curve", Flat.PanelColor, false).rectTransform;
+            bannerEnd.GetComponent<Image>().sprite = Theme.FadeRight;
+            bannerEnd.localScale = new Vector3(-1, 1, 1);
             curve = Flat.Textured(Ui.Panel(banner, "Mana curve", Flat.PanelColor, false), Flat.PanelColor).rectTransform;
             Flat.AcrossBottom(Ui.Panel(banner, "Edge", Theme.Hex("#8C7B55"), false), 0, 3);
             rowRoot = DeckParts.PlainScroll(deckSheet, "Cards", out rowScroll);
@@ -48,6 +53,10 @@ namespace MTGFabric.UI
             Flat.At(commanderText, deckX + 28, 92, deckWidth * 0.5f, 32);
             PlaceCount(deckX + 28, 146, deckWidth * 0.5f - 20);
             Flat.At(curve, deckWidth - (Wide ? 336 : 272), 0, Wide ? 336 : 272, BannerHeight - 3);
+            // Drawn mirrored around its middle: solid where the curve begins, gone 110 further left.
+            Flat.At(bannerEnd, deckWidth - (Wide ? 336 : 272) - 110, 0, 112, BannerHeight - 3);
+            bannerEnd.pivot = new Vector2(0.5f, 1);
+            bannerEnd.anchoredPosition = new Vector2(deckWidth - (Wide ? 336 : 272) - 54, 0);
             Ui.Stretch(rowScroll.viewport, 20, 100, 8, BannerHeight + 12);
 
             float small = Wide ? 122 : 100, x = deckX + 24;
@@ -81,12 +90,31 @@ namespace MTGFabric.UI
             var groups = deck.Main.GroupBy(e => TypeOrder(CardData.Instance.Cached(e.Name)?.MainType() ?? "Cards")).OrderBy(g => g.Key)
                 .Select(g => (name: Plural[Mathf.Max(0, g.Key)], cards: Sorted(g).ToList())).ToList();
             if (deck.Commanders.Count > 0) groups.Insert(0, (deck.Commanders.Count > 1 ? "Commanders" : "Commander", deck.Commanders));
-            // The shortest column that holds everything, but never shorter than the room there is.
-            float height = room;
-            while (Flow(groups, height, columns, w, gap, false) > columns && height < 6000) height += RowPitch;
-            Flow(groups, height, columns, w, gap, true);
-            rowRoot.sizeDelta = new Vector2(0, height > room ? height + 8 : room);
+            // The whole deck at once, column after column, if the rows can be made to fit. A longer deck scrolls: then each
+            // kind of card is one block across all columns, so that you read it top to bottom without going back up.
+            rowPitch = FullPitch;
+            while (rowPitch > 26 && Flow(groups, room, columns, w, gap, false) > columns) rowPitch--;
+            bool fits = Flow(groups, room, columns, w, gap, false) <= columns;
+            if (!fits) rowPitch = FullPitch;
+            float height = fits ? room : Blocks(groups, columns, w, gap) + 8;
+            if (fits) Flow(groups, room, columns, w, gap, true);
+            rowRoot.sizeDelta = new Vector2(0, Mathf.Max(height, room));
             rowScroll.vertical = height > room;
+        }
+
+        /// <summary>One group under another, its cards running down each column in turn. Returns the height it took.</summary>
+        float Blocks(List<(string name, List<DeckModel.Entry> cards)> groups, int columns, float w, float gap)
+        {
+            float y = 0, whole = columns * (w + gap) - gap;
+            foreach (var (name, list) in groups)
+            {
+                Heading(name, list.Sum(c => c.Count), 0, y, whole);
+                y += HeadHeight;
+                int deep = (list.Count + columns - 1) / columns;
+                for (int i = 0; i < list.Count; i++) MakeRow(list[i], i / deep * (w + gap), y + i % deep * rowPitch, w);
+                y += deep * rowPitch;
+            }
+            return y;
         }
 
         /// <summary>Fills columns from the top; a group that runs on repeats its name. Returns the columns it took.</summary>
@@ -99,7 +127,7 @@ namespace MTGFabric.UI
                 bool open = false, continued = false;
                 foreach (var e in list)
                 {
-                    float needs = open ? RowPitch : HeadHeight + RowPitch;
+                    float needs = open ? rowPitch : HeadHeight + rowPitch;
                     if (y > 0 && y + needs > height) { column++; y = 0; continued = open; open = false; }
                     if (!open)
                     {
@@ -108,7 +136,7 @@ namespace MTGFabric.UI
                         open = true;
                     }
                     if (draw) MakeRow(e, column * (w + gap), y, w);
-                    y += RowPitch;
+                    y += rowPitch;
                 }
             }
             return column + 1;
@@ -146,7 +174,7 @@ namespace MTGFabric.UI
             if (wrong != null)
             {
                 var mark = DeckParts.ProblemMark(box, 20);
-                Flat.At(mark, 46, 3.5f, 20, 20);
+                Flat.At(mark, 46, (RowHeight - 20) / 2, 20, 20);
                 Tooltip.Attach(mark, wrong);
                 from = 72;
             }
@@ -167,7 +195,7 @@ namespace MTGFabric.UI
                 hoveredEntry = e;
                 plate.color = Flat.Raised;
                 view.cost.SetActive(false);
-                ShowTools(box, e, RowHeight - 1, 1, 0.5f);
+                ShowTools(box, e, new Vector2(38, RowHeight), Vector2.zero);
                 Read(e.Name, e.Printing, e);
             }, () =>
             {

@@ -20,6 +20,8 @@ namespace MTGFabric.UI
         public float Width { get; private set; }
         /// <summary>Where it belongs: its top left corner, from its parent's.</summary>
         public Vector2 Place;
+        /// <summary>How much of it you can see, from its top: the next card in the lane covers the rest.</summary>
+        public float Showing;
         public Action Entered, Left, Clicked;
         RoundPicture plate, edge;
         RawImage picture;
@@ -99,16 +101,25 @@ namespace MTGFabric.UI
             }
         }
 
+        /// <summary>A small stone tag clipped over the card's right edge.</summary>
+        RectTransform Tag(string name, float top, Vector2 size)
+        {
+            var stone = Flat.Textured(Ui.Panel(transform, name, Flat.PanelColor, false), Flat.PanelColor).rectTransform;
+            stone.anchorMin = stone.anchorMax = stone.pivot = Vector2.one;
+            stone.anchoredPosition = new Vector2(4, -top);
+            stone.sizeDelta = size;
+            Flat.Across(Ui.Panel(stone, "Light edge", new Color(1, 1, 1, 0.3f), false), 0, 2);
+            Flat.AcrossBottom(Ui.Panel(stone, "Shade edge", new Color(0, 0, 0, 0.6f), false), 0, 2);
+            return stone;
+        }
+
         /// <summary>A dark tab with the number of copies, only when there is more than one.</summary>
         public void SetCount(int count, bool shown = true)
         {
             if (count < 2 || !shown) { if (tab != null) tab.gameObject.SetActive(false); return; }
             if (tab == null)
             {
-                tab = Ui.Panel(transform, "Copies", DeckParts.Well, false).rectTransform;
-                tab.anchorMin = tab.anchorMax = tab.pivot = Vector2.one;
-                tab.anchoredPosition = new Vector2(-6, -6);
-                tab.sizeDelta = new Vector2(44, 28);
+                tab = Tag("Copies", 5, new Vector2(46, 28));
                 tabCount = DeckParts.Words(tab, "", 23, Flat.Ivory, TextAlignmentOptions.Center, true, "Count");
                 Ui.Stretch(tabCount.rectTransform);
             }
@@ -122,10 +133,7 @@ namespace MTGFabric.UI
             if (!on) { if (tick != null) tick.gameObject.SetActive(false); return; }
             if (tick == null)
             {
-                tick = Ui.Panel(transform, "In your deck", DeckParts.Well, false).rectTransform;
-                tick.anchorMin = tick.anchorMax = tick.pivot = Vector2.one;
-                tick.anchoredPosition = new Vector2(-Width * 0.075f, -Width * 0.17f);
-                tick.sizeDelta = new Vector2(38, 38);
+                tick = Tag("In your deck", Width * 0.17f, new Vector2(40, 36));
                 var mark = Ui.Panel(tick, "Tick", Flat.Jade, false);
                 mark.sprite = Flat.TickSprite;
                 Ui.Stretch(mark.rectTransform, 7, 7, 7, 7);

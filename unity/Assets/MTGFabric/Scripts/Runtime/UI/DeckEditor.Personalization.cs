@@ -120,6 +120,21 @@ namespace MTGFabric.UI
                     if (kind == "Badge")
                     {
                         Ui.Stretch(Ui.Panel(box, "Plate", Flat.Raised, false).rectTransform);
+                        if (id == CommanderHeroIconChoice.Plain)
+                        {
+                            // Nothing worn: an empty setting with a stroke through it.
+                            var ring = Ui.Panel(box, "Empty setting", Flat.Dim, false);
+                            ring.sprite = Theme.Circle;
+                            var hole = Ui.Panel(ring.transform, "Hole", Flat.Raised, false);
+                            hole.sprite = Theme.Circle;
+                            Ui.Stretch(hole.rectTransform, 4, 4, 4, 4);
+                            var stroke = Ui.Panel(ring.transform, "Stroke", Flat.Dim, false).rectTransform;
+                            foreach (var rt in new[] { ring.rectTransform, stroke })
+                                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                            ring.rectTransform.sizeDelta = new Vector2(48, 48);
+                            stroke.sizeDelta = new Vector2(46, 4);
+                            stroke.localRotation = Quaternion.Euler(0, 0, 45);
+                        }
                         if (id == CommanderHeroIconChoice.Owl && CommanderHeroIcon.Pin(box) is Image pin)
                         {
                             pin.rectTransform.anchorMin = pin.rectTransform.anchorMax = pin.rectTransform.pivot = new Vector2(0.5f, 0.5f);

@@ -220,13 +220,15 @@ namespace MTGFabric.UI
                 {
                     // The upper edge of the same picture, darker the deeper it lies.
                     var strip = FadeIn.Add(Ui.Rect(box, "Behind"));
-                    strip.color = k == 2 ? new Color(0.3f, 0.3f, 0.3f) : new Color(0.55f, 0.55f, 0.55f);
+                    strip.color = k == 2 ? new Color(0.26f, 0.26f, 0.26f) : new Color(0.45f, 0.45f, 0.45f);
                     strip.uvRect = new Rect(0, 0.96f, 1, 0.04f);
                     tile.behind.Add(strip);
                     var under = strip.rectTransform;
                     Ui.Anchor(under, 0, 1, 1, 1);
                     under.offsetMin = new Vector2(8 * k, 0);
                     under.offsetMax = new Vector2(-8 * k, 7 * k);
+                    // The dark gap under each sheet keeps them apart, whatever the art's colour.
+                    Flat.AcrossBottom(Ui.Panel(box, "Gap", Theme.Hex("#0B100E"), false), 0, 2, 8 * k - 8, 8 * k - 8).anchoredPosition += new Vector2(0, artHeight + 7 * k - 7);
                 }
                 var face = Ui.Panel(box, "Face", Flat.Field);
                 Ui.Stretch(face.rectTransform);

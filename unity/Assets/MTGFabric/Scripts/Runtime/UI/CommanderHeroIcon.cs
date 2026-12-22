@@ -120,25 +120,40 @@ namespace MTGFabric.UI
         {
             side = Size * 4;
             var pixels = new Color32[side * side];
+            const int Fine = 4; // looks per pixel and axis: smooth edges
+            for (int y = 0; y < side; ++y)
+            for (int x = 0; x < side; ++x)
+            {
+                int r = 0, g = 0, b = 0, seen = 0;
+                for (int i = 0; i < Fine * Fine; ++i)
+                {
+                    var c = Enamel((x + (i % Fine + .5) / Fine) / 4, (y + (i / Fine + .5) / Fine) / 4);
+                    if (c.a == 0) continue;
+                    r += c.r; g += c.g; b += c.b;
+                    ++seen;
+                }
+                if (seen > 0) pixels[y * side + x] = new Color32((byte)(r / seen), (byte)(g / seen), (byte)(b / seen), (byte)(255 * seen / (Fine * Fine)));
+            }
+            return pixels;
+        }
+
+        /// <summary>The owl's colour at a place in layout units from its lower left corner; clear outside it.</summary>
+        static Color32 Enamel(double across, double v)
+        {
             var pearl = new Color32(244, 230, 217, 255);
             var lilac = new Color32(194, 169, 233, 255);
             var violet = new Color32(131, 110, 176, 255);
             var ink = new Color32(20, 26, 23, 255);
-            for (int y = 0; y < side; ++y)
-            for (int x = 0; x < side; ++x)
-            {
-                double u = Math.Abs((x + .5) / 4 - Size / 2), v = (y + .5) / 4;
-                if (u > 9.5 || v < 1 + u * .9 || v > 17 + Math.Max(0, u - 5) * .9) continue;
-                var color = v > 15 + u * .36 || v < 3 + u * .9 ? lilac : violet;
-                if (v > 5 && v < 9 && u < v - 5) color = ink;
-                double dx = Math.Abs(u - 4.5), dy = Math.Abs(v - 12);
-                if (dx + dy < 4.7 && Math.Max(dx, dy) < 3.5) color = pearl;
-                if (dx * dx + dy * dy < 2.7) color = ink;
-                if (v > 12.5 + u * .55 && v < 14.5 + u * .55) color = lilac;
-                if (v > 7 + u * 1.8 && v < 11 - u) color = pearl;
-                pixels[y * side + x] = color;
-            }
-            return pixels;
+            double u = Math.Abs(across - Size / 2);
+            if (u > 9.5 || v < 1 + u * .9 || v > 17 + Math.Max(0, u - 5) * .9) return default;
+            var color = v > 15 + u * .36 || v < 3 + u * .9 ? lilac : violet;
+            if (v > 5 && v < 9 && u < v - 5) color = ink;
+            double dx = Math.Abs(u - 4.5), dy = Math.Abs(v - 12);
+            if (dx + dy < 4.7 && Math.Max(dx, dy) < 3.5) color = pearl;
+            if (dx * dx + dy * dy < 2.7) color = ink;
+            if (v > 12.5 + u * .55 && v < 14.5 + u * .55) color = lilac;
+            if (v > 7 + u * 1.8 && v < 11 - u) color = pearl;
+            return color;
         }
     }
 }

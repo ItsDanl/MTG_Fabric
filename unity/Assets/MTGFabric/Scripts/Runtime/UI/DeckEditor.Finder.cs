@@ -128,7 +128,7 @@ namespace MTGFabric.UI
             x += gap;
             foreach (var (_, b) in typeButtons) { Flat.At(b, x, y, type, 52); x += type + gap; }
             Flat.At(finder.View, left, laidHeight - TrayHeight + 72, laidWidth - left, TrayHeight - 72);
-            finder.AsRow(Wide ? 212 : 184, Wide ? 20 : 16);
+            finder.AsRow(Wide ? 212 : 184, Wide ? 20 : 16, Wide ? 36 : 28);
             Flat.At(nothingFound, left, laidHeight - TrayHeight + 80, laidWidth - left, 180);
         }
 
@@ -196,23 +196,17 @@ namespace MTGFabric.UI
             Heading("Rarity", 198);
             var rarities = new[] { ("C", "Common"), ("U", "Uncommon"), ("R", "Rare"), ("M", "Mythic") };
             for (int i = 0; i < 4; i++) { string r = rarities[i].Item1; Option(rarities[i].Item2, 24 + i * 149, 228, 143, () => chipRarity.Contains(r), () => Toggle(chipRarity, r)); }
-            Flat.At(Small(Flat.Quiet(box, SortNames[sortMode], () =>
-            {
-                sortMode = (sortMode + 1) % SortNames.Length;
-                FiltersChanged();
-                CloseFilters();
-                OpenFilters();
-            }, "Sort")), 24, 318 + 12, 292, 48);
-            Heading("Sort by", 292);
-            var clear = Small(Flat.Quiet(box, "Clear", () =>
+            Heading("Sort by", 288);
+            for (int i = 0; i < SortNames.Length; i++) { int mode = i; Option(SortNames[i], 24 + i * 119.5f, 318, 114, () => sortMode == mode, () => sortMode = mode); }
+            var clear = Small(Flat.Quiet(box, "Clear filters", () =>
             {
                 chipColours.Clear(); chipTypes.Clear(); chipMv.Clear(); chipRarity.Clear();
                 sortMode = 0;
                 FiltersChanged();
                 CloseFilters();
             }, "Clear filters"));
-            clear.interactable = ChipsOn || sortMode != 0;
-            Flat.At(clear, 324, 330, 292, 48);
+            clear.gameObject.SetActive(ChipsOn || sortMode != 0);
+            Flat.At(clear, w - 24 - 150, 8, 150, 36);
         }
 
         void FiltersChanged()

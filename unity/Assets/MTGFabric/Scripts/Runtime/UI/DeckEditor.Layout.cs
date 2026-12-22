@@ -127,13 +127,19 @@ namespace MTGFabric.UI
         void ExplainVerdict()
         {
             if (EditorModalOpen || checking) return;
-            var wrong = problems.Where(p => p.Card != null).ToList();
+            var wrong = ToFix();
             if (wrong.Count == 0) { Validate(); return; }
             var p0 = wrong[problemShown++ % wrong.Count];
+            if (p0.Card == null) { Status(Wrong(p0.Reason)); return; }
             var e = deck.Commanders.Concat(deck.Main).FirstOrDefault(c => string.Equals(c.Name, p0.Card, StringComparison.OrdinalIgnoreCase));
             if (e != null) Read(e.Name, e.Printing, e);
             Status(Wrong(CardData.Front(p0.Card) + ": " + p0.Reason));
         }
+
+        /// <summary>What is wrong with the deck. One that still misses cards isn't wrong, only unfinished.</summary>
+        List<DeckRules.Problem> ToFix() =>
+            problems.Where(p => p.Card != null || deck.Commanders.Count > 0 && (deck.Commanders.Count > 1 || deck.Total > DeckRules.DeckSize))
+                .Where(p => p.Card != null || deck.Total >= DeckRules.DeckSize || !p.Reason.StartsWith(deck.Total + " cards")).ToList();
 
         static Button Small(Button b)
         {
@@ -294,26 +300,26 @@ namespace MTGFabric.UI
         {
             if (deck == null || saveButton == null) return;
             Flat.SetUsable(saveButton, Unsaved || path == null && deck.Total > 0);
-            var cardProblems = problems.Where(p => p.Card != null).ToList();
+            var toFix = ToFix();
             bool? legal = Changed ? null : DeckLegality.IsLegal(path);
             int missing = DeckRules.DeckSize - deck.Total;
             bool red = false;
             string words, tip = null;
             if (checking) words = "Checking";
             else if (deck.Commanders.Count == 0) words = "No commander";
-            else if (cardProblems.Count > 0 || legal == false && missing == 0)
+            else if (toFix.Any(p => p.Card != null) || missing >= 0 && toFix.Count > 0 || legal == false && missing == 0)
             {
                 red = true;
-                int n = Math.Max(1, cardProblems.Count);
+                int n = Math.Max(1, toFix.Count);
                 words = n == 1 ? "1 problem" : n + " problems";
-                tip = cardProblems.Count > 0 ? string.Join("\n", cardProblems.Take(12).Select(p => "<b>" + p.Card + "</b>\n" + p.Reason))
+                tip = toFix.Count > 0 ? string.Join("\n", toFix.Take(12).Select(p => (p.Card == null ? "" : "<b>" + p.Card + "</b>\n") + p.Reason))
                     : string.Join("\n", DeckLegality.Problems(path));
             }
             else if (missing > 0) words = "Add " + missing;
             else if (missing < 0) words = "Remove " + -missing;
             else words = legal == true ? "Legal" : "Ready";
             verdictText.text = words;
-            verdictText.color = red ? Flat.Problem : Flat.Jade;
+            verdictText.color = red || missing < 0 ? Flat.Problem : Flat.Jade;
             verdictLine.gameObject.SetActive(red);
             verdictMark.gameObject.SetActive(red);
             if (red)
@@ -368,23 +374,32 @@ namespace MTGFabric.UI
                 var text = b.GetComponentInChildren<TextMeshProUGUI>();
                 text.overflowMode = TextOverflowModes.Overflow;
                 text.textWrappingMode = TextWrappingModes.NoWrap;
-                Tooltip.Attach(b.GetComponent<Image>(), tip);
+                if (tip != null) Tooltip.Attach(b.GetComponent<Image>(), tip);
                 return b;
             }
             artButton = Tool(Icons.Game(Icons.Book), "Change art", "Art");
             crownButton = Tool(Icons.Game(Icons.Crown), "Make commander", "Commander");
-            minusButton = Tool("−", "One fewer", "Minus");
+            minusButton = Tool("−", null, "Minus");
             toolCount = DeckParts.Words(toolbar, "", 20, Flat.Ivory, TextAlignmentOptions.Center, true, "Count");
-            plusButton = Tool("+", "One more", "Plus");
+            plusButton = Tool("+", null, "Plus");
             toolbar.gameObject.SetActive(false);
         }
 
-        /// <summary>Puts the shared tools at the right end of a card's title or a row.</summary>
-        void ShowTools(Transform host, DeckModel.Entry e, float size, float right, float top)
+        Vector2 toolSize, toolCorner;
+
+        /// <summary>
+        /// Puts the shared tools on a card or a row, <paramref name="corner"/> from its top right. A tool is as wide as
+        /// <paramref name="size"/> says, or narrower when the host has no room for all of them.
+        /// </summary>
+        void ShowTools(Transform host, DeckModel.Entry e, Vector2 size, Vector2 corner)
         {
+            const float gap = 4;
+            toolSize = size;
+            toolCorner = corner;
             var info = CardData.Instance.Cached(e.Name);
             bool commander = deck.Commanders.Contains(e);
-            crownButton.gameObject.SetActive(commander || info == null || (info.type_line ?? "").Contains("Legendary"));
+            crownButton.gameObject.SetActive(commander || info == null || (CardIndexFile.Current?.Find(e.Name)?.CanBeCommander
+                ?? (info.type_line ?? "").Contains("Legendary")) || (info.type_line ?? "").Contains("Background"));
             Tooltip.Attach(crownButton.GetComponent<Image>(), commander ? "Move to the deck" : "Make commander");
             plusButton.gameObject.SetActive(!commander);
             toolCount.gameObject.SetActive(e.Count > 1);
@@ -392,18 +407,19 @@ namespace MTGFabric.UI
             toolbar.SetParent(host, false);
             toolbar.gameObject.SetActive(true);
             toolbar.SetAsLastSibling();
-            float x = 0;
+            int shown = toolbar.Cast<Transform>().Count(t => t.gameObject.activeSelf);
+            float x = 0, w = Mathf.Min(size.x, (((RectTransform)host).rect.width - 2 * corner.x + gap) / shown - gap);
             foreach (Transform t in toolbar)
             {
                 if (!t.gameObject.activeSelf) continue;
-                Flat.At(t, x, 0, size, size);
+                Flat.At(t, x, 0, w, size.y);
                 var label = t.GetComponent<Button>() != null ? t.GetComponentInChildren<TextMeshProUGUI>() : null;
-                if (label != null) label.fontSize = size * (t == minusButton.transform || t == plusButton.transform ? 0.85f : 0.55f);
-                x += size + 1;
+                if (label != null) label.fontSize = Mathf.Min(w, size.y) * (t == minusButton.transform || t == plusButton.transform ? 0.85f : 0.55f);
+                x += w + gap;
             }
             toolbar.anchorMin = toolbar.anchorMax = toolbar.pivot = Vector2.one;
-            toolbar.sizeDelta = new Vector2(x - 1, size);
-            toolbar.anchoredPosition = new Vector2(-right, -top);
+            toolbar.sizeDelta = new Vector2(x - gap, size.y);
+            toolbar.anchoredPosition = -corner;
             void Bind(Button b, Action action)
             {
                 b.onClick.RemoveAllListeners();
@@ -448,8 +464,7 @@ namespace MTGFabric.UI
             toolCount.text = e.Count.ToString();
             UpdateTotals();
             if (listView) RefreshRow(e); else RefreshLanes();
-            if (hoveredEntry == e && toolbar.gameObject.activeSelf) ShowTools(toolbar.parent, e, toolbar.sizeDelta.y,
-                -toolbar.anchoredPosition.x, -toolbar.anchoredPosition.y);
+            if (hoveredEntry == e && toolbar.gameObject.activeSelf) ShowTools(toolbar.parent, e, toolSize, toolCorner);
             finder.RefreshTicks();
         }
 
