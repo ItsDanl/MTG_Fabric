@@ -34,8 +34,8 @@ menu-invite-unreachable,An invite to a table that can't be reached,@invite unrea
 menu-rejoin,First screen with a game to rejoin,@rejoin > Nav Play,Rejoin game,,
 menu-rejoin-failed,Rejoining a game that can't be reached,@rejoin > Nav Play > Rejoin game,Couldn't reach the game,,
 menu-error,The rules engine could not start,@engine error,Try again,,
-menu-result-win,Result: Victory,@victory,Victory,,
-menu-result-loss,Result: Defeat,@defeat,Defeat,,
+menu-result-win,Result: Victory,@victory,Rematch,,
+menu-result-loss,Result: Defeat,@defeat,Rematch,,
 question-target,Choose a target,,,VerticalSliceTest.PromptLook({0}),p1-target
 question-target-crowded,"Choose a target, legal targets all over the board",,,VerticalSliceTest.PromptLook({0}),p7-fallback
 question-several,Choose up to three,,,VerticalSliceTest.PromptLook({0}),p2-multi

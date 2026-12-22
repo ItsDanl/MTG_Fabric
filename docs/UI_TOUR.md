@@ -9,6 +9,7 @@ or look wrong. The tours are PlayMode tests, so they are never in the build frie
 .\tools\menu-tour.ps1 lobby -Size 1920   # only the screens starting with "menu-lobby", at one size: quick while you work
 .\tools\ui-tour.ps1 -Only match          # the match part: questions, table, and panels over a match
 .\tools\ui-tour.ps1                      # everything
+.\tools\ui-tour.ps1 -Film                # film the doors and main screen changes with normal motion
 .\tools\ui-tour.ps1 -Approve             # accept the latest run as the new "before" set
 ```
 
@@ -38,6 +39,12 @@ screen, buttons that overlap, a screen without a usable button. These are hints 
 meant to be that way, such as a long name that ends in "...".
 
 Do not commit the pictures (the repository is public; `build/` is ignored).
+
+## Films
+
+The pictures use reduced motion, so they can't show how a screen change moves. `-Film` makes the clicks in
+`tools/ui-tour-films.csv` with normal motion and saves 60 frames of each, at 30 game frames a second. Look at the sheets in
+`build\ui-tour\films`: frame 0 is before the click. The clock is fixed, so films show the movement, not the real speed on a PC.
 
 ## Adding or renaming a menu screen
 

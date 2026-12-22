@@ -1,0 +1,10 @@
+Name,What,Steps,Click
+door-singleplayer,Through the Singleplayer door,Nav Play,Audience Single Player
+door-multiplayer,Through the Multiplayer door,Nav Play,Audience Multiplayer
+door-commander,Through the Commander door,Nav Play > Audience Single Player,Mode Commander
+door-overlord,Through the Overlord door,Nav Play > Audience Single Player,Mode Eldrazi Overlord
+door-campaign,Through the Campaign door,Nav Play > Audience Single Player,Mode Campaign
+back-commander,Back from Commander to the three doors,Nav Play > Audience Single Player > Mode Commander,Back to modes
+page-decks,First screen to the deck library,Nav Play,Nav Decks
+page-settings,First screen to Settings,Nav Play,Nav Settings
+page-deck-editor,Deck library to the deck editor,Nav Decks > Tile green-omnath,Edit deck

@@ -59,6 +59,46 @@ namespace MTGFabric.Tests
             UiTour.Check(page + "-" + width);
         }
 
+        static IEnumerable<string> FilmNames => UiTour.Films.Keys;
+
+        /// <summary>Films (ui-tour.ps1 -Film): one click with normal motion, then every frame for two seconds at 30 a second.</summary>
+        [UnityTest, Explicit, Timeout(120000)]
+        public IEnumerator Film([ValueSource(nameof(FilmNames))] string film)
+        {
+            const int Frames = 60;
+#if UNITY_EDITOR
+            UnityEditor.PlayModeWindow.SetCustomRenderingResolution(1280, 720, "MTG Fabric test");
+#endif
+            for (float t = 0; t < 10 && (FabricApp.Instance == null || !FabricApp.Instance.IsReady); t += Time.unscaledDeltaTime) yield return null;
+            Assert.IsTrue(FabricApp.Instance != null && FabricApp.Instance.IsReady, "FabricApp did not start");
+            UiTour.IgnoreMouse();
+            Assert.AreEqual(30, Time.captureFramerate, "start it with tools/ui-tour.ps1 -Film");
+            Preferences.ReducedMotion = false;
+            FabricApp.Instance.ShowMenu();
+            var steps = UiTour.Films[film];
+            for (int i = 0; i < steps.Length; i++)
+            {
+                if (i == steps.Length - 1)
+                {
+                    // The screen before the click is at rest, with its art.
+                    for (float end = Time.realtimeSinceStartup + 30; MTGFabric.Cards.CardImages.Loading && Time.realtimeSinceStartup < end;) yield return null;
+                    for (int f = 0; f < 60; f++) yield return null;
+                    yield return new WaitForEndOfFrame();
+                    UiTour.SaveFrame(film, 0);
+                    yield return null;
+                }
+                string problem = "";
+                for (float end = Time.realtimeSinceStartup + 10; (problem = UiTour.Do(steps[i])) != null && Time.realtimeSinceStartup < end;) yield return null;
+                if (problem != null) Assert.Fail($"can't reach it: step {i + 1} of {steps.Length}, {problem}");
+                if (i < steps.Length - 1) for (int f = 0; f < 60; f++) yield return null; // let the way there finish
+            }
+            for (int f = 1; f <= Frames; f++)
+            {
+                yield return new WaitForEndOfFrame();
+                UiTour.SaveFrame(film, f);
+            }
+        }
+
         /// <summary>What opens over a running game: menus, help, piles, card details, hover card and tooltips.</summary>
         [UnityTest, Explicit, Timeout(240000)]
         public IEnumerator Panels([Values(1920)] int width)
@@ -132,6 +172,7 @@ namespace MTGFabric.Tests
             if (FabricApp.Instance == null) return;
             stage?.Dispose();
             stage = null;
+            Preferences.ReducedMotion = true; // a film turned it off
             FabricApp.Instance.ShowMenu();
         }
     }
@@ -154,6 +195,17 @@ namespace MTGFabric.Tests
 
         /// <summary>Name → (steps, what must show at the end), from the lines of tools/ui-tour-screens.csv that have Steps.</summary>
         public static readonly Dictionary<string, (string[] steps, string expect)> Menus = ReadMenus();
+
+        /// <summary>Name → steps, the filmed click last, from tools/ui-tour-films.csv.</summary>
+        public static readonly Dictionary<string, string[]> Films = ReadFilms();
+
+        static Dictionary<string, string[]> ReadFilms()
+        {
+            string file = Path.Combine(Application.dataPath, "../../tools/ui-tour-films.csv");
+            if (!File.Exists(file)) return new Dictionary<string, string[]>();
+            return File.ReadAllLines(file).Skip(1).Where(l => l.Trim().Length > 0).Select(l => l.Split(','))
+                .ToDictionary(r => r[0], r => (r[2] + ">" + r[3]).Split('>').Select(x => x.Trim()).ToArray());
+        }
 
         static Dictionary<string, (string[], string)> ReadMenus()
         {
@@ -336,6 +388,15 @@ namespace MTGFabric.Tests
                 yield return new WaitForSecondsRealtime(0.4f);
             }
             Debug.Log("[tour] the screen was still changing after 20 seconds" + (MTGFabric.Cards.CardImages.Loading ? ", card pictures still loading" : ""));
+        }
+
+        public static void SaveFrame(string film, int frame)
+        {
+            string dir = Path.Combine(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS"), film);
+            Directory.CreateDirectory(dir);
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(dir, $"f{frame:00}.jpg"), tex.EncodeToJPG(90));
+            UnityEngine.Object.Destroy(tex);
         }
 
         /// <summary>Call at the end of a frame.</summary>
