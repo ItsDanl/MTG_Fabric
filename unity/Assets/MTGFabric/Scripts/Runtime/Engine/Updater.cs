@@ -269,6 +269,7 @@ namespace MTGFabric.Engine
         /// files that weren't overwritten stay, the log says why, and the game starts anyway.
         /// </summary>
         const string InstallerScript = @"param([int]$GamePid, [string]$GameZip, [string]$Install, [string]$EngineZip, [string]$Exe, [string]$Log)
+$Install = $Install.Replace('/', '\'); $Exe = $Exe.Replace('/', '\') # as Windows reports the paths of running programs
 function Say($m) { Add-Content -Path $Log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $m) }
 try {
     Say ""Updating $Install""
