@@ -68,7 +68,7 @@ namespace MTGFabric.Cards
         public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false, bool exact = false, bool small = false)
         {
             if (string.IsNullOrEmpty(name)) return;
-            if (!art && !exact) setCode = PreferredPrintings.Get(name) ?? setCode; // the art you picked (P) wins everywhere
+            if (!art && !exact) setCode = PreferredPrintings.Resolve(name, setCode); // the art you picked (P)
             string key = Key(name, setCode) + (art ? ArtSuffix : "") + (small ? SmallTag : "");
             string slot = art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
             Request(key, name, slot, face, onReady);
@@ -78,11 +78,12 @@ namespace MTGFabric.Cards
         // No guessing a card by name/set and no full-size image + metadata request per tile.
         readonly GalleryRetention galleryRetention = new GalleryRetention(128);
 
-        public void BindPrintingThumbnail(CardInfo printing, UnityEngine.UI.RawImage view, Action loaded = null)
+        public void BindPrintingThumbnail(CardInfo printing, UnityEngine.UI.RawImage view, Action loaded = null,
+            PrintingThumbnail.Size size = PrintingThumbnail.Size.Small)
         {
             string id = PrintingThumbnail.Id(printing?.printingId);
             if (view == null || id == null) { loaded?.Invoke(); return; }
-            var key = PrintingThumbnail.Key(id);
+            var key = PrintingThumbnail.Key(id, size);
             if (!memory.ContainsKey(key))
             {
                 if (!galleryViews.TryGetValue(key, out var views)) galleryViews.Add(key, views = new List<UnityEngine.UI.RawImage>());
@@ -141,7 +142,7 @@ namespace MTGFabric.Cards
         // Cached images are decoded on a background thread (decoding on the main thread froze frames).
         IEnumerator LoadFromDisk(string key, string name, string set, string path, bool face)
         {
-            using (var req = new UnityWebRequest(new Uri(path).AbsoluteUri, "GET", Decoder(!PrintingThumbnail.IsThumbnailKey(key)), null))
+            using (var req = new UnityWebRequest(new Uri(path).AbsoluteUri, "GET", Decoder(!PrintingThumbnail.IsThumbnailKey(key) || !PrintingThumbnail.IsSmall(key)), null))
             {
                 yield return req.SendWebRequest();
                 var tex = req.result == UnityWebRequest.Result.Success ? DownloadHandlerTexture.GetContent(req) : null;
@@ -177,10 +178,10 @@ namespace MTGFabric.Cards
                 {
                     // Art crop of any printing (encounter cards), or a printing's small image (printing grids):
                     // one request, no printing lookups, no mipmaps.
-                    string artUrl = thumbnail ? "https://api.scryfall.com/cards/" + set + "?format=image&version=small" : set == ArtSuffix
+                    string artUrl = thumbnail ? "https://api.scryfall.com/cards/" + set + "?format=image&version=" + PrintingThumbnail.Version(key) : set == ArtSuffix
                         ? "https://api.scryfall.com/cards/named?format=image&version=art_crop&exact=" + UnityWebRequest.EscapeURL(name)
                         : Url(name, set.Substring(0, set.Length - SmallTag.Length) is var s0 && s0.Length > 0 ? s0 : null).Replace("version=normal", "version=small");
-                    using (var req = new UnityWebRequest(artUrl, "GET", Decoder(set == ArtSuffix), null))
+                    using (var req = new UnityWebRequest(artUrl, "GET", Decoder(set == ArtSuffix || thumbnail && !PrintingThumbnail.IsSmall(key)), null))
                     {
                         req.SetRequestHeader("User-Agent", UserAgent);
                         req.SetRequestHeader("Accept", "image/*");
@@ -289,7 +290,7 @@ namespace MTGFabric.Cards
             foreach (var (name0, set0) in cards)
             {
                 if (string.IsNullOrEmpty(name0)) continue;
-                string setCode = PreferredPrintings.Get(name0) ?? set0;
+                string setCode = PreferredPrintings.Resolve(name0, set0);
                 string key = Key(name0, setCode);
                 if (memory.ContainsKey(key) || failed.Contains(key) || waiting.ContainsKey(key) || File.Exists(FilePath(key))) continue;
                 waiting[key] = new List<Action<Texture2D>>();

@@ -100,7 +100,7 @@ namespace MTGFabric.UI
             if (PersonalPageOpen) { TickPersonalPage(); return; }
             if (TickPersonalEntry()) return;
             if (!Input.GetKeyDown(KeyCode.P)) return;
-            if (artPopup != null || PrintingPicker.IsOpen) return;
+            if (PrintingPicker.IsOpen) return;
             // Only while actually typing in a box: after a search the box stays "selected" (clicking a card doesn't
             // take that away), which used to turn P off for good.
             if (Ui.Typing()) return;
@@ -1388,9 +1388,9 @@ namespace MTGFabric.UI
             if (root == null || !root.gameObject.activeSelf || deck == null) return;
             if (deckView != DeckView.List)
                 foreach (var pair in slots)
-                    if (string.Equals(pair.Key.Name, name, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(CardData.Front(pair.Key.Name), name, StringComparison.OrdinalIgnoreCase))
                         RebindSlot(pair.Key, pair.Value);
-            if (hoveredEntry != null && string.Equals(hoveredEntry.Name, name, StringComparison.OrdinalIgnoreCase))
+            if (hoveredEntry != null && string.Equals(CardData.Front(hoveredEntry.Name), name, StringComparison.OrdinalIgnoreCase))
                 PreviewEntry(hoveredEntry);
         }
 
@@ -1592,30 +1592,23 @@ namespace MTGFabric.UI
         }
 
         // ------------------------------------------------------------------
-        //  Art: every printing of a card, pick one (saved as "(SET) number" in the deck, used in games too)
-        // ------------------------------------------------------------------
-
-        RectTransform artPopup;
-
-        // ------------------------------------------------------------------
         //  Import (replace the deck, or add to it) and export (with or without printings), as EDHPlay has
         // ------------------------------------------------------------------
 
         RectTransform transferPopup;
         readonly PopupNavigation deckPopupNav = new PopupNavigation();
-        Button transferCancel, leaveCancel, galleryBack;
+        Button transferCancel, leaveCancel;
         bool popupWasTyping;
         internal bool OverlayOpen => root != null && root.gameObject.activeInHierarchy
-            && ((artPopup != null && artPopup.gameObject.activeInHierarchy)
-                || (transferPopup != null && transferPopup.gameObject.activeInHierarchy)
+            && ((transferPopup != null && transferPopup.gameObject.activeInHierarchy)
                 || (leavePopup != null && leavePopup.gameObject.activeInHierarchy));
 
         bool TickDeckPopup()
         {
             RectTransform scope = !OverlayOpen || EscapeMenu.HasKeyboard || PrintingPicker.IsOpen || CardDetails.IsOpen
                 ? null : leavePopup != null && leavePopup.gameObject.activeInHierarchy ? leavePopup
-                : artPopup != null && artPopup.gameObject.activeInHierarchy ? artPopup : transferPopup;
-            Button first = scope == leavePopup ? leaveCancel : scope == artPopup ? galleryBack : transferCancel;
+                : transferPopup;
+            Button first = scope == leavePopup ? leaveCancel : transferCancel;
             bool wasTyping = popupWasTyping;
             popupWasTyping = scope != null && Ui.Typing();
             bool cancelPersonalLeave = scope != null && scope == leavePopup && PersonalPageOpen &&
@@ -1625,7 +1618,6 @@ namespace MTGFabric.UI
             {
                 PopupNavigation.ClaimFrame();
                 if (scope == transferPopup) CloseTransfer();
-                else if (scope == artPopup) { UnityEngine.Object.Destroy(artPopup.gameObject); artPopup = null; }
                 else leaveCancel.onClick.Invoke(); // the same safe path as the visible Cancel button
                 return true;
             }
@@ -1745,93 +1737,16 @@ namespace MTGFabric.UI
             Ui.Size(full, 250);
         }
 
+        /// <summary>The art picker for a card of this deck: for this deck only, or for every deck.</summary>
         void PickArt(DeckModel.Entry e)
         {
-            if (artPopup != null) UnityEngine.Object.Destroy(artPopup.gameObject);
-            RectTransform openedGallery = null;
-            void DismissGallery() { if (openedGallery != null) UnityEngine.Object.Destroy(openedGallery.gameObject); }
-            openedGallery = DismissibleBackdrop(root, "Art Picker", new Color(0.01f, 0.013f, 0.012f, 0.92f), DismissGallery);
-            artPopup = openedGallery;
-            Juice.Appear(artPopup.gameObject);
-            var sheet = PopupSurface.Style(Ui.Panel(artPopup, "Printing gallery", Theme.Panel)).rectTransform;
-            DeckPopupFrame.Fit(sheet, new Vector2(.92f, .93f), true);
-            var heading = Ui.Text(sheet, "Choose art for this deck and everywhere you play", 21, Theme.Gold, TextAlignmentOptions.MidlineLeft, "Gallery heading");
-            Ui.Anchor(heading.rectTransform, 0.035f, 0.926f, 0.78f, 0.978f);
-            var closeArt = Ui.Button(sheet, "Back", DismissGallery, 19, "Close art picker");
-            galleryBack = closeArt;
-            PopupSurface.Action(closeArt, false);
-            Ui.Anchor((RectTransform)closeArt.transform, 0.842f, 0.911f, 0.965f, 0.973f);
-            var title = SecondaryPopupChrome.ReadingPane(sheet, "Card name", e.Name, 30, Theme.Text,
-                TextAlignmentOptions.TopLeft, out var titleViewport);
-            title.richText = false;
-            if (Theme.Display != null) title.font = Theme.Display;
-            Ui.Anchor(titleViewport, 0.035f, 0.825f, 0.965f, 0.911f);
-            DeckPopupFrame.IndicateOverflow(titleViewport.GetComponent<ScrollRect>());
-            var gridHolder = Ui.ScrollList(sheet, "Printings", out var scroll);
-            scroll.scrollSensitivity = Ui.ScrollSpeed;
-            Ui.Anchor((RectTransform)gridHolder.parent, 0.035f, 0.03f, 0.965f, 0.81f);
-            gridHolder.parent.GetComponent<Image>().color = Color.clear;
-            UnityEngine.Object.DestroyImmediate(gridHolder.GetComponent<VerticalLayoutGroup>());
-            var grid = gridHolder.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(CardWidget.BaseWidth * 2f, CardWidget.BaseHeight * 2f + 26);
-            grid.spacing = new Vector2(14, 14);
-            grid.childAlignment = TextAnchor.UpperCenter;
-            Ui.CenterGrid(grid, (RectTransform)gridHolder.parent);
-            var spinner = Ui.Spinner(artPopup, 56);
-            spinner.anchorMin = spinner.anchorMax = new Vector2(0.5f, 0.5f);
-            CardData.Instance.Printings(e.Name, prints =>
+            PrintingPicker.Show(root.parent, e.Name, e.Printing, printing =>
             {
-                if (openedGallery == null || artPopup != openedGallery) return;
-                spinner.gameObject.SetActive(false);
-                if (prints.Count == 0)
-                {
-                    var none = Ui.Text(artPopup, "No other printings found.", 22, Theme.TextDim, TextAlignmentOptions.Center);
-                    Ui.Anchor(none.rectTransform, 0.2f, 0.4f, 0.8f, 0.5f);
-                }
-                foreach (var p in prints)
-                {
-                    var print = p;
-                    bool current = string.Equals(e.Set, p.set, StringComparison.OrdinalIgnoreCase)
-                                   && (e.Number == null || e.Number == p.collector_number);
-                    var cell = Ui.Rect(gridHolder, p.set + " " + p.collector_number);
-                    var frame = Ui.Panel(cell, "Frame", new Color(0.055f, 0.063f, 0.059f, 1));
-                    frame.rectTransform.anchorMin = new Vector2(0, 0);
-                    frame.rectTransform.anchorMax = new Vector2(1, 1);
-                    frame.rectTransform.offsetMin = new Vector2(0, 26);
-                    frame.rectTransform.offsetMax = Vector2.zero;
-                    Ui.RoundCorners(frame, grid.cellSize.x);
-                    var img = Ui.Rect(frame.transform, "Image").gameObject.AddComponent<RawImage>();
-                    Ui.Stretch(img.rectTransform);
-                    img.raycastTarget = false;
-                    img.enabled = false;
-                    var loading = Ui.Spinner(frame.transform, 30); // until Scryfall sends this printing's image
-                    loading.anchorMin = loading.anchorMax = new Vector2(0.5f, 0.5f);
-                    CardImages.Instance.BindPrintingThumbnail(p, img, () =>
-                    {
-                        if (loading != null) UnityEngine.Object.Destroy(loading.gameObject);
-                    });
-                    if (current) Ui.Glow(frame.rectTransform, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.9f), 10).sprite = Theme.Soft;
-                    var label = Ui.Text(cell, (current ? "Selected  ·  " : "") + p.set.ToUpperInvariant() + " · " + p.collector_number, 16, current ? Theme.Gold : Theme.TextDim, TextAlignmentOptions.Center);
-                    label.rectTransform.anchorMin = new Vector2(0, 0);
-                    label.rectTransform.anchorMax = new Vector2(1, 0);
-                    label.rectTransform.pivot = new Vector2(0.5f, 0);
-                    label.rectTransform.sizeDelta = new Vector2(0, 24);
-                    Juice.HoverGrow(cell.gameObject, 1.05f);
-                    Ui.Clickable(frame.gameObject, () =>
-                    {
-                        if (!root.gameObject.activeInHierarchy || openedGallery == null || artPopup != openedGallery ||
-                            (!deck.Main.Contains(e) && !deck.Commanders.Contains(e))) return;
-                        e.Set = print.set.ToUpperInvariant();
-                        e.Number = print.collector_number;
-                        UnityEngine.Object.Destroy(artPopup.gameObject);
-                        // The art you picked is also your art for this card everywhere (a P choice made earlier would
-                        // otherwise still win, and the deck showed no change); only matching mounted cards refresh.
-                        PreferredPrintings.Set(e.Name, e.Printing);
-                        // RefreshPrinting updates any still-hovered preview.
-                        Status("Art: " + e.Name + " (" + e.Set + ")");
-                        UpdateValidate();
-                    });
-                }
+                if (!deck.Main.Contains(e) && !deck.Commanders.Contains(e)) return;
+                int hash = printing.IndexOf('#');
+                e.Set = printing.Substring(0, hash);
+                e.Number = printing.Substring(hash + 1);
+                UpdateValidate();
             });
         }
 

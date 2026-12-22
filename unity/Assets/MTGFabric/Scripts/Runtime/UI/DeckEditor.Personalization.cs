@@ -20,7 +20,7 @@ namespace MTGFabric.UI
         int personalInputFrame;
         bool directionHeld;
         internal bool PersonalPageOpen => IsVisible(personalPage);
-        internal bool EditorModalOpen => IsVisible(leavePopup) || IsVisible(artPopup) || IsVisible(transferPopup);
+        internal bool EditorModalOpen => IsVisible(leavePopup) || IsVisible(transferPopup);
         static bool IsVisible(Component surface) => surface != null && surface.gameObject.activeInHierarchy;
         bool PersonalInputBlocked() => EditorModalOpen || IsVisible(busy) || EscapeMenu.HasKeyboard ||
             PrintingPicker.IsOpen || CardDetails.IsOpen;
