@@ -138,10 +138,6 @@ namespace MTGFabric.Game
         public event Action<NoticeMessage> Notice;
         /// <summary>A player sent an emote (player id, emote key); not raised while emotes are muted.</summary>
         public event Action<int, string> Emote;
-        /// <summary>Lobby: someone said something, someone came or went, Forge checked a deck.</summary>
-        public event Action<LobbyChatMessage> LobbyChat;
-        public event Action<LobbyNoteMessage> LobbyNote;
-        public event Action<LobbyDeckCheckMessage> LobbyDeckCheck;
         /// <summary>A coin flip or dice roll to show (see <see cref="FxMessage"/>).</summary>
         public event Action<FxMessage> Fx;
         public bool MuteEmotes { get; set; }
@@ -438,14 +434,12 @@ namespace MTGFabric.Game
                             BindDeckSleeve(localLobbyBackdrop.AcceptedSleeve, lobby.you);
                     }
                     break;
-                case LobbyChatMessage said:
-                    LobbyChat?.Invoke(said);
-                    break;
-                case LobbyNoteMessage news:
-                    LobbyNote?.Invoke(news);
+                case LobbyChatMessage _:
+                case LobbyNoteMessage _:
+                    lobbyTalk.Add(msg);
                     break;
                 case LobbyDeckCheckMessage check:
-                    LobbyDeckCheck?.Invoke(check);
+                    lobbyDeckChecks[check.seat] = check;
                     break;
                 case PresenceMessage presence:
                     Presence = presence;
@@ -569,6 +563,12 @@ namespace MTGFabric.Game
         public bool SendLobbyStart() => Send(ProtocolParser.LobbyStart());
 
         // An older host's engine doesn't know these: nothing is sent, and the screen hides what they're for.
+        readonly List<ServerMessage> lobbyTalk = new List<ServerMessage>();
+        readonly Dictionary<int, LobbyDeckCheckMessage> lobbyDeckChecks = new Dictionary<int, LobbyDeckCheckMessage>();
+        /// <summary>What was said in the lobby and who came or went, in order (it can start before the lobby is shown).</summary>
+        public IReadOnlyList<ServerMessage> LobbyTalk => lobbyTalk;
+        /// <summary>What Forge last said about the deck you picked for this seat (yours, or the computer's); null if nothing.</summary>
+        public LobbyDeckCheckMessage LobbyDeckCheck(int seat) => lobbyDeckChecks.TryGetValue(seat, out var c) ? c : null;
         public bool LobbyV2 => Hello?.lobbyV2 == true;
         public bool SendLobbyProfile(PlayerProfile profile) => LobbyV2 && Send(ProtocolParser.LobbyProfile(profile));
         public bool SendLobbyChat(string text) => LobbyV2 && Send(ProtocolParser.LobbyChat(text));

@@ -1,41 +1,45 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using MTGFabric.Cards;
 using MTGFabric.Game;
 using MTGFabric.Protocol;
 using TMPro;
 using UnityEngine;
-using UnityEngine.TextCore;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// Before an online game: everyone waits here. The table's seats (who joined, their deck and commander, ready or
-    /// not), your own deck to pick, READY, and for the host the invite code to copy. The game starts when every seat
-    /// is taken and everyone is ready, or when the host presses START once everyone here is ready (friends can keep
-    /// joining until then). The engine decides; this screen only shows and sends.
+    /// Before an online game: everyone waits here. A tall banner per seat (who sits there, their deck, ready or not),
+    /// the invite and the chat beside them, your own deck below. The host can put the computer in a seat, close it or
+    /// open it again. The game starts when every open seat is taken and everyone is ready, or when the host presses
+    /// Start now. The engine decides; this screen only shows and sends.
     /// </summary>
     public sealed class LobbyScreen
     {
-        readonly RectTransform root, seats, decks, inviteRow;
-        readonly TextMeshProUGUI title, sub, hint, inviteText, inviteLabel;
-        readonly Image actionRail;
-        readonly Outline inviteEdge;
-        readonly ColorBlock legacyStartColors;
-        readonly Button readyButton, copyButton, startButton;
+        const float Margin = 64, Gap = 24, BannerTop = 176, BannerFoot = 220;
+        const int MaxChat = 200;
+
+        readonly RectTransform root, left, side, inviteBox, chatBox, seats, chat;
+        readonly TextMeshProUGUI title, sub, inviteText, deckName, deckLine, status, nothingSaid;
+        readonly RawImage deckCard;
+        readonly TMP_InputField say;
+        readonly ScrollRect chatScroll;
+        readonly Button readyButton, notReadyButton, startButton, copyButton, changeDeck;
         readonly string repoRoot;
         readonly Func<string> invite;   // the host's invite code ("" while it's being made); null for players who joined
         readonly Action leave;
-        readonly Dictionary<TextMeshProUGUI, List<OTL_FeatureTag>> originalTypeFeatures =
-            new Dictionary<TextMeshProUGUI, List<OTL_FeatureTag>>();
         GameSession session;
         LobbyMessage shown;
-        string myDeck;
-        bool ready, sentFirst, commanderPaint;
-        CommanderLobbyStyle.PrimaryAction actionEmphasis;
+        LobbyDeckCheckMessage shownCheck;
+        RectTransform chooser;          // the deck list, while it's open
+        List<string> decks;             // your playable decks, read when the lobby opens and when the list opens
+        string myDeck, shownDeck;
+        int chatShown, toBottom, removing;
+        float shownWidth;
+        bool sentFirst;
 
         public bool Visible => root.gameObject.activeSelf;
 
@@ -44,112 +48,93 @@ namespace MTGFabric.UI
             this.repoRoot = repoRoot;
             this.invite = invite;
             this.leave = leave;
-            var bg = Ui.Panel(canvas, "Lobby", Color.white);
-            bg.sprite = Theme.TableSurface();
-            root = Ui.Stretch(bg.rectTransform);
+            root = Ui.Stretch(Ui.Panel(canvas, "Lobby", Theme.Background).rectTransform);
             Stage.Layer(root, 85); // over the table and its views until the game starts (under the Esc menu)
+            var hall = CoverArt.Create(root, "Hall", 0.5f);
+            hall.texture = Resources.Load<Texture2D>("UI/EclipseHome");
+            hall.enabled = hall.texture != null;
+            hall.color = new Color(0.24f, 0.24f, 0.24f); // quiet: the banners lead
 
-            // STRUCTURE: a header band like the menu's pages: what this table is (title and mode) on the left, the
-            // invite to share on the right; then the seats; then your deck; then the action bar (leave, hint, ready).
-            title = Ui.Text(root, "LOBBY", 40, Theme.Text, TextAlignmentOptions.BottomLeft);
-            if (Theme.Display != null) title.font = Theme.Display;
-            title.characterSpacing = 14;
-            Ui.Anchor(title.rectTransform, 0.04f, 0.9f, 0.52f, 0.97f);
-            sub = Ui.Text(root, "", 18, Theme.TextDim, TextAlignmentOptions.TopLeft);
-            Ui.Anchor(sub.rectTransform, 0.04f, 0.85f, 0.52f, 0.895f);
-            var headerRule = Ui.Panel(root, "Header rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false).rectTransform;
-            Ui.Anchor(headerRule, 0.04f, 0.835f, 0.96f, 0.835f);
-            headerRule.sizeDelta = new Vector2(0, 1);
+            // Left: what table this is, the seats, your deck and what everyone is waiting for.
+            left = Ui.Rect(root, "Table");
+            title = Flat.Title(left, "", 56);
+            Flat.Across(title, 40, 72, Margin, Gap);
+            sub = Flat.Line(left, "", 24, Flat.Dim);
+            Flat.Across(sub, 114, 34, Margin + 2, Gap);
+            seats = Ui.Rect(left, "Seats");
+            Ui.Stretch(seats, Margin, BannerFoot, 40, BannerTop);
+            var row = Ui.HRow(seats, Gap, 0, TextAnchor.UpperLeft, true);
+            row.childForceExpandHeight = true;
 
-            // Start with the shared baseline; the authoritative Commander invite may opt into its own paint.
-            inviteRow = Ui.Round(Ui.Panel(root, "Invite", new Color(0.036f, 0.042f, 0.039f, 0.9f))).rectTransform;
-            Ui.Anchor(inviteRow, 0.56f, 0.86f, 0.96f, 0.96f);
-            inviteEdge = inviteRow.gameObject.AddComponent<Outline>();
-            inviteEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
-            inviteLabel = LiteralText(inviteRow, "Private invite", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Invite label");
-            // Keep the baseline space for Copy, including its right-pivoted hover expansion.
-            TopSpan(inviteLabel.rectTransform, 22, 220, 9, 21);
-            inviteLabel.gameObject.SetActive(false);
-            inviteText = Ui.Text(inviteRow, "", 26, Theme.Gold, TextAlignmentOptions.MidlineLeft);
-            Ui.Stretch(inviteText.rectTransform, 24, 0, 220, 0);
-            inviteText.textWrappingMode = TextWrappingModes.NoWrap;
-            inviteText.overflowMode = TextOverflowModes.Ellipsis;
-            copyButton = Ui.Primary(Ui.Button(inviteRow, "Copy invite", () =>
-            {
-                string code = invite?.Invoke();
-                if (string.IsNullOrEmpty(code)) return;
-                GUIUtility.systemCopyBuffer = code;
-                Ui.SetLabel(copyButton, "Copied");
-                Sfx.Play("confirm");
-            }, 18, "Copy invite"));
-            var crt = (RectTransform)copyButton.transform;
-            crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 0.5f);
-            crt.sizeDelta = new Vector2(190, 52);
-            crt.anchoredPosition = new Vector2(-12, 0);
-
-            // The table's seats.
-            seats = Ui.Rect(root, "Seats");
-            Ui.Anchor(seats, 0.04f, 0.4f, 0.96f, 0.73f);
-            Ui.HRow(seats, 30, 0, TextAnchor.MiddleCenter);
-
-            // Your deck: tiles in a row you can scroll.
-            var head = Ui.Text(root, "YOUR DECK", 14, Theme.TextDim, TextAlignmentOptions.BottomLeft, "Heading");
-            head.characterSpacing = 10;
-            Ui.Anchor(head.rectTransform, 0.04f, 0.36f, 0.96f, 0.39f);
-            var view = Ui.Rect(root, "Decks View");
-            Ui.Anchor(view, 0.04f, 0.13f, 0.96f, 0.36f);
-            view.gameObject.AddComponent<RectMask2D>();
-            var scroll = view.gameObject.AddComponent<ScrollRect>();
-            scroll.vertical = false;
-            scroll.scrollSensitivity = Ui.ScrollSpeed;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            view.gameObject.AddComponent<Image>().color = Color.clear;
-            decks = Ui.Rect(view, "Decks");
-            decks.anchorMin = new Vector2(0, 0);
-            decks.anchorMax = new Vector2(0, 1);
-            decks.pivot = new Vector2(0, 0.5f);
-            Ui.HRow(decks, 16, 6, TextAnchor.MiddleLeft);
-            decks.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-            scroll.content = decks;
-
-            // Bottom action rail: visual separation only; the existing controls keep their hit areas.
-            actionRail = Ui.Round(Ui.Panel(root, "Lobby action rail", Theme.Panel, false));
-            Ui.Anchor(actionRail.rectTransform, 0, 0, 1, 0.12f);
-            actionRail.sprite = null; // flat bar across the foot, always shown
-            actionRail.color = new Color(Theme.Panel.r, Theme.Panel.g, Theme.Panel.b, 0.92f);
-            var back = Ui.Button(root, "Leave", () => leave?.Invoke(), 20, "Leave lobby");
-            Theme.Ghost(back);
+            deckCard = Ui.Rect(left, "Your commander").gameObject.AddComponent<RawImage>();
+            deckCard.raycastTarget = false;
+            deckCard.enabled = false;
+            Foot(deckCard, Margin, 40, 102, 142);
+            deckName = Flat.Title(left, "", 34, name: "Your deck");
+            Flat.AcrossBottom(deckName, 138, 46, Margin + 126, 40);
+            deckLine = Flat.Line(left, "", 22, Flat.Dim, name: "Your deck details");
+            Flat.AcrossBottom(deckLine, 106, 30, Margin + 126, 40);
+            changeDeck = Flat.Quiet(left, "Change deck", () => OpenDecks(0), "Change deck");
+            Foot(changeDeck, Margin + 126, 40, 190, 54);
+            status = Flat.Line(left, "", 24, Flat.Ivory, TextAlignmentOptions.MidlineLeft, "Status");
+            status.textWrappingMode = TextWrappingModes.Normal;
+            Flat.AcrossBottom(status, 32, 70, Margin + 346, 250);
+            var back = Flat.Quiet(left, "Leave", () => leave?.Invoke(), "Leave lobby");
             var brt = (RectTransform)back.transform;
-            brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0);
-            brt.sizeDelta = new Vector2(180, 64);
-            brt.anchoredPosition = new Vector2(40, 30);
-            hint = Ui.Text(root, "", 17, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
-            Ui.Anchor(hint.rectTransform, 0.25f, 0.03f, 0.75f, 0.11f);
-            readyButton = Ui.Primary(Ui.Button(root, "READY", ToggleReady, 30, "Ready"));
-            var rrt = (RectTransform)readyButton.transform;
-            rrt.anchorMin = rrt.anchorMax = rrt.pivot = new Vector2(1, 0);
-            rrt.sizeDelta = new Vector2(300, 84);
-            rrt.anchoredPosition = new Vector2(-40, 30);
-            readyButton.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
-            // START (host): appears next to READY once everyone here is ready; seats nobody took are left out.
-            startButton = Ui.Button(root, Icons.Game(Icons.CrossedSwords) + "  START", () =>
+            brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(1, 0);
+            brt.sizeDelta = new Vector2(170, 54);
+            brt.anchoredPosition = new Vector2(-40, 40);
+
+            // Right: the invite, the chat, and the one big button.
+            side = Flat.Textured(Ui.Panel(root, "Side", Flat.Side), Flat.Side).rectTransform;
+            inviteBox = Ui.Rect(side, "Invite");
+            Flat.Across(inviteBox, 48, 130, 48, 48);
+            Flat.Across(Flat.Title(inviteBox, "Invite friends", 30), 0, 42, 0, 0);
+            inviteText = Flat.Line(inviteBox, "", 24, Flat.Ivory, TextAlignmentOptions.MidlineLeft, "Invite code");
+            inviteText.fontStyle = FontStyles.Bold;
+            Flat.Across(inviteText, 54, 56, 0, 150);
+            copyButton = Flat.Quiet(inviteBox, "Copy", CopyInvite, "Copy invite");
+            var crt = (RectTransform)copyButton.transform;
+            crt.anchorMin = crt.anchorMax = crt.pivot = Vector2.one;
+            crt.sizeDelta = new Vector2(132, 56);
+            crt.anchoredPosition = new Vector2(0, -54);
+
+            chatBox = Ui.Rect(side, "Chat");
+            Flat.Across(Flat.Title(chatBox, "Chat", 30), 0, 42, 0, 0);
+            chat = Ui.ScrollList(chatBox, "Chat lines", out chatScroll);
+            Ui.Stretch((RectTransform)chatScroll.transform, 0, 80, 0, 52);
+            var lines = chat.GetComponent<VerticalLayoutGroup>();
+            lines.spacing = 0;
+            lines.padding = new RectOffset(0, 0, 0, 8);
+            nothingSaid = Flat.Line(chatBox, "Nobody has said anything yet.", 22, Flat.Dim, name: "No chat");
+            Flat.Across(nothingSaid, 56, 32, 0, 0);
+            say = Flat.Input(chatBox, "Say something", MaxChat);
+            Flat.AcrossBottom(say, 0, 60, 0, 0);
+            say.onSubmit.AddListener(Say);
+
+            readyButton = Flat.Main(side, "Ready", () => SetReady(true), "Ready");
+            Flat.AcrossBottom(readyButton, 40, 142, 48, 48);
+            startButton = Flat.Main(side, "Start now", () =>
             {
                 if (session == null) return;
                 session.SendLobbyStart();
-                startButton.interactable = false;
-                UpdateActionEmphasis();
+                startButton.interactable = false; // until the engine answers
                 Sfx.Play("confirm");
-            }, 30, "Start game");
-            legacyStartColors = startButton.colors;
-            startButton.GetComponent<Image>().color = Theme.Hex("#4CC38A");
-            var srt = (RectTransform)startButton.transform;
-            srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(1, 0);
-            srt.sizeDelta = new Vector2(300, 84);
-            srt.anchoredPosition = new Vector2(-360, 30);
-            startButton.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 14;
-            Tooltip.Attach(startButton.GetComponent<Image>(), "<b>Start with the players here</b>\n<color=#D6CEBF>Empty seats are left out. Without it, the game starts by itself when every seat is taken and everyone is ready.</color>");
-            startButton.gameObject.SetActive(false);
+            }, "Start game");
+            Flat.AcrossBottom(startButton, 102, 80, 48, 48);
+            Tooltip.Attach(startButton.GetComponent<Image>(), "Starts with the players here. Open seats are left out.");
+            notReadyButton = Flat.Quiet(side, "I'm not ready", () => SetReady(false), "Not ready");
+            Flat.AcrossBottom(notReadyButton, 40, 50, 48, 48);
             root.gameObject.SetActive(false);
+        }
+
+        /// <summary>Places something from the bottom left corner.</summary>
+        static void Foot(Component c, float x, float y, float width, float height)
+        {
+            var rt = (RectTransform)c.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = Vector2.zero;
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(width, height);
         }
 
         /// <summary>Every frame while connecting: shows the lobby when the engine sends one, hides it once the game has a state.</summary>
@@ -159,23 +144,140 @@ namespace MTGFabric.UI
             if (!want)
             {
                 if (Visible) root.gameObject.SetActive(false);
+                CloseDecks();
                 session = null;
                 shown = null;
                 return;
             }
-            if (session != s) { session = s; ready = false; sentFirst = false; }
-            ApplyCommanderPaint(CommanderLobbyStyle.AppliesTo(s.Lobby.mode));
+            if (session != s)
+            {
+                session = s;
+                shown = null;
+                sentFirst = false;
+                chatShown = removing = 0;
+                shownDeck = null;
+                decks = MyDecks();
+                Ui.Clear(chat);
+                say.text = "";
+            }
             if (!Visible) { root.gameObject.SetActive(true); root.SetAsLastSibling(); }
-            // The invite code can arrive after the lobby (the router check): keep its row current.
-            string code = invite?.Invoke(); // null: you joined (no invite to share); "": still being made
-            inviteRow.gameObject.SetActive(code != null);
-            bool invitePending = string.IsNullOrEmpty(code);
-            inviteText.text = !invitePending ? code : commanderPaint ? "Preparing the invite code…" :
-                "<color=#8A93A6>Preparing the invite code...</color>";
-            if (commanderPaint) inviteText.color = invitePending ? Theme.TextDim : Theme.Text;
-            copyButton.interactable = !string.IsNullOrEmpty(code);
-            if (!ReferenceEquals(s.Lobby, shown)) { shown = s.Lobby; Redraw(); }
+            Fit();
+            ShowInvite();
+            ShowTalk();
+            var check = s.LobbyDeckCheck(s.Lobby.you);
+            if (ReferenceEquals(s.Lobby, shown) && check == shownCheck) return;
+            shown = s.Lobby;
+            shownCheck = check;
+            Redraw();
         }
+
+        /// <summary>The side column takes a quarter of the screen, within reason; the seats get the rest.</summary>
+        void Fit()
+        {
+            float width = root.rect.width;
+            if (Mathf.Abs(width - shownWidth) < 0.5f) return;
+            shownWidth = width;
+            shown = null; // the banners' pictures depend on their width
+            float column = Mathf.Clamp(width * 0.25f, 480, 620);
+            Ui.Stretch(left, 0, 0, column, 0);
+            side.anchorMin = new Vector2(1, 0);
+            side.anchorMax = Vector2.one;
+            side.offsetMin = new Vector2(-column, 0);
+            side.offsetMax = Vector2.zero;
+        }
+
+        // ---- The side column --------------------------------------------------------------------------------------
+
+        void ShowInvite()
+        {
+            // The code can arrive after the lobby (the router is asked first).
+            string code = invite?.Invoke(); // null: you joined (no invite to share); "": still being made
+            bool hosting = code != null, talk = session.LobbyV2;
+            if (inviteBox.gameObject.activeSelf != hosting || chatBox.gameObject.activeSelf != talk || chatBox.anchorMax.x == 0)
+            {
+                inviteBox.gameObject.SetActive(hosting);
+                chatBox.gameObject.SetActive(talk); // a host with an older engine has no chat
+                Ui.Stretch(chatBox, 48, 214, 48, hosting ? 206 : 48);
+            }
+            if (!hosting) return;
+            inviteText.text = code.Length > 0 ? code : "Preparing the code";
+            inviteText.color = code.Length > 0 ? Flat.Ivory : Flat.Dim;
+            copyButton.interactable = code.Length > 0;
+        }
+
+        void CopyInvite()
+        {
+            string code = invite?.Invoke();
+            if (string.IsNullOrEmpty(code)) return;
+            GUIUtility.systemCopyBuffer = code;
+            Ui.SetLabel(copyButton, "Copied");
+            Sfx.Play("confirm");
+        }
+
+        void Say(string text)
+        {
+            // Unity also "submits" when the box loses the keyboard on some paths: only send what was typed.
+            if (string.IsNullOrWhiteSpace(text)) return;
+            session?.SendLobbyChat(text.Trim());
+            say.text = "";
+            say.ActivateInputField(); // keep talking
+        }
+
+        void ShowTalk()
+        {
+            // New lines need a layout pass before the list knows how far down the bottom is.
+            if (toBottom > 0 && --toBottom == 0) chatScroll.verticalNormalizedPosition = 0;
+            var talk = session.LobbyTalk;
+            if (nothingSaid.gameObject.activeSelf != (talk.Count == 0)) nothingSaid.gameObject.SetActive(talk.Count == 0);
+            if (chatShown == talk.Count) return;
+            // Someone reading back isn't pulled down by a new line.
+            bool atBottom = chatShown == 0 || chatScroll.verticalNormalizedPosition < 0.02f || chat.rect.height <= chatScroll.viewport.rect.height;
+            for (; chatShown < talk.Count; chatShown++)
+            {
+                if (talk[chatShown] is LobbyChatMessage said)
+                {
+                    var who = ChatLine(CommanderLobbyStyle.DisplayLabel(said.name, "Player " + said.seat),
+                        said.seat == session.Lobby.you ? Flat.Jade : Flat.Ivory, 10);
+                    who.fontStyle = FontStyles.Bold;
+                    ChatLine(said.text, Flat.Ivory, 0);
+                }
+                else if (talk[chatShown] is LobbyNoteMessage news) ChatLine(NoteText(news), Flat.Dim, 10);
+            }
+            if (atBottom) toBottom = 2;
+        }
+
+        TextMeshProUGUI ChatLine(string text, Color color, float above)
+        {
+            var line = Flat.Line(chat, text, 23, color, name: "Chat line");
+            line.textWrappingMode = TextWrappingModes.Normal;
+            line.overflowMode = TextOverflowModes.Overflow;
+            line.margin = new Vector4(0, above, 12, 0);
+            return line;
+        }
+
+        static string NoteText(LobbyNoteMessage news)
+        {
+            string who = CommanderLobbyStyle.DisplayLabel(news.name, "Someone");
+            switch (news.note)
+            {
+                case "joined": return who + " joined";
+                case "left": return who + " left";
+                case "removed": return who + " was removed by the host";
+                case "tableChanged": return "The table changed. Everyone, please ready up again.";
+                default: return "";
+            }
+        }
+
+        void SetReady(bool ready)
+        {
+            if (session == null || myDeck == null) return;
+            session.SendReady(ready); // the button changes when the engine says so
+            Sfx.Play(ready ? "confirm" : "click");
+        }
+
+        // ---- The table --------------------------------------------------------------------------------------------
+
+        bool Hosting => shown.host > 0 ? shown.host == shown.you : invite?.Invoke() != null;
 
         List<string> MyDecks() =>
             DeckLibrary.List(repoRoot).Where(d => DeckLegality.Playable(d, repoRoot) && (Preferences.DevMode || !DeckLegality.IsDevDeck(d, repoRoot))).ToList();
@@ -184,65 +286,288 @@ namespace MTGFabric.UI
         {
             var lobby = shown;
             var mine = lobby.seats.FirstOrDefault(x => x.seat == lobby.you);
-            ready = mine != null && mine.ready;
+            bool host = Hosting;
             bool overlord = lobby.mode != null && lobby.mode.IndexOf("Overlord", StringComparison.OrdinalIgnoreCase) >= 0;
-            sub.text = overlord ? "Eldrazi Overlord  ·  your team against the boss" : "Commander  ·  free-for-all";
+            title.text = overlord ? "Eldrazi Overlord" : "Commander night";
+            sub.text = (overlord ? "Your team against the boss." : "Free for all.") + (host ? " You are the host." : "");
 
-            // Seats.
-            Ui.Clear(seats);
-            foreach (var seat in lobby.seats) Seat(seat, seat.seat == lobby.you);
-
-            // My decks (the first time: the deck you last played is sent, so READY is one click away).
-            var list = MyDecks();
-            bool selected = myDeck != null && list.Contains(myDeck);
-            if (!selected || !commanderPaint || mine == null || !mine.connected || mine.ai)
+            // The first time, the deck you last played is sent, so Ready is one click away.
+            bool selected = myDeck != null && decks.Contains(myDeck);
+            if (!selected || !CommanderLobbyStyle.AppliesTo(lobby.mode) || mine == null || !mine.connected || mine.ai)
                 session.ClearLocalLobbyBackdrop();
             if (!selected)
             {
                 string last = PlayerPrefs.GetString("MyDeck", null);
-                myDeck = list.Contains(last) ? last : list.FirstOrDefault();
+                myDeck = decks.Contains(last) ? last : decks.FirstOrDefault();
             }
             if (!sentFirst && myDeck != null) { sentFirst = true; SendDeck(myDeck); }
-            Ui.Clear(decks);
-            foreach (string d in list)
+
+            Ui.Clear(seats);
+            float width = (shownWidth - side.rect.width - Margin - 40 - Gap * (lobby.seats.Count - 1)) / Mathf.Max(1, lobby.seats.Count);
+            foreach (var seat in lobby.seats) Seat(seat, width, host);
+            if (!lobby.seats.Any(s => s.seat == removing && CommanderLobbyStyle.StateOf(s) == "player")) removing = 0;
+
+            ShowMyDeck();
+            status.text = CommanderLobbyStyle.StatusLine(lobby, host, myDeck != null,
+                shownCheck != null && !shownCheck.ok ? shownCheck.problems.FirstOrDefault() : null);
+            status.color = mine?.deckState == "problem" || myDeck == null ? Flat.Problem : Flat.Ivory;
+
+            // One main button: Ready, then (for the host, when the table can go) Start now.
+            bool ready = mine != null && mine.ready;
+            bool start = host && ready && lobby.canStart && lobby.seats.Any(s => CommanderLobbyStyle.StateOf(s) == "open");
+            if (start && !startButton.gameObject.activeSelf) Juice.Punch(startButton.transform);
+            readyButton.gameObject.SetActive(!ready);
+            readyButton.interactable = myDeck != null && mine?.deckState != "problem";
+            startButton.gameObject.SetActive(start);
+            startButton.interactable = true;
+            notReadyButton.gameObject.SetActive(ready);
+            Flat.AcrossBottom(notReadyButton, 40, start ? 50 : 142, 48, 48);
+        }
+
+        void ShowMyDeck()
+        {
+            changeDeck.interactable = decks.Count > 0;
+            if (shownDeck == myDeck) return;
+            shownDeck = myDeck;
+            deckCard.enabled = false;
+            deckName.text = deckLine.text = "";
+            if (myDeck == null) return;
+            try
             {
-                string file = d;
-                DeckTile(file, file == myDeck, () =>
+                var model = DeckModel.Load(myDeck);
+                deckName.text = CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck");
+                deckLine.text = $"Bracket {CommanderBracket.Estimate(model).level}, {model.Total} cards";
+                Card(deckCard, model.Commanders.FirstOrDefault(), () => shownDeck);
+            }
+            catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
+        }
+
+        /// <summary>Puts a card's picture in place when it arrives, unless the place shows something else by then.</summary>
+        static void Card(RawImage view, DeckModel.Entry card, Func<string> now = null)
+        {
+            if (card == null) return;
+            string then = now?.Invoke();
+            CardImages.Instance.Get(card.Name, card.Printing, tex =>
+            {
+                if (view == null || tex == null || now?.Invoke() != then) return;
+                view.texture = tex;
+                view.enabled = true;
+            });
+        }
+
+        static void Art(RawImage view, string card, string set = null)
+        {
+            if (string.IsNullOrEmpty(card)) return;
+            CardImages.Instance.Get(card, set, tex =>
+            {
+                if (view == null || tex == null) return;
+                view.texture = tex;
+                view.enabled = true;
+            }, art: true);
+        }
+
+        /// <summary>One seat's banner: art on top, who it is, their deck, and a foot that says how far they are.</summary>
+        void Seat(LobbySeat s, float width, bool host)
+        {
+            string state = CommanderLobbyStyle.StateOf(s);
+            bool person = state == "player", me = s.seat == shown.you;
+            var banner = Flat.Panel(seats, "Seat " + s.seat, person || state == "ai" ? Flat.PanelColor : Flat.Side, raycast: true);
+            if (!person && state != "ai") { EmptySeat(banner, s, state, host); return; }
+
+            var profile = person ? s.profile : null;
+            string picture = profile?.picture?.card, backdrop = profile?.banner?.card ?? picture;
+            bool portrait = !string.IsNullOrEmpty(picture);
+            float artHeight = portrait ? 270 : 390;
+            var artBox = Ui.Panel(banner, "Art box", Flat.Field, false);
+            Flat.Across(artBox, 0, artHeight);
+            var art = CoverArt.Create(artBox.transform, "Art");
+            Art(art, backdrop ?? s.commander, profile?.banner != null ? profile.banner.set : profile?.picture?.set);
+            if (portrait) Portrait(banner, profile, Mathf.Min(214, width / 1.5f), artHeight);
+
+            var name = Flat.Title(banner, CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat), 42, TextAlignmentOptions.Center, "Player name");
+            name.enableAutoSizing = true;
+            name.fontSizeMin = 24;
+            name.fontSizeMax = 42;
+            Flat.Across(name, 410, 54, 16, 16);
+            string line = ProfileLook.Title(profile?.title);
+            if (line.Length == 0) line = s.boss ? "The boss" : me ? "You" : s.seat == shown.host ? "Host" : "";
+            Flat.Across(Flat.Line(banner, line, 22, Flat.Dim, TextAlignmentOptions.Center, "Title"), 464, 32, 16, 16);
+
+            if (string.IsNullOrEmpty(s.deckName))
+                Flat.Across(Flat.Line(banner, "No deck picked yet", 22, Flat.Dim, TextAlignmentOptions.Center, "Deck"), 542, 32, 16, 16);
+            else
+            {
+                var card = Ui.Rect(banner, "Commander card").gameObject.AddComponent<RawImage>();
+                card.raycastTarget = false;
+                card.enabled = false;
+                Flat.At(card, 24, 508, 76, 106);
+                bool known = !string.IsNullOrEmpty(s.commander);
+                if (known) Card(card, new DeckModel.Entry { Name = s.commander });
+                float x = known ? 116 : 24;
+                var deck = Flat.Line(banner, CommanderLobbyStyle.DisplayLabel(s.deckName), 24, Flat.Ivory, TextAlignmentOptions.BottomLeft, "Deck");
+                deck.fontStyle = FontStyles.Bold;
+                deck.textWrappingMode = TextWrappingModes.Normal;
+                Flat.Across(deck, 508, 64, x, 14);
+                if (s.bracket > 0)
+                    Flat.Across(Flat.Line(banner, "Bracket " + s.bracket, 22, Flat.Dim, name: "Bracket"), 574, 32, x, 14);
+            }
+
+            bool ready = CommanderLobbyStyle.IsReady(s);
+            // Words and a mark, no fill: only things you can press look like buttons.
+            var label = Flat.Line(banner, (ready ? "✓ " : "") + CommanderLobbyStyle.SeatLabel(s), 26,
+                ready ? Flat.Jade : s.deckState == "problem" ? Flat.Problem : Flat.Dim, TextAlignmentOptions.Center, "State");
+            label.fontStyle = FontStyles.Bold;
+            Flat.AcrossBottom(label, 8, 48, 8, 8);
+
+            if (host && session.LobbyV2 && !me && !s.boss) HostButtons(banner, s, person);
+        }
+
+        static void Portrait(RectTransform banner, PlayerProfile profile, float size, float middle)
+        {
+            var disc = Ui.Panel(banner, "Picture", Flat.Field, false);
+            disc.sprite = Theme.Circle;
+            var rt = disc.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0, -middle);
+            rt.sizeDelta = new Vector2(size, size);
+            disc.gameObject.AddComponent<Mask>();
+            Art(CoverArt.Create(rt, "Face"), profile.picture.card, profile.picture.set);
+            var border = Ui.Panel(banner, "Border", Color.white, false);
+            border.sprite = ProfileLook.Border(profile.border);
+            border.rectTransform.anchorMin = border.rectTransform.anchorMax = new Vector2(0.5f, 1);
+            border.rectTransform.anchoredPosition = new Vector2(0, -middle);
+            border.rectTransform.sizeDelta = Vector2.one * size * ProfileLook.BorderScale;
+        }
+
+        /// <summary>What the host can do with a taken seat. A person's button shows on hover and asks twice.</summary>
+        void HostButtons(RectTransform banner, LobbySeat s, bool person)
+        {
+            int seat = s.seat;
+            string name = CommanderLobbyStyle.DisplayLabel(s.name, "this player");
+            Button remove = null;
+            remove = Flat.Quiet(banner, person && removing == seat ? "Click again to remove" : "Remove", () =>
+            {
+                if (person && removing != seat)
                 {
-                    if (file == myDeck) return;
+                    removing = seat;
+                    Ui.SetLabel(remove, "Click again to remove");
+                    return;
+                }
+                removing = 0;
+                session?.SendLobbySeat(seat, "open");
+            }, "Remove " + name);
+            Flat.Across(remove, 14, 50, 14, 14);
+            if (person)
+            {
+                var hover = banner.gameObject.AddComponent<ShowOnHover>();
+                hover.Target = remove.gameObject;
+                hover.Left = () => { removing = 0; Ui.SetLabel(remove, "Remove"); };
+                remove.gameObject.SetActive(removing == seat);
+                return;
+            }
+            Flat.Across(Flat.Quiet(banner, "Change its deck", () => OpenDecks(seat), "Computer deck " + seat), 72, 50, 14, 14);
+        }
+
+        void EmptySeat(RectTransform banner, LobbySeat s, string state, bool host)
+        {
+            bool open = state == "open";
+            int seat = s.seat;
+            Flat.Across(Flat.Title(banner, open ? "Open seat" : "Closed", 34, TextAlignmentOptions.Center), 206, 50, 12, 12);
+            Flat.Across(Flat.Line(banner, open ? "Waiting for a friend" : "Nobody can sit here", 22, Flat.Dim, TextAlignmentOptions.Center), 260, 32, 12, 12);
+            if (!host || !session.LobbyV2 || s.boss) return;
+            if (decks.Count > 0)
+                Flat.Across(Flat.Quiet(banner, "Add computer player", () => OpenDecks(seat), "Add computer " + seat), 330, 58, 24, 24);
+            Flat.Across(Flat.Quiet(banner, open ? "Close this seat" : "Open this seat",
+                () => session?.SendLobbySeat(seat, open ? "closed" : "open"), (open ? "Close seat " : "Open seat ") + seat), 400, 58, 24, 24);
+        }
+
+        // ---- Picking a deck --------------------------------------------------------------------------------------
+
+        void CloseDecks()
+        {
+            if (chooser == null) return;
+            chooser.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(chooser.gameObject);
+            chooser = null;
+        }
+
+        /// <summary>Your decks, over the seats (the chat stays). For seat 0 you pick your own, otherwise the computer's.</summary>
+        void OpenDecks(int computerSeat)
+        {
+            CloseDecks();
+            decks = MyDecks();
+            chooser = Flat.Textured(Ui.Panel(left, "Deck chooser", Flat.Side), Flat.Side).rectTransform;
+            Ui.Stretch(chooser);
+            Flat.Across(Flat.Title(chooser, computerSeat > 0 ? "The computer's deck" : "Your deck", 56), 40, 72, Margin, 240);
+            Flat.Across(Flat.Line(chooser, computerSeat > 0 ? "Pick the deck it plays." : "Pick the deck you play. You ready up again after a change.", 24, Flat.Dim), 114, 34, Margin + 2, 240);
+            var back = Flat.Quiet(chooser, "Back", CloseDecks, "Close decks");
+            var brt = (RectTransform)back.transform;
+            brt.anchorMin = brt.anchorMax = brt.pivot = Vector2.one;
+            brt.sizeDelta = new Vector2(150, 54);
+            brt.anchoredPosition = new Vector2(-40, -54);
+
+            var content = Ui.ScrollList(chooser, "Decks", out var scroll);
+            Ui.Stretch((RectTransform)scroll.transform, Margin - 8, 32, 32, BannerTop);
+            UnityEngine.Object.DestroyImmediate(content.GetComponent<VerticalLayoutGroup>());
+            var grid = content.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(212, 352);
+            grid.spacing = new Vector2(20, 24);
+            grid.padding = new RectOffset(8, 8, 8, 16);
+            foreach (string file in decks) DeckTile(content, file, computerSeat);
+        }
+
+        void DeckTile(RectTransform parent, string file, int computerSeat)
+        {
+            DeckModel model;
+            try { model = DeckModel.Load(file); } catch { return; }
+            bool current = computerSeat == 0 && file == myDeck;
+            var tile = Ui.Rect(parent, "Deck " + model.Name);
+            var hit = tile.gameObject.AddComponent<Image>();
+            hit.color = current ? Flat.Ivory : Color.clear; // the outline of the one you have
+            var face = Ui.Panel(tile, "Face", Flat.Side, false).rectTransform;
+            Ui.Stretch(face, 4, 4, 4, 4);
+            var card = Ui.Rect(face, "Card").gameObject.AddComponent<RawImage>();
+            card.raycastTarget = false;
+            card.enabled = false;
+            Flat.At(card, 4, 4, 196, 273);
+            Card(card, model.Commanders.FirstOrDefault());
+            var name = Flat.Line(face, CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck"), 22, Flat.Ivory, name: "Name");
+            name.fontStyle = FontStyles.Bold;
+            Flat.Across(name, 282, 30, 6, 6);
+            Flat.Across(Flat.Line(face, (current ? "✓ Picked, bracket " : "Bracket ") + CommanderBracket.Estimate(model).level, 20,
+                current ? Flat.Ivory : Flat.Dim, name: "Bracket"), 311, 28, 6, 6);
+            Juice.HoverGrow(tile.gameObject, 1.03f);
+            Ui.Clickable(tile.gameObject, () =>
+            {
+                CloseDecks();
+                Sfx.Play("confirm");
+                if (computerSeat > 0) SendComputer(computerSeat, file);
+                else if (file != myDeck)
+                {
                     myDeck = file;
                     PlayerPrefs.SetString("MyDeck", file);
                     SendDeck(file); // the engine marks you not ready again: a new deck, a new "ready"
-                    Redraw();
-                });
-            }
+                    ShowMyDeck();
+                }
+            });
+        }
 
-            bool host = invite?.Invoke() != null;
-            int empty = lobby.seats.Count(x => !x.ai && !x.connected && (x.name ?? "").StartsWith("Waiting"));
-            int notReady = lobby.seats.Count(x => !x.ai && x.connected && !x.ready);
-            if (commanderPaint)
-                hint.text = CommanderLobbyStyle.ProgressLabel(lobby.canStart, host, lobby.seats.Count(CommanderLobbyStyle.IsVacant), notReady,
-                    lobby.seats.Any(x => !x.ai && !x.connected && !CommanderLobbyStyle.IsVacant(x)));
-            else if (notReady == 0 && empty == 0) hint.text = "Everyone is ready. Starting...";
-            else if (lobby.canStart)
-                hint.text = host ? "Everyone here is ready  ·  START now, or wait for more players"
-                                 : "Everyone here is ready  ·  waiting for the host to start";
-            else if (notReady > 0) hint.text = "Waiting for everyone to be ready  ·  " + notReady + " to go";
-            else hint.text = "Waiting for players to join. Send them the invite code.";
-            bool showStart = host && lobby.canStart && empty > 0;
-            if (showStart && !startButton.gameObject.activeSelf) Juice.Punch(startButton.transform);
-            startButton.gameObject.SetActive(showStart);
-            startButton.interactable = true;
-            Ui.SetLabel(readyButton, ready ? "NOT READY" : "READY");
-            readyButton.interactable = myDeck != null;
-            if (commanderPaint) UpdateActionEmphasis();
-            else readyButton.GetComponent<Image>().color = ready ? new Color(0.62f, 0.62f, 0.62f) : Color.white;
+        void SendComputer(int seat, string file)
+        {
+            try
+            {
+                string text = System.IO.File.ReadAllText(file);
+                var model = DeckModel.Parse(System.IO.Path.GetFileNameWithoutExtension(file), text);
+                session?.SendLobbyComputer(seat, text, model.Name, model.Commanders.FirstOrDefault()?.Name, CommanderBracket.Estimate(model).level);
+            }
+            catch (Exception e) { Debug.LogWarning("[MTG Fabric] Computer's deck: " + e.Message); }
         }
 
         void SendDeck(string file)
         {
             session?.ClearLocalLobbyBackdrop();
-            var slots = commanderPaint ? CommanderDeckBackdrop.Local : null;
+            var slots = CommanderLobbyStyle.AppliesTo(shown?.mode) ? CommanderDeckBackdrop.Local : null;
             bool sameHostSlot = slots?.TakeInitialHostSlot(session, file) == true;
             var initialRevision = session?.LocalHostSleeveRevision;
             if (session != null)
@@ -266,352 +591,13 @@ namespace MTGFabric.UI
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
         }
 
-        void ToggleReady()
+        /// <summary>Shows something only while the mouse is over this (its children included).</summary>
+        sealed class ShowOnHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
         {
-            if (session == null || myDeck == null) return;
-            ready = !ready;
-            session.SendReady(ready);
-            Sfx.Play(ready ? "confirm" : "click");
-            Ui.SetLabel(readyButton, ready ? "NOT READY" : "READY");
-            UpdateActionEmphasis();
-        }
-
-        void UpdateActionEmphasis()
-        {
-            if (!commanderPaint) return;
-            var next = CommanderLobbyStyle.Primary(ready, readyButton.interactable,
-                startButton.gameObject.activeSelf, startButton.interactable);
-            if (next == actionEmphasis) return;
-            actionEmphasis = next;
-            PaintAction(readyButton, next == CommanderLobbyStyle.PrimaryAction.Ready);
-            PaintAction(startButton, next == CommanderLobbyStyle.PrimaryAction.Start);
-        }
-
-        void ApplyCommanderPaint(bool enabled)
-        {
-            if (commanderPaint == enabled) return;
-            commanderPaint = enabled;
-            actionEmphasis = CommanderLobbyStyle.PrimaryAction.None;
-            title.text = enabled ? "Lobby" : "LOBBY";
-            title.color = Theme.Text;
-            title.fontSize = enabled ? 52 : 40;
-            title.characterSpacing = enabled ? 0 : 14;
-            SetCommanderKerning(title, enabled);
-            SetCommanderKerning(sub, enabled);
-            SetCommanderKerning(hint, enabled);
-            actionRail.gameObject.SetActive(true);
-            inviteLabel.gameObject.SetActive(enabled);
-            var inviteFace = inviteRow.GetComponent<Image>();
-            inviteFace.color = enabled ? Theme.Panel : new Color(0.036f, 0.042f, 0.039f, 0.9f);
-            if (enabled) CommanderUiMaterial.Apply(inviteFace, inset: 8f);
-            else CommanderUiMaterial.Clear(inviteFace);
-            inviteEdge.effectColor = enabled ? Theme.Steel : new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
-            inviteText.richText = inviteText.parseCtrlCharacters = !enabled;
-            inviteText.fontStyle = enabled ? FontStyles.Bold : FontStyles.Normal;
-            inviteText.fontSize = enabled ? 25 : 26;
-            inviteText.color = enabled ? Theme.Text : Theme.Gold;
-
-            hint.fontSize = enabled ? 21 : 17;
-            hint.alignment = TextAlignmentOptions.MidlineLeft;
-            var readyLabel = readyButton.GetComponentInChildren<TextMeshProUGUI>();
-            var startLabel = startButton.GetComponentInChildren<TextMeshProUGUI>();
-            readyLabel.fontSize = startLabel.fontSize = enabled ? 26 : 30;
-            if (enabled)
-            {
-                TopSpan(inviteText.rectTransform, 22, 220, 32, 40);
-                // Center the text on the existing Start/Ready row (bottom 30, height 84).
-                Ui.Anchor(hint.rectTransform, 0, 0, 1, 0);
-                hint.rectTransform.offsetMin = new Vector2(236, 30);
-                hint.rectTransform.offsetMax = new Vector2(-680, 114);
-                PaintAction(copyButton, false);
-                PaintAction(readyButton, false);
-                PaintAction(startButton, false);
-            }
-            else
-            {
-                Ui.Stretch(inviteText.rectTransform, 24, 0, 220, 0);
-                Ui.Anchor(hint.rectTransform, 0.25f, 0.03f, 0.75f, 0.11f);
-                Ui.Primary(copyButton);
-                copyButton.GetComponentInChildren<TextMeshProUGUI>().characterSpacing = 0;
-                Ui.Primary(readyButton);
-                var startFace = startButton.GetComponent<Image>();
-                Ui.Round(startFace);
-                startFace.pixelsPerUnitMultiplier = 1;
-                startFace.color = Theme.Hex("#4CC38A");
-                startButton.colors = legacyStartColors;
-                startLabel.color = Theme.Text;
-                startLabel.fontStyle = FontStyles.Normal;
-                startLabel.characterSpacing = readyLabel.characterSpacing = 14;
-            }
-        }
-
-        static void PaintAction(Button button, bool primary)
-        {
-            Metalwork.Apply(button, primary ? Metalwork.Finish.Gold : Metalwork.Finish.Steel);
-            var text = button.GetComponentInChildren<TextMeshProUGUI>();
-            text.color = primary ? Theme.OnGold : Theme.Text;
-            text.fontStyle = primary ? FontStyles.Bold : FontStyles.Normal;
-            text.characterSpacing = primary ? 2 : 1;
-            // Retain a distinct selected/keyboard tint, independent of the progression role.
-            var colors = button.colors;
-            colors.selectedColor = primary ? new Color(1f, 0.98f, 0.91f) : new Color(0.99f, 0.952f, 0.886f);
-            button.colors = colors;
-        }
-
-        void SetCommanderKerning(TextMeshProUGUI label, bool enabled)
-        {
-            if (enabled && !label.fontFeatures.Contains(OTL_FeatureTag.kern))
-            {
-                originalTypeFeatures[label] = label.fontFeatures;
-                AddKerning(label);
-            }
-            else if (!enabled && originalTypeFeatures.TryGetValue(label, out var original))
-            {
-                label.fontFeatures = original;
-                originalTypeFeatures.Remove(label);
-            }
-        }
-
-        static void AddKerning(TextMeshProUGUI label)
-        {
-            if (!label.fontFeatures.Contains(OTL_FeatureTag.kern))
-                label.fontFeatures = new List<OTL_FeatureTag>(label.fontFeatures) { OTL_FeatureTag.kern };
-        }
-
-        static TextMeshProUGUI LiteralText(Transform parent, string text, float size, Color color,
-            TextAlignmentOptions alignment, string name)
-        {
-            var label = Ui.Text(parent, text, size, color, alignment, name);
-            label.richText = false;
-            label.parseCtrlCharacters = false;
-            label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.overflowMode = TextOverflowModes.Ellipsis;
-            AddKerning(label);
-            return label;
-        }
-
-        static void TopSpan(RectTransform rt, float left, float right, float top, float height)
-        {
-            rt.anchorMin = new Vector2(0, 1);
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = new Vector2(left, -top - height);
-            rt.offsetMax = new Vector2(-right, -top);
-        }
-
-        /// <summary>A recessed nameplate: commander art first, then fixed rows for player, deck and state.</summary>
-        void Seat(LobbySeat s, bool me)
-        {
-            if (!commanderPaint) { LegacySeat(s, me); return; }
-            const float width = 210, height = 312, portrait = 142;
-            var cell = Ui.Rect(seats, "Seat " + s.seat);
-            Ui.Size(cell, width, height);
-            bool empty = CommanderLobbyStyle.IsVacant(s);
-            var state = CommanderLobbyStyle.SeatStatus(s.ai, empty, s.ready, !string.IsNullOrEmpty(s.deckName), s.connected);
-            bool seatReady = state == CommanderLobbyStyle.SeatState.Ready;
-            Color readyInk = Theme.Hex(CommanderLobbyStyle.ReadyInk);
-            Color edge = seatReady ? Theme.Hex("#3F7A62") : me ? Theme.Hex("#3B4A44") : Theme.Steel;
-
-            var rim = Ui.Round(Ui.Panel(cell, "Seat rim", edge, false)).rectTransform;
-            rim.anchorMin = rim.anchorMax = rim.pivot = new Vector2(0.5f, 0.5f);
-            rim.sizeDelta = new Vector2(width, height);
-            var seatFace = Ui.Round(Ui.Panel(rim, "Recessed seat", empty ? Theme.Background : Theme.Panel, false));
-            var plate = seatFace.rectTransform;
-            Ui.Stretch(plate, 1, 1, 1, 1);
-            CommanderUiMaterial.Apply(seatFace, inset: 8f);
-
-            var seatNumber = LiteralText(plate, "Seat " + s.seat, 17, Theme.TextDim, TextAlignmentOptions.Center, "Seat number");
-            TopSpan(seatNumber.rectTransform, 14, 14, 12, 20);
-            var ring = Ui.Panel(plate, "Ring", edge, false);
-            ring.sprite = Theme.Circle;
-            var rt = ring.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(portrait, portrait);
-            rt.anchoredPosition = new Vector2(0, -109);
-            var face = Ui.Panel(ring.transform, "Face", Theme.Background, false);
-            face.sprite = Theme.Circle;
-            face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            face.rectTransform.sizeDelta = new Vector2(portrait - 6, portrait - 6);
-            face.gameObject.AddComponent<Mask>();
-            var placeholder = SeatPortraitFallback(face.transform, s, empty);
-            var art = Ui.Rect(face.transform, "Art").gameObject.AddComponent<RawImage>();
-            Ui.Stretch(art.rectTransform);
-            art.raycastTarget = false;
-            art.enabled = false;
-            if (!string.IsNullOrEmpty(s.commander))
-                CardImages.Instance.Get(s.commander, null, tex => ApplySeatPortrait(art, placeholder, tex));
-
-            string player = me ? "You" : CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat);
-            var name = LiteralText(plate, player, 24, Theme.Text, TextAlignmentOptions.MidlineLeft, "Player name");
-            name.fontStyle = FontStyles.Bold;
-            TopSpan(name.rectTransform, 13, 13, 191, 32);
-            var deck = LiteralText(plate, CommanderLobbyStyle.DisplayLabel(s.deckName), 18, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Deck name");
-            TopSpan(deck.rectTransform, 13, 13, 224, 26);
-
-            var rule = Ui.Panel(plate, "Inlay seam", Theme.Steel, false);
-            TopSpan(rule.rectTransform, 20, 20, 257, 1);
-            var chip = Ui.Round(Ui.Panel(plate, "Readiness inlay",
-                Theme.Hex(seatReady ? CommanderLobbyStyle.ReadyInlay : CommanderLobbyStyle.QuietInlay), false));
-            TopSpan(chip.rectTransform, 13, s.bracket > 0 ? 72 : 13, 267, 30);
-            var status = LiteralText(chip.transform, CommanderLobbyStyle.StatusLabel(state), 18,
-                seatReady ? readyInk : Theme.Hex(CommanderLobbyStyle.QuietInk), TextAlignmentOptions.Baseline, "Readiness");
-            status.fontStyle = FontStyles.Bold;
-            // Both labels sit four units below the chip midpoint, regardless of their point sizes.
-            Ui.Stretch(status.rectTransform, 4, -4, 4, 4);
-            if (s.bracket > 0)
-            {
-                var bracket = LiteralText(plate, $"Est. B{s.bracket}", 16, Theme.TextDim, TextAlignmentOptions.BaselineRight, "Bracket estimate");
-                TopSpan(bracket.rectTransform, 145, 13, 271, 30);
-            }
-        }
-
-        static TextMeshProUGUI SeatPortraitFallback(Transform face, LobbySeat seat, bool empty)
-        {
-            string name = empty ? "" : CommanderLobbyStyle.DisplayLabel(seat.commander);
-            if (name.Length == 0)
-            {
-                var glyph = Ui.Text(face, empty ? "?" : seat.ai ? "AI" : Icons.Game(Icons.Cards),
-                    40, Theme.TextDim, TextAlignmentOptions.Center);
-                Ui.Stretch(glyph.rectTransform);
-                return glyph;
-            }
-
-            // Show the public commander identity until we actually have artwork. This doesn't
-            // claim whether the art is loading or permanently absent. Keep ink inside the circle.
-            var label = LiteralText(face, name, 18, Theme.Text, TextAlignmentOptions.Center, "Commander fallback");
-            label.fontStyle = FontStyles.Bold;
-            label.textWrappingMode = TextWrappingModes.Normal;
-            var bounds = label.rectTransform;
-            bounds.anchorMin = bounds.anchorMax = bounds.pivot = Vector2.one * .5f;
-            bounds.anchoredPosition = Vector2.zero;
-            bounds.sizeDelta = new Vector2(114, 44);
-            return label;
-        }
-
-        static void ApplySeatPortrait(RawImage art, TextMeshProUGUI fallback, Texture2D texture)
-        {
-            // Ui.Clear can deactivate an old row one frame before its objects are destroyed.
-            if (art == null || !art.gameObject.activeInHierarchy || texture == null) return;
-            art.texture = texture;
-            art.uvRect = new Rect(0.19f, 0.445f, 0.62f, 0.445f);
-            art.enabled = true;
-            if (fallback != null) fallback.enabled = false;
-        }
-
-        void LegacySeat(LobbySeat s, bool me)
-        {
-            float ring = 150;
-            var cell = Ui.Rect(seats, "Seat " + s.seat);
-            Ui.Size(cell, ring + 60, ring + 120);
-            bool empty = !s.ai && !s.connected && (s.name ?? "").StartsWith("Waiting");
-            var r = Ui.Panel(cell, "Ring", s.ready ? Theme.Hex("#4CC38A") : empty ? new Color(1, 1, 1, 0.12f) : Theme.Steel);
-            r.sprite = Theme.Circle;
-            var rt = r.rectTransform;
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(ring, ring);
-            rt.anchoredPosition = new Vector2(0, 40);
-            var face = Ui.Panel(r.transform, "Face", new Color(0.09f, 0.103f, 0.096f), false);
-            face.sprite = Theme.Circle;
-            face.rectTransform.anchorMin = face.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            face.rectTransform.sizeDelta = new Vector2(ring - 10, ring - 10);
-            face.gameObject.AddComponent<Mask>();
-            var art = Ui.Rect(face.transform, "Art").gameObject.AddComponent<RawImage>();
-            Ui.Stretch(art.rectTransform);
-            art.raycastTarget = false;
-            art.enabled = false;
-            if (!string.IsNullOrEmpty(s.commander))
-                CardImages.Instance.Get(s.commander, null, tex =>
-                {
-                    if (art == null) return;
-                    art.texture = tex;
-                    art.uvRect = new Rect(0.19f, 0.445f, 0.62f, 0.445f);
-                    art.enabled = true;
-                });
-            else
-            {
-                var q = Ui.Text(face.transform, empty ? "?" : s.ai ? "AI" : Icons.Game(Icons.Cards), 44, Theme.TextDim, TextAlignmentOptions.Center);
-                Ui.Stretch(q.rectTransform);
-                q.raycastTarget = false;
-            }
-            string state = s.ai ? "<color=#8A93A6>Computer</color>"
-                : empty ? "<color=#8A93A6>Waiting to join</color>"
-                : s.ready ? "<color=#4CC38A>Ready</color>"
-                : string.IsNullOrEmpty(s.deckName) ? "<color=#E5A04D>Choosing a deck</color>" : "<color=#E5A04D>Not ready</color>";
-            var label = Ui.Text(cell, "<b>" + (me ? "You" : s.name) + "</b>\n<size=15><color=#D6CEBF>" + (s.deckName ?? "") + "</color></size>\n<size=15>" + state + (s.bracket > 0 ? $"  /  Est. B{s.bracket}" : "") + "</size>",
-                18, me ? Theme.Gold : Theme.Text, TextAlignmentOptions.Top, "Label");
-            label.rectTransform.anchorMin = new Vector2(0, 0.5f);
-            label.rectTransform.anchorMax = new Vector2(1, 0.5f);
-            label.rectTransform.pivot = new Vector2(0.5f, 1);
-            label.rectTransform.sizeDelta = new Vector2(0, 90);
-            label.rectTransform.anchoredPosition = new Vector2(0, 40 - ring / 2 - 10);
-            label.raycastTarget = false;
-        }
-
-        /// <summary>One of your decks: commander card, literal deck name, and a distinct selected marker.</summary>
-        void DeckTile(string file, bool selected, Action click)
-        {
-            DeckModel model;
-            try { model = DeckModel.Load(file); } catch { return; }
-            const float w = 130, h = 182;
-            var cell = Ui.Rect(decks, "Deck " + model.Name);
-            Ui.Size(cell, w + 16, h + 44);
-            if (selected)
-            {
-                var glow = Ui.Rect(cell, "Glow holder");
-                glow.anchorMin = glow.anchorMax = glow.pivot = new Vector2(0.5f, 1);
-                glow.sizeDelta = new Vector2(w, h);
-                glow.anchoredPosition = new Vector2(0, -4);
-                Color accent = commanderPaint ? Theme.Hex(CommanderLobbyStyle.ReadyInk) : Theme.Gold;
-                accent.a = commanderPaint ? 0.29f : 0.8f;
-                Ui.Glow(glow, accent, commanderPaint ? 9 : 18).sprite = Theme.Soft;
-            }
-            var frame = Ui.Panel(cell, "Frame", commanderPaint ? Theme.Panel : new Color(0.11f, 0.126f, 0.117f));
-            Ui.RoundCorners(frame, w);
-            var fr = frame.rectTransform;
-            fr.anchorMin = fr.anchorMax = fr.pivot = new Vector2(0.5f, 1);
-            fr.sizeDelta = new Vector2(w, h);
-            fr.anchoredPosition = new Vector2(0, -4);
-            var art = Ui.Rect(frame.transform, "Art").gameObject.AddComponent<RawImage>();
-            Ui.Stretch(art.rectTransform);
-            art.raycastTarget = false;
-            art.enabled = false;
-            var commander = model.Commanders.FirstOrDefault();
-            if (commander != null)
-                CardImages.Instance.Get(commander.Name, commander.Printing, tex =>
-                {
-                    if (art == null) return;
-                    art.texture = tex;
-                    art.enabled = true;
-                    if (!selected) art.color = new Color(0.72f, 0.72f, 0.75f);
-                });
-            var estimate = CommanderBracket.Estimate(model);
-            var chip = Ui.Round(Ui.Panel(frame.transform, "Bracket", Theme.Hex("#1F2321"))).rectTransform;
-            Ui.Anchor(chip, 0, 0, 1, 0);
-            chip.offsetMin = new Vector2(4, 4);
-            chip.offsetMax = new Vector2(-4, 30);
-            Ui.Stretch(Ui.Text(chip, CommanderBracket.Label(estimate.level), 15, Theme.Hex("#87F3DC"), TextAlignmentOptions.Center).rectTransform);
-            Tooltip.Attach(chip.GetComponent<Image>(), estimate.reason);
-            if (commanderPaint && selected)
-            {
-                var chosen = Ui.Round(Ui.Panel(frame.transform, "Selected deck inlay",
-                    Theme.Hex(CommanderLobbyStyle.ReadyInlay), false));
-                TopSpan(chosen.rectTransform, 49, 5, 6, 23);
-                var mark = LiteralText(chosen.transform, "Selected", 15,
-                    Theme.Hex(CommanderLobbyStyle.ReadyInk), TextAlignmentOptions.Center, "Selected deck");
-                Ui.Stretch(mark.rectTransform, 4, 0, 4, 0);
-            }
-            var label = commanderPaint
-                ? LiteralText(cell, CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck"), 18, Theme.Text, TextAlignmentOptions.Bottom, "Name")
-                : Ui.Text(cell, model.Name, 15, selected ? Theme.Gold : Theme.Text, TextAlignmentOptions.Bottom, "Name");
-            label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.overflowMode = TextOverflowModes.Ellipsis;
-            Ui.Anchor(label.rectTransform, 0, 0, 1, 0);
-            label.rectTransform.pivot = new Vector2(0.5f, 0);
-            label.rectTransform.sizeDelta = new Vector2(0, 30);
-            label.raycastTarget = false;
-            Juice.HoverGrow(cell.gameObject, 1.05f);
-            cell.gameObject.AddComponent<Image>().color = Color.clear;
-            Ui.Clickable(cell.gameObject, click);
+            public GameObject Target;
+            public Action Left;
+            public void OnPointerEnter(PointerEventData e) => Target.SetActive(true);
+            public void OnPointerExit(PointerEventData e) { Target.SetActive(false); Left?.Invoke(); }
         }
     }
 }

@@ -1,0 +1,237 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.UI;
+
+namespace MTGFabric.UI
+{
+    /// <summary>
+    /// How this screen's surfaces look, in one place. Ordinary things are plain squares in one solid colour; the one
+    /// <see cref="Main"/> button of a screen has cut corners, so it stands out at a glance; only big panels carry a
+    /// faint static stone texture. No gradients, rims or glows.
+    /// </summary>
+    public static class Flat
+    {
+        const float MainCut = 0.18f; // of the button's height
+        const int Grain = 256, Cut = 32;
+        static Sprite stone, cut;
+
+        /// <summary>The faint stone texture, for a big panel (never under a list's rows or on a button).</summary>
+        public static Image Textured(Image img, Color color)
+        {
+            if (stone == null) stone = Stone();
+            img.sprite = stone;
+            img.type = Image.Type.Tiled;
+            // The texture only darkens: lift the colour so that the average stays the one asked for.
+            const float lift = 2 / (1 + StoneLow);
+            img.color = new Color(color.r * lift, color.g * lift, color.b * lift, color.a);
+            return img;
+        }
+
+        const float StoneLow = 0.45f; // on obsidian this is a spread of about 0.01 of full brightness: seen, not read
+
+        // Soft clouds with a fine speckle, 0..1 with 0.5 on average. It repeats without a seam.
+        static Sprite Stone()
+        {
+            var random = new System.Random(7);
+            var sum = new float[Grain * Grain];
+            foreach (var (cells, weight) in new[] { (8, 0.22f), (32, 0.28f), (128, 0.5f) })
+            {
+                var knots = new float[cells * cells];
+                for (int i = 0; i < knots.Length; i++) knots[i] = (float)random.NextDouble();
+                for (int y = 0; y < Grain; y++)
+                    for (int x = 0; x < Grain; x++)
+                    {
+                        float fx = x * cells / (float)Grain, fy = y * cells / (float)Grain;
+                        int x0 = (int)fx, y0 = (int)fy, x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+                        float tx = Mathf.SmoothStep(0, 1, fx - x0), ty = Mathf.SmoothStep(0, 1, fy - y0);
+                        sum[y * Grain + x] += weight * Mathf.Lerp(
+                            Mathf.Lerp(knots[y0 * cells + x0], knots[y0 * cells + x1], tx),
+                            Mathf.Lerp(knots[y1 * cells + x0], knots[y1 * cells + x1], tx), ty);
+                    }
+            }
+            var pixels = new Color32[Grain * Grain];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                byte v = (byte)(255 * Mathf.Lerp(StoneLow, 1, sum[i]));
+                pixels[i] = new Color32(v, v, v, 255);
+            }
+            return Draw("Stone", Grain, 0, pixels, TextureWrapMode.Repeat);
+        }
+
+        // A white square with its four corners cut at 45 degrees; the corners keep their shape at any size.
+        static Sprite CutCorners()
+        {
+            const int size = Cut * 3;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float fromCorner = Mathf.Min(x, size - 1 - x) + Mathf.Min(y, size - 1 - y) + 1;
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01((fromCorner - Cut) * 0.7071f + 0.5f)));
+                }
+            return Draw("Cut corners", size, Cut, pixels, TextureWrapMode.Clamp);
+        }
+
+        static Sprite Draw(string name, int size, int border, Color32[] pixels, TextureWrapMode wrap)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = name, wrapMode = wrap };
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100, 0,
+                SpriteMeshType.FullRect, Vector4.one * border);
+        }
+
+        /// <summary>Sizes a main button's cut corners to its height.</summary>
+        sealed class CutToHeight : MonoBehaviour
+        {
+            void OnEnable() => OnRectTransformDimensionsChange();
+            void OnRectTransformDimensionsChange()
+            {
+                float height = ((RectTransform)transform).rect.height;
+                if (height > 0) GetComponent<Image>().pixelsPerUnitMultiplier = Cut / (height * MainCut);
+            }
+        }
+
+        public static readonly Color PanelColor = Theme.Hex("#141A18"), Side = Theme.Hex("#101513"), Field = Theme.Hex("#202825"),
+            Raised = Theme.Hex("#2A3330"), Jade = Theme.Hex("#6FDCA8"), OnJade = Theme.Hex("#06120D"),
+            Ivory = Theme.Hex("#F4EFE3"), Dim = Theme.Hex("#BDB7A8"), Problem = Theme.Hex("#FF9A8F");
+
+        public static RectTransform Panel(Transform parent, string name, Color color, bool raycast = false) =>
+            Ui.Panel(parent, name, color, raycast).rectTransform;
+
+        public static Button Quiet(Transform parent, string label, UnityAction onClick, string name = null) =>
+            Paint(Ui.Button(parent, label, onClick, 24, name), false);
+
+        public static Button Main(Transform parent, string label, UnityAction onClick, string name = null) =>
+            Paint(Ui.Button(parent, label, onClick, 34, name), true);
+
+        public static Button Paint(Button b, bool main)
+        {
+            var face = b.GetComponent<Image>();
+            if (main && cut == null) cut = CutCorners();
+            face.sprite = main ? cut : null;
+            face.type = main ? Image.Type.Sliced : Image.Type.Simple;
+            face.color = main ? Jade : Raised;
+            if (main) Ui.GetOrAdd<CutToHeight>(b.gameObject);
+            var colors = b.colors;
+            colors.normalColor = colors.selectedColor = Color.white;
+            colors.highlightedColor = main ? new Color(1.12f, 1.12f, 1.12f) : new Color(1.3f, 1.3f, 1.3f);
+            colors.pressedColor = new Color(0.82f, 0.82f, 0.82f);
+            colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.55f);
+            b.colors = colors;
+            var t = b.GetComponentInChildren<TextMeshProUGUI>();
+            t.color = main ? OnJade : Ivory;
+            t.fontStyle = FontStyles.Bold;
+            return b;
+        }
+
+        /// <summary>A name or a screen title: the display face.</summary>
+        public static TextMeshProUGUI Title(Transform parent, string text, float size, TextAlignmentOptions align = TextAlignmentOptions.TopLeft, string name = "Title")
+        {
+            var t = Line(parent, text, size, Ivory, align, name);
+            if (Theme.Display != null) t.font = Theme.Display;
+            return t;
+        }
+
+        /// <summary>One line of plain text. Names and chat come from other players: never read as formatting.</summary>
+        public static TextMeshProUGUI Line(Transform parent, string text, float size, Color color, TextAlignmentOptions align = TextAlignmentOptions.TopLeft, string name = "Text")
+        {
+            var t = Ui.Text(parent, text, size, color, align, name);
+            t.richText = t.parseCtrlCharacters = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            return t;
+        }
+
+        public static TMP_InputField Input(Transform parent, string placeholder, int limit)
+        {
+            var input = MenuScreen.Input(parent, placeholder, false);
+            var face = input.GetComponent<Image>();
+            face.sprite = null;
+            face.color = Field;
+            input.characterLimit = limit;
+            input.richText = false;
+            input.textComponent.fontSize = 24;
+            input.textComponent.richText = input.textComponent.parseCtrlCharacters = false;
+            var hint = (TextMeshProUGUI)input.placeholder;
+            hint.fontSize = 24;
+            hint.fontStyle = FontStyles.Normal;
+            hint.color = Dim;
+            Ui.Stretch(input.textViewport, 18, 6, 18, 6);
+            return input;
+        }
+
+        /// <summary>Places a child from the parent's top left corner: x and y to its corner, then its size.</summary>
+        public static RectTransform At(Component c, float x, float y, float width, float height)
+        {
+            var rt = (RectTransform)c.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0, 1);
+            rt.anchoredPosition = new Vector2(x, -y);
+            rt.sizeDelta = new Vector2(width, height);
+            return rt;
+        }
+
+        /// <summary>A strip across the parent, measured from its top, with side margins.</summary>
+        public static RectTransform Across(Component c, float y, float height, float left = 0, float right = 0)
+        {
+            var rt = (RectTransform)c.transform;
+            rt.anchorMin = new Vector2(0, 1);
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(left, -y - height);
+            rt.offsetMax = new Vector2(-right, -y);
+            return rt;
+        }
+
+        /// <summary>A strip across the parent, measured from its bottom, with side margins.</summary>
+        public static RectTransform AcrossBottom(Component c, float y, float height, float left = 0, float right = 0)
+        {
+            var rt = (RectTransform)c.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = new Vector2(1, 0);
+            rt.offsetMin = new Vector2(left, y);
+            rt.offsetMax = new Vector2(-right, y + height);
+            return rt;
+        }
+    }
+
+    /// <summary>Shows a picture filling its box without stretching it: the overhang is cut, never the shape.</summary>
+    [RequireComponent(typeof(RawImage))]
+    public sealed class CoverArt : MonoBehaviour
+    {
+        /// <summary>Which part stays when the picture is taller than its box: 0 = the bottom, 1 = the top.</summary>
+        public float Focus = 0.65f;
+        RawImage view;
+        Vector2 box;
+        Texture shown;
+
+        public static RawImage Create(Transform parent, string name, float focus = 0.65f)
+        {
+            var raw = Ui.Rect(parent, name).gameObject.AddComponent<RawImage>();
+            raw.raycastTarget = false;
+            raw.enabled = false; // until its picture is here
+            raw.gameObject.AddComponent<CoverArt>().Focus = focus;
+            Ui.Stretch(raw.rectTransform);
+            return raw;
+        }
+
+        void Awake() => view = GetComponent<RawImage>();
+
+        void LateUpdate()
+        {
+            var size = ((RectTransform)transform).rect.size;
+            if (view.texture == null || size == box && view.texture == shown) return;
+            box = size;
+            shown = view.texture;
+            view.uvRect = Crop(shown.width, shown.height, size.x, size.y, Focus);
+        }
+
+        public static Rect Crop(float width, float height, float boxWidth, float boxHeight, float focus)
+        {
+            if (width <= 0 || height <= 0 || boxWidth <= 0 || boxHeight <= 0) return new Rect(0, 0, 1, 1);
+            float picture = width / height, wanted = boxWidth / boxHeight;
+            if (picture > wanted) { float w = wanted / picture; return new Rect((1 - w) / 2, 0, w, 1); }
+            float h = picture / wanted;
+            return new Rect(0, (1 - h) * Mathf.Clamp01(focus), 1, h);
+        }
+    }
+}

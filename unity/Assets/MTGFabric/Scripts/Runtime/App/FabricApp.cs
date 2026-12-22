@@ -264,7 +264,7 @@ namespace MTGFabric.App
                 port = ForgeServerSettings.HostPort;
                 settings.Bind = "0.0.0.0";
                 settings.JoinCode = NewJoinCode();
-                joinMessage = new JObject { ["type"] = "join", ["name"] = "Host", ["code"] = settings.JoinCode };
+                joinMessage = new JObject { ["type"] = "join", ["name"] = HostName(), ["code"] = settings.JoinCode };
                 // Ask the router to open the port (UPnP) in the background; the invite code follows when it answers.
                 hostFriends = setup.Friends;
                 hosting = true;
@@ -566,6 +566,13 @@ namespace MTGFabric.App
                     Path.Combine(ForgeServerSettings.FindRoot(Application.dataPath), "content", "devtests", "saved"));
             statusScreen.SetAsLastSibling();
             connection.ConnectAsync(host, port, greeting != null ? (host == "127.0.0.1" ? 8 : 20) : host == "127.0.0.1" ? 15 : 30, greeting);
+        }
+
+        /// <summary>The name you gave yourself in the menu; friends see it in the lobby and at the table.</summary>
+        static string HostName()
+        {
+            string name = PlayerPrefs.GetString("PlayerName", "").Trim();
+            return name.Length > 0 ? name : "Host";
         }
 
         /// <summary>Joins a friend's hosted game: no local server; my deck travels with the join message.</summary>

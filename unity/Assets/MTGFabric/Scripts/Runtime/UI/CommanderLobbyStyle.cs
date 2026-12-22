@@ -1,57 +1,84 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using MTGFabric.Protocol;
 
 namespace MTGFabric.UI
 {
-    /// <summary>Presentation only. These roles never change what the existing lobby controls can do.</summary>
+    /// <summary>The lobby's words. They only describe what the engine said; the engine decides.</summary>
     public static class CommanderLobbyStyle
     {
-        public enum SeatState { Waiting, ChoosingDeck, NotReady, Ready, Computer, Disconnected }
-        public enum PrimaryAction { None, Ready, Start }
-
-        public const string ReadyInk = "#9FE5EB";
-        public const string ReadyInlay = "#2C322F";
-        public const string QuietInk = "#C2BBAE";
-        public const string QuietInlay = "#282E2B";
-
         public static bool AppliesTo(string lobbyMode) =>
             string.Equals(lobbyMode, "Commander", System.StringComparison.Ordinal);
 
-        public static SeatState SeatStatus(bool ai, bool vacant, bool ready, bool hasDeck, bool connected = true) =>
-            ai ? SeatState.Computer : vacant ? SeatState.Waiting : !connected ? SeatState.Disconnected : ready ? SeatState.Ready :
-            hasDeck ? SeatState.NotReady : SeatState.ChoosingDeck;
+        /// <summary>"player", "ai", "open" or "closed", also for an engine from before it told us.</summary>
+        public static string StateOf(LobbySeat seat) =>
+            !string.IsNullOrEmpty(seat.state) ? seat.state : seat.ai ? "ai" : IsVacant(seat) ? "open" : "player";
 
-        public static string StatusLabel(SeatState state) => state switch
+        /// <summary>A player who is ready with a deck that passed (an older engine says nothing about the deck).</summary>
+        public static bool IsReady(LobbySeat seat) => StateOf(seat) == "player" && seat.connected && seat.ready &&
+            (string.IsNullOrEmpty(seat.deckState) || seat.deckState == "ok");
+
+        /// <summary>The words at the foot of a seat's banner.</summary>
+        public static string SeatLabel(LobbySeat seat)
         {
-            SeatState.Ready => "Ready",
-            SeatState.ChoosingDeck => "Choosing a deck",
-            SeatState.NotReady => "Not ready",
-            SeatState.Computer => "Computer",
-            SeatState.Disconnected => "Disconnected",
-            _ => "Waiting to join",
-        };
+            string state = StateOf(seat);
+            if (state == "open") return "Open";
+            if (state == "closed") return "Closed";
+            if (seat.deckState == "checking") return "Checking deck";
+            if (seat.deckState == "problem") return "Deck can't be played";
+            if (state == "ai") return "Computer player";
+            if (!seat.connected) return "Disconnected";
+            return seat.ready ? "Ready" : string.IsNullOrEmpty(seat.deckName) ? "Choosing a deck" : "Not ready";
+        }
 
-        public static bool IsVacant(MTGFabric.Protocol.LobbySeat seat) =>
+        /// <summary>The one line that says what the table is waiting for, most useful thing first.</summary>
+        /// <param name="problem">What Forge said is wrong with your deck, if it said so.</param>
+        public static string StatusLine(LobbyMessage lobby, bool host, bool haveDecks, string problem)
+        {
+            var me = lobby.seats.Find(s => s.seat == lobby.you);
+            if (!haveDecks) return "You have no Commander deck yet. Leave, then import or build one under Decks.";
+            if (me != null && me.deckState == "problem")
+                return "Your deck can't be played. " + DisplayLabel(problem, "Pick another one, or fix it in the deck editor.");
+
+            var waiting = new List<string>();
+            int open = 0, playing = 0;
+            LobbySeat computer = null;
+            foreach (var seat in lobby.seats)
+            {
+                string state = StateOf(seat);
+                if (state == "open") open++;
+                if (state == "player" || state == "ai") playing++;
+                if (state == "ai" && (seat.deckState == "checking" || seat.deckState == "problem")) computer = seat;
+                if (state == "player" && !IsReady(seat))
+                {
+                    if (seat.seat == lobby.you) waiting.Insert(0, "you");
+                    else waiting.Add(DisplayLabel(seat.name, "Player " + seat.seat));
+                }
+            }
+            if (waiting.Count > 0)
+            {
+                if (me != null && me.deckState == "checking" && waiting.Count == 1 && waiting[0] == "you") return "Checking your deck";
+                string last = waiting[waiting.Count - 1];
+                waiting.RemoveAt(waiting.Count - 1);
+                return "Waiting for " + (waiting.Count > 0 ? string.Join(", ", waiting) + " and " : "") + last;
+            }
+            if (computer != null)
+                return computer.deckState == "checking" ? "Checking the computer's deck"
+                    : host ? "The computer's deck can't be played. Pick another one for it." : "The host is picking a deck for the computer";
+            if (playing < 2)
+                return host ? open > 0 ? "Send a friend the invite, or add a computer player" : "Open a seat for a friend, or add a computer player"
+                            : "Waiting for more players";
+            if (lobby.canStart && open == 0) return "Everyone is ready. Starting";
+            if (lobby.canStart) return host ? "Everyone is ready. Start now, or wait for more friends." : "Everyone is ready. Waiting for the host to start.";
+            return "Waiting for more players";
+        }
+
+        /// <summary>An older engine's words for a seat nobody took.</summary>
+        public static bool IsVacant(LobbySeat seat) =>
             !seat.ai && !seat.connected && !seat.ready && string.IsNullOrEmpty(seat.deckName) &&
             string.IsNullOrEmpty(seat.commander) && seat.bracket == 0 &&
             string.Equals(seat.name, "Waiting for a player", System.StringComparison.Ordinal);
-
-        public static string ProgressLabel(bool canStart, bool host, int empty, int notReady, bool disconnected)
-        {
-            if (disconnected) return "A player disconnected. Waiting for the lobby to update.";
-            if (canStart && notReady == 0)
-                return empty == 0 ? "Everyone is ready. Starting..."
-                    : host ? "Everyone here is ready  ·  START now, or wait for more players"
-                           : "Everyone here is ready  ·  waiting for the host to start";
-            return notReady > 0 ? "Waiting for everyone to be ready  ·  " + notReady + " to go"
-                                : empty == 0 ? "Waiting for the lobby to confirm readiness."
-                : host ? "Waiting for players to join. Send them the invite code."
-                       : "Waiting for players to join.";
-        }
-
-        public static PrimaryAction Primary(bool ready, bool readyEnabled, bool startVisible, bool startEnabled) =>
-            !ready && readyEnabled ? PrimaryAction.Ready :
-            startVisible && startEnabled ? PrimaryAction.Start : PrimaryAction.None;
 
         /// <summary>One inert display line. The original names are still used by the lobby and as deck identifiers.</summary>
         public static string DisplayLabel(string label, string fallback = "")
