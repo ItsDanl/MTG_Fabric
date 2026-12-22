@@ -120,6 +120,8 @@ namespace MTGFabric.UI
             modes.Idle.uvRect = new Rect(0, -.5f, 1, 2);
             Ui.Anchor(modes.Glow.rectTransform, 0, -.5f, 1, 1.5f);
             modes.Glow.Part = new Rect(0, -.5f, 1, 2);
+            var above = Ui.Panel(modes.Root, "Above", Theme.Hex("#0D0B08"), false); // the ceiling lies in the dark
+            Ui.Anchor(above.rectTransform, 0, .995f, 1, 1.5f);
             light = Ui.Panel(beyond, "Light", Color.clear, false);
             Ui.Stretch(light.rectTransform);
             leftLeaf = DoorLeaf.Create(root, "Left leaf");
@@ -276,7 +278,7 @@ namespace MTGFabric.UI
             step = Mathf.MoveTowards(step, standing != null ? 1 : 0, dt / (Anim.Reduced ? .15f : StepTime));
 
             Glimmer(entrance, dt, walk > 0 ? through : null);
-            Glimmer(modes, dt, null);
+            Glimmer(modes, dt, standing != null && modes.Lit.ContainsKey(standing) ? standing : null);
             entrance.Group.blocksRaycasts = entrance.Group.interactable = standing == null && walk <= 0;
             modes.Group.blocksRaycasts = modes.Group.interactable = standing == null && walk >= 1;
             entrance.Root.gameObject.SetActive(walk < 1 && step < 1);
@@ -296,7 +298,7 @@ namespace MTGFabric.UI
             foreach (var kv in room.Lit)
             {
                 float a = kv.Value.color.a;
-                float want = !kv.Value.enabled ? 0 : kv.Key == open ? 1 : open != null ? 0 : kv.Key == pointed || pointed == null && keys && kv.Key == bright ? 1 : 0;
+                float want = !kv.Value.enabled ? 0 : kv.Key == open ? room == modes ? 1 : 1 - Mathf.Clamp01(walk * 4 - .4f) : open != null ? 0 : kv.Key == pointed || pointed == null && keys && kv.Key == bright ? 1 : 0;
                 a = Mathf.MoveTowards(a, want, dt * (want > a ? 6 : 4));
                 kv.Value.color = room.LitGlow[kv.Key].color = new Color(1, 1, 1, a);
                 room.Air.Open(which++, a);

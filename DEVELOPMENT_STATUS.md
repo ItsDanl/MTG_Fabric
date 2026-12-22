@@ -7,6 +7,7 @@ _Last updated: 2026-12-22. Newest work first in `docs/CODEX_HANDOFF.md`. The liv
 AI allies tested; friend join over the network not yet tested).**
 
 ## Menu overhaul (branch `claude/project-thread-msiknp`, 2026-12-22, not released)
+- Contains the friends' update `game-2026.12.22.193435`. Hall light is live (`UI/HallLight.cs`): flickering lamps, window beams, dust, sparks.
 - The hall is the menu: first two doors (Singleplayer, Multiplayer); walking through one leads to three (Commander, Overlord, Campaign), and
   setup opens beside the chosen door. `UI/MenuHall.cs` = pictures and camera moves (any key or click skips them), `UI/MenuScreen.Hall.cs` =
   left column, both door pages, rejoin and joining by invite link, `.Setup.cs` = match, Overlord, online table, `.Campaign.cs` = campaigns.

@@ -124,7 +124,7 @@ namespace MTGFabric.UI
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class HallAir : MaskableGraphic
     {
-        const int Dust = 260, Sparks = 5;
+        const int Dust = 420, Sparks = 5;
         static readonly Color32 Sun = new Color32(255, 208, 140, 255), Warm = new Color32(255, 186, 104, 255);
         HallLamps lamps;
         Rect[] openings;
@@ -195,13 +195,14 @@ namespace MTGFabric.UI
 
         // ---- the beam through a window: it leaves the arch, widens and ends on the floor ----
 
+        const float Fan = 1.45f; // half its width at the floor, in window widths
         const float Lean = .012f; // how far to the right it has moved when it meets the floor
 
         /// <summary>Where in its beam a spot lies: across -1 to 1, down 0 (top of the window) to 1 (the floor).</summary>
         static bool InBeam(Rect w, float x, float y, out float across, out float down)
         {
             down = (w.yMax - y) / (w.yMax - .015f);
-            across = (x - w.center.x - Lean * down) / (w.width * Mathf.Lerp(.46f, .80f, down));
+            across = (x - w.center.x - Lean * down) / (w.width * Mathf.Lerp(.40f, Fan, down));
             return down > 0 && down < 1 && across > -1 && across < 1;
         }
 
@@ -212,19 +213,19 @@ namespace MTGFabric.UI
             float b = Mathf.PerlinNoise(across * 9.5f - time * .06f + 30, time * .11f + 9 * which);
             float ray = Mathf.Clamp01((a * .65f + b * .5f - .36f) * 2.1f);
             float edge = 1 - across * across;
-            return ray * edge * edge * Mathf.Clamp01(down * 4) * Mathf.Clamp01((1 - down) * 5) * (1 - .45f * down);
+            return ray * edge * edge * Mathf.SmoothStep(0, 1, (down - .34f) * 2.6f) * Mathf.Clamp01((1 - down) * 4);
         }
 
         void Beam(Rect w, float time, int which)
         {
             const int across = 56, down = 12;
-            float strength = which == 0 ? .62f : .42f;
+            float strength = which == 0 ? .80f : .52f;
             int first = mesh.currentVertCount;
             for (int i = 0; i <= across; i++)
                 for (int j = 0; j <= down; j++)
                 {
                     float s = i / (float)across * 2 - 1, d = j / (float)down;
-                    float x = w.center.x + Lean * d + s * w.width * Mathf.Lerp(.46f, .80f, d);
+                    float x = w.center.x + Lean * d + s * w.width * Mathf.Lerp(.40f, Fan, d);
                     Point(At(x, w.yMax - d * (w.yMax - .015f)), Sun, strength * Rays(s, d, time, which), Solid);
                     if (i == 0 || j == 0) continue;
                     int n = first + i * (down + 1) + j;
@@ -336,7 +337,7 @@ namespace MTGFabric.UI
                 float a = Hash(i * 3 + 1), b = Hash(i * 3 + 2), c = Hash(i * 3 + 3);
                 int source = i % (lamps.Windows.Length * 3 + openings.Length + 1);
                 Rect home; // most of it hangs where a beam can reach it
-                if (source < lamps.Windows.Length * 3) { var w = lamps.Windows[source / 3]; home = new Rect(w.center.x - w.width * .8f, 0, w.width * 1.6f, w.yMax); }
+                if (source < lamps.Windows.Length * 3) { var w = lamps.Windows[source / 3]; home = new Rect(w.center.x - w.width * 1.4f, 0, w.width * 2.8f, w.yMax * .8f); }
                 else if (source < lamps.Windows.Length * 3 + openings.Length) { var o = openings[source - lamps.Windows.Length * 3]; home = new Rect(o.x - o.width * .4f, 0, o.width * 1.8f, o.yMax); }
                 else home = new Rect(0, 0, 1, .9f);
                 // Slow sinking with eddies; it wraps round where nobody sees it.
@@ -344,7 +345,7 @@ namespace MTGFabric.UI
                 float x = a + .10f * HallLamps.Wander(time * .07f + 7 * a, i * .37f);
                 x = home.x + x * home.width;
                 y = home.y + y * home.height + .020f * HallLamps.Wander(time * .11f, i * .61f);
-                float light = .02f;
+                float light = .07f;
                 for (int w = 0; w < lamps.Windows.Length; w++)
                     if (InBeam(lamps.Windows[w], x, y, out float across, out float down)) light += (w == 0 ? 1.6f : 1f) * Rays(across, down, time, w);
                 for (int o = 0; o < openings.Length; o++)
@@ -361,7 +362,7 @@ namespace MTGFabric.UI
                 }
                 float twinkle = .55f + .45f * Mathf.Sin(time * (.6f + 1.3f * c) + 40 * a); // a flake turns and flashes
                 bool close = c > .93f; // a few drift by close to the eye: bigger, softer
-                Grain(At(x, y), r.height * (close ? .0060f : .0016f + .0020f * c), Sun, wrap * twinkle * Mathf.Clamp01(light) * (close ? .32f : 1));
+                Grain(At(x, y), r.height * (close ? .0060f : .0019f + .0023f * c), Sun, wrap * twinkle * Mathf.Clamp01(light) * (close ? .32f : 1));
             }
         }
 

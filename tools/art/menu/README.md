@@ -16,6 +16,11 @@ python controls.py ../../../unity/Assets/MTGFabric/Resources   (buttons and fiel
 one door (`commander`, `overlord`, `campaign`), and `empty` (behind Settings). `lit` is `idle` or the door that stands open.
 The game needs eleven pictures: `entrance` idle, single, multi; `modes` idle, commander, overlord, campaign; the three close-ups
 with their own door lit; `empty` idle. For a quick look use a scale of 0.4. The world behind the windows and doors is EclipseHome.png.
+The carved door panels are painted: `pieces/` holds a colour and a height picture for each.
+
+**Light is live.** One run writes two pictures, `-low` and `-high`: the same view with every lamp and window low, and high. `pack.py` saves
+them as `<slot>` and `<slot>-lit`, and `UI/HallLight.cs` blends between them lamp by lamp, so a flicker changes the stone itself. Beams, dust,
+flames and sparks are drawn by the game, never put into the pictures.
 
 **If you move a door**, copy the numbers temple.py prints (`t-<view>.json`) into `UI/MenuHall.cs`: that is where the game looks for it.
 To use a hand-made picture instead, save it under the same slot name in `Resources/Menu`; the game needs no code change.
