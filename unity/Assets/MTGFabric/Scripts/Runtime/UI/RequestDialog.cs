@@ -755,7 +755,7 @@ namespace MTGFabric.UI
         }
 
         // arrange (Scry and similar): two named zones; click a card to move it to the end of the other zone.
-        const float ArrangeScale = 1.6f;
+        const float ArrangeScale = 1.75f;
         void BuildArrange(RectTransform col, RequestMessage r)
         {
             var top = r.options.Select(o => o.index).ToList();
@@ -779,6 +779,9 @@ namespace MTGFabric.UI
                 RequestOption replacementOption = null;
                 Fill(topRow, top, bottom, r.bottomOK);
                 Fill(bottomRow, bottom, top, r.topOK);
+                // An empty place says how cards get there.
+                foreach (var (row, cards, open) in new[] { (topRow, top, r.topOK), (bottomRow, bottom, r.bottomOK) })
+                    if (cards.Count == 0 && open) Ui.Text(row, "Click a card to move it here", 20, Theme.TextDim, TextAlignmentOptions.Center, "Empty");
                 RestorePublicFocus(col, r, moved, replacementOption, formerFace, former, replacement);
 
                 void Fill(RectTransform row, List<int> from, List<int> to, bool canMove)

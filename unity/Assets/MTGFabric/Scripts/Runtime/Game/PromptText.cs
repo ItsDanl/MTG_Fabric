@@ -29,10 +29,24 @@ namespace MTGFabric.Game
                 // ("Exile Serra Angel (338). ..."). Its first sentence goes with the cost, so you see what you pay for.
                 var rules = blocks[0].Substring(blocks[0].IndexOf(" - ") + 3);
                 var first = Regex.Match(rules, @"^[^.\n]*\(\d+\)[^.\n]*\.?");
-                if (first.Success) chosen = CardIds.Replace(first.Value, "").Trim().TrimEnd('.');
+                if (first.Success && !Regex.IsMatch(first.Value, @"\b(to|among|between)\W*$")) // (cut before what it names: says nothing)
+                    chosen = CardIds.Replace(first.Value, "").Trim().TrimEnd('.');
                 text = string.Join("\n", blocks.Skip(1));
             }
             var lines = CardIds.Replace(text, "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            // "Plaguecrafter / - / Select 1 creature...": the name is the source, the dash is nothing.
+            int dash = lines.IndexOf("-");
+            if (dash == 1 && lines.Count > 2)
+            {
+                if (string.IsNullOrEmpty(sourceName)) sourceName = lines[0];
+                lines.RemoveRange(0, 2);
+            }
+            // What is targeted so far is marked on the table, and how many is counted beside the instruction.
+            int targeted = lines.IndexOf("Targeted:"), more = lines.FindIndex(l => l.EndsWith("more can be targeted)"));
+            if (targeted > 0) lines.RemoveRange(targeted, (more > targeted ? more + 1 : lines.Count) - targeted);
+            else if (more > 0) lines.RemoveAt(more);
+            for (int i = 0; i < lines.Count; i++)
+                lines[i] = Regex.Replace(Regex.Replace(lines[i], @"(\b1 [^.]*?)\(s\)", "$1"), @"(?<=\w)\(s\)", "s");
             // Forge's "Card - what it does" line repeats the card that is already on screen (casting / stack): with an
             // instruction after it, the instruction alone is the prompt.
             if (lines.Count > 1 && Regex.IsMatch(lines[0], @"^[^.]{2,60}? - ")) lines.RemoveAt(0);

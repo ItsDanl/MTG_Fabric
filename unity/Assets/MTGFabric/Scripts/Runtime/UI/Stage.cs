@@ -197,7 +197,7 @@ namespace MTGFabric.UI
             return lines.Count == 0 ? ("", null) : (lines[0], lines.Count > 1 ? string.Join("\n", lines.Skip(1)) : null);
         }
 
-        /// <summary>The order a card was picked in, on its top edge (0: not picked).</summary>
+        /// <summary>The order a card was picked in, on its lower edge, clear of its name (0: not picked).</summary>
         public static void PickMark(CardWidget w, float scale, int number)
         {
             var mark = w.transform.Find("Pick")?.GetComponent<Image>();
@@ -209,7 +209,7 @@ namespace MTGFabric.UI
                 mark.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                 mark.rectTransform.anchorMin = mark.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
                 mark.rectTransform.sizeDelta = new Vector2(48, 48);
-                mark.rectTransform.anchoredPosition = new Vector2(0, CardWidget.BaseHeight * scale / 2);
+                mark.rectTransform.anchoredPosition = new Vector2(0, -CardWidget.BaseHeight * scale / 2);
                 var t = Ui.Text(mark.transform, "", 28, Theme.OnGold, TextAlignmentOptions.Center, "Number");
                 t.fontStyle = FontStyles.Bold;
                 Ui.Stretch(t.rectTransform);

@@ -1902,7 +1902,7 @@ namespace MTGFabric.UI
                 sub.Add(string.IsNullOrEmpty(actor) ? sourceName : sourceName + "  \u00b7  " + actor);
             if (session.GameOver != null)
                 text = session.GameOver.draw ? "Game over: draw." : $"Game over: {session.GameOver.winner} won after {session.GameOver.turns} turns.";
-            else if (text.Length > 0 && session.Selection.max > 1 && !text.Contains("can be targeted")) // Forge's own count otherwise
+            else if (text.Length > 0 && session.Selection.max > 1)
             {
                 var sel = session.Selection; // how many, in words (nothing for the usual "exactly one")
                 string count = sel.min == sel.max ? $"choose {sel.max}" : sel.min == 0 ? $"up to {sel.max}" : $"{sel.min} to {sel.max}";
@@ -2048,7 +2048,14 @@ namespace MTGFabric.UI
             bool modal = request || picker.gameObject.activeSelf ||
                 (decision != null && decision.gameObject.activeSelf && dockedQuestion == null);
             var shown = picker.gameObject.activeSelf ? picker : request ? requestDialog.Root : null;
-            spotlightSeeThrough.Hidden = shown != null && shown.Find("About") != null;
+            bool twice = shown != null && shown.Find("About") != null;
+            if (spotlightSeeThrough.Hidden != twice)
+            {
+                spotlightSeeThrough.Hidden = twice;
+                // A spell still settling draws on its own terms: it goes with the rest.
+                foreach (var g in spotlightHolder.GetComponentsInChildren<CanvasGroup>(true)) if (twice) g.ignoreParentGroups = false;
+                if (castingHolder != null) castingHolder.GetComponent<CanvasGroup>().alpha = twice ? 0 : 1;
+            }
             if (actionDock.gameObject.activeSelf == modal) actionDock.gameObject.SetActive(!modal);
             if (modal && promptBanner.gameObject.activeSelf) promptBanner.gameObject.SetActive(false);
             // The news lane is on a higher canvas for ordinary play. Keep its timers running
