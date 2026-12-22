@@ -126,7 +126,7 @@ namespace MTGFabric.Tests
                 int dismiss = 0, apply = 0, reads = 0;
                 var build = typeof(DeckEditor).GetMethod("BuildTransferPopup", BindingFlags.Static | BindingFlags.NonPublic);
                 Assert.NotNull(build);
-                object[] args = { host, "Import", 640f, (System.Action)(() => dismiss++), null, null };
+                object[] args = { host, "Import", 640f, (System.Action)(() => dismiss++), null, null, 840f };
                 var overlay = (RectTransform)build.Invoke(null, args);
                 var box = (RectTransform)args[4];
                 var footer = (RectTransform)args[5];

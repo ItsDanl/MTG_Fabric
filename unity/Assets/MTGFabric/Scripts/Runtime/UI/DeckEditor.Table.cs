@@ -14,7 +14,7 @@ namespace MTGFabric.UI
         const float LaneTop = 88, LaneGap = 10, LanePad = 12;
 
         /// <summary>Which lane a card lies in. Pure, so that it can be tested.</summary>
-        internal readonly struct LanePlan
+        public readonly struct LanePlan
         {
             public readonly bool Zero; // the lane for cards that cost nothing, only when there are any
             public readonly int Top;   // the last mana lane: this mana value and up

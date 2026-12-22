@@ -16,6 +16,17 @@ AI allies tested; friend join over the network not yet tested).**
 - Checked: compiles against Unity's libraries, and the real game under Wine. **Not run yet:** the Unity editor and its EditMode/PlayMode
   suites (menu tests were rewritten for the new menus).
 
+## Deck screens (branch `claude/project-thread-fyyln9`, 2026-12-22, contains the menu overhaul, not released)
+- Library `UI/DeckLibraryPage.cs` (wall of commander art, the chosen deck beside it; double click edits), import box `UI/DeckImportBox.cs`.
+- Editor `UI/DeckEditor.*`: `.Table` (stone table, a lane per mana value, card finder in the tray), `.List` (whole deck as rows, big finder),
+  `.Layout` (the controls both views share), `.Finder` (search and filters), `.Personalization` (sleeve, mat, badge on a live preview).
+  Role counts (Ramp, Card draw...) can be clicked: the finder shows more of that role.
+- Choosing art `UI/PrintingPicker.cs`: one tile per picture (`Cards/CardPictures.cs`), for this deck or every deck (`Cards/PreferredPrintings.cs`).
+- Stone, lanes and signs are drawn by `tools/art/deck-table.py` into `Resources/Deck`.
+- Checked: compiles against Unity's libraries, the real game under Wine at 1280, 1920 and 2580 wide, three critic rounds, and the pure
+  tests that run without Unity. **Not run yet:** the Unity editor and its EditMode/PlayMode suites (deck tests were updated).
+- Left: painted sleeve art; `CommanderSleeveRow`, `CommanderBackdropRow` and `CommanderHeroIconRow` are now used by tests only.
+
 ## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, not released)
 - Done: the online lobby. Engine side `Lobby.java` / `PlayerProfile.java` (chat, profiles, deck check before Ready, the host
   gives a seat to the computer, closes or reopens it, removes a player); screen `UI/LobbyScreen.cs`, words in

@@ -30,7 +30,7 @@ namespace MTGFabric.Tests
 
         [TestCase(1280,720)][TestCase(1920,1080)]
         [Explicit("Managed compilation is not proof of UI layout: run only in an approved disposable graphics-capable QA identity.")]
-        public void DeckEditorOwnsASeparateScrollableAppearanceWorkspace(int width,int height)
+        public void DeckEditorShowsEverySleeveMatAndBadge(int width,int height)
         {
             if (!MatchesQaOptIn()) { Assert.Ignore("Requires disposable personalization QA identity."); return; }
             var host = Ui.Rect(null,"Deck workbench test");
@@ -45,45 +45,16 @@ namespace MTGFabric.Tests
                     .SetValue(editor,new DeckModel { Name="QA fixture" });
                 var root=(RectTransform)host.Find("Deck Editor");
                 root.gameObject.SetActive(true);
-                var entry=root.Find("Top/Personalize deck").GetComponent<Button>();
-                entry.onClick.Invoke();
-                var page=(RectTransform)root.Find("Deck personalization/Appearance workbench");
-                var d=page.Find("Deck looks").GetComponent<ScrollRect>();
-                var p=page.Find("Default looks").GetComponent<ScrollRect>();
-                Assert.IsTrue(d.gameObject.activeInHierarchy); Assert.IsFalse(p.gameObject.activeInHierarchy);
-                Assert.IsTrue(d.content.GetComponentsInChildren<Button>().Any(b=>b.name=="Sleeve Moonveil"));
-                page.Find("Appearance scope/Profile defaults").GetComponent<Button>().onClick.Invoke();
-                Assert.IsFalse(d.gameObject.activeInHierarchy); Assert.IsTrue(p.gameObject.activeInHierarchy);
-                LayoutRebuilder.ForceRebuildLayoutImmediate(root);
+                typeof(DeckEditor).GetMethod("TogglePersonalPage",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(editor,null);
+                var page=(RectTransform)root.Find("Deck looks");
+                Assert.IsNotNull(page,"The sleeve and mat page opens");
                 Canvas.ForceUpdateCanvases();
-                var names=new[]{"Equip Compass","Equip Tideweave","Equip Emberglass","Equip Moonveil"};
-                RectTransform previous=null;
-                foreach(var name in names)
-                {
-                    var r=(RectTransform)p.content.Find("Your library sleeve/"+name);
-                    Assert.IsNotNull(r,name);
-                    var points=new Vector3[4]; r.GetWorldCorners(points);
-                    Assert.Greater(points[2].x-points[0].x,100f);
-                    Assert.Greater(points[2].y-points[0].y,60f);
-                    if(previous!=null) { var prior=new Vector3[4]; previous.GetWorldCorners(prior); Assert.Less(prior[2].x,points[0].x); }
-                    previous=r;
-                }
-                Assert.IsNull(page.Find("Return to cards"), "There should be only one Back to cards action.");
-                Assert.That(entry.GetComponentInChildren<TMP_Text>().text,Is.EqualTo("Back to cards"));
-                // Make the real leave dialog without writing any deck or profile. Its overlay must
-                // take precedence even when Personalize is still visible and has focused controls.
-                typeof(DeckEditor).GetField("baseline",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(editor,"dirty");
-                root.Find("Top/Button Back").GetComponent<Button>().onClick.Invoke();
-                Assert.IsNotNull(root.Find("Save Changes Popup"));
-                Assert.IsTrue((bool)typeof(DeckEditor).GetProperty("EditorModalOpen",BindingFlags.Instance|BindingFlags.NonPublic)
-                    .GetValue(editor));
-                entry.onClick.Invoke();
-                page.Find("Appearance scope/This deck").GetComponent<Button>().onClick.Invoke();
-                Assert.IsTrue(page.gameObject.activeInHierarchy);
-                Assert.IsTrue(p.gameObject.activeInHierarchy,"Underlying appearance scope must not change with a leave dialog open.");
-                root.Find("Save Changes Popup/Box/Buttons/Button Cancel").GetComponent<Button>().onClick.Invoke();
-                entry.onClick.Invoke();
-                Assert.IsFalse(page.gameObject.activeInHierarchy); Assert.IsTrue(entry.gameObject.activeInHierarchy);
+                Transform Named(string name)=>page.GetComponentsInChildren<Transform>(true).FirstOrDefault(t=>t.name==name);
+                foreach (var name in new[]{"Sleeve Compass","Sleeve Tideweave","Sleeve Emberglass","Sleeve Moonveil","Mat Stone","Badge None","Badge Owl"})
+                    Assert.IsNotNull(Named(name),name);
+                Assert.IsFalse(Named("This deck").GetComponent<Button>().interactable,"An unsaved deck has no looks of its own yet.");
+                Named("Looks back").GetComponent<Button>().onClick.Invoke();
+                Assert.IsFalse(page.gameObject.activeInHierarchy);
             }
             finally { host.gameObject.SetActive(false); Object.Destroy(host.gameObject); }
         }
