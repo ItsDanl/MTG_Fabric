@@ -190,11 +190,6 @@ namespace MTGFabric.UI
                 var surface = b.GetComponent<Image>();
                 surface.color = Theme.Hex("#435851");
                 CommanderUiMaterial.Apply(surface, inset: 5);
-                var bevel = Ui.Panel(b.transform, "Mode plate bevel", new Color(.78f, .85f, .92f, .24f), false);
-                bevel.rectTransform.anchorMin = new Vector2(0, 1);
-                bevel.rectTransform.anchorMax = Vector2.one;
-                bevel.rectTransform.offsetMin = new Vector2(10, -3);
-                bevel.rectTransform.offsetMax = new Vector2(-10, -1);
                 // Tint only the active choice, never Forge's default answer.
                 var tint = b.colors;
                 tint.selectedColor = new Color(1.32f, 1.18f, .92f);

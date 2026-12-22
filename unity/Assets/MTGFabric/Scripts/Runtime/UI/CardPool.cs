@@ -253,7 +253,7 @@ namespace MTGFabric.UI
             {
                 // A veil over the card that colours it: dark for a death, white light for exile, violet for warp.
                 veil = Ui.Panel(transform, "Veil", new Color(0, 0, 0, 0), false);
-                Ui.Round(veil);
+                Ui.CardShape(veil);
                 veil.rectTransform.sizeDelta = size;
                 veil.rectTransform.localRotation = Quaternion.Euler(0, 0, TapAngle); // over the card as it lies (tapped too)
                 veil.raycastTarget = false;

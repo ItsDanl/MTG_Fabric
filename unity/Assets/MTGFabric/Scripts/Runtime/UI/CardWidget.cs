@@ -315,7 +315,7 @@ namespace MTGFabric.UI
             flashTint = tint;
             if (hitFlash == null)
             {
-                hitFlash = Ui.Round(Ui.Panel(motion, "Hit Flash", new Color(1, 0.4f, 0.35f, 0), false)); // the card's own rounded shape
+                hitFlash = Ui.CardShape(Ui.Panel(motion, "Hit Flash", new Color(1, 0.4f, 0.35f, 0), false)); // the card's own rounded shape
                 hitFlash.raycastTarget = false;
             }
             hitFlash.rectTransform.sizeDelta = cardSize.y > 0 ? cardSize : new Vector2(BaseWidth, BaseHeight);
@@ -567,7 +567,7 @@ namespace MTGFabric.UI
             if (!blockTarget)
             {
                 var frame = (RectTransform)turn.Find("Frame");
-                blockTarget = Ui.Round(Ui.Panel(turn, "Block target", Color.white, false));
+                blockTarget = Ui.CardShape(Ui.Panel(turn, "Block target", Color.white, false));
                 blockTarget.rectTransform.sizeDelta = frame.sizeDelta + Vector2.one * 12;
                 blockTarget.transform.SetSiblingIndex(frame.GetSiblingIndex());
             }
@@ -591,7 +591,7 @@ namespace MTGFabric.UI
                 if (frame == null) return;
                 var mint = Tokens.Main(UiState.Playable);
                 mint.a = 0.9f;
-                responseEdge = Ui.Round(Ui.Panel(turn, "Response edge", mint, false));
+                responseEdge = Ui.CardShape(Ui.Panel(turn, "Response edge", mint, false));
                 responseEdge.pixelsPerUnitMultiplier = frame.pixelsPerUnitMultiplier;
                 responseEdge.rectTransform.sizeDelta = frame.rectTransform.sizeDelta + Vector2.one * 6f;
                 responseEdge.transform.SetSiblingIndex(frame.transform.GetSiblingIndex());
@@ -722,7 +722,7 @@ namespace MTGFabric.UI
             // dark mat at table size.
             if (highlight == CardHighlight.Selectable || highlight == CardHighlight.Chosen)
             {
-                var ring = Ui.Round(Ui.Panel(cell, "Ring", HighlightColor(highlight), false));
+                var ring = Ui.CardShape(Ui.Panel(cell, "Ring", HighlightColor(highlight), false));
                 ring.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1f, (w + 8) * 0.045f));
                 ring.rectTransform.sizeDelta = new Vector2(w + 7, h + 7);
             }
@@ -730,13 +730,13 @@ namespace MTGFabric.UI
             // A thin physical edge beneath the face, independent of the soft shadow.
             if (battlefield)
             {
-                var edge = Ui.Round(Ui.Panel(cell, "Card edge", Theme.Background, false));
+                var edge = Ui.CardShape(Ui.Panel(cell, "Card edge", Theme.Background, false));
                 edge.pixelsPerUnitMultiplier = Mathf.Max(.2f, 12f / Mathf.Max(1f, w * .045f));
                 edge.rectTransform.sizeDelta = new Vector2(w + 1, h + 1);
                 edge.rectTransform.anchoredPosition = new Vector2(.6f, -2.2f) * scale;
             }
             var frame = Ui.Panel(cell, "Frame", FrameColor(card));
-            Ui.Round(frame);
+            Ui.CardShape(frame);
             // A printed card's corners: a radius of about 4.5% of its width (the rounded sprite's corner is 12 px).
             frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1f, w * 0.045f));
             frame.rectTransform.sizeDelta = new Vector2(w, h);
@@ -1100,7 +1100,7 @@ namespace MTGFabric.UI
             if (card.summoningSick && card.IsCreature && !card.faceDown)
             {
                 var haze = Ui.Panel(badges, "Sick Haze", new Color(0.25f, 0.4f, 0.75f, 0.28f), false);
-                Ui.Round(haze);
+                Ui.CardShape(haze);
                 Ui.Stretch(haze.rectTransform);
                 haze.transform.SetAsFirstSibling();
                 haze.gameObject.AddComponent<Pulse>();

@@ -166,8 +166,7 @@ namespace MTGFabric.UI
             }
             var stone = col.gameObject.AddComponent<Image>();
             stone.raycastTarget = false;
-            stone.color = Theme.Panel;
-            SlabMesh.Apply(stone);
+            Surface.Panel(stone, Attention.Answer);
             Ui.VCol(col, compact ? 22 : 14, 30).childAlignment = TextAnchor.UpperCenter;
             return col;
         }

@@ -355,7 +355,7 @@ namespace MTGFabric.UI
             Ui.Anchor(tray.rectTransform, 0, 0, 0, 1);
             tray.rectTransform.offsetMin = new Vector2(2, 10);
             tray.rectTransform.offsetMax = new Vector2(HandLeft - 6, -8);
-            SlabMesh.Apply(tray);
+            Surface.Mat(tray);
             // Your hero badge at the hand's left end, then the command zone: your commander on a pedestal.
             myInfoBar = Ui.Rect(hand, "Hero");
             myInfoBar.anchorMin = myInfoBar.anchorMax = myInfoBar.pivot = new Vector2(0, 0.5f);
@@ -376,7 +376,7 @@ namespace MTGFabric.UI
             var socket = Ui.Panel(cz, "Socket", new Color(0.05f, 0.075f, 0.068f), false);
             float socketInset = HandCell * (1 - CardWidget.BaseWidth / CardWidget.BaseHeight) / 2 - 14;
             Ui.Stretch(socket.rectTransform, socketInset, -4, socketInset, -7);
-            SlabMesh.Apply(socket);
+            Surface.Mat(socket);
             var emptyDock = Ui.Rect(cz, "Empty");
             Ui.Stretch(emptyDock);
             var czGlow = Ui.Panel(emptyDock, "Glow", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), false);
@@ -2647,7 +2647,7 @@ namespace MTGFabric.UI
                 rim = Ui.Panel(mat, "Seat Rim", Color.clear, false);
                 rim.sprite = CommanderTableSurface.EclipseRim;
                 rim.type = Image.Type.Sliced;
-                SlabMesh.Apply(rim, light: true);
+                Surface.Cue(rim);
                 Ui.Stretch(rim.rectTransform);
                 rim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             }
@@ -2990,7 +2990,7 @@ namespace MTGFabric.UI
             for (int i = 0; i < layers; i++)
             {
                 var edge = Ui.Panel(lib, "Edge", i % 2 == 0 ? new Color(0.16f, 0.12f, 0.08f) : new Color(0.26f, 0.2f, 0.13f), false);
-                edge.sprite = Theme.Rounded;
+                edge.sprite = Theme.CardRounded;
                 edge.type = Image.Type.Sliced;
                 edge.pixelsPerUnitMultiplier = 3f;
                 var ert = edge.rectTransform;
@@ -3055,7 +3055,7 @@ namespace MTGFabric.UI
                 for (int i = 0; i < under; i++)
                 {
                     var edge = Ui.Panel(gy, "Edge", new Color(0.2f, 0.18f, 0.16f), false);
-                    edge.sprite = Theme.Rounded;
+                    edge.sprite = Theme.CardRounded;
                     edge.type = Image.Type.Sliced;
                     edge.pixelsPerUnitMultiplier = 3f;
                     var ert = edge.rectTransform;
@@ -6475,18 +6475,8 @@ namespace MTGFabric.UI
             // the table only dims lightly behind it (you keep seeing your cards).
             var scrim = Ui.Panel(root, "Turn Banner", new Color(0, 0, 0, 0.22f), false); // the table dims a little
             Ui.Stretch(scrim.rectTransform);
-            // A soft drop shadow under the band lifts it off the table.
-            var shadow = Ui.Panel(scrim.transform, "Shadow", new Color(0, 0, 0, 0.55f), false);
-            shadow.sprite = Theme.Soft;
-            shadow.type = Image.Type.Sliced;
             float seam = SeamY; // over the phase strip
-            shadow.rectTransform.anchorMin = new Vector2(0.1f, seam);
-            shadow.rectTransform.anchorMax = new Vector2(0.9f, seam);
-            shadow.rectTransform.sizeDelta = new Vector2(0, 110);
-            shadow.rectTransform.anchoredPosition = new Vector2(0, -12);
             var band = Ui.Panel(scrim.transform, "Ribbon", new Color(0.025f, 0.03f, 0.028f, 0.97f), false);
-            band.sprite = Theme.Soft; // soft edges: a band of shadow, not a hard box
-            band.type = Image.Type.Sliced;
             var ribbon = band.rectTransform;
             // On the seam between the two battlefields (over the phase strip), not over anyone's creatures.
             ribbon.anchorMin = new Vector2(0, seam);
@@ -6496,26 +6486,16 @@ namespace MTGFabric.UI
             foreach (float edge in new[] { 0f, 1f })
             {
                 var line = Ui.Panel(ribbon, "Hairline", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.8f), false);
-                line.sprite = Theme.Seam;
-                line.rectTransform.anchorMin = new Vector2(0.1f, edge);
-                line.rectTransform.anchorMax = new Vector2(0.9f, edge);
-                line.rectTransform.sizeDelta = new Vector2(0, 3);
+                line.rectTransform.anchorMin = new Vector2(0, edge);
+                line.rectTransform.anchorMax = new Vector2(1, edge);
+                line.rectTransform.sizeDelta = new Vector2(0, 2);
                 lines.Add(line.rectTransform);
             }
-            // The side's colour glows through the middle of the band, and a streak of light sweeps across it.
-            var tint = Ui.Panel(ribbon, "Side Glow", new Color(side.r, side.g, side.b, 0.55f), false);
-            tint.sprite = Theme.Soft;
-            tint.type = Image.Type.Sliced;
-            tint.rectTransform.anchorMin = new Vector2(0.1f, 0.08f);
-            tint.rectTransform.anchorMax = new Vector2(0.9f, 0.92f);
+            // The side's colour fills the band, and a streak of light sweeps across it.
+            var tint = Ui.Panel(ribbon, "Side Glow", new Color(side.r, side.g, side.b, 0.3f), false);
+            tint.rectTransform.anchorMin = Vector2.zero;
+            tint.rectTransform.anchorMax = Vector2.one;
             tint.rectTransform.sizeDelta = Vector2.zero;
-            // A bevel: light catches the upper half of the band, the lower half falls into shade.
-            var bevel = Ui.Panel(ribbon, "Bevel", new Color(1f, 0.95f, 0.85f, 0.16f), false);
-            bevel.sprite = Theme.Soft;
-            bevel.type = Image.Type.Sliced;
-            bevel.rectTransform.anchorMin = new Vector2(0.1f, 0.55f);
-            bevel.rectTransform.anchorMax = new Vector2(0.9f, 0.95f);
-            bevel.rectTransform.sizeDelta = Vector2.zero;
             var sweep = Ui.Panel(ribbon, "Sweep", new Color(1f, 0.95f, 0.85f, 0f), false);
             sweep.sprite = Theme.Dot;
             sweep.raycastTarget = false;
@@ -6959,7 +6939,7 @@ namespace MTGFabric.UI
             var band = slab.rectTransform;
             Ui.Anchor(band, 0.5f, 0.5f, 0.5f, 0.5f);
             band.sizeDelta = new Vector2(920, height);
-            SlabMesh.Apply(slab);
+            Surface.Panel(slab, !over.draw && session.Me != null && over.winner == session.Me.name ? Attention.Rare : Attention.Quiet);
             Juice.Appear(gameOverPanel.gameObject, 0.9f);
             bool won = !over.draw && session.Me != null && over.winner == session.Me.name;
             // Team games (Campaign): my team won when every seat of the other teams lost.

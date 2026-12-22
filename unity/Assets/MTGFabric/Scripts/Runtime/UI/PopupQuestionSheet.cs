@@ -30,7 +30,7 @@ namespace MTGFabric.UI
             System.Action<RectTransform,float> addArt)
         {
             var face = Ui.Panel(host, "Question", Theme.Panel);
-            SlabMesh.Apply(face);
+            Surface.Panel(face, Attention.Answer);
             var sheet = face.gameObject.AddComponent<PopupQuestionSheet>();
             sheet.host = host;
             sheet.panel = face.rectTransform;

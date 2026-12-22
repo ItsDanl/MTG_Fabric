@@ -7,7 +7,7 @@ namespace MTGFabric.UI
     public enum CombatMark { None, CanAttack, Attacking, Blocked, CanBlock, Blocking }
 
     /// <summary>
-    /// The one combat sign of a card, on the edge that faces the enemy: a cut shard for an attacker, a crescent for a
+    /// The one combat sign of a card, on the edge that faces the enemy: a point for an attacker, a crescent for a
     /// blocker. Jade = can, ember = attacking and unanswered, gold = paired. Points up from its base line; turned over
     /// for the side across the table.
     /// </summary>
@@ -65,49 +65,28 @@ namespace MTGFabric.UI
             var r = rectTransform.rect;
             float w = r.width, h = r.height * (fresh ? Anim.OutCubic(Mathf.Clamp01(age / Change)) : 1);
             var c = Now;
-            var light = Color.Lerp(c, Color.white, 0.55f);
-            var deep = Color.Lerp(c, Color.black, 0.42f);
+            // One solid colour on a thin dark edge that holds it on pale stone and dark mat alike.
             bool shard = mark == CombatMark.CanAttack || mark == CombatMark.Attacking || mark == CombatMark.Blocked;
-            if (shard)
-            {
-                Rim(vh, r, w, h, 2, x => 1 - Mathf.Abs(x), _ => 0);
-                Band(vh, r, w, h, -1, 0, 1, x => 1 - Mathf.Abs(x), _ => 0, light, 0);
-                Band(vh, r, w, h, 0, 1, 1, x => 1 - Mathf.Abs(x), _ => 0, c, 0);
-                Band(vh, r, w, h, -0.42f, 0.42f, 2, x => 0.56f * (1 - Mathf.Abs(x) / 0.42f), _ => 0, deep, 0);
-            }
-            else
-            {
-                System.Func<float, float> top = x => 1 - x * x, bottom = x => 0.36f * (1 - x * x);
-                Rim(vh, r, w, h, 20, top, bottom);
-                Band(vh, r, w, h, -1, 1, 20, top, bottom, c, 0);
-                Band(vh, r, w, h, -0.94f, 0.94f, 20, x => 0.92f * top(x), x => 0.68f * top(x), light, 0);
-            }
+            System.Func<float, float> top = shard ? x => 1 - Mathf.Abs(x) : x => 1 - x * x, bottom = shard ? _ => 0 : x => 0.36f * (1 - x * x);
+            int steps = shard ? 2 : 20;
+            Band(vh, r, w + 6, h + 3, -1, 1, steps, top, bottom, new Color(0.03f, 0.045f, 0.04f));
+            Band(vh, r, w, h, -1, 1, steps, top, bottom, c);
         }
 
-        /// <summary>A dark lip that fades outward: the mark holds on pale stone and dark mat alike.</summary>
-        static void Rim(VertexHelper vh, Rect r, float w, float h, int steps, System.Func<float, float> top, System.Func<float, float> bottom) =>
-            Band(vh, r, w + 5, h, -1, 1, steps, top, bottom, new Color(0.02f, 0.03f, 0.03f, 0.85f), 7);
-
-        /// <summary>The area between two curves (x from -1 to 1, y as a share of the height), with a soft outer edge.</summary>
+        /// <summary>The area between two curves (x from -1 to 1, y as a share of the height).</summary>
         static void Band(VertexHelper vh, Rect r, float w, float h, float x0, float x1, int steps,
-            System.Func<float, float> top, System.Func<float, float> bottom, Color colour, float soft)
+            System.Func<float, float> top, System.Func<float, float> bottom, Color colour)
         {
-            var clear = colour;
-            clear.a = 0;
-            int rows = soft > 0 ? 3 : 2, first = vh.currentVertCount;
+            int first = vh.currentVertCount;
             for (int i = 0; i <= steps; i++)
             {
                 float t = Mathf.Lerp(x0, x1, i / (float)steps), x = r.center.x + t * w / 2;
                 vh.AddVert(new Vector3(x, r.yMin + bottom(t) * h), colour, Vector2.zero);
-                vh.AddVert(new Vector3(x, r.yMin + top(t) * h + (soft > 0 ? 1 : 0)), colour, Vector2.zero);
-                if (soft > 0) vh.AddVert(new Vector3(x, r.yMin + top(t) * h + soft), clear, Vector2.zero);
+                vh.AddVert(new Vector3(x, r.yMin + top(t) * h), colour, Vector2.zero);
                 if (i == 0) continue;
-                for (int k = 0; k < rows - 1; k++)
-                {
-                    int b = first + i * rows + k, a = b - rows;
-                    vh.AddTriangle(a, a + 1, b + 1);
-                    vh.AddTriangle(a, b + 1, b);
-                }
+                int b = first + i * 2, a = b - 2;
+                vh.AddTriangle(a, a + 1, b + 1);
+                vh.AddTriangle(a, b + 1, b);
             }
         }
     }

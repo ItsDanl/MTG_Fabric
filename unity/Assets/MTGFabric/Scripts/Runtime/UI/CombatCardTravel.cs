@@ -153,9 +153,9 @@ namespace MTGFabric.UI
             var body = Ui.Rect(layer,"Combat card travel");
             var group = body.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false; group.interactable = false; group.alpha = 0;
-            var border = Ui.Round(Ui.Panel(body,"Edge",Theme.Gold,false));
+            var border = Ui.CardShape(Ui.Panel(body,"Edge",Theme.Gold,false));
             Ui.Stretch(border.rectTransform);
-            var face = Ui.Round(Ui.Panel(body,"Face",Theme.Background,false));
+            var face = Ui.CardShape(Ui.Panel(body,"Face",Theme.Background,false));
             Ui.Stretch(face.rectTransform,1.5f,1.5f,1.5f,1.5f);
             face.gameObject.AddComponent<Mask>();
             if (art && art.isActiveAndEnabled && art.texture)

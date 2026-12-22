@@ -3,8 +3,8 @@ using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
-    // ECLIPSE (structural pass): flat, precise plates. One flat face, a single hairline edge and small faceted
-    // (chamfered) corners: no bevels, grain, gradients, glints or grooves. All controls share these textures; the
+    // Flat, precise plates: one solid face, straight corners, a single hairline edge. No cut or round corners,
+    // bevels, grain or gradients: card art, spacing and type carry the look. All controls share these textures; the
     // names stay so every caller keeps its finish (Ember = the primary action, Gold/Steel = the table's pair).
     internal static class Metalwork
     {
@@ -17,23 +17,23 @@ namespace MTGFabric.UI
             if (cache[key]) return cache[key];
             switch (finish)
             {
-                case Finish.Ember: return cache[key] = Flat(finish, "#5FCF9B", "#D2F7E5");
+                case Finish.Ember: return cache[key] = Flat(finish, "#5FCF9B", "#5FCF9B");
                 case Finish.Jade: return cache[key] = Flat(finish, "#0D3125", "#3F9C75");
                 case Finish.Slate: return cache[key] = Flat(finish, "#101412", "#2C3330");
-                case Finish.Gold: return cache[key] = Flat(finish, "#5FCF9B", "#D2F7E5");
-                case Finish.Steel: return cache[key] = Flat(finish, "#121715", "#6B716C");
-                default: return cache[key] = Flat(finish, "#151A18", "#6B716C");
+                case Finish.Gold: return cache[key] = Flat(finish, "#5FCF9B", "#5FCF9B");
+                case Finish.Steel: return cache[key] = Flat(finish, "#121715", "#3A423F");
+                default: return cache[key] = Flat(finish, "#151A18", "#3A423F");
             }
         }
 
         static Sprite blank;
-        /// <summary>The same cut-corner plate in white, for buttons that carry their own tint.</summary>
+        /// <summary>The same plate in white, for buttons that carry their own tint.</summary>
         public static Sprite Blank => blank ? blank : blank = Flat(Finish.Iron, "#D6D6D6", "#FFFFFF");
 
-        /// <summary>A flat face with a 1 px hairline round a box whose corners are cut at 45 degrees (6 px).</summary>
+        /// <summary>A flat face with a 1 px hairline round a straight-cornered box.</summary>
         static Sprite Flat(Finish finish, string faceHex, string edgeHex)
         {
-            const int w = 96, h = 64, corner = 6;
+            const int w = 96, h = 64;
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
             {
                 name = finish + " plate", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
@@ -44,7 +44,7 @@ namespace MTGFabric.UI
                 for (int x = 0; x < w; x++)
                 {
                     float dx = Mathf.Min(x, w - 1 - x) + .5f, dy = Mathf.Min(y, h - 1 - y) + .5f;
-                    float d = Mathf.Min(Mathf.Min(dx, dy), (dx + dy - corner) * .7071f);
+                    float d = Mathf.Min(dx, dy);
                     Color c = Color.Lerp(edge, face, Mathf.Clamp01(d - 1.2f));
                     c.a = Mathf.Clamp01(d + .5f);
                     pixels[y * w + x] = c;
@@ -55,40 +55,25 @@ namespace MTGFabric.UI
                 new Vector4(12, 12, 12, 12));
         }
 
+        static readonly Color JadeFace = Theme.Hex("#1D5140"), SlateFace = Theme.Hex("#101513");
+
+        /// <summary>Paints a button: the main action (Ember, Gold) in bright jade with cut corners, the rest quiet.</summary>
         public static void Apply(Button button, Finish finish)
         {
-            if (finish == Finish.Gold || finish == Finish.Steel) { ApplyTable(button, finish == Finish.Gold); return; }
+            bool main = finish == Finish.Ember || finish == Finish.Gold;
             var image = button.GetComponent<Image>();
             image.sprite = Plate(finish);
             image.type = Image.Type.Sliced;
-            image.color = Color.white;
             image.pixelsPerUnitMultiplier = 1f;
+            Surface.Plain(image, main ? Attention.Action : Attention.Quiet,
+                main ? Theme.Accent : finish == Finish.Jade ? JadeFace : finish == Finish.Slate ? SlateFace : Theme.ButtonFace);
+            // Hover brightens, press darkens, disabled goes grey: each state reads at a glance.
             var states = button.colors;
-            states.colorMultiplier = 1;
-            states.normalColor = new Color(.87f, .87f, .87f);
-            states.highlightedColor = Color.white;
-            states.selectedColor = new Color(1f, .94f, .82f);
-            states.pressedColor = new Color(.62f, .59f, .58f);
-            states.disabledColor = new Color(.48f, .48f, .48f, .68f);
-            states.fadeDuration = .105f;
-            button.colors = states;
-        }
-
-        // Hover brightens, press darkens, disabled goes grey: each state reads at a glance (no bevel needed).
-        static void ApplyTable(Button button, bool gold)
-        {
-            var image = button.GetComponent<Image>();
-            image.sprite = Plate(gold ? Finish.Gold : Finish.Steel);
-            image.type = Image.Type.Sliced;
-            image.color = Color.white;
-            image.pixelsPerUnitMultiplier = 1f;
-            var states = button.colors;
-            states.colorMultiplier = 1.15f;
-            states.normalColor = new Color(.87f, .87f, .87f);
-            states.highlightedColor = gold ? new Color(1f, .98f, .92f) : new Color(.95f, .98f, 1f);
-            states.selectedColor = states.normalColor;
-            states.pressedColor = new Color(.64f, .62f, .6f);
-            states.disabledColor = new Color(.42f, .43f, .46f, .55f);
+            states.colorMultiplier = 1.2f;
+            states.normalColor = states.selectedColor = new Color(.83f, .83f, .83f);
+            states.highlightedColor = main ? new Color(.92f, .92f, .92f) : Color.white;
+            states.pressedColor = new Color(.62f, .62f, .62f);
+            states.disabledColor = new Color(.45f, .45f, .45f, .55f);
             states.fadeDuration = .08f;
             button.colors = states;
         }

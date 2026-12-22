@@ -349,12 +349,12 @@ namespace MTGFabric.UI
                     if (paint.sprite != original && paint.sprite != applied) return; // someone else's paint: leave it
                     if (!TableArt.IsStockMat(number, original)) return; // custom art: keep it visible
                     paint.sprite = EclipseMat;
-                    SlabMesh.Apply(paint);
+                    Surface.Mat(paint);
                     light.enabled = false;
                     return;
                 }
                 if (paint.sprite != EclipseMat) return;
-                SlabMesh.Remove(paint);
+                Surface.Remove(paint);
                 paint.sprite = applied ?? original;
                 light.enabled = applied == null && originalLighting;
             }
