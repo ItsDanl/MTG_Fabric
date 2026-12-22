@@ -25,22 +25,21 @@ m['wall'] = mat('wall', (.030, .037, .033), (.066, .076, .068), .9, .62, bump=.3
 m['bone'] = mat('bone', (.52, .44, .34), (.70, .62, .50), 1.6, .48, bump=.14, bscale=14, vein=(.36, .28, .19))
 m['door'] = mat('door', (.004, .018, .011), (.008, .034, .021), 1.6, .42, bump=.08, bscale=9, vein=(.045, .105, .075))
 next(n for n in m['door'].node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Specular IOR Level'].default_value = .18  # stays green when it stands open and is seen from the side
-def swirl(name, dark, light, scale, twist):
-    """Polished green marble: broad flowing bands with fine bright threads, like malachite."""
-    q = mat(name, dark, light, scale, .52, bump=.03, bscale=7); N = q.node_tree.nodes; L = q.node_tree.links; b = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
-    g = N.new('ShaderNodeNewGeometry'); f = N.new('ShaderNodeTexNoise'); f.inputs['Scale'].default_value = scale * .5; f.inputs['Detail'].default_value = 3; f.inputs['Distortion'].default_value = twist; L.new(g.outputs['Position'], f.inputs[0])
-    w = N.new('ShaderNodeTexNoise'); w.inputs['Scale'].default_value = scale * 1.1; w.inputs['Detail'].default_value = 7; w.inputs['Distortion'].default_value = twist * 1.6; b.inputs['Specular IOR Level'].default_value = .22; add_ = N.new('ShaderNodeVectorMath'); add_.operation = 'ADD'; L.new(g.outputs['Position'], add_.inputs[0]); L.new(f.outputs['Color'], add_.inputs[1]); L.new(add_.outputs[0], w.inputs[0])
-    r_ = N.new('ShaderNodeValToRGB'); e = r_.color_ramp.elements; e[0].position = .28; e[0].color = (*dark, 1); e[1].position = .80; e[1].color = (*light, 1)
-    mid = tuple((a + c) / 2 for a, c in zip(dark, light)); thread = tuple(min(1, c * 2.4) for c in light)
-    for p_, c in ((.44, mid), (.485, dark), (.50, thread), (.515, mid), (.62, dark)): k_ = e.new(p_); k_.color = (*c, 1)
-    L.new(w.outputs[0], r_.inputs[0]); L.new(r_.outputs[0], b.inputs['Base Color']); return q
-m['green'] = swirl('green', (.004, .016, .010), (.014, .050, .031), .55, 1.1)
-m['enamel'] = swirl('enamel', (.006, .040, .022), (.018, .115, .062), .9, .8)
-m['leaf'] = mat('leaf', (.012, .055, .032), (.024, .095, .056), 2.2, .30, bump=.05, bscale=20)
+PIECES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pieces')
+def picture(N, name):
+    t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f'{PIECES}/{name}', check_existing=True); return t
+def marble(name, size, tint):
+    """The painted green marble, polished; one tile covers this many metres of wall."""
+    q = bpy.data.materials.new(name); q.use_nodes = True; N = q.node_tree.nodes; L = q.node_tree.links; b = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
+    g = N.new('ShaderNodeNewGeometry'); sp = N.new('ShaderNodeSeparateXYZ'); co = N.new('ShaderNodeCombineXYZ'); k = N.new('ShaderNodeVectorMath'); k.operation = 'SCALE'; k.inputs['Scale'].default_value = 1 / size
+    L.new(g.outputs['Position'], sp.inputs[0]); L.new(sp.outputs[0], co.inputs[0]); L.new(sp.outputs[2], co.inputs[1]); L.new(co.outputs[0], k.inputs[0])
+    t = picture(N, 'green-marble.jpg'); L.new(k.outputs[0], t.inputs[0]); c = N.new('ShaderNodeMix'); c.data_type = 'RGBA'; c.blend_type = 'MULTIPLY'; c.clamp_result = False; c.inputs[0].default_value = 1; c.inputs[7].default_value = (*tint, 1)
+    L.new(t.outputs[0], c.inputs[6]); L.new(c.outputs[2], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .42; b.inputs['Specular IOR Level'].default_value = .14; return q
+m['green'] = marble('green', 4.6, (2.6, 2.3, 2.5))
+m['enamel'] = marble('enamel', 2.6, (3.2, 3.0, 3.2))
 m['back'] = mat('back', (.006, .011, .009), (.012, .021, .017), 2, .45, bump=.12, bscale=12)
 next(n for n in m['back'].node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Specular IOR Level'].default_value = .15
 m['gold'] = mat('gold', (.61, .385, .15), (.67, .43, .175), 2, .27, metal=1, bump=.03, bscale=24)
-m['star'] = mat('star', (.92, .62, .26), (.96, .67, .30), 2, .34, metal=.85, bump=.03, bscale=24)
 m['letter'] = mat('letter', (.86, .70, .44), (.95, .80, .54), 5, .38, metal=.35, bump=.03, emit=((1, .74, .40), .22))
 m['bronze'] = mat('bronze', (.13, .08, .04), (.33, .21, .105), 4, .40, metal=1, bump=.16, bscale=18)
 for k, spread in (('gold', .035), ('bronze', .06), ('letter', .03)):  # polished: no blotches
@@ -98,143 +97,39 @@ def rays(cx, z, R):
         p = lambda r, w: (cx + r * cos(a) - w * sin(a), z + r * sin(a) + w * cos(a))
         prism([p(R * .30, -.004), p(R * L, -.011), p(R * (L + .035), 0), p(R * L, .011), p(R * .30, .004)], -.022, .03, m['gold'], bev=.003)
 
-def sculpt(f, lo, hi, step, mm, at):
-    """A solid from a distance function: parts melt into each other like modelled clay."""
-    from skimage.measure import marching_cubes
-    g = [np.arange(a, b, step, dtype=np.float32) for a, b in zip(lo, hi)]; X, Y, Z = np.meshgrid(*g, indexing='ij')
-    v, t, _, _ = marching_cubes(f(X, Y, Z), 0, spacing=(step,) * 3)
-    o = mesh('clay', [tuple(p) for p in (v + np.float32(lo) + np.float32(at))], [tuple(int(i) for i in q[::-1]) for q in t], mm, smooth=True)
-    return o
-
-def person(cx, z, y, h, mm):
-    """A champion: crested helmet, shoulder plates, a round clasp. Clear as an outline, rich up close."""
-    ell = lambda X, Y, Z, c, q: (np.sqrt(((X - c[0]) / q[0]) ** 2 + ((Y - c[1]) / q[1]) ** 2 + ((Z - c[2]) / q[2]) ** 2) - 1) * min(q)
-    def mix(a, b, k): t = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b * (1 - t) + a * t - k * t * (1 - t)
-    def f(X, Y, Z):
-        helm = ell(X, Y, Z, (0, .0, .73), (.205, .24, .27)); jaw = ell(X, Y, Z, (0, -.05, .60), (.155, .20, .22)); d = mix(helm, jaw, .06)
-        eyes = np.maximum(np.abs(Z - .735 - .10 * np.abs(X)) - .030, np.abs(X) - .135)  # the slit for the eyes and the gap below it
-        gap = np.maximum(np.abs(X) - .020 - .05 * np.clip(.66 - Z, 0, 1), Z - .74)
-        slit = np.maximum(np.minimum(eyes, gap), np.maximum(Y + .06, .40 - Z)); d = np.maximum(d, -slit + .004)
-        nose = np.maximum(np.maximum(np.abs(X) - .016, np.abs(Z - .72) - .06), np.abs(Y + .215) - .03); d = mix(d, nose, .012)
-        brow = np.maximum(np.abs(ell(X, Y, Z, (0, 0, .73), (.215, .252, .28))) - .012, np.abs(Z - .815 + .16 * np.abs(X)) - .016); d = mix(d, brow, .012)
-        r = np.hypot(X, Z - .80); a = np.arctan2(X, Z - .80)  # the crest stands across the helmet, like a fan
-        fan = np.maximum(np.maximum(np.maximum(r - .37 - .012 * np.cos(a * 34), .22 - r), np.abs(Y - .03) - .045 - .010 * np.cos(a * 34)), np.abs(a) - 1.50)
-        d = np.minimum(d, fan)
-        neck = np.maximum(np.hypot(X, Y - .02) - .12, np.abs(Z - .45) - .12)
-        body = np.maximum(ell(X, Y, Z, (0, .05, .02), (.46, .25, .43)), -Z)
-        for g in (-1, 1):
-            for q in range(3): body = np.minimum(body, ell(X, Y, Z, (g * (.33 + .05 * q), .02, .25 - .105 * q), (.17, .19, .125)))  # shoulder plates
-        d = np.minimum(mix(d, neck, .03), mix(neck, body, .04))
-        collar = np.hypot(np.hypot(X / 1.25, Y - .02) - .15, Z - .405) - .026; clasp = ell(X, Y, Z, (0, -.215, .27), (.06, .035, .06))
-        return np.maximum(np.maximum(np.minimum(np.minimum(d, collar), clasp), -Z), Y - .20)
-    sculpt(lambda X, Y, Z: f(X / h, Y / h, Z / h) * h, (-.56 * h, -.36 * h, -.02 * h), (.56 * h, .24 * h, 1.24 * h), h / 170, mm, (cx, y + .05 * h, z))
-
 def emblem(kind, cx, z, R):
-    rays(cx, z, R)
-    y = -.06
-    if kind == 'single': person(cx, z + .02, y - .05, R * .74, m['gold'])
-    elif kind == 'multi':
-        for g in (-1, 1): person(cx + g * R * .50, z + .02, y + .03, R * .56, m['gold'])
-        person(cx, z + .02, y - .14, R * .72, m['gold'])
-    elif kind == 'commander':
-        # a real crown seen from the front: a curved band, five leaves, set stones
-        w = R * .56; z0 = z + R * .16; dip = .55; tips = 5; H0, H1 = R * .17, R * .56; nT = tips * 16
-        def P3(t, zz, grow=0): a = radians(82) * t; k = 1 + .20 * (zz / H1) ** 1.5; return (cx + (w + grow) * sin(a) * k, y + .10 - (w + grow) * dip * cos(a) * k, z0 + zz + R * .05 * (1 - cos(a)))
-        def rise(t):
-            u = (t + 1) / 2 * tips % 1; q = 1 - abs(2 * u - 1); big = 1 if int(min((t + 1) / 2 * tips, tips - .01)) % 2 == 0 else .72
-            return H0 + (H1 - H0) * big * (q ** 1.9)
-        v, f = [], []; K = 14
-        for i in range(nT + 1):
-            t = -1 + 2 * i / nT; v += [P3(t, rise(t) * k / K) for k in range(K + 1)]
-        f = [(i * (K + 1) + k, (i + 1) * (K + 1) + k, (i + 1) * (K + 1) + k + 1, i * (K + 1) + k + 1) for i in range(nT) for k in range(K)]
-        o = mesh('crown', v, f, m['gold'], smooth=True); q = o.modifiers.new('s', 'SOLIDIFY'); q.thickness = .045; q.offset = 0; q = o.modifiers.new('b', 'BEVEL'); q.width = .008; q.segments = 2; q.limit_method = 'ANGLE'
-        for zz in (.012, H0): tube([P3(-1 + i / 20, zz, .022) for i in range(41)], .019, m['gold'])
-        for i in range(tips):
-            t = -1 + (2 * i + 1) / tips; hh = H1 if i % 2 == 0 else H0 + (H1 - H0) * .72
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, radius=R * (.050 if i % 2 == 0 else .038), location=P3(t, hh + R * .03)); add(bpy.context.object, m['gold'], smooth=True)
-            p = P3(t, H0 * .52, .030); bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, radius=R * .046, location=p); o = bpy.context.object; o.scale = (1, .6, 1.25); add(o, m['gem'], smooth=True)
-            bpy.ops.mesh.primitive_torus_add(major_radius=R * .054, minor_radius=.007, location=p, rotation=(pi / 2, 0, radians(82) * t)); o = bpy.context.object; o.scale = (1, 1.22, 1); add(o, m['gold'], smooth=True)
-    elif kind == 'overlord':
-        # the boss: a horned mask with narrow eyes
-        zz = z + R * .44; k = R * .46
-        def skull(X, Y, Z):
-            A = np.abs(X); wide = .16 + .40 * np.clip((Z + .95) / 1.15, 0, 1) ** .8  # narrow at the chin
-            d = (np.sqrt((X / wide) ** 2 + (Y / .40) ** 2 + (np.maximum(Z - .15, 0) / .48) ** 2 + (np.minimum(Z + .72, 0) / .18) ** 2) - 1) * .2
-            sm = lambda a, b, k: b * (1 - np.clip(.5 + .5 * (b - a) / k, 0, 1)) + a * np.clip(.5 + .5 * (b - a) / k, 0, 1) - k * np.clip(.5 + .5 * (b - a) / k, 0, 1) * (1 - np.clip(.5 + .5 * (b - a) / k, 0, 1))
-            ridge = np.maximum(np.hypot(X, (Y + .37)) - .055, np.abs(Z + .15) - .52); d = sm(d, ridge, .07)
-            brow = np.maximum(np.hypot(Y + .33 - .25 * A, (Z - .20 - .42 * A)) - .060, A - .50); d = sm(d, brow, .05)
-            u, w_ = (A - .235) * .90 + (Z - .06) * .43, -(A - .235) * .43 + (Z - .06) * .90
-            d = np.maximum(d, -(np.sqrt((u / .155) ** 2 + (w_ / .062) ** 2 + ((Y + .33) / .24) ** 2) - 1) * .06)
-            hollow = np.sqrt(((A - .30) / .10) ** 2 + ((Z + .32) / .24) ** 2 + ((Y + .34) / .12) ** 2) - 1; d = np.maximum(d, -hollow * .10)
-            for q in range(3): d = np.maximum(d, -np.maximum(np.abs(A - .035 - .05 * q) - .010, np.maximum(np.abs(Z + .78) - .11, Y + .06)))
-            return np.maximum(d, Y - .1)
-        sculpt(lambda X, Y, Z: skull(X / k, Y / k, Z / k) * k, (-.66 * k, -.52 * k, -1.0 * k), (.66 * k, .14 * k, .72 * k), k / 90, m['gold'], (cx, y + .02, zz))
-        for g in (-1, 1):
-            for i in range(3):  # horns close to the head, rising like a crown
-                a0, out, up = ((.30, .34, 1.02), (.46, .52, .74), (.50, .46, .36))[i]; b0 = (.50, .30, .02)[i]
-                P = [(cx + g * k * (a0 + out * sin(t * pi * .72)), y - .03 - .012 * i, zz + k * (b0 + up * t)) for t in [q / 9 for q in range(10)]]
-                tube(P, [k * (.12 - .015 * i) * (1 - q / 9) ** .7 + .004 for q in range(10)], m['gold'])
-    else:
-        # the way ahead: a compass star
-        zz = z + R * .49; k = R * .47
-        ring(cx, zz, k * .80, k * .90, y - .01, .02, m['gold'], 0, 2 * pi, bev=.01)
-        for j in range(9):
-            a = pi / 2 + j * pi / 4; L = k * (1.12 if j % 2 == 0 else .66); w = k * .17
-            tip = Vector((cx + L * cos(a), y - .02, zz + L * sin(a))); mid = Vector((cx, y - .17, zz))
-            for g in (-1, 1):
-                e = Vector((cx + w * cos(a + g * pi / 4) * 1.3, y - .03, zz + w * sin(a + g * pi / 4) * 1.3))
-                back = Vector((cx, .02, zz)); mesh('st', [tuple(mid), tuple(e), tuple(tip), (tip.x, .02, tip.z), (e.x, .02, e.z)], [(0, 1, 2), (1, 4, 3, 2)], m['star'])
+    """Codex's painted gold pieces, standing in front of the rays."""
+    rays(cx, z, R); k = R * .93
+    relief('emblem-' + kind, cx - k, cx + k, z + .005, z + .005 + k, .0, .20, nx=640, ext='png', metal=True, rough=.33)
 
-def leaf(at, a, L, w, mm, h=.03, parent=None):
-    """One carved leaf lying on the wall: from its stalk at (x, y, z), pointing along angle a. Raised, creased along the middle, its tip curled."""
-    nu, nv = 14, 8; v = []; c_, s_ = cos(a), sin(a)
-    for i in range(nu + 1):
-        u = i / nu; half = w * (sin(pi * u ** .72) ** .85 if 0 < u < 1 else 0) + .0008; bend = .16 * L * u * u
-        for j in range(nv + 1):
-            t = 2 * j / nv - 1; up = h * (sin(pi * min(1, u * 1.02)) ** .6 * (.45 + .55 * abs(sin(pi * t))) * (1 - .25 * abs(t)) + .5 * u) * (1 if abs(t) < 1 else .2)
-            x, z = u * L, t * half + bend; v.append((at[0] + x * c_ - z * s_, at[1] - up, at[2] + x * s_ + z * c_))
-    f = [(i * (nv + 1) + j, (i + 1) * (nv + 1) + j, (i + 1) * (nv + 1) + j + 1, i * (nv + 1) + j + 1) for i in range(nu) for j in range(nv)]
-    return mesh('leaf', v, f, mm, smooth=True)
-
-def vine(path, y, size, mm, every=.13, stem=.009):
-    """A stem with leaves left and right along a path of (x, z) points; larger at the foot, finer at the tip."""
-    P = [Vector((x, 0, z)) for x, z in path]; total = sum((b - a).length for a, b in zip(P, P[1:])); n = len(P)
-    tube([(p.x, y - .006, p.z) for p in P], [stem * (1.25 - .8 * i / (n - 1)) for i in range(n)], mm)
-    d, want, side = 0, every * .6, 1
-    for a, b in zip(P, P[1:]):
-        L = (b - a).length
-        while want <= d + L:
-            q = a + (b - a) * ((want - d) / L); k = want / total; an = atan2(b.z - a.z, b.x - a.x); sz = size * (1.08 - .55 * k)
-            leaf((q.x, y - .004, q.z), an + side * .85, sz, sz * .27, mm, h=sz * .20); side = -side; want += every * (1.05 - .45 * k)
-        d += L
-    an = atan2(P[-1].z - P[-2].z, P[-1].x - P[-2].x); leaf((P[-1].x, y - .004, P[-1].z), an, size * .6, size * .15, mm, h=size * .09)
-
-def sprig(x0, x1, z0, z1, y, mm, flip):
-    """Fills a door panel: one S-shaped stem from the foot, two side shoots."""
-    W, H = x1 - x0, z1 - z0; X = lambda u: x0 + W * (u if flip > 0 else 1 - u)
-    main = [(X(.5 + .20 * sin(t * 4.4 + .3) * (1 - .25 * t) - .12 * (1 - t)), z0 + H * (.08 + .80 * t)) for t in [i / 22 for i in range(23)]]
-    sz = min(W * .46, H * .36); vine(main, y, sz, mm, every=sz * .62, stem=W * .014)
-    for t0, dx, dz in ((5, .30, .20), (11, -.34, .16)):
-        if H < W * 1.35 and t0 == 11: continue
-        a = main[t0]; g = 1 if flip > 0 else -1; path = [(a[0] + g * W * dx * sin(k * pi * .5), a[1] + H * dz * (k ** 1.3)) for k in [i / 9 for i in range(10)]]; vine(path, y, sz * .62, mm, every=sz * .5, stem=W * .010)
-
-def carved(piece, x0, x1, z0, z1, y, flip):
-    """A door panel after a painted picture: its height map raises the stone, its colours paint it, its gold is metal."""
-    key = 'panel ' + piece; folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pieces')
+def relief(piece, x0, x1, z0, z1, y, depth, flip=False, nx=340, ext='jpg', tint=(1, 1, 1), metal=False, rough=.36):
+    """Carving after a painted picture: its height map raises the stone, its colours paint it, its gold is metal, and
+    where the picture is see-through there is nothing."""
+    key = 'relief ' + piece
     if key not in m:
-        img = bpy.data.images.load(f'{folder}/door-{piece}-colour.jpg'); q = bpy.data.materials.new(key); q.use_nodes = True; N = q.node_tree.nodes; L = q.node_tree.links; b = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
-        t = N.new('ShaderNodeTexImage'); t.image = img; sep = N.new('ShaderNodeSeparateColor'); L.new(t.outputs[0], sep.inputs[0])
-        less = N.new('ShaderNodeMath'); less.operation = 'SUBTRACT'; L.new(sep.outputs[0], less.inputs[0]); L.new(sep.outputs[1], less.inputs[1])  # gold: the only red-leaning colour
-        gold = N.new('ShaderNodeMapRange'); gold.inputs['From Min'].default_value = .01; gold.inputs['From Max'].default_value = .06; L.new(less.outputs[0], gold.inputs[0])
-        jade = N.new('ShaderNodeMix'); jade.data_type = 'RGBA'; jade.blend_type = 'MULTIPLY'; jade.inputs[0].default_value = 1; jade.inputs[7].default_value = (.40, .74, .80, 1); L.new(t.outputs[0], jade.inputs[6])  # from olive to the game's emerald
-        both = N.new('ShaderNodeMix'); both.data_type = 'RGBA'; both.inputs[7].default_value = (.64, .41, .165, 1); L.new(gold.outputs[0], both.inputs[0]); L.new(jade.outputs[2], both.inputs[6]); L.new(both.outputs[2], b.inputs['Base Color'])
-        L.new(gold.outputs[0], b.inputs['Metallic']); b.inputs['Roughness'].default_value = .36; b.inputs['Specular IOR Level'].default_value = .3; m[key] = q
-    img = bpy.data.images.load(f'{folder}/door-{piece}-height.png', check_existing=True); W, H = img.size
+        q = bpy.data.materials.new(key); q.use_nodes = True; N = q.node_tree.nodes; L = q.node_tree.links; b = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
+        t = picture(N, f'{piece}-colour.{ext}'); sep = N.new('ShaderNodeSeparateColor'); L.new(t.outputs[0], sep.inputs[0])
+        hue = N.new('ShaderNodeMix'); hue.data_type = 'RGBA'; hue.blend_type = 'MULTIPLY'; hue.clamp_result = False; hue.inputs[0].default_value = 1; hue.inputs[7].default_value = (*tint, 1); L.new(t.outputs[0], hue.inputs[6]); out = hue.outputs[2]
+        if metal:
+            less = N.new('ShaderNodeMath'); less.operation = 'SUBTRACT'; L.new(sep.outputs[0], less.inputs[0]); L.new(sep.outputs[1], less.inputs[1])  # gold: the only red-leaning colour
+            gold = N.new('ShaderNodeMapRange'); gold.inputs['From Min'].default_value = .01; gold.inputs['From Max'].default_value = .06 if ext == 'jpg' else .025; L.new(less.outputs[0], gold.inputs[0])
+            both = N.new('ShaderNodeMix'); both.data_type = 'RGBA'; both.clamp_result = False; L.new(gold.outputs[0], both.inputs[0]); L.new(out, both.inputs[6]); L.new(gold.outputs[0], b.inputs['Metallic'])
+            if ext == 'jpg': both.inputs[7].default_value = (.64, .41, .165, 1)
+            else:  # a gold piece keeps its painted wear, polished up
+                shine = N.new('ShaderNodeMix'); shine.data_type = 'RGBA'; shine.blend_type = 'MULTIPLY'; shine.clamp_result = False; shine.inputs[0].default_value = 1; shine.inputs[7].default_value = (1.40, 1.85, 3.1, 1); L.new(t.outputs[0], shine.inputs[6]); L.new(shine.outputs[2], both.inputs[7])
+            out = both.outputs[2]
+        L.new(out, b.inputs['Base Color'])
+        if ext == 'png': L.new(t.outputs[1], b.inputs['Alpha'])
+        b.inputs['Roughness'].default_value = rough; b.inputs['Specular IOR Level'].default_value = .3; m[key] = q
+    img = bpy.data.images.load(f'{PIECES}/{piece}-height.png', check_existing=True); W, H = img.size
     px = np.empty(W * H * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(H, W, 4)[..., 0]
-    nx = 340; nz = round(nx * H / W); u, v = np.meshgrid(np.linspace(0, 1, nx), np.linspace(0, 1, nz)); up = px[(v * (H - 1)).astype(int), (u * (W - 1)).astype(int)]
-    soft = np.pad(up, 1, 'edge'); up = (soft[1:-1, 1:-1] * 2 + soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:]) / 6
-    X = x0 + (1 - u if flip else u) * (x1 - x0); co = np.stack([X, y - up * .050, z0 + v * (z1 - z0)], -1).reshape(-1, 3)
+    nz = round(nx * H / W); u, v = np.meshgrid(np.linspace(0, 1, nx), np.linspace(0, 1, nz)); at = (v * (H - 1)).astype(int), (u * (W - 1)).astype(int); up = px[at]
     i = np.arange(nx * nz).reshape(nz, nx); f = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+    if ext == 'png':
+        c = bpy.data.images.load(f'{PIECES}/{piece}-colour.png', check_existing=True); al = np.empty(W * H * 4, np.float32); c.pixels.foreach_get(al); al = al.reshape(H, W, 4)[..., 3][at]
+        up = np.where(al > .3, np.maximum(up, .12), 0); f = f[al.reshape(-1)[f].max(1) > .02]
+    soft = np.pad(up, 1, 'edge'); up = (soft[1:-1, 1:-1] * 2 + soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:]) / 6
+    X = x0 + (1 - u if flip else u) * (x1 - x0); co = np.stack([X, y - up * depth, z0 + v * (z1 - z0)], -1).reshape(-1, 3)
     if flip: f = f[:, ::-1]
     me = bpy.data.meshes.new(key); me.from_pydata(co.tolist(), [], f.tolist()); uv = me.uv_layers.new(); uv.data.foreach_set('uv', np.stack([u, v], -1).reshape(-1, 2)[f.reshape(-1)].astype(np.float32).reshape(-1))
     me.polygons.foreach_set('use_smooth', np.ones(len(f), bool)); o = bpy.data.objects.new(key, me); s.collection.objects.link(o); me.materials.append(m[key]); return o
@@ -249,7 +144,7 @@ def lantern(x, z, y):
     tube([(x, y, z - .19), (x, y - .01, z - .36), (x, y + .08, z - .43), (x, y + .17, z - .34)], .014, m['bronze']); o = lathe([(0, -.03), (.05, -.025), (.075, 0)], 0, 0, 0, m['bronze'], n=24); o.rotation_euler = (pi / 2, 0, 0); o.location = (x, y + .15, z - .34)
     l = bpy.data.lights.new('flame', 'POINT'); l.energy = 95; l.color = (1, .58, .24); l.shadow_soft_size = .07; o = bpy.data.objects.new('flame', l); s.collection.objects.link(o); o.location = (x, y - .16, z + .02); o.lightgroup = 'lamps'
     LAMPS.append((x, y, z))
-LAMPS = []
+LAMPS, HINGES = [], []
 
 # ---- a door: opening (half width w, height h), lintel with its name, round field above with its emblem ----
 def door(kind, name, cx, w, h, lintel, opened):
@@ -279,11 +174,11 @@ def door(kind, name, cx, w, h, lintel, opened):
         box(lo - .06, hi + .06, 0, .16, -.25, .3, m['bone'], bev=.02); box(lo - .03, hi + .03, .16, .30, -.20, .3, m['bone'], bev=.03)
         box(lo - .025, hi + .025, h - .28, h - .20, -.19, .3, m['bone'], bev=.02); box(lo - .05, hi + .05, h - .20, h - .03, -.225, .3, m['bone'], bev=.02)
     box(cx - out - .25, cx + out + .25, -.10, 0, -.62, .3, m['bone'], bev=.02)
-    box(cx - out - .45, cx + out + .45, -.20, -.10, -.95, .3, m['bone'], bev=.02)
+    if view != 'modes': box(cx - out - .45, cx + out + .45, -.20, -.10, -.95, .3, m['bone'], bev=.02)
     emblem(kind, cx, z1 + .03, R)
     # two leaves in bronze frames, each on its own hinge
     for g in (-1, 1):
-        old = set(s.collection.objects); hinge = bpy.data.objects.new('hinge', None); s.collection.objects.link(hinge); hinge.location = (cx + g * w, .10, 0)
+        old = set(s.collection.objects); hinge = bpy.data.objects.new('hinge', None); HINGES.append(hinge); s.collection.objects.link(hinge); hinge.location = (cx + g * w, .10, 0)
         X = lambda a: -g * a
         def b2(a0, a1, z0, z1_, y0, y1, mm, bev=.01): return box(min(X(a0), X(a1)), max(X(a0), X(a1)), z0, z1_, y0, y1, mm, bev=bev)
         b2(.0, w - .006, .012, h - .02, 0, .10, m['door'])
@@ -292,7 +187,7 @@ def door(kind, name, cx, w, h, lintel, opened):
         for q in ((.02, .02 + e), (w - .02 - e, w - .02)): b2(*q, .03, h - .04, -.03, .02, m['bronze'])
         for z0, z2 in ((.215, h * .36), (h * .36 + .13, h - .20)):
             i0, i1 = .02 + e + .012, w - .02 - e - .012
-            x_ = sorted((X(i0), X(i1))); carved('upper' if z2 - z0 > (i1 - i0) * 1.5 else 'lower', x_[0], x_[1], z0 - .055, z2 + .055, -.004, g < 0)
+            x_ = sorted((X(i0), X(i1))); relief('door-upper' if z2 - z0 > (i1 - i0) * 1.5 else 'door-lower', x_[0], x_[1], z0 - .055, z2 + .055, -.004, .050, g < 0, tint=(.40, .74, .80), metal=True)
         for z in [h * .36 + .065]:
             for j in range(5): 
                 bpy.ops.mesh.primitive_uv_sphere_add(radius=.018, location=(X(.12 + j * (w - .24) / 4), -.035, z)); add(bpy.context.object, m['gold'], smooth=True)
@@ -391,13 +286,15 @@ for x in P:
     for k in (-1, 0, 1): box(x + k * .11 - .035, x + k * .11 + .035, .75, top - .3, -.235, 0, m['bone'], bev=.028)
     box(x - .27, x + .27, -.25, .5, -.28, .1, m['bone'], bev=.025); box(x - .27, x + .27, top - .2, top, -.28, .1, m['bone'], bev=.03)
 for z0, z2, y in ((0, .10, -.24), (.10, .16, -.29), (.16, .52, -.22), (.52, .58, -.29), (.58, .68, -.36), (.68, .90, -.31)): box(-14, 24, top + z0, top + z2, y, .1, m['bone'], bev=.018)
-for i in range(-60, 104):  # the frieze: a laurel running to both sides from the middle
-    x = i * .23; g = 1 if x >= (0 if not near else 3) else -1
-    if -9.2 < x < 11.4:
-        for u in (-1, 1): leaf((x, -.222, top + .34 + u * .012), (0 if g > 0 else pi) + u * .62, .30, .066, m['bone'], h=.035)
-        tube([(x, -.232, top + .34), (x + g * .23, -.232, top + .34)], .009, m['bone'], bez=False)
+W_ = .36 * 3072 / 404
+for i in range(-4, 6):  # the frieze: one carved piece after another, a seam under the middle of the room
+    x = i * W_
+    if i == -4: first = relief('frieze', 0, W_, top + .16, top + .52, -.222, .05, nx=1500, tint=(1.05, 1.02, 1.0), rough=.5)
+    else: first = first.copy(); s.collection.objects.link(first)
+    first.location.x = x
 tube([(-14, -.25, top + .05), (24, -.25, top + .05)], .012, m['gold'], bez=False)
-for z in door and doors: door(z[0], NAMES[z[0]], *z[1:], lit == z[0])
+if view == 'modes': box(-5.05, 5.05, -.20, -.10, -.95, .3, m['bone'], bev=.02)  # one long step under all three
+for z in doors: door(z[0], NAMES[z[0]], *z[1:], lit == z[0])
 for W in win: window(*W)
 for x in P if not near else (-1.68, 1.68): lantern(x, 2.55 if not near else 2.35, -.47 if not near else -.26)
 # close to the eye, in shadow: a great column on the left, so the hall goes on behind you
@@ -430,7 +327,7 @@ c = os.environ.get("CROP")  # a test of one part: x0,y0,x1,y1
 if c: r = s.render; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_min_y, r.border_max_x, r.border_max_y = map(float, c.split(","))
 # one rendering, two pictures: every flame low and every flame high. The game blends between them, lamp by lamp.
 t = bpy.data.node_groups.new('lights', 'CompositorNodeTree'); s.compositing_node_group = t; vl.cycles.denoising_store_passes = True
-rl = t.nodes.new('CompositorNodeRLayers'); clean = {}
+rl = t.nodes.new('CompositorNodeRLayers'); clean = {}; outs = []
 for g in ('base', 'lamps', 'sun', 'door'):
     d = t.nodes.new('CompositorNodeDenoise'); t.links.new(rl.outputs['Combined_' + g], d.inputs['Image']); clean[g] = d.outputs[0]
     for k, p in (('Albedo', 'Denoising Albedo'), ('Normal', 'Denoising Normal')): t.links.new(rl.outputs[p], d.inputs[k])
@@ -441,5 +338,12 @@ for kind, level in (('low', dict(lamps=.42, sun=.50, door=.65)), ('high', dict(l
         n = t.nodes.new('ShaderNodeMix'); n.data_type = 'RGBA'; n.blend_type = 'ADD'; n.clamp_result = False; n.inputs[0].default_value = k; t.links.new(total, n.inputs[6]); t.links.new(clean[g], n.inputs[7]); total = n.outputs[2]
     o = t.nodes.new('CompositorNodeOutputFile'); o.directory = f'{ART}/r/'; o.file_name = f'{name}-{kind}{tail}'; o.format.media_type = 'IMAGE'; o.format.file_format = 'PNG'; o.format.color_mode = 'RGB'; o.save_as_render = True
     o.file_output_items.new('RGBA', ''); t.links.new(total, o.inputs[0])
+    outs.append((o, kind))
 s.render.compositor_device = 'CPU'
 T0 = time.time(); s.cycles.use_denoising = False; bpy.ops.render.render(); print(name, '%.0fs' % (time.time() - T0), flush=True)
+if not near and lit != 'idle' and not c:  # the same once more, only the opening and without the leaves: the game turns those itself
+    for h in HINGES:
+        for o in h.children_recursive: o.hide_render = True
+    r = s.render; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_min_y, r.border_max_x, r.border_max_y = place[lit]['open']
+    for o, kind in outs: o.file_name = f'{name}-way-{kind}{tail}'
+    bpy.ops.render.render(); print(name, 'way', flush=True)
