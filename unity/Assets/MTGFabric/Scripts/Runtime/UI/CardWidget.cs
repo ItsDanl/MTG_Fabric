@@ -38,7 +38,13 @@ namespace MTGFabric.UI
         RectTransform badges; // upright layer around the card: counters, keywords, P/T (never turned when tapped)
         /// <summary>The card's body (shadow, glows, highlight, frame, keyword effects): turned as one when tapped, so no
         /// glow is left upright behind a tapped card. The medallions stay upright on the shown card's edges.</summary>
-        RectTransform turn, shadowLayer, combatMedal, pickMedal;
+        RectTransform turn, shadowLayer, pickMedal;
+        EdgeMark edgeMark;
+        CombatMark shownMark;
+        Image shade;
+        bool quiet;
+        /// <summary>The enemy is up the screen from this card (yours and allies'), so its combat mark sits on the top edge.</summary>
+        public bool FacesUp = true;
         Vector2 cardSize;
         Image castShadow;
         Vector2 restingShadow;
@@ -158,10 +164,10 @@ namespace MTGFabric.UI
 
         /// <summary>Creates and binds a card (for one-off use, e.g. in popups).</summary>
         public static CardWidget Create(Transform parent, CardState card, CardHighlight highlight, float scale,
-            Action<CardState> onHover, Action<CardState> onClick, int stackCount = 1, string combatNote = null)
+            Action<CardState> onHover, Action<CardState> onClick, int stackCount = 1)
         {
             var w = CreateEmpty(parent, card.id, onHover, onClick);
-            w.Bind(card, highlight, scale, stackCount, combatNote);
+            w.Bind(card, highlight, scale, stackCount);
             return w;
         }
 
@@ -187,15 +193,14 @@ namespace MTGFabric.UI
         /// <param name="battlefield">True only for permanents on the battlefield: keyword effects that lift the card
         /// (flying) show there, never in the hand, command zone or popups.</param>
         /// <param name="commanderSeats">The table's multiplayer Commander presentation gate.</param>
-        public void Bind(CardState c, CardHighlight highlight, float scale, int stackCount = 1, string combatNote = null,
+        public void Bind(CardState c, CardHighlight highlight, float scale, int stackCount = 1, CombatMark mark = CombatMark.None,
             bool battlefield = false, bool commanderSeats = false, bool commandDock = false)
         {
             card = c;
             name = "Card " + c.id;
             string key = string.Join("|", c.name, c.setCode, Cards.PreferredPrintings.Version, c.faceDown, c.power, c.toughness, c.damage, c.summoningSick,
                 c.keywords == null ? "" : string.Join(",", c.keywords),
-                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, combatNote, battlefield, commanderSeats, commandDock,
-                highlight == CardHighlight.Selectable || highlight == CardHighlight.Playable ? SelectableIcon : null);
+                c.counters == null ? "" : string.Join(",", c.counters.Select(k => k.Key + k.Value)), highlight, scale, stackCount, mark, FacesUp, battlefield, commanderSeats, commandDock);
             // A copy or effect can change the public face without changing the name or ID.
             if (!TitleLayers(battlefield, c.faceDown, BaseWidth * scale, commanderSeats).inner)
                 key += $"|{c.typeLine}|{c.token}|{c.manaCost}|{string.IsNullOrEmpty(c.text)}";
@@ -205,7 +210,7 @@ namespace MTGFabric.UI
             if (key == boundKey) return;
             boundKey = key;
             Ui.Clear(motion);
-            Build(c, highlight, scale, stackCount, combatNote, battlefield, commanderSeats, commandDock);
+            Build(c, highlight, scale, stackCount, mark, battlefield, commanderSeats, commandDock);
         }
 
         // ------------------------------------------------------------------
@@ -566,7 +571,7 @@ namespace MTGFabric.UI
                 blockTarget.rectTransform.sizeDelta = frame.sizeDelta + Vector2.one * 12;
                 blockTarget.transform.SetSiblingIndex(frame.GetSiblingIndex());
             }
-            blockTarget.color = assigned ? Theme.Gold : Theme.Accent;
+            blockTarget.color = assigned ? EdgeMark.Gold : Theme.Accent;
             blockTarget.enabled = true;
         }
 
@@ -672,7 +677,7 @@ namespace MTGFabric.UI
             rt.sizeDelta = new Vector2(quantityText.GetPreferredValues(label).x + 10 * scale + 6, 18 * scale + 4);
         }
 
-        void Build(CardState card, CardHighlight highlight, float scale, int stackCount, string combatNote,
+        void Build(CardState card, CardHighlight highlight, float scale, int stackCount, CombatMark mark,
             bool battlefield, bool commanderSeats, bool commandDock)
         {
             blockTarget = null;
@@ -684,7 +689,9 @@ namespace MTGFabric.UI
             var shadowHolder = Ui.Rect(motion, "Shadow Layer");
             shadowLayer = shadowHolder;
             turn = Ui.Rect(motion, "Turn");
-            combatMedal = pickMedal = null;
+            pickMedal = null;
+            edgeMark = null;
+            quiet = false;
             Transform cell = turn;
 
             // Depth: a soft shadow under every card (deeper for flyers, which hover above the table).
@@ -701,8 +708,6 @@ namespace MTGFabric.UI
             castShadow = shadow;
             restingShadow = shadow.rectTransform.anchoredPosition;
             restingAlpha = shadow.color.a;
-
-            CombatGlow(cell, combatNote, w, h);
 
             // Highlight: a glow around the card (behind the frame), never a hard border.
             var border = Ui.Panel(cell, "Highlight", HighlightColor(highlight), false);
@@ -832,6 +837,10 @@ namespace MTGFabric.UI
                 frame.color = new Color(0.04f, 0.04f, 0.05f);
             }
 
+            // Tapped or set aside: darker, under the name and numbers so those stay bright.
+            shade = Ui.Panel(frame.transform, "Shade", Color.clear, false);
+            Ui.Stretch(shade.rectTransform);
+
             if (card.token && !card.faceDown) TokenSash(frame.rectTransform, w, h);
 
             // On the battlefield a printed title is a few pixels tall: lay a readable name plate over it.
@@ -843,23 +852,15 @@ namespace MTGFabric.UI
 
             Badges(motion, card, w, h, scale);
 
-            if (combatNote != null)
+            var before = shownMark;
+            shownMark = mark;
+            if (mark != CombatMark.None)
             {
-                // A round medallion standing on the card's top edge: sword (attacking), shield (blocking), both
-                // (blocked). Mostly above the card, so the name under the top edge stays readable.
-                bool attack = combatNote != "BLOCKING";
-                float d = Mathf.Max(22, 30 * scale);
-                var medal = Ui.Panel(motion, "Combat", Tokens.Main(attack ? UiState.Attacking : UiState.Blocking), false);
-                combatMedal = medal.rectTransform;
-                medal.sprite = Theme.Circle;
-                medal.rectTransform.sizeDelta = new Vector2(d, d);
-                medal.rectTransform.anchoredPosition = new Vector2(0, h / 2 + d * 0.4f);
-                var ring = medal.gameObject.AddComponent<Outline>();
-                ring.effectColor = new Color(0, 0, 0, 0.7f);
-                ring.effectDistance = new Vector2(1.5f, -1.5f);
-                var t = Ui.Text(medal.transform, CombatIcon(combatNote), d * 0.5f, Theme.OnGold, TextAlignmentOptions.Center);
-                Ui.Stretch(t.rectTransform);
-                t.textWrappingMode = TextWrappingModes.NoWrap;
+                // Under the badges: the numbers stay on top.
+                edgeMark = Ui.Rect(motion, "Combat").gameObject.AddComponent<EdgeMark>();
+                edgeMark.raycastTarget = false;
+                edgeMark.transform.SetSiblingIndex(turn.GetSiblingIndex() + 1);
+                edgeMark.Show(before, mark);
             }
 
             string badgeText = HighlightBadge(highlight);
@@ -980,29 +981,6 @@ namespace MTGFabric.UI
             label.raycastTarget = false;
         }
 
-        /// <summary>Combat role as light on the table under the card: red-orange attacking, blue blocking.</summary>
-        static void CombatGlow(Transform cell, string note, float w, float h)
-        {
-            if (note == null) return;
-            var color = Tokens.Of(note == "BLOCKING" ? UiState.Blocking : UiState.Attacking).Glow;
-            var g = Ui.Panel(cell, "Combat Glow", color, false);
-            g.sprite = Theme.Soft;
-            g.type = Image.Type.Sliced;
-            g.rectTransform.sizeDelta = new Vector2(w + 34, h + 34);
-            g.gameObject.AddComponent<Pulse>();
-        }
-
-        static string CombatIcon(string note)
-        {
-            switch (note)
-            {
-                case "ATTACKING": return Icons.Game(Icons.Sword);
-                case "BLOCKING": return Icons.Game(Icons.Shield);
-                case "BLOCKED": return Icons.Game(Icons.CrossedSwords);
-                default: return note;
-            }
-        }
-
         public static Color HighlightColor(CardHighlight h)
         {
             switch (h)
@@ -1021,8 +999,6 @@ namespace MTGFabric.UI
             {
                 case CardHighlight.AutoTap: return Icons.Mana(Icons.Tap);
                 case CardHighlight.Chosen: return Icons.Game(Icons.Target);
-                case CardHighlight.Selectable:
-                case CardHighlight.Playable: return SelectableIcon; // e.g. a sword while declaring attackers
                 default: return null;
             }
         }
@@ -1051,9 +1027,6 @@ namespace MTGFabric.UI
             int dash = typeLine.IndexOf(" - ", StringComparison.Ordinal);
             return dash > 0 ? typeLine.Substring(0, dash) : typeLine;
         }
-
-        /// <summary>What clicking a highlighted card means right now (sword = attack, shield = block); null = no medallion.</summary>
-        public static string SelectableIcon;
 
         /// <summary>Forge's label and colour per counter name (from the glossary message).</summary>
         public static Dictionary<string, CounterInfo> CounterStyles = new Dictionary<string, CounterInfo>();
@@ -1188,6 +1161,22 @@ namespace MTGFabric.UI
             return rt;
         }
 
+        const float TappedShade = 0.26f; // darker, but the picture and name still read
+        float MarkHeight => cardSize.y * 0.15f;
+
+        /// <summary>The tip of the card's combat mark where the card stands (its slot, not its flight), in world space.</summary>
+        public Vector3 MarkTip => transform.TransformPoint(((RectTransform)transform).rect.center +
+            new Vector2(0, (FacesUp ? 1 : -1) * ((tapAngle != 0 ? cardSize.x : cardSize.y) / 2 + 5 + MarkHeight)));
+
+        /// <summary>Not a choice for the blocker being held: the card and its mark step back.</summary>
+        public void Quiet(bool on)
+        {
+            if (quiet == on) return;
+            quiet = on;
+            if (edgeMark != null) edgeMark.Quiet(on);
+            FitBadges();
+        }
+
         /// <summary>The badge layer covers the card as it is shown now: upright, or turned sideways when tapped.</summary>
         void FitBadges()
         {
@@ -1196,7 +1185,14 @@ namespace MTGFabric.UI
             badges.sizeDelta = Vector2.Lerp(cardSize, new Vector2(cardSize.y, cardSize.x), a);
             if (GetComponent<HandCard>() != null) return; // the hand moves its card's layers itself
             float shownHeight = Mathf.Lerp(cardSize.y, cardSize.x, a);
-            if (combatMedal != null) combatMedal.anchoredPosition = new Vector2(0, shownHeight / 2 + combatMedal.sizeDelta.y * 0.4f);
+            if (shade != null) shade.color = new Color(0.01f, 0.02f, 0.02f, quiet ? 0.62f : onBoard ? TappedShade * a : 0);
+            if (edgeMark != null)
+            {
+                var m = edgeMark.rectTransform;
+                m.sizeDelta = new Vector2(Mathf.Lerp(cardSize.x, cardSize.y, a) * 0.86f, MarkHeight);
+                m.anchoredPosition = new Vector2(0, (FacesUp ? 1 : -1) * (shownHeight / 2 + 3 + MarkHeight / 2));
+                m.localRotation = Quaternion.Euler(0, 0, FacesUp ? 0 : 180);
+            }
             if (pickMedal != null) pickMedal.anchoredPosition = new Vector2(0, -shownHeight / 2 + 2);
         }
     }

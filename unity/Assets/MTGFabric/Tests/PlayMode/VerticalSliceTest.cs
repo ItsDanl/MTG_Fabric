@@ -713,7 +713,6 @@ namespace MTGFabric.Tests
             var ground = targets.Where(id => id != angel).ToArray();
             var blocker = FindCardWidget("My Board", archer.id);
             var handler = blocker.GetComponent<BattlefieldDrag>();
-            var slot = blocker.transform.position;
             Assert.IsNotNull(handler);
             Assert.IsTrue(Session.State.combat.All(a => a.legalBlockerIds.Contains(archer.id)), "Reach can block the flyer");
             Assert.IsFalse(Session.State.combat.Single(a => a.attackerId == angel).legalBlockerIds.Contains(bears.id));
@@ -724,7 +723,6 @@ namespace MTGFabric.Tests
             yield return WaitUntil(() => Blocks() == 2, 5, "Second block");
             yield return null;
             Assert.AreSame(handler, FindCardWidget("My Board", archer.id).GetComponent<BattlefieldDrag>());
-            Assert.Less(Vector3.Distance(slot, blocker.transform.position), 1f, "Assigning blockers must not move their slots");
             DragCardOnto(archer.id, targets[0]);
             yield return WaitUntil(() => Blocks() == 1, 5, "Dragging to an existing assignment toggles just that pair");
             DragCardOnto(bears.id, ground[0]);
@@ -748,6 +746,96 @@ namespace MTGFabric.Tests
             Assert.AreEqual("Test opponent", Session.GameOver.winner);
             yield return WaitUntil(() => GameObject.Find("Game Over") != null, 8, "Combat result panel");
             Assert.IsNull(Session.FatalError);
+        }
+
+        static CombatMark MarkOf(int cardId)
+        {
+            var mark = FindCardWidget("Table", cardId).GetComponentInChildren<EdgeMark>();
+            return mark == null ? CombatMark.None : (CombatMark)typeof(EdgeMark).GetField("mark", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(mark);
+        }
+
+        /// <summary>Each step of attacking and blocking, by the marks alone (and a picture of each).</summary>
+        [UnityTest, Timeout(200000)]
+        public IEnumerator CombatReadsFromTheMarks()
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS"))) yield return SetGameViewSize(3440, 1440);
+            yield return LoadScenario("01-big-block");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Select creatures to block") == true, 8, "Block prompt");
+            yield return new WaitForSecondsRealtime(4f);
+            int Id(string name) => Session.State.players.SelectMany(p => p.battlefield).First(c => c.name == name).id;
+            int angel = Id("Serra Angel"), lions = Id("Savannah Lions"), knight = Id("White Knight"), bears = Id("Grizzly Bears"), courser = Id("Centaur Courser"), elves = Id("Llanowar Elves");
+            Assert.AreEqual(CombatMark.Attacking, MarkOf(lions));
+            Assert.AreEqual(CombatMark.CanBlock, MarkOf(bears));
+            yield return Screenshot("block-1-choose");
+            ClickCardWidget(bears);
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Screenshot("block-2-held");
+            ClickCardWidget(lions);
+            yield return WaitUntil(() => Session.State.combat.Any(a => a.attackerId == lions && a.blockerIds.Contains(bears)), 5, "First block");
+            yield return new WaitForSecondsRealtime(1f);
+            Assert.AreEqual(CombatMark.Blocked, MarkOf(lions));
+            Assert.AreEqual(CombatMark.Blocking, MarkOf(bears));
+            Assert.AreEqual(CombatMark.Attacking, MarkOf(angel));
+            yield return Screenshot("block-3-one");
+            foreach (int id in new[] { courser, elves })
+            {
+                ClickCardWidget(id);
+                ClickCardWidget(knight);
+                yield return WaitUntil(() => Session.State.combat.Any(a => a.attackerId == knight && a.blockerIds.Contains(id)), 5, "Double block");
+            }
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Screenshot("block-4-three");
+            ClickButton("Cancel");
+            yield return WaitUntil(() => Session.State.combat.All(a => a.blockerIds.Count == 0), 5, "Take back");
+            yield return new WaitForSecondsRealtime(1f);
+            Assert.AreEqual(CombatMark.CanBlock, MarkOf(bears));
+            yield return Screenshot("block-5-taken-back");
+        }
+
+        [UnityTest, Timeout(200000)]
+        public IEnumerator AttackMarks([Values(2, 4)] int seats)
+        {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS"))) yield return SetGameViewSize(3440, 1440);
+            yield return WaitUntil(() => FabricApp.Instance != null && FabricApp.Instance.IsReady, 10, "App startup");
+            string root = MTGFabric.Engine.ForgeServerSettings.FindRoot(Application.dataPath);
+            string rival = Path.Combine(root, "bridge/test-decks/eldrazi-kozilek.txt");
+            var setup = MTGFabric.Engine.GameSetup.Commander(Path.Combine(root, "bridge/test-decks/green-omnath.txt"), Enumerable.Repeat(rival, seats - 1).ToArray());
+            setup.dev = true;
+            setup.board = Path.Combine(root, "content/devtests/" + (seats == 2 ? "10-combat-keywords" : "31-four-player-combat") + ".txt");
+            FabricApp.Instance.StartGame(setup);
+            yield return WaitUntil(() => Me != null && Me.battlefield.Count > 0 && Session.State.turn > 0, StartupTimeout, "Scenario startup");
+            bool Asked() => Session.Prompt?.message.StartsWith("Select creatures to attack") == true;
+            float end = Time.realtimeSinceStartup + 20;
+            PromptMessage passed = null;
+            while (!Asked() && Time.realtimeSinceStartup < end)
+            {
+                if (Session.Prompt != passed && Session.Prompt?.message.StartsWith("Priority:") == true && Session.Buttons.ok.enabled) { passed = Session.Prompt; Session.PressOk(); }
+                yield return null;
+            }
+            Assert.IsTrue(Asked(), "Attack prompt");
+            yield return new WaitForSecondsRealtime(4f);
+            var mine = Me.battlefield.Where(c => c.IsCreature && !c.tapped).Select(c => c.id).ToArray();
+            Assert.IsTrue(mine.All(id => MarkOf(id) == CombatMark.CanAttack), "Everyone can attack");
+            yield return Screenshot("attack" + seats + "-1-choose");
+            for (int i = 0; i < 3; i++)
+            {
+                if (seats == 4)
+                {
+                    Session.ClickPlayer(Session.Opponents.ElementAt(i).id);
+                    yield return new WaitForSecondsRealtime(0.4f);
+                }
+                int id = mine[i];
+                ClickCardWidget(id);
+                yield return WaitUntil(() => Session.State.combat.Any(a => a.attackerId == id), 5, "Attacker " + i);
+            }
+            yield return new WaitForSecondsRealtime(1f);
+            Assert.AreEqual(CombatMark.Attacking, MarkOf(mine[0]));
+            Assert.AreEqual(CombatMark.CanAttack, MarkOf(mine[3]));
+            yield return Screenshot("attack" + seats + "-2-chosen");
+            Session.PressOk();
+            yield return WaitUntil(() => Session.State.phase != "COMBAT_DECLARE_ATTACKERS" || Session.Prompt?.message.StartsWith("Priority:") == true, 10, "Attack declared");
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Screenshot("attack" + seats + "-3-declared");
         }
 
         [UnityTest, Timeout(150000)]
@@ -1311,6 +1399,7 @@ namespace MTGFabric.Tests
             var data = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
             ExecuteEvents.Execute(go, data, ExecuteEvents.pointerEnterHandler);
             ExecuteEvents.Execute(go, data, ExecuteEvents.pointerClickHandler);
+            ExecuteEvents.Execute(go, data, ExecuteEvents.pointerExitHandler);
         }
 
         static IEnumerator WaitUntil(Func<bool> condition, float seconds, string failMessage) =>

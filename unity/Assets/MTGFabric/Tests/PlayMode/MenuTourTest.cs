@@ -206,7 +206,9 @@ namespace MTGFabric.Tests
                 var camera = new GameObject("Review camera").AddComponent<Camera>();
                 camera.enabled = false;
                 camera.clearFlags = CameraClearFlags.SolidColor;
-                var target = RenderTexture.GetTemporary(1440, 810, 24);
+                // A test that asked for a screen size gets it: another size here would lay the table out anew mid-game.
+                bool sized = Screen.width > 1440;
+                var target = RenderTexture.GetTemporary(sized ? Screen.width : 1440, sized ? Screen.height : 810, 24);
                 var saved = RenderTexture.active;
                 var frame = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
                 try
@@ -214,7 +216,8 @@ namespace MTGFabric.Tests
                     camera.targetTexture = target;
                     canvas.worldCamera = camera;
                     canvas.renderMode = RenderMode.ScreenSpaceCamera;
-                    for (int i = 0; i < 3; i++) { camera.Render(); yield return null; } // panels fit themselves to the new size
+                    // Panels fit themselves to the new size, and cards slide to where it puts them.
+                    for (float end = Time.realtimeSinceStartup + 0.8f; Time.realtimeSinceStartup < end;) { camera.Render(); yield return null; }
                     Canvas.ForceUpdateCanvases();
                     camera.Render();
                     RenderTexture.active = target;

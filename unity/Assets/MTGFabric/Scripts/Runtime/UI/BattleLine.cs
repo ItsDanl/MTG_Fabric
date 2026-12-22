@@ -17,12 +17,42 @@ namespace MTGFabric.UI
             public bool Holds;       // a blocker: the others move, not it
         }
 
+        /// <summary>
+        /// Left to right: everyone by where they want to be, but no more bystanders between two blockers than fit
+        /// there. The rest step around the outside, so the blockers can stand where they belong.
+        /// </summary>
+        static int[] Order(IReadOnlyList<Place> row, float left, float right)
+        {
+            var holders = Enumerable.Range(0, row.Count).Where(i => row[i].Holds).OrderBy(i => row[i].Want).ToList();
+            var gaps = new List<int>[holders.Count + 1]; // bystanders before the first blocker, between them, after the last
+            for (int g = 0; g < gaps.Length; g++) gaps[g] = new List<int>();
+            foreach (int i in Enumerable.Range(0, row.Count).Where(i => !row[i].Holds).OrderBy(i => row[i].Want))
+                gaps[holders.Count(h => row[h].Want <= row[i].Want)].Add(i);
+            float Free(int g) =>
+                (g == holders.Count ? right : row[holders[g]].Want - row[holders[g]].Half)
+                - (g == 0 ? left : row[holders[g - 1]].Want + row[holders[g - 1]].Half)
+                - gaps[g].Sum(i => 2 * row[i].Half);
+            int last = holders.Count;
+            for (int g = 1; g < last; g++)
+                while (gaps[g].Count > 0 && Free(g) < 0)
+                {
+                    int first = gaps[g][0], end = gaps[g][gaps[g].Count - 1];
+                    bool toLeft = Free(0) - 2 * row[first].Half >= 0 &&
+                        (Free(last) - 2 * row[end].Half < 0 || row[first].Want - row[holders[0]].Want <= row[holders[last - 1]].Want - row[end].Want);
+                    if (toLeft) { gaps[g].RemoveAt(0); gaps[0].Add(first); }
+                    else { gaps[g].RemoveAt(gaps[g].Count - 1); gaps[last].Insert(0, end); }
+                }
+            var order = new List<int>(gaps[0]);
+            for (int g = 1; g <= last; g++) { order.Add(holders[g - 1]); order.AddRange(gaps[g]); }
+            return order.ToArray();
+        }
+
         /// <summary>The centres, in the order given. Null when the row is too full to line up.</summary>
         public static float[] Solve(IReadOnlyList<Place> row, float left, float right)
         {
             int n = row.Count;
             if (n == 0) return new float[0];
-            var order = Enumerable.Range(0, n).OrderBy(i => row[i].Want).ToArray();
+            var order = Order(row, left, right);
             // Measured from its place in a packed row, each card only has to be no further left than the one before it:
             // the closest such line is the pooled average of whoever collides.
             var offset = new float[n];

@@ -134,17 +134,17 @@ namespace MTGFabric.App
                 session.PressOk();
                 return;
             }
-            if (text.Contains("declare blockers"))
+            if (text.Contains("creatures to block"))
             {
-                // Block the biggest attacker with the first untapped creature once per turn, so blocks get filmed too.
+                // Up to three blocks a turn, one at a time as a player would, so blocks get filmed too.
                 var me = session.Me;
-                if (me != null && !tried.Contains("block" + s.turn) && s.combat.Count > 0)
+                int blocks = s.combat.Sum(a => a.blockerIds.Count);
+                if (me != null && blocks < 3 && tried.Add("block" + s.turn + "-" + blocks))
                 {
-                    var blocker = me.battlefield.FirstOrDefault(c => c.power != null && !c.tapped && sel.selectableCardIds.Contains(c.id));
-                    var attacker = s.combat.FirstOrDefault(a => a.blockerIds.Count == 0);
+                    var attacker = s.combat.FirstOrDefault(a => a.blockerIds.Count == 0 && a.legalBlockerIds?.Count > 0);
+                    var blocker = me.battlefield.FirstOrDefault(c => attacker?.legalBlockerIds.Contains(c.id) == true && !s.combat.Any(a => a.blockerIds.Contains(c.id)));
                     if (blocker != null && attacker != null)
                     {
-                        tried.Add("block" + s.turn);
                         session.ClickCard(attacker.attackerId);
                         session.ClickCard(blocker.id);
                         decidedFor = null;

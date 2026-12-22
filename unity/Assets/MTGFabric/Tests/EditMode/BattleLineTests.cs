@@ -28,5 +28,16 @@ namespace MTGFabric.Tests
             Assert.AreEqual(150, line[1], 0.01f);
             Assert.IsNull(BattleLine.Solve(new[] { At(0), At(1), At(2) }, -100, 100));
         }
+
+        [Test]
+        public void BystandersStepOutFromBetweenBlockers()
+        {
+            // Two blockers 150 apart: one bystander at most fits none (100 wide each), so all go outside.
+            var line = BattleLine.Solve(new[] { At(0, true), At(40), At(80), At(150, true) }, -500, 500);
+            Assert.AreEqual(0f, line[0], 2f);
+            Assert.AreEqual(150f, line[3], 2f);
+            Assert.IsTrue(line[1] < 0 || line[1] > 150);
+            Assert.IsTrue(line[2] < 0 || line[2] > 150);
+        }
     }
 }

@@ -1,0 +1,17 @@
+[metadata]
+Name:Four-player combat
+Description:Attack different players at once. Is it clear who attacks whom?
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p1life=40
+p2life=40
+p3life=40
+p0hand=Giant Growth;Cultivate
+p0battlefield=Forest;Forest;Forest;Forest;Beast Whisperer;Thragtusk;Acidic Slime;Colossal Dreadmaw;Llanowar Elves
+p1battlefield=Mountain;Mountain;Hill Giant;Goblin Piker
+p2battlefield=Plains;Plains;Serra Angel;White Knight
+p3battlefield=Forest;Forest;Wood Elves;Grizzly Bears

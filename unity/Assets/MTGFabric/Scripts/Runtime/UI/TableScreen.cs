@@ -744,12 +744,22 @@ namespace MTGFabric.UI
             phaseShadow = Ui.Glow(strip, new Color(0, 0, 0, 0.55f), 16, new Vector2(0, -4));
             var row = Ui.Rect(strip, "Pips");
             Ui.Stretch(row, 12, 0, 12, 0);
+            pipRow = row.gameObject.AddComponent<CanvasGroup>();
+            stripGroup = strip.gameObject.AddComponent<CanvasGroup>();
+            stepText = Ui.Text(strip, "", 30, Theme.Hex("#FFF3D6"), TextAlignmentOptions.Center, "Step");
+            if (Theme.Display != null) stepText.font = Theme.Display;
+            stepText.textWrappingMode = TextWrappingModes.NoWrap;
+            Ui.Stretch(stepText.rectTransform);
+            // Lines between fighters pass behind the strip, never across its words.
+            threads = Ui.Stretch(Ui.Rect(centre, "Threads"));
+            threads.SetSiblingIndex(strip.GetSiblingIndex());
             Ui.HRow(row, 0, 0, TextAnchor.MiddleCenter);
 
             turnBadge = Ui.Round(Ui.Panel(centre, "Turn owner", Theme.Panel, false));
             var badge = turnBadge.rectTransform;
             badge.anchorMin = badge.anchorMax = new Vector2(0.5f, SeamY);
             badge.pivot = new Vector2(1, 0.5f);
+            badgeGroup = badge.gameObject.AddComponent<CanvasGroup>();
             badge.sizeDelta = new Vector2(TurnWidth, height);
             badge.anchoredPosition = new Vector2(-width / 2 + TurnWidth / 2, 0);
             turnText = Ui.Text(badge, "", 19, Theme.Text, TextAlignmentOptions.Center, "Turn");
@@ -871,7 +881,7 @@ namespace MTGFabric.UI
         sealed class BoardBand
         {
             const float Gap = 2, ButtonWidth = 42;
-            const float BadgeRoom = 0.1f; // combat badges overhang the card's edge
+            const float BadgeRoom = 0.2f; // combat marks stand on the card's edge
             public readonly RectTransform Area, Content;
             readonly RectTransform viewport;
             readonly RectMask2D mask;
@@ -1188,6 +1198,7 @@ namespace MTGFabric.UI
             AnimateYourMove();
             RefreshGameOver();
             CheckBlock();
+            FadeSeam();
             UpdatePlaymat();
             UpdateHistoryGrain();
             UpdateLibrarySleeve();
@@ -1565,6 +1576,35 @@ namespace MTGFabric.UI
             return me != null && (me.hand.Any(c => c.id == id) || (me.commanderIds.Contains(id) && me.command.Any(c => c.id == id)));
         }
 
+        CanvasGroup pipRow, stripGroup;
+        TextMeshProUGUI stepText;
+        RectTransform threads;
+
+        CanvasGroup badgeGroup;
+        bool seamChoosing, seamLines;
+
+        /// <summary>The bar on the seam steps aside while fighters are being joined across it: open stone, clear lines.</summary>
+        void FadeSeam()
+        {
+            bool open = seamChoosing || seamLines;
+            float to = open ? 0 : 1;
+            if (stripGroup.alpha == to) return;
+            stripGroup.alpha = badgeGroup.alpha = Anim.Reduced ? to : Mathf.MoveTowards(stripGroup.alpha, to, Anim.Dt * 8);
+            stripGroup.blocksRaycasts = badgeGroup.blocksRaycasts = !open;
+        }
+
+        /// <summary>While you declare, the seam between the sides says what to do (null: the turn's steps). Once the
+        /// first fighter is chosen it is empty (""): open stone between the marks.</summary>
+        void ShowStep(string text)
+        {
+            bool on = text != null;
+            seamChoosing = text == "";
+            if (on && stepText.text != text) Juice.Punch(stepText.rectTransform, 0.06f);
+            stepText.text = text ?? "";
+            pipRow.alpha = on ? 0 : 1;
+            pipRow.blocksRaycasts = !on;
+        }
+
         string phaseOverride;
         StateMessage phaseOverrideFor;
         int lastTurnCue = -1;
@@ -1808,8 +1848,7 @@ namespace MTGFabric.UI
                 preview.Hide();
             lastPromptMessage = text;
             if (text.StartsWith("Priority:") || text.StartsWith("Waiting for")) text = ""; // status, not an instruction
-            // Declaring attackers / blockers needs no words: the creatures that can attack or block carry a sword or
-            // shield medallion, and the main button says what will happen.
+            // Declaring attackers / blockers: a short line on the seam, between the two sides (ShowStep).
             bool attacking = (p?.message ?? "").StartsWith("Select creatures to attack");
             bool blocking = (p?.message ?? "").StartsWith("Select creatures to block");
             if (attacking || blocking) text = "";
@@ -1819,7 +1858,8 @@ namespace MTGFabric.UI
                 if (held != null && held.blockCapacity > 1)
                     text = "Choose an attacker to block or select an assigned attacker to remove that block";
             }
-            CardWidget.SelectableIcon = attacking ? Icons.Game(Icons.Sword) : blocking ? Icons.Game(Icons.Shield) : null;
+            ShowStep(session.GameOver != null ? null : attacking ? session.State?.combat.Count > 0 ? "" : "Choose attackers"
+                : blocking ? pendingBlocker >= 0 ? "Who does it block?" : MyBlockers().Count > 0 ? "" : "Choose blockers" : null);
 
             // The commander rule's long question ("Apply replacement effect of X to X? If a commander would be put into
             // its owner's graveyard or exile..."): one plain line.
@@ -1930,7 +1970,7 @@ namespace MTGFabric.UI
             }
             if (DeclaringBlocks)
             {
-                Ui.SetLabel(cancelButton, "Clear blocks");
+                Ui.SetLabel(cancelButton, "Take back");
                 cancelButton.interactable = live && (MyBlockers().Count > 0 || pendingBlocker >= 0);
             }
             else
@@ -2321,7 +2361,7 @@ namespace MTGFabric.UI
         {
             if (string.IsNullOrEmpty(forgeLabel)) return "Cancel";
             if (forgeLabel == "Alpha Strike") return Icons.Game(Icons.Sword) + "  All attack";
-            if (forgeLabel == "Call Back") return "Clear attackers"; // Forge: take back every declared attacker
+            if (forgeLabel == "Call Back") return "Take back"; // Forge: take back every declared attacker
             if (string.Equals(forgeLabel.Trim(), "End Turn", System.StringComparison.OrdinalIgnoreCase))
             {
                 bool mine = session.State != null && session.Me != null && session.State.activePlayerId == session.Me.id;
@@ -2330,6 +2370,9 @@ namespace MTGFabric.UI
             return forgeLabel;
         }
 
+        /// <summary>What comes after this click, small under the action.</summary>
+        static string Next(string what) => "\n<size=58%>" + what + "</size>";
+
         /// <summary>Arena-style label for the main button, from what Forge is waiting for; Forge's label otherwise.</summary>
         string ContextLabel(string prompt, string forgeLabel)
         {
@@ -2337,9 +2380,9 @@ namespace MTGFabric.UI
             if (prompt.StartsWith("Priority:")) return s != null && s.stack.Count > 0 ? "Pass priority" : "Pass";
             if (s != null) forgeLabel = StackText.ActionLabel(forgeLabel, s.activePlayerId == session.Me?.id);
             if (prompt.StartsWith("Select creatures to attack"))
-                return s != null && s.combat.Count > 0 ? "Attack with " + s.combat.Count : "No attacks";
+                return s != null && s.combat.Count > 0 ? "Attack with " + s.combat.Count + Next("then their blocks") : "No attacks" + Next("then main phase 2");
             if (prompt.StartsWith("Select creatures to block"))
-                return MyBlockers().Count > 0 ? "Block with " + MyBlockers().Count : "No blocks";
+                return (MyBlockers().Count > 0 ? "Block with " + MyBlockers().Count : "No blocks") + Next("then damage");
             if (forgeLabel == "Auto") return "Pay"; // Forge's auto-payment: it pays (the gold-marked lands)
             return string.IsNullOrEmpty(forgeLabel) ? "OK" : forgeLabel;
         }
@@ -2808,7 +2851,7 @@ namespace MTGFabric.UI
                     view == BoardView.Focus && CommanderSeats, !p.lost, supportAlignment);
                 foreach (var group in groups)
                 {
-                    PlacePile(band.Content, group, scale, mine);
+                    PlacePile(band.Content, group, scale, mine, frontOnTop);
                 }
                 // CardPool.Get has now put every live pile first, ahead of departing slots.
                 band.UpdateVisibility();
@@ -2831,8 +2874,23 @@ namespace MTGFabric.UI
             return !split ? TextAnchor.UpperCenter : lands ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
         }
 
+        CombatMark MarkFor(CardState c, bool mine, CardHighlight lit)
+        {
+            switch (session.CombatNote(c.id))
+            {
+                case "ATTACKING": return CombatMark.Attacking;
+                case "BLOCKED": return CombatMark.Blocked;
+                case "BLOCKING": return CombatMark.Blocking;
+            }
+            if (!mine || !c.IsCreature) return CombatMark.None;
+            if (DeclaringAttacks) return lit != CardHighlight.None ? CombatMark.CanAttack : CombatMark.None;
+            if (!DeclaringBlocks) return CombatMark.None;
+            return session.State.combat.Any(a => a.legalBlockerIds != null ? a.legalBlockerIds.Contains(c.id) : lit != CardHighlight.None)
+                ? CombatMark.CanBlock : CombatMark.None;
+        }
+
         /// <summary>One pile (a card, or identical cards as ×N) on the battlefield.</summary>
-        CardWidget PlacePile(RectTransform row, List<CardState> group, float scale, bool mine)
+        CardWidget PlacePile(RectTransform row, List<CardState> group, float scale, bool mine, bool frontOnTop)
         {
             var w = pool.Get(group[0].id, row);
             HandCard.Detach(w);
@@ -2845,10 +2903,15 @@ namespace MTGFabric.UI
                     BattlefieldDrag.Attach(w, arrows, target => DropOn(id, target), () => BeginCombatDrag(id), EndCombatDrag);
             }
             else BattlefieldDrag.Detach(w);
-            var lit = mine && id == pendingBlocker ? CardHighlight.Chosen : session.HighlightFor(id);
-            w.Bind(group[0], lit, scale * BoardCardInset, group.Count, session.CombatNote(group[0].id),
+            var lit = session.HighlightFor(id);
+            var mark = MarkFor(group[0], mine, lit);
+            // While you declare, the mark is the sign: a glow stays only on the blocker in hand.
+            bool held = mine && id == pendingBlocker;
+            if (mark != CombatMark.None && Declaring) lit = held ? CardHighlight.Playable : CardHighlight.None;
+            w.FacesUp = frontOnTop;
+            w.Bind(group[0], lit, scale * BoardCardInset, group.Count, mark,
                 battlefield: true, commanderSeats: CommanderSeats);
-            w.Lean = Vector2.zero;
+            w.Lean = held ? new Vector2(0, w.CardHeight * 0.12f) : Vector2.zero;
             Anchor(group, w);
             return w;
         }
@@ -6068,8 +6131,7 @@ namespace MTGFabric.UI
         }
 
         static Color TargetArrow => Tokens.Main(UiState.Targeted);
-        static Color AttackArrow => Tokens.Main(UiState.Attacking);
-        static Color BlockArrow => Tokens.Main(UiState.Blocking);
+        static Color AttackArrow => EdgeMark.Ember;
 
         /// <summary>How long until the card at this anchor stops moving (arrows wait for it, so they never point at
         /// where a card is going to be).</summary>
@@ -6083,6 +6145,7 @@ namespace MTGFabric.UI
         void RefreshArrows(StateMessage s)
         {
             arrows.Clear();
+            seamLines = false;
             if (s == null) return;
             Canvas.ForceUpdateCanvases(); // widgets were just rebuilt: lay them out before reading positions
             // Contextual target arrows (GDD D82): the object that resolves next always shows its targets; a lower one
@@ -6112,45 +6175,40 @@ namespace MTGFabric.UI
                 : Mathf.Max(0, bannerEnd - Anim.Now);
             // Once the blows have landed (damage step, end of combat) the arrows have said their piece: clear them.
             bool fought = IsDamageStep(s.phase) || s.phase == "COMBAT_END" || Anim.Now < swingingUntil;
-            // Attackers per attacked player, left to right on screen (for fanning their arrowheads).
-            var atPlayer = new Dictionary<int, List<int>>();
-            foreach (var g in s.combat.Where(c => c.defenderIsPlayer && c.blockerIds.Count == 0).GroupBy(c => c.defenderId))
-                atPlayer[g.Key] = g.Select(c => c.attackerId).OrderBy(id => { var r = VisibleAnchor(id); return r != null ? r.position.x : 0f; }).ToList();
+            var badges = fought ? null : IncomingDamage(s);
+            bool choosingBlocks = DeclaringBlocks;
             foreach (var a in fought ? Enumerable.Empty<CombatEntry>() : s.combat)
             {
                 var attacker = VisibleAnchor(a.attackerId);
+                foreach (int b in a.blockerIds) Pair(b, a.attackerId, afterBanner);
+                // Unblocked attackers' lines have said their piece once blocks are declared.
+                if (a.blockerIds.Count > 0 || s.phase == "COMBAT_DECLARE_BLOCKERS" && !choosingBlocks) continue;
+                if (a.defenderIsPlayer)
+                {
+                    // An attack on you, or on the only other player, needs no line: the marks and your damage badge say
+                    // it. Otherwise a thin line from the mark to the badge on the attacked player's mat.
+                    if (attacker == null || !attacker.TryGetComponent<CardWidget>(out var w) || !badges.TryGetValue(a.defenderId, out var badge)) continue;
+                    seamLines = true;
+                    arrows.Thread(threads, w.MarkTip, badge, EdgeMark.Ember, "atk" + a.attackerId + ">p" + a.defenderId,
+                        Mathf.Max(afterBanner, w.FlightLeft + 0.05f));
+                    continue;
+                }
                 // Stable across Forge snapshot order and bounded even for a large token attack.
                 float bend = (a.attackerId % 2 == 0 ? 1 : -1) * (0.08f + 0.02f * (a.attackerId % 4));
-                if (a.blockerIds.Count == 0)
-                {
-                    var defender = a.defenderIsPlayer ? Get(playerAnchors, a.defenderId) : VisibleAnchor(a.defenderId);
-                    // Arrows at one player fan out across the portrait's width, in the attackers' left-to-right order.
-                    Vector2 shift = Vector2.zero;
-                    if (a.defenderIsPlayer && defender != null && atPlayer.TryGetValue(a.defenderId, out var group) && group.Count > 1)
-                    {
-                        float k = defender.lossyScale.x / Mathf.Max(0.0001f, root.lossyScale.x);
-                        float span = Mathf.Min(200f, Mathf.Max(defender.rect.width * k, 64f * (group.Count - 1)));
-                        int idx = group.IndexOf(a.attackerId);
-                        shift = new Vector2(group.Count > 1 ? -span / 2 + span * idx / (group.Count - 1) : 0, 0);
-                    }
-                    // Once blocks are declared, unblocked attackers' arrows step back (thinner glow, see-through):
-                    // they said their piece and must not bury the portrait and lands for the whole step.
-                    // Cut once blocks are declared (they kept burying the portrait and lands), unless you are the one
-                    // choosing blocks right now.
-                    bool choosingBlocks = (session.Prompt?.message ?? "").StartsWith("Select creatures to block");
-                    if (s.phase == "COMBAT_DECLARE_BLOCKERS" && !choosingBlocks) continue;
-                    // Two players left: a step forward can only mean the other one, and the damage badge is on them.
-                    if (a.defenderIsPlayer && s.players.Count(p => !p.lost) == 2) continue;
-                    var attackColor = AttackArrow;
-                    arrows.Draw(attacker, defender, attackColor, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))),
-                        "atk" + a.attackerId + ">" + (a.defenderIsPlayer ? "p" : "c") + a.defenderId, shift, portrait: a.defenderIsPlayer);
-                }
-                foreach (int b in a.blockerIds) arrows.Draw(VisibleAnchor(b), attacker, BlockArrow, -bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(VisibleAnchor(b)))),
-                    "blk" + b + ">" + a.attackerId);
+                var defender = VisibleAnchor(a.defenderId);
+                arrows.Draw(attacker, defender, AttackArrow, bend, true, Mathf.Max(afterBanner, Mathf.Max(Settle(attacker), Settle(defender))),
+                    "atk" + a.attackerId + ">c" + a.defenderId);
             }
-            // Likewise the "damage coming" badge: once the blows landed it is old news (it stayed up, unchanged,
-            // through the whole damage hold).
-            if (!fought) IncomingDamage(s);
+        }
+
+        /// <summary>Blocker and attacker, joined tip to tip. A card on another page has no mark to join.</summary>
+        void Pair(int blocker, int attacker, float after)
+        {
+            RectTransform b = VisibleAnchor(blocker), a = VisibleAnchor(attacker);
+            if (a == null || b == null || !a.TryGetComponent<CardWidget>(out var aw) || !b.TryGetComponent<CardWidget>(out var bw)) return;
+            seamLines = true;
+            arrows.Thread(threads, bw.MarkTip, aw.MarkTip, EdgeMark.Gold, "blk" + blocker + ">" + attacker,
+                Mathf.Max(after, Mathf.Max(aw.FlightLeft, bw.FlightLeft) + 0.05f));
         }
 
         bool revealArrows;
@@ -6200,8 +6258,12 @@ namespace MTGFabric.UI
         /// (all attackers, before blocks are declared), and how much of it is commander damage. No predictions about
         /// blocked creatures (the user's choice): just what is aimed at players.
         /// </summary>
-        void IncomingDamage(StateMessage s)
+        /// <returns>Where attack lines land, for the players whose badge stands on their mat's near edge (three or more
+        /// players): the badge is drawn between the sides there, so nothing crosses their cards or life.</returns>
+        Dictionary<int, Vector3> IncomingDamage(StateMessage s)
         {
+            var ends = new Dictionary<int, Vector3>();
+            bool many = s.players.Count(p => !p.lost) > 2;
             foreach (var group in s.combat.Where(a => a.defenderIsPlayer && a.blockerIds.Count == 0).GroupBy(a => a.defenderId))
             {
                 int total = 0, commander = 0;
@@ -6216,13 +6278,25 @@ namespace MTGFabric.UI
                 if (total <= 0 || !playerAnchors.TryGetValue(group.Key, out var at) || at == null) continue;
                 // Icons and numbers only: crossed swords = damage coming at this player; a gold crown = commander damage.
                 string text = Icons.Game(Icons.CrossedSwords) + " " + total + (commander > 0 ? "   " + Icons.Game(Icons.Crown, "#6FDCA8") + " " + commander : "");
+                if (many && panels.TryGetValue(group.Key, out var panel))
+                {
+                    var mat = panel.Root.rectTransform;
+                    var pill = arrows.Label(mat, text, DamageFill, Vector2.zero);
+                    float drop = mat.rect.height * mat.lossyScale.y / root.lossyScale.y / 2;
+                    pill.anchoredPosition += new Vector2(-pill.sizeDelta.x / 2, -drop + 4);
+                    ends[group.Key] = pill.TransformPoint(new Vector3(pill.rect.center.x, pill.rect.yMin, 0));
+                    continue;
+                }
                 // Above a portrait at the bottom (yours), below one at the top (theirs): never over the name.
                 float k = at.lossyScale.y / root.lossyScale.y;
                 float half = at.rect.height * k / 2 + 24;
                 bool bottom = at.position.y < root.position.y;
-                arrows.Label(at, text, new Color(0.62f, 0.12f, 0.1f, 0.94f), new Vector2(-at.rect.width * k / 2, bottom ? half : -half - 34)); // clear of the life plate under theirs
+                arrows.Label(at, text, DamageFill, new Vector2(-at.rect.width * k / 2, bottom ? half : -half - 34)); // clear of the life plate under theirs
             }
+            return ends;
         }
+
+        static readonly Color DamageFill = new Color(0.66f, 0.24f, 0.05f, 1f);
 
         int draggingBlocker = -1;
         readonly HashSet<int> blockTargets = new HashSet<int>();
@@ -6252,15 +6326,17 @@ namespace MTGFabric.UI
                 if (widget) widget.BlockTarget(false);
             }
             blockTargets.Clear();
-            if (!DeclaringBlocks || session.State == null) { pendingBlocker = draggingBlocker = -1; return; }
+            if (!DeclaringBlocks || session.State == null) pendingBlocker = draggingBlocker = -1;
             int held = draggingBlocker >= 0 ? draggingBlocker : pendingBlocker;
-            if (held < 0) return;
-            foreach (var entry in session.State.combat)
+            // With a blocker in hand, what it may block is ringed and every other attacker steps back.
+            foreach (var entry in session.State?.combat ?? new List<CombatEntry>())
             {
-                bool assigned = entry.blockerIds.Contains(held);
-                if (!assigned && entry.legalBlockerIds?.Contains(held) != true) continue;
                 var widget = pool.Find(entry.attackerId);
                 if (!widget) continue;
+                bool assigned = entry.blockerIds.Contains(held);
+                bool may = held >= 0 && (assigned || entry.legalBlockerIds?.Contains(held) == true);
+                widget.Quiet(held >= 0 && !may);
+                if (!may) continue;
                 blockTargets.Add(entry.attackerId);
                 widget.BlockTarget(true, assigned);
             }
@@ -7174,6 +7250,8 @@ namespace MTGFabric.UI
             }
         }
 
+        bool DeclaringAttacks => (session.Prompt?.message ?? "").StartsWith("Select creatures to attack");
+        bool Declaring => DeclaringAttacks || DeclaringBlocks;
         bool DeclaringBlocks => (session.Prompt?.message ?? "").StartsWith("Select creatures to block");
 
         /// <summary>My creatures that are blocking right now (while I declare blocks).</summary>
@@ -7181,7 +7259,7 @@ namespace MTGFabric.UI
             session.State?.combat == null ? new List<int>() :
             session.State.combat.SelectMany(e => e.blockerIds).Where(id => MyZoneOf(id) == "battlefield").Distinct().ToList();
 
-        /// <summary>"Clear blocks": every block I declared is taken back (Forge has no button for it).</summary>
+        /// <summary>"Take back": every block I declared is taken back (Forge has no button for it).</summary>
         void ClearBlocks()
         {
             blockCheck = null;
