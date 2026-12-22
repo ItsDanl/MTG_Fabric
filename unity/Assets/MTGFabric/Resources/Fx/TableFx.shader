@@ -22,6 +22,7 @@ Shader "MTGFabric/UI/TableFx"
             struct Input { float4 vertex : POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; };
             struct Output { float4 position : SV_POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; };
             float _Shape;
+            float _FxNow; // seconds, set by FxQuad.Clock
             sampler2D _MainTex;
 
             Output vert(Input v) {
@@ -250,6 +251,50 @@ Shader "MTGFabric/UI/TableFx"
                 return c + float4(tint * float3(1, 0.72, 0.40) * halo, halo * 0.9) * (1 - c.a);
             }
 
+            // The same quad, for an attack on a player far off: a hair of ember light with sparks running along it.
+            // Many of these end at one badge, so each stays thin.
+            float4 trail(float2 uv, float t, float len, float3 tint, float seed) {
+                float x = uv.x * len, y = (uv.y - 0.5) * 46;
+                float ends = smoothstep(0, 24, x) * smoothstep(0, 10, len - x);
+                y -= (noise(float2(x * 0.02 - t * 0.7, seed)) - 0.5) * 5 * ends;
+                float hair = exp(-pow(y / 1.0, 2)) * (0.55 + 0.35 * noise(float2(x * 0.08 - t * 3, seed + 3)));
+                float lane = x / 95 - t * 1.5 + seed, bead = frac(lane), id = floor(lane);
+                float ahead = (1 - bead) * 95;                                        // behind the spark's head
+                float spark = exp(-pow(y / lerp(2.6, 0.7, saturate(ahead / 40)), 2)) * exp(-ahead / 15) * step(0.35, hash(float2(id, seed)));
+                float h = (hair * 0.75 + spark * 1.7 + exp(-abs(y) * 0.35) * 0.10) * ends * smoothstep(1, 0.7, abs(uv.y * 2 - 1));
+                return light(tint, h, hair * 0.8 * ends);
+            }
+
+            // 12: what a blow leaves on a player: the plate cracks from the point of contact, white-hot, and cools.
+            float4 crack(float2 p, float t, float seed, float3 tint) {
+                float r = length(p), a = atan2(p.y, p.x) / 6.28318;
+                float2 q = float2(a * 11, log(max(r, 0.02)) * 2.3 + 9);               // cells grow with the distance: a web
+                q += (float2(noise(p * 6 + seed), noise(p * 6 + seed + 7)) - 0.5) * 0.55 * smoothstep(0.02, 0.3, r);
+                float2 cell = floor(q);
+                float f1 = 9, f2 = 9;
+                for (int y = -1; y <= 1; y++)
+                    for (int x = -1; x <= 1; x++) {
+                        float2 c = cell + float2(x, y);
+                        float2 key = float2(c.x - 11 * floor(c.x / 11), c.y) + floor(seed * 13);
+                        float d = length(c + 0.15 + 0.7 * float2(hash(key), hash(key + 31)) - q);
+                        if (d < f1) { f2 = f1; f1 = d; } else f2 = min(f2, d);
+                    }
+                float reach = lerp(0.62, 0.95, noise(float2(cos(a * 6.28318), sin(a * 6.28318)) * 2.1 + seed)); // uneven edge
+                float front = ease(t / 0.10) * reach;
+                float shown = smoothstep(front, front - 0.12, r);
+                float width = lerp(0.12, 0.018, saturate(r / reach));
+                float line_ = smoothstep(width, width * 0.35, f2 - f1) * shown;
+                // Further out only some of the cracks go on.
+                float some = lerp(1, smoothstep(0.42, 0.60, noise(p * 5.2 + seed * 3)), smoothstep(0.18, 0.55, r));
+                line_ *= some;
+                float around = smoothstep(width * 5, 0, f2 - f1) * shown * some;
+                float heat = exp(-t * 3.4) * (1.25 - 0.7 * r) + exp(-pow((r - front) * 9, 2)) * (1 - smoothstep(0.1, 0.3, t));
+                float gone = 1 - smoothstep(0.55, 1, t + r * 0.25);
+                float4 dark = float4(0.02, 0.015, 0.01, 1) * line_ * 0.85 * gone;
+                float4 hot = light(lerp(tint * float3(1, 0.45, 0.25), tint, saturate(heat)), (line_ * 1.5 + around * 0.30) * heat, 0) * gone;
+                return dark * (1 - hot.a) + hot;
+            }
+
             float4 frag(Output i) : SV_Target {
                 float2 p = i.uv.xy * 2 - 1;
                 float t = saturate(i.uv.z), seed = i.uv.w;
@@ -266,7 +311,9 @@ Shader "MTGFabric/UI/TableFx"
                 else if (_Shape < 8.5) c = rift(p, t, seed, tint);
                 else if (_Shape < 9.5) c = pillar(p, t, seed, tint);
                 else if (_Shape < 10.5) c = burn(i.uv.xy, t, seed, tint);
-                else c = stream(i.uv.xy, i.uv.z, i.uv.w, tint);
+                else if (_Shape > 11.5) c = crack(i.uv.xy * 2 - 1, t, seed, tint);
+                else if (i.uv.w > 0) c = stream(i.uv.xy, _FxNow, i.uv.w, tint);
+                else c = trail(i.uv.xy, _FxNow, -i.uv.w, tint, i.uv.z);
                 return c * i.color.a;
             }
             ENDCG

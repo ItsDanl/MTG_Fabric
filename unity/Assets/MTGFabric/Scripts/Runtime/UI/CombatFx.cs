@@ -63,6 +63,34 @@ namespace MTGFabric.UI
             bits.Emit(Bits.Kind.Ember, tip, tip - root, 12, size * 0.8f, 100, 0.7f, size * 0.05f, Gold, 0.12f);
         }
 
+        /// <summary>A blow reaches a player: their plate cracks white-hot and cools. Harder blows crack wider and throw more.</summary>
+        public static void Struck(Vector3 at, Vector3 centre, Vector3 from, float size, int power)
+        {
+            var bits = Bits.On(Layer);
+            if (bits == null) return;
+            float might = Mathf.Clamp01(power / 8f), wide = size * Mathf.Lerp(0.8f, 1.5f, might);
+            Vector3 along = (centre - from).normalized, across = Across(along), hit = Vector3.Lerp(at, centre, 0.55f);
+            bits.Emit(Bits.Kind.Light, hit, along, 1, 0, 0, 0.42f, wide * 1.9f, new Color(1f, 0.46f, 0.18f) * 0.8f);
+            FxQuad.Play(Layer, FxShape.Crack, hit, Vector2.one * wide * 1.9f, Fire, 1.1f, 0, 0, 34);
+            FxQuad.Play(Layer, FxShape.Flare, hit, Vector2.one * wide * 2.4f, new Color(1f, 0.82f, 0.55f), 0.15f, 0, 0, 37);
+            // Thrown back at the attacker, and round the sides.
+            int many = Mathf.RoundToInt(Mathf.Lerp(10, 34, might));
+            bits.Emit(Bits.Kind.Spark, hit, -along, many, wide * 8f, 80, 0.4f, size * 0.045f, Gold);
+            bits.Emit(Bits.Kind.Ember, hit, -along, many, wide * 2.2f, 110, 1f, size * 0.055f, Fire);
+            bits.Emit(Bits.Kind.Chip, hit, -along, many / 3, wide * 4f, 90, 0.75f, size * 0.045f, Glass);
+            foreach (int side in new[] { -1, 1 })
+                bits.Emit(Bits.Kind.Dust, hit, across * side, 3, wide * 2.6f, 40, 0.6f, size * 0.16f, Stone * 0.8f);
+        }
+
+        /// <summary>Embers stream off the blades on their way to a player.</summary>
+        public static void Rushing(Vector3 tip, Vector3 along, float size)
+        {
+            var bits = Bits.On(Layer);
+            if (bits == null) return;
+            bits.Emit(Bits.Kind.Ember, tip, -along, 3, size * 1.6f, 34, 0.55f, size * 0.05f, Fire);
+            bits.Emit(Bits.Kind.Spark, tip, -along, 1, size * 5f, 22, 0.2f, size * 0.035f, Gold);
+        }
+
         /// <summary>The mark of a creature that died flies apart (<see cref="EdgeMark.Shatter"/> moves the pieces): grit, dust and the gold from its cracks.</summary>
         public static void Broken(Vector3 root, Vector3 tip, float size, bool shield)
         {

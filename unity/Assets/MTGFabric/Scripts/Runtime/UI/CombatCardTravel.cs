@@ -177,7 +177,7 @@ namespace MTGFabric.UI
             fx.layer=layer; fx.source=frame; fx.target=target; fx.body=body;
             fx.sourceClip=sc; fx.targetClip=tc; fx.ink=group;
             fx.home=Ui.GetOrAdd<CanvasGroup>(frame.gameObject);
-            fx.trail=FxRibbon.Create(layer,new Color(1f,.52f,.22f),70f);
+            fx.trail=FxRibbon.Create(layer,new Color(1f,.52f,.22f),34f);
             if (fx.trail) fx.trail.transform.SetSiblingIndex(body.GetSiblingIndex());
             fx.mayDraw=valid; fx.impact=impact; fx.portrait=portrait; fx.start=Anim.Now+delay;
             float h=Mathf.Clamp(frame.rect.height * frame.lossyScale.y / Mathf.Max(.0001f,layer.lossyScale.y) *1f,24,260); // the card itself, at its own size
@@ -209,15 +209,19 @@ namespace MTGFabric.UI
             end=target.TransformPoint(target.rect.center+edge);
             way=(end-home).normalized;
             // Into the blocker's shield, not onto the blocker: the points go halfway through it.
+            if (portrait && carried) end-=way*(.5f*body.sizeDelta.y+.6f*carried.rectTransform.rect.height)*layer.lossyScale.y*.78f; // the points reach the portrait, the card doesn't cover it
             if (!portrait && carried) end-=way*(Reach()+1.25f*carried.rectTransform.rect.height*layer.lossyScale.y);
             return true;
         }
         // From the card's middle to its edge in the direction of the blow (it flies the way it lies).
         float Reach()
         {
-            Vector2 d=Quaternion.Inverse(source.rotation)*way, half=body.sizeDelta*.5f;
+            Vector2 d=Quaternion.Inverse(body.rotation)*way, half=body.sizeDelta*.5f;
             return Mathf.Min(half.x/Mathf.Max(.001f,Mathf.Abs(d.x)),half.y/Mathf.Max(.001f,Mathf.Abs(d.y)))*layer.lossyScale.y;
         }
+        // Blocked, it slams in sideways as it lies. On its way to a player it turns head first, like a thrown spear.
+        Quaternion Facing(float turned) => !portrait || !carried ? source.rotation
+            : Quaternion.Slerp(source.rotation,Quaternion.LookRotation(Vector3.forward,way),turned);
         void Point()
         {
             if (!carried) return;
@@ -229,12 +233,12 @@ namespace MTGFabric.UI
             struck=true;
             if (trail) { trail.Release(); trail=null; }
             if (carried) carried.Struck();
-            impact?.Invoke(carried && !portrait ? end+way*(Reach()+.72f*carried.rectTransform.rect.height*layer.lossyScale.y) : end);
+            impact?.Invoke(!carried ? end : portrait ? target.TransformPoint(target.rect.center) : end+way*(Reach()+.72f*carried.rectTransform.rect.height*layer.lossyScale.y));
         }
         void DrawAtContact(Vector3 end)
         {
             body.position=end;
-            body.rotation=carried ? source.rotation : Quaternion.Slerp(source.rotation,layer.rotation,.72f);
+            body.rotation=carried ? Facing(1) : Quaternion.Slerp(source.rotation,layer.rotation,.72f);
             Point();
             ink.alpha=1;
         }
@@ -267,8 +271,9 @@ namespace MTGFabric.UI
             if (carried && !portrait) body.position-=way*(back*4.2f*body.sizeDelta.y*layer.lossyScale.y);
             body.localScale=Vector3.one*(1+.16f*Anim.Bump(reach)-(portrait ? .22f*reach : 0));
             if (!struck && trail) trail.Set(home,Vector3.Lerp(home,end,.5f),end,reach-.55f,reach);
+            if (!struck && portrait && carried && reach>.05f) CombatFx.Rushing(carried.transform.position,way,body.sizeDelta.y*.6f);
             if (this.home) this.home.alpha=1-.75f*Mathf.Clamp01(p*6);
-            body.rotation=carried ? source.rotation : Quaternion.Slerp(source.rotation,layer.rotation,.72f*p);
+            body.rotation=carried ? Facing(struck ? p : Mathf.Clamp01(age/(CardWidget.StrikeHit*.6f))) : Quaternion.Slerp(source.rotation,layer.rotation,.72f*p);
             Point();
             if (mark) mark.There(1-Mathf.Clamp01(Mathf.Max(p*6,back*40)));
             ink.alpha=Mathf.Clamp01(Mathf.Max(p*6,back*40));

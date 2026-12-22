@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>The effect shapes in Resources/Fx/TableFx.shader (same order).</summary>
-    public enum FxShape { Shock, Slash, Ribbon, Flare, Ash, Aura, Rise, Orb, Rift, Pillar, Burn, Stream }
+    public enum FxShape { Shock, Slash, Ribbon, Flare, Ash, Aura, Rise, Orb, Rift, Pillar, Burn, Stream, Crack }
 
     /// <summary>
     /// One effect, one quad, one shader: the picture is worked out per pixel, so it keeps fine detail at any size.
@@ -27,6 +27,18 @@ namespace MTGFabric.UI
             material = new Material(shader) { name = "Fx " + shape, hideFlags = HideFlags.DontSave };
             material.SetFloat("_Shape", (float)shape);
             return material;
+        }
+
+        static readonly int now = Shader.PropertyToID("_FxNow");
+        static int clocked = -1;
+
+        /// <summary>The time for effects that never end (seams, streams). The shader reads it, so nothing on the table is
+        /// rebuilt just because they move. Call from the Update of whatever draws one.</summary>
+        internal static void Clock()
+        {
+            if (clocked == Time.frameCount) return;
+            clocked = Time.frameCount;
+            Shader.SetGlobalFloat(now, Anim.Now % 600);
         }
 
         public static float Seed() => (float)random.NextDouble() * 7;

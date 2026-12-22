@@ -74,15 +74,16 @@ namespace MTGFabric.UI
             Ui.Clear(labels);
         }
 
-        /// <summary>A thin plain line between two points: these two are fighting. No head, no glow: the marks at its ends say the rest.</summary>
-        public void Thread(RectTransform under, Vector3 a, Vector3 b, Color color, string id, float delay)
+        /// <summary>Between two points: twisted gold (<paramref name="braid"/>, two creatures joined in a fight) or a thin trail of embers (an attack on its way).</summary>
+        public void Thread(RectTransform under, Vector3 a, Vector3 b, Color color, string id, float delay, bool braid = false)
         {
             drawn.Add(id);
             if (!born.TryGetValue(id, out float t)) { born[id] = t = Anim.Now + delay; lastDrawn[id] = Anim.Now; }
             ribbons.TryGetValue(id, out var old);
             Vector2 p = under.InverseTransformPoint(a), q = under.InverseTransformPoint(b);
-            var line = Ribbon(old.line, under, p, q, color, 46, 46, 0, true);
+            var line = Ribbon(old.line, under, p, q, color, 46, 46, 0, false);
             line.Plain = true;
+            line.Braid = braid;
             line.material = FxQuad.MaterialFor(FxShape.Stream);
             line.Born = t;
             ribbons[id] = (line, line);
@@ -239,7 +240,7 @@ namespace MTGFabric.UI
         internal enum TracerPass { Off, Halo, Core }
         internal TracerPass Tracer;
         internal bool Dashed;
-        internal bool Plain;
+        internal bool Plain, Braid;
         Vector2 from, to;
         float startWidth, endWidth, phase;
         /// <summary>How far the curve bows, as a share of its length (sign = side).</summary>
@@ -255,6 +256,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (Born >= 0 && Anim.Now - Born < Grow + 0.05f) { SetVerticesDirty(); }
+            if (Plain) FxQuad.Clock();
             if (!Flow) return;
             phase += Anim.Dt * 1.4f;
             SetVerticesDirty();
@@ -262,6 +264,7 @@ namespace MTGFabric.UI
 
         public void Set(Vector2 a, Vector2 b, float w0, float w1)
         {
+            if (Plain && from == a && to == b) return;
             from = a; to = b; startWidth = w0; endWidth = w1;
             SetVerticesDirty();
         }
@@ -276,11 +279,12 @@ namespace MTGFabric.UI
                 // A stream of metal between the two points (FxShape.Stream), a little into both.
                 Vector2 way = (to - from).normalized, over = way * 8, side = Perp(way) * startWidth / 2;
                 Vector2 a = from - over, b = Vector2.Lerp(from, to, grown) + over;
-                float length = (b - a).magnitude;
-                FxQuad.Vertex(vh, a - side, color, new Vector4(0, 0, phase, length));
-                FxQuad.Vertex(vh, a + side, color, new Vector4(0, 1, phase, length));
-                FxQuad.Vertex(vh, b + side, color, new Vector4(1, 1, phase, length));
-                FxQuad.Vertex(vh, b - side, color, new Vector4(1, 0, phase, length));
+                float length = (b - a).magnitude, seed = Braid ? 0 : from.x * 0.137f % 7;
+                if (!Braid) length = -length;
+                FxQuad.Vertex(vh, a - side, color, new Vector4(0, 0, seed, length));
+                FxQuad.Vertex(vh, a + side, color, new Vector4(0, 1, seed, length));
+                FxQuad.Vertex(vh, b + side, color, new Vector4(1, 1, seed, length));
+                FxQuad.Vertex(vh, b - side, color, new Vector4(1, 0, seed, length));
                 vh.AddTriangle(0, 1, 2);
                 vh.AddTriangle(0, 2, 3);
                 return;

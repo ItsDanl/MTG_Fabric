@@ -17,7 +17,7 @@ namespace MTGFabric.UI
         public static readonly Color Gold = new Color(1f, 0.80f, 0.38f), Ember = new Color(1f, 0.50f, 0.13f);
         /// <summary>The art's height for its width.</summary>
         public const float Aspect = 448f / 1024;
-        const float Wind = 0.10f, Out = 0.15f, Waits = 0.52f;
+        const float Wind = 0.10f, Out = 0.15f, Waits = 0.52f, Settles = 1.2f;
 
         static readonly Material[] materials = new Material[2];
         CombatMark mark;
@@ -115,7 +115,7 @@ namespace MTGFabric.UI
                             Vector2 along = new Vector2(Mathf.Cos(axis), Mathf.Sin(axis)), across = Vector2.Perpendicular(along);
                             p = along * Vector2.Dot(p, along) + across * (Vector2.Dot(p, across) * flip);
                             p = new Vector2(p.x * Mathf.Cos(turn) - p.y * Mathf.Sin(turn), p.x * Mathf.Sin(turn) + p.y * Mathf.Cos(turn));
-                            FxQuad.Vertex(mesh, r.min + Vector2.Scale(middle, r.size) + p + move, tint, new Vector4(uv.x, uv.y, Anim.Now % 600, side * 2));
+                            FxQuad.Vertex(mesh, r.min + Vector2.Scale(middle, r.size) + p + move, tint, new Vector4(uv.x, uv.y, 0, side * 2));
                         }
                         mesh.AddTriangle(n, n + 1, n + 2);
                     }
@@ -154,6 +154,7 @@ namespace MTGFabric.UI
 
         void Update()
         {
+            FxQuad.Clock();
             if (broken >= 0)
             {
                 broken += Anim.Dt;
@@ -185,7 +186,7 @@ namespace MTGFabric.UI
                 if (Paired(mark)) CombatFx.Joined(root, tip, r.width);
             }
             if (mark == CombatMark.None && rise <= 0.01f) { Destroy(gameObject); return; }
-            SetVerticesDirty(); // the seams flow
+            if (age < Settles || Anim.Now - struck < Settles) SetVerticesDirty(); // at rest only the shader moves (FxQuad.Clock)
         }
 
         /// <summary>Where it points, in world space.</summary>
@@ -208,7 +209,7 @@ namespace MTGFabric.UI
             for (int i = 0; i < 4; i++)
             {
                 float u = i < 2 ? -Side : 1 + Side, v = i == 0 || i == 3 ? -Foot : 1 + Top;
-                FxQuad.Vertex(mesh, new Vector2(r.xMin + u * r.width, r.yMin + v * r.height - sink), tint, new Vector4(u, v, Anim.Now % 600, side));
+                FxQuad.Vertex(mesh, new Vector2(r.xMin + u * r.width, r.yMin + v * r.height - sink), tint, new Vector4(u, v, 0, side));
             }
             mesh.AddTriangle(0, 1, 2);
             mesh.AddTriangle(0, 2, 3);
