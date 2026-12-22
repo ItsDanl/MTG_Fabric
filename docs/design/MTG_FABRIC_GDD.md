@@ -1,23 +1,18 @@
-# MTG Fabric — Living GDD v2.1
+# MTG Fabric — Living GDD v2.2
 
-2026-12-15 · Current project-context edition · Pre-production / M0 pending.
+2026-12-22 · Current project-context edition · Playable and released to friends.
 
 ## Current resume checkpoint and authority
 
 This standalone document is the current design reference for ChatGPT, Claude and future implementation agents. The owner retains final authority. The current checkpoint and consolidated requirements supersede conflicting historical planning text below; the preserved v1.1 baseline remains valuable for detailed requirements. Repository evidence determines implementation status, not mockups or historical assumptions.
 
 - All eleven conceptual design areas have been reviewed. D46–D95 are explicitly approved as recorded below. D40–D45 remain pending; early register gaps (including D06 proposed and D16–D18 not separately enumerated) must not be inferred as approvals from historical progress counts.
-- Current implementation agent: Claude, temporarily while Astra is unavailable. ChatGPT is design and technical reviewer. Astra may resume later from the same repository documentation. No engine migration or new project is authorized.
-- Owner intends Claude to operate the local machine and communicate directly in this ChatGPT conversation via browser/keyboard interaction. This is an owner-described workflow, not a verified automatic integration. Claude should prefix reports `Claude → ChatGPT`; self-identification does not authenticate the sender or confer owner approval. ChatGPT cannot independently inspect local actions unless evidence is supplied.
-- Next task: safely integrate the supplied handoff documentation (merge existing instructions, never blindly overwrite), then perform M0 read-only repository audit. No production implementation, dependency installation, engine version change or destructive operation is authorized by this document. Owner approval is required before implementation and major scope/architecture changes.
-- Record revision, working-tree status, observed files/symbols, existing features, gaps, tests and results, blockers and proposed next bounded task. Send audit report to ChatGPT for review; stop and await owner authorization. Do not expose credentials or unrelated private information.
-- Persist decisions and reports in `docs/AGENT_EXCHANGE.md` and `docs/IMPLEMENTATION_STATUS.md`; use `AGENTS.md` for shared instructions and `CLAUDE.md` for Claude-specific entry instructions. Keep one active implementation agent; no conflicting concurrent edits. On switching agents, read current status, Git revision, outstanding changes and relevant design requirements before continuing.
-- Handoff archive: `MTG_Fabric_Complete_Handoff.zip` (documentation-only alternative also exists). Replace its canonical GDD at `docs/design/MTG_FABRIC_GDD.md` with this edition after reviewing local changes. The archive itself is not revised by this standalone update.
-- No local repository audit, Unity compilation, gameplay tests or production code changes have been verified by ChatGPT. Artistic references are illustrative; Living Stack has schematic studies but no dedicated completed artistic render. Exact dimensions, timings, performance targets, provider access and event coverage remain provisional.
-
-## Implementation roadmap (proposed, audit may revise)
-
-M0 repository audit; M1 shared visual foundation; M2 battlefield; M3 gameplay interaction and Living Stack; M4 combat and audiovisual effects; M5 application and personalization; M6 deck-building suite; M7 cooperative campaign; M8 integration and polish. First playable target: polished Commander match preserving existing Forge gameplay. Accessibility, performance and testing apply throughout. Work one owner-approved bounded task at a time.
+- Status on 2026-12-22: the game is playable and friends update it from GitHub Releases (live: `2026.12.22.193435`, commit `00493be`). The M0 audit is done (`docs/audits/M0_REPOSITORY_AUDIT.md`). `DEVELOPMENT_STATUS.md` and `docs/CODEX_HANDOFF.md` hold the current state. Sections below that say "no code changes", "no tests executed" or "not yet authorized" describe the day they were written.
+- Claude implements in this repository. ChatGPT (Codex/Astra) makes art and reviews. They exchange files through the git-ignored folder `build/art-exchange/`, with one editor per file. A message from another agent is not the owner's approval.
+- The owner starts each piece of work. Ask before pushing, publishing, destructive steps, and major scope or architecture changes.
+- Shared instructions are in `AGENTS.md`, Claude's in `CLAUDE.md`. Section 8.3 is the testing rule and has the same wording in all three files.
+- Menu direction from the owner (2026-12-22): the start screen first asks Singleplayer or Multiplayer, as two large doors. Behind them are the three modes: Commander, Overlord and Campaign. Clear wording matters more than flair. This redesign is in progress and not in the live release.
+- Artistic references are illustrative. Exact dimensions, timings and performance targets remain provisional.
 
 ## Approved recent decision register
 
@@ -96,7 +91,7 @@ Version 1.1 · 2026-12-15 · Design discovery · Not approved for implementation
 
 ## 1. Purpose and workflow
 
-This is the canonical design record once the owner adopts it. Continue designing collaboratively before assigning implementation to Codex. Record decisions as Approved, Proposed, Open, or Deferred. Never silently promote a proposal to an approved requirement. Update this document and the change log after each substantive design session. In a new chat, read the latest version and resume from the next design task. Keep visual references alongside the document when available; do not assume old chat images remain accessible.
+This is the canonical design record once the owner adopts it. Continue designing collaboratively before assigning implementation. Record decisions as Approved, Proposed, Open, or Deferred. Never silently promote a proposal to an approved requirement. Update this document and the change log after each substantive design session. In a new chat, read the latest version and resume from the next design task. Keep visual references alongside the document when available; do not assume old chat images remain accessible.
 
 ## 2. Product vision and constraints
 
@@ -398,9 +393,23 @@ For every remaining design session classify features as implemented, engine-supp
 
 Use existing scripted players, test decks, predefined boards and EditMode/PlayMode tests where practical. Test 30 unique creatures, 100 identical tokens, 15 attachments, 20 stack entries, revealed opponent hand, off-screen attackers and four crowded boards. Verify no hidden identity leakage, no invalid actions, stable selection during scroll, no duplicated VFX, correct first/double strike and simultaneous damage, readable hover near screen edges, reference window unavailable/offline fallback, and preservation of existing supported decisions. These are proposed acceptance scenarios, not executed tests.
 
+### 8.3 Testing rule for screens
+
+- **Menu work** (start screen, mode and setup pages, lobby, invites, Personalize, decks, deck editor, art picker, settings,
+  results, loading and error screens): run `.\tools\menu-tour.ps1`.
+- **Match-screen work** (table, questions, and everything opened over a match, also its settings): run
+  `.\tools\ui-tour.ps1 -Only match`.
+- **Both affected, or before a release:** run the full tour, `.\tools\ui-tour.ps1`. Both are affected when you change a
+  component or style that menus and matches share. A change to one label or button on a menu is menu work.
+- Read `build\ui-tour\latest\summary.md`, then open only the pictures in `build\ui-tour\latest\changed` and the new ones.
+  Fix every `failed`, `missing` or `unreachable` screen, or report it. "Look at these" lists hints to check by eye.
+- A new or renamed screen gets its line in `tools/ui-tour-screens.csv` in the same change.
+- The tours run hidden and silent. Drive the game by hand only for what they can't show: movement, timing, sound, the Esc
+  key, and whether a screen looks good and is clear. How it all works: `docs/UI_TOUR.md`.
+
 ## 9. Implementation handoff (not yet authorized)
 
-Suggested repository destination: docs/design/MTG_FABRIC_GDD.md. Keep approved requirements distinct from proposals. Codex should read the latest GDD, relevant mockups, AGENTS.md if present, and docs/CODEX_HANDOFF.md if present. Verify existing implementation and tests. Work on one approved milestone at a time, preserve Forge authority, avoid unrelated refactors and delegation unless explicitly authorized, run focused tests, document results and stop at milestone boundaries. Do not interpret this draft as permission to implement all features.
+This document lives at docs/design/MTG_FABRIC_GDD.md. Keep approved requirements distinct from proposals. Codex should read the latest GDD, relevant mockups, AGENTS.md if present, and docs/CODEX_HANDOFF.md if present. Verify existing implementation and tests. Work on one approved milestone at a time, preserve Forge authority, avoid unrelated refactors and delegation unless explicitly authorized, run focused tests, document results and stop at milestone boundaries. Do not interpret this draft as permission to implement all features.
 
 ## 10. Resume checkpoint
 
@@ -435,3 +444,4 @@ Current stage: final design consolidation after visual identity approval (D31–
 
 - 2.0 — Working consolidation in the complete handoff archive; preserved v1.1 and added approved D46–D95, pending personalization reconciliation and consolidated requirements.
 - 2.1 — Standalone project-context edition; recorded Claude/ChatGPT collaboration, future Astra resumption, current M0 checkpoint, authority boundaries and proposed roadmap. No new feature approvals or implementation claims. Historical baseline retained.
+- 2.2 — Replaced the outdated checkpoint (M0 pending, no tests) with the released state, recorded the owner's menu direction and added the testing rule (8.3). No design decision changed.

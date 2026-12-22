@@ -464,6 +464,7 @@ namespace MTGFabric.UI
     }
 
     /// <summary>One leaf of a double door, turning on its hinge away from you. Its picture is cut from the closed door.</summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     public sealed class DoorLeaf : MaskableGraphic
     {
         const int Strips = 12; // narrow upright strips, so that the picture bends to the perspective

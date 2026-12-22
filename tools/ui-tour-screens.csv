@@ -1,25 +1,54 @@
-Name,Test,Raw,What
-menu-play,"UiTourTest.Menu({0},""menu-play"")",menu-play,"Start page: solo or multiplayer"
-menu-solo-modes,"UiTourTest.Menu({0},""menu-solo-modes"")",menu-solo-modes,"Solo: choose a mode"
-menu-commander,"UiTourTest.Menu({0},""menu-commander"")",menu-commander,"Commander against AI: opponents and decks"
-menu-overlord,"UiTourTest.Menu({0},""menu-overlord"")",menu-overlord,"Eldrazi Overlord setup"
-menu-test-table,"UiTourTest.Menu({0},""menu-test-table"")",menu-test-table,"Developer test table"
-menu-multiplayer-modes,"UiTourTest.Menu({0},""menu-multiplayer-modes"")",menu-multiplayer-modes,"Multiplayer: choose a mode"
-menu-online,"UiTourTest.Menu({0},""menu-online"")",menu-online,"Host or join an online game"
-menu-campaign,"UiTourTest.Menu({0},""menu-campaign"")",menu-campaign,"Campaign saves, new run and join"
-menu-decks,"UiTourTest.Menu({0},""menu-decks"")",menu-decks,"Deck library"
-menu-deck-import,"UiTourTest.Menu({0},""menu-deck-import"")",menu-deck-import,"Import deck popup"
-menu-deck-new,"UiTourTest.Menu({0},""menu-deck-new"")",menu-deck-new,"Deck editor, empty deck"
-menu-deck-editor,"UiTourTest.Menu({0},""menu-deck-editor"")",menu-deck-editor,"Deck editor with a deck"
-menu-settings,"UiTourTest.Menu({0},""menu-settings"")",menu-settings,"Settings, top of the page"
-menu-settings-opponents,"UiTourTest.Menu({0},""menu-settings-opponents"")",menu-settings-opponents,"Settings, scrolled to Opponents"
-question-target,VerticalSliceTest.PromptLook({0}),p1-target,"Choose a target"
-question-target-crowded,VerticalSliceTest.PromptLook({0}),p7-fallback,"Choose a target, legal targets all over the board"
-question-several,VerticalSliceTest.PromptLook({0}),p2-multi,"Choose up to three"
-question-long-text,VerticalSliceTest.PromptLook({0}),p3-long,"Very long instruction"
-question-mandatory,VerticalSliceTest.PromptLook({0}),p4-mandatory,"Forced choice with no cancel"
-question-payment,VerticalSliceTest.PromptLook({0}),p5-payment,"Pay mana"
-question-yes-no,VerticalSliceTest.PromptLook({0}),p6-question,"Two-answer question"
-table-four-players,"VerticalSliceTest.TableLookScreenshots({0},""26-four-player-inspector"")",26-four-player-inspector,"Four-player Commander table"
-table-crowded,"VerticalSliceTest.TableLookScreenshots({0},""28-crowded-board"")",28-crowded-board,"Crowded four-player table"
-table-crowded-target,"VerticalSliceTest.TableLookScreenshots({0},""28-crowded-board"")",28-crowded-board-target,"Aiming a spell on the crowded table"
+Name,What,Steps,Expect,Test,Raw
+menu-play,First screen: Singleplayer or Multiplayer,Nav Play,Audience Single Player,,
+menu-solo-modes,Singleplayer: choose a mode,Nav Play > Audience Single Player,Mode Commander,,
+menu-multiplayer-modes,Multiplayer: choose a mode,Nav Play > Audience Multiplayer,Mode Commander,,
+menu-commander,Commander setup against the computer,Nav Play > Audience Single Player > Mode Commander,Start game,,
+menu-deck-chooser,Choosing your deck in the setup,Nav Play > Audience Single Player > Mode Commander > Seat You,Deck chooser,,
+menu-overlord,Eldrazi Overlord setup,Nav Play > Audience Single Player > Mode Eldrazi Overlord,Start Overlord,,
+menu-campaign-solo,Campaign alone: saves and new run,Nav Play > Audience Single Player > Mode Campaign,New run,,
+menu-standard,Standard against the computer,Nav Play > Audience Single Player > Open Standard vs AI,Standard,,
+menu-test-table,Developer test table,Nav Play > Audience Single Player > Mode Test Table,Test table,,
+menu-online,Host a Commander game,Nav Play > Audience Multiplayer > Mode Commander,Host game,,
+menu-online-overlord,Host an Overlord game,Nav Play > Audience Multiplayer > Mode Eldrazi Overlord,Host game,,
+menu-campaign,"Campaign with friends: saves, new run and join",Nav Play > Audience Multiplayer > Mode Campaign,Join run,,
+menu-how-to-connect,Help for playing online,Nav Play > Audience Multiplayer > How to connect,Tailscale,,
+menu-personalize,Your profile,Nav Personalize,Save profile,,
+menu-decks,Deck library,Nav Decks,Decks page,,
+menu-deck-import,Import deck popup,Nav Decks > Button Import Deck,Import deck name,,
+menu-deck-new,"Deck editor, empty deck",Nav Decks > Button New deck,Deck Editor,,
+menu-deck-editor,Deck editor with a deck,Nav Decks > Tile green-omnath > Edit deck > View Grid,Table,,
+menu-deck-list,Deck editor as a list,Nav Decks > Tile green-omnath > Edit deck > View List,Row *,,
+menu-art-picker,Choosing a card's art,Nav Decks > Tile green-omnath > Edit deck > View List > ~Row * > Card tools/,Printing Picker,,
+menu-deck-personalize,Sleeve and mat for a deck,Nav Decks > Tile green-omnath > Edit deck > Personalize deck,Deck looks,,
+menu-settings,Settings updates,Nav Settings > Tab System,Game updates,,
+menu-settings-opponents,Settings opponent speed,Nav Settings > Tab Gameplay,Pause after each opponent action,,
+menu-escape,Esc menu on the first screen,Nav Play > @escape menu,Quit MTG Fabric,,
+menu-waiting,Waiting for a host,@waiting,Waiting for the host,,
+menu-lobby,"Lobby as a guest, one seat open, decks being checked",@lobby,Leave lobby,,
+menu-lobby-full,"Lobby as a guest, full, very long name",@lobby full,Leave lobby,,
+menu-lobby-host,"Lobby as the host, one seat open",@lobby host,Invite to seat 4,,
+menu-lobby-closed,The host closed the lobby,@lobby closed,The lobby closed,,
+menu-invite,A friend invites you,@invite,Accept invite,,
+menu-invite-unreachable,An invite to a table that can't be reached,@invite unreachable,Ask again,,
+menu-rejoin,First screen with a game to rejoin,@rejoin > Nav Play,Rejoin game,,
+menu-rejoin-failed,Rejoining a game that can't be reached,@rejoin > Nav Play > Rejoin game,Couldn't reach the game,,
+menu-error,The rules engine could not start,@engine error,Try again,,
+menu-result-win,Result: Victory,@victory,Victory,,
+menu-result-loss,Result: Defeat,@defeat,Defeat,,
+question-target,Choose a target,,,VerticalSliceTest.PromptLook({0}),p1-target
+question-target-crowded,"Choose a target, legal targets all over the board",,,VerticalSliceTest.PromptLook({0}),p7-fallback
+question-several,Choose up to three,,,VerticalSliceTest.PromptLook({0}),p2-multi
+question-long-text,Very long instruction,,,VerticalSliceTest.PromptLook({0}),p3-long
+question-mandatory,Forced choice with no cancel,,,VerticalSliceTest.PromptLook({0}),p4-mandatory
+question-payment,Pay mana,,,VerticalSliceTest.PromptLook({0}),p5-payment
+question-yes-no,Two-answer question,,,VerticalSliceTest.PromptLook({0}),p6-question
+table-four-players,Four-player Commander table,,,"VerticalSliceTest.TableLookScreenshots({0},""26-four-player-inspector"")",26-four-player-inspector
+table-crowded,Crowded four-player table,,,"VerticalSliceTest.TableLookScreenshots({0},""28-crowded-board"")",28-crowded-board
+table-crowded-target,Aiming a spell on the crowded table,,,"VerticalSliceTest.TableLookScreenshots({0},""28-crowded-board"")",28-crowded-board-target
+panel-hand-hover,Pointing at a card in hand,,,UiTourTest.Panels(1920),panel-hand-hover
+panel-card-preview,Pointing at an opponent's card,,,UiTourTest.Panels(1920),panel-card-preview
+panel-card-details,Card details window,,,UiTourTest.Panels(1920),panel-card-details
+panel-gear-menu,Gear menu in a match,,,UiTourTest.Panels(1920),panel-gear-menu
+panel-yield-options,Yield options,,,UiTourTest.Panels(1920),panel-yield-options
+panel-help,How to play page,,,UiTourTest.Panels(1920),panel-help
+panel-escape-menu,Esc menu in a match,,,UiTourTest.Panels(1920),panel-escape-menu
