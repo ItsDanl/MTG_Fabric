@@ -360,6 +360,7 @@ namespace MTGFabric.App
         /// <summary>Accepting an invite.</summary>
         void JoinTable(List<string> addresses, int port, string code, string name)
         {
+            CloseCampaign(); // or its next fight would pull you out of your friend's game
             friends.Joining(addresses, port);
             JoinGame(string.Join(",", addresses), port, code, null, name);
         }
@@ -726,11 +727,16 @@ namespace MTGFabric.App
             if (OnlineHelp.IsOpen) { OnlineHelp.Hide(); return; }
             if (escMenu.IsOpen) { escMenu.Close(); return; }
             if (inviteCard != null && inviteCard.Visible) { inviteCard.Close(); return; }
+            if (lobbyScreen != null && lobbyScreen.OverlayOpen) // before the table: it already waits behind the lobby
+            {
+                if (!typing && !wasTyping) lobbyScreen.CloseOverlay(); // the first Esc only leaves a text field
+                EscapeMenu.MarkClosed();
+                return;
+            }
             if (table != null) return;
             if (typing || wasTyping || PrintingPicker.IsOpen || PackOpening.IsOpen) return;
             if (campaignScreen != null && campaignScreen.DeckOpen) return;
             if (menu != null && menu.OverlayOpen) return; // the deck chooser closes itself
-            if (lobbyScreen != null && lobbyScreen.CloseOverlay()) return;
             if (session == null && server == null && campaign == null && !statusScreen.gameObject.activeSelf && menu != null && menu.StepBack()) return;
             OpenAppMenu();
         }
@@ -828,7 +834,7 @@ namespace MTGFabric.App
             // Online games: the lobby (seats, decks, ready, the invite) over the waiting screen until the game starts.
             lobbyScreen = new LobbyScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath),
                 () => hosting ? (inviteCode ?? "") : null, LeaveLobby, friends, WhatKeepsFriendsOut);
-            inviteCard = new InviteCard(canvas.transform, JoinTable, () => session != null, () => OnlineHelp.Show(canvas.transform));
+            inviteCard = new InviteCard(canvas.transform, JoinTable, () => session != null || campaign != null, () => OnlineHelp.Show(canvas.transform));
         }
 
         static void EnsureCameraAndEventSystem()

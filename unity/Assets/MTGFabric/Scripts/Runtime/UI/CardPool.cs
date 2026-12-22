@@ -97,6 +97,8 @@ namespace MTGFabric.UI
         /// <param name="exitStyle">How a card that left the table goes (dies to the graveyard, exiled, warped away...).</param>
         /// <summary>Set by the table for one state: leaving cards wait this long (the spotlight clears first).</summary>
         public float LeaveDelay;
+        /// <summary>Runs once the rows are laid out, before places are compared (the battle line moves slots here).</summary>
+        public Action LaidOut;
 
         public void End(Func<int, RectTransform> exitTarget, Func<int, RectTransform> entrySource, Action<int> moved = null,
             Action<CardWidget> entered = null, Func<int, FlyingCard.Style> exitStyle = null)
@@ -108,6 +110,7 @@ namespace MTGFabric.UI
                 if (kv.Value != null && !used.Contains(kv.Key))
                     Ui.GetOrAdd<UnityEngine.UI.LayoutElement>(kv.Value.gameObject).ignoreLayout = true;
             Canvas.ForceUpdateCanvases(); // lay out first, then compare positions
+            LaidOut?.Invoke();
             var gone = new List<int>();
             int entering = 0, leaving = 0;
             // While a card dies or is exiled where it stands, its row keeps the gap: the others close in after.
@@ -224,9 +227,8 @@ namespace MTGFabric.UI
         public const float InPlace = 0.6f;
 
         /// <summary>How long the card's slot stays taken (the row closes the gap after this).</summary>
-        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.4f : mode == Style.Exiled || mode == Style.Warped ? 0.5f : 0f;
+        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.55f : mode == Style.Exiled || mode == Style.Warped ? 0.5f : 0f;
 
-        UnityEngine.UI.Image shaft;
         bool flared, sentSpark, ashed;
 
         void Start()
@@ -251,7 +253,7 @@ namespace MTGFabric.UI
             {
                 // A veil over the card that colours it: dark for a death, white light for exile, violet for warp.
                 veil = Ui.Panel(transform, "Veil", new Color(0, 0, 0, 0), false);
-                Ui.Round(veil);
+                Ui.CardShape(veil);
                 veil.rectTransform.sizeDelta = size;
                 veil.rectTransform.localRotation = Quaternion.Euler(0, 0, TapAngle); // over the card as it lies (tapped too)
                 veil.raycastTarget = false;
@@ -274,8 +276,10 @@ namespace MTGFabric.UI
                 if (Mode == Style.Dies)
                 {
                     Sfx.Play("damage");
-                    // The death blow: a dark red burst under the card where it falls.
-                    if (fxLayer != null) ImpactRing.Spawn(fxLayer, from, Mathf.Max(size.x, size.y) * transform.lossyScale.y / Mathf.Max(0.0001f, fxLayer.lossyScale.y) * 1.5f, 0f, new Color(0.85f, 0.12f, 0.1f, 1f));
+                    // Its combat mark breaks; else the light goes out of it in a red glint. Then the ash.
+                    var mark = GetComponentInChildren<EdgeMark>();
+                    if (mark != null) mark.Shatter();
+                    else if (fxLayer != null) FxQuad.Play(fxLayer, FxShape.Flare, from, Vector2.one * FromHeight * 1.7f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), new Color(1f, 0.2f, 0.14f), 0.26f, 0, 0, 28);
                 }
             }
             if (Mode == Style.Exiled || Mode == Style.Warped || Mode == Style.Dies) { InPlaceStep(local); return; }
@@ -384,9 +388,7 @@ namespace MTGFabric.UI
                 {
                     // Exile's signature: a white-gold flare as the light takes it (death is dark red, warp violet).
                     flared = true;
-                    ImpactRing.Spawn(fxLayer, from, FromHeight * 1.5f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0f, new Color(0.86f, 1f, 0.92f));
-                    ImpactRing.Spawn(fxLayer, from, FromHeight * 0.9f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.06f, Color.white);
-                    ImpactRing.Spawn(fxLayer, from, FromHeight * 2.1f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0.12f, new Color(0.44f, 0.86f, 0.66f));
+                    ImpactRing.Spawn(fxLayer, from, FromHeight * 1.9f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0f, new Color(0.62f, 0.95f, 0.78f));
                     // Gold motes rise into the light with it.
                     Sparks.Burst(fxLayer, from, new Color(0.62f, 0.95f, 0.78f, 1f), 18, 40f, 150f, 12f);
                 }
@@ -396,28 +398,12 @@ namespace MTGFabric.UI
                     sentSpark = true;
                     ManaOrb.Spawn(fxLayer, transform.position, Target, new Color(1f, 0.95f, 0.8f), 0f, 34);
                 }
-                if (shaft != null)
-                {
-                    float sh = Mathf.Clamp01(local / 0.12f) * (1f - Anim.InQuad(Mathf.Clamp01((local - 0.35f) / 0.25f)));
-                    shaft.color = new Color(0.8f, 0.95f, 1f, 0.75f * sh);
-                    shaft.rectTransform.sizeDelta = new Vector2(FromHeight * 0.9f, FromHeight * (2.6f + 0.8f * k)) / Mathf.Max(0.0001f, shaft.transform.parent.lossyScale.y);
-                }
             }
             else
             {
                 float tint = Mathf.Clamp01(local / 0.15f);
                 float sink = Anim.InCubic(Mathf.Clamp01((local - 0.12f) / 0.33f));
                 SetVeil(new Color(WarpViolet.r, WarpViolet.g, WarpViolet.b, 0.3f * tint)); // tinted, the art still reads
-                if (portal != null)
-                {
-                    float open = Anim.OutBack(Mathf.Clamp01(local / 0.15f), 1.4f);
-                    float shut = Anim.InCubic(Mathf.Clamp01((local - 0.45f) / 0.15f));
-                    float d = FromHeight * 1.7f * Mathf.Max(0f, open) * (1f - shut) / Mathf.Max(0.0001f, portal.transform.parent.lossyScale.y);
-                    portal.rectTransform.sizeDelta = new Vector2(d, d * 0.42f); // an ellipse lying on the table
-                    portal.color = new Color(0.55f, 0.36f, 0.96f, 0.95f * (1f - shut));
-                    portalGlow.rectTransform.sizeDelta = portal.rectTransform.sizeDelta * 1.5f;
-                    portalGlow.color = new Color(0.55f, 0.36f, 0.96f, 0.55f * (1f - shut));
-                }
                 transform.localRotation = Quaternion.Euler(0, 0, startTilt + 8f * tint + 90f * sink);
                 transform.localScale = Scaled(new Vector3(Mathf.Lerp(1f, 0.08f, sink), Mathf.Lerp(1f, 0.08f, sink), 1));
                 transform.position = from + Vector3.down * FromHeight * 0.18f * sink;
@@ -425,7 +411,7 @@ namespace MTGFabric.UI
                 if (!closed && local >= 0.45f)
                 {
                     closed = true; // the portal snaps shut: a small, bright inward ring
-                    ImpactRing.Spawn(fxLayer, from, FromHeight * 0.6f, 0f, new Color(0.85f, 0.7f, 1f));
+                    ImpactRing.Spawn(fxLayer, from, FromHeight * 0.6f / Mathf.Max(0.0001f, fxLayer.lossyScale.y), 0f, new Color(0.85f, 0.7f, 1f));
                 }
             }
             if (local >= InPlace)
@@ -434,18 +420,31 @@ namespace MTGFabric.UI
             }
         }
 
-        bool closed;
-        int ashWaves;
+        bool closed, burning;
+
+        /// <summary>Swaps the card for its own picture burning away exactly where it lies. False: no picture (it just fades).</summary>
+        bool Burn(float scaleK)
+        {
+            UnityEngine.UI.RawImage art = null;
+            foreach (var image in GetComponentsInChildren<UnityEngine.UI.RawImage>())
+                if (image.name == "Art" && image.enabled && image.texture != null) { art = image; break; }
+            if (art == null || fxLayer == null) return false;
+            var at = art.rectTransform;
+            var fx = FxQuad.Play(fxLayer, FxShape.Burn, at.TransformPoint(at.rect.center),
+                at.rect.size * (1.6f * at.lossyScale.y / scaleK), new Color(1f, 0.46f, 0.16f), 0.62f, 0, at.eulerAngles.z, 28);
+            if (fx == null) return false;
+            fx.Picture = art.texture;
+            return true;
+        }
 
         /// <summary>
         /// Death, where it stands: a blood-dark hit and a shudder, the colour drains to ash, then the card crumbles
-        /// away in waves of ash and embers (it never slides whole to the graveyard); only a dim ember goes there.
+        /// away from below in embers (it never slides whole to the graveyard); only a dim ember goes there.
         /// </summary>
         void DieStep(float local)
         {
             const float Hit = 0.08f, Drain = 0.12f, Crumble = 0.24f, Length = Hit + Drain + Crumble;
             float scaleK = Mathf.Max(0.0001f, fxLayer != null ? fxLayer.lossyScale.y : 1f);
-            float w = size.x * transform.lossyScale.x, h = size.y * transform.lossyScale.y;
             if (local < Hit)
             {
                 float k = local / Hit;
@@ -459,18 +458,12 @@ namespace MTGFabric.UI
             transform.position = from + Vector3.down * 10f * drain * transform.lossyScale.y;
             transform.localScale = Scaled(Vector3.one * (1f - 0.05f * drain - 0.12f * Anim.InQuad(crumble)));
             if (group != null) group.alpha = 1f - Anim.InQuad(crumble);
-            // Ash breaks off in three waves, from the top of the card down, as it crumbles.
-            while (fxLayer != null && ashWaves < 3 && crumble >= ashWaves / 3f + (local > Hit + Drain ? 0f : 1f))
+            if (crumble > 0 && !ashed)
             {
-                float y = Mathf.Lerp(0.35f, -0.35f, ashWaves / 2f) * h;
-                for (int i = 0; i < 3; i++)
-                {
-                    var at = transform.position + new Vector3(Mathf.Lerp(-0.35f, 0.35f, i / 2f) * w, y, 0);
-                    Sparks.Burst(fxLayer, at, new Color(0.55f, 0.52f, 0.5f, 0.95f), 5, 18f, 120f, 12f);
-                    if (i == 1) Sparks.Burst(fxLayer, at, new Color(1f, 0.42f, 0.12f, 1f), 3, 14f, 140f, 9f);
-                }
-                ashWaves++;
+                ashed = true;
+                burning = Burn(scaleK);
             }
+            if (burning && group != null) group.alpha = 0; // the burning picture has taken its place
             if (!sentSpark && crumble >= 0.5f && Target != null && fxLayer != null)
             {
                 sentSpark = true; // what is left of it: a dim ember drifts to the graveyard
@@ -481,39 +474,17 @@ namespace MTGFabric.UI
 
         void LightShaft()
         {
-            // A soft vertical column of light behind the card (an elongated radial glow), on the effects layer.
-            shaft = Ui.Panel(fxLayer, "Exile Light", new Color(0.8f, 0.95f, 1f, 0f), false);
-            shaft.sprite = Theme.Dot;
-            shaft.raycastTarget = false;
-            shaft.transform.position = from + Vector3.up * FromHeight * 0.5f;
-            shaft.rectTransform.sizeDelta = Vector2.zero;
-            shaft.transform.SetSiblingIndex(Mathf.Max(0, transform.GetSiblingIndex()));
+            // A column of light standing where the card was, behind it.
+            float up = Mathf.Max(0.0001f, fxLayer.lossyScale.y);
+            FxQuad.Play(fxLayer, FxShape.Pillar, from + Vector3.up * FromHeight * 0.75f, new Vector2(1.9f, 2.6f) * FromHeight / up,
+                new Color(0.80f, 1f, 0.90f), InPlace);
         }
-
-        void OnDestroy()
-        {
-            if (shaft != null) Destroy(shaft.gameObject);
-            if (portal != null) Destroy(portal.gameObject);
-            if (portalGlow != null) Destroy(portalGlow.gameObject);
-        }
-
-        UnityEngine.UI.Image portal, portalGlow;
 
         void Portal()
         {
-            // A violet rift opening on the table under the card (a soft glow and a bright ring), behind it.
-            Vector3 at = from + Vector3.down * FromHeight * 0.18f;
-            portalGlow = Ui.Panel(fxLayer, "Warp Glow", new Color(0, 0, 0, 0), false);
-            portalGlow.sprite = Theme.Dot;
-            portal = Ui.Panel(fxLayer, "Warp Portal", new Color(0, 0, 0, 0), false);
-            portal.sprite = Theme.Ring;
-            foreach (var i in new[] { portalGlow, portal })
-            {
-                i.raycastTarget = false;
-                i.transform.position = at;
-                i.rectTransform.sizeDelta = Vector2.zero;
-                i.transform.SetSiblingIndex(Mathf.Max(0, transform.GetSiblingIndex()));
-            }
+            // A violet rift lying open on the table under the card.
+            float up = Mathf.Max(0.0001f, fxLayer.lossyScale.y);
+            FxQuad.Play(fxLayer, FxShape.Rift, from + Vector3.down * FromHeight * 0.18f, new Vector2(2.4f, 1.15f) * FromHeight / up, WarpViolet, InPlace);
         }
 
         /// <summary>Its scale as it was when it left (a spotlight card is drawn smaller), times this.</summary>

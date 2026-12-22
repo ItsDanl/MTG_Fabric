@@ -188,13 +188,8 @@ namespace MTGFabric.UI
                 int index = o.index;
                 var b = Ui.Button(row, Icons.Symbols(o.label), () => session.Reply(ProtocolParser.ReplyIndex(r.requestId, index)), 27);
                 var surface = b.GetComponent<Image>();
-                surface.color = Theme.Hex("#3A5060");
+                surface.color = Theme.Hex("#435851");
                 CommanderUiMaterial.Apply(surface, inset: 5);
-                var bevel = Ui.Panel(b.transform, "Mode plate bevel", new Color(.78f, .85f, .92f, .24f), false);
-                bevel.rectTransform.anchorMin = new Vector2(0, 1);
-                bevel.rectTransform.anchorMax = Vector2.one;
-                bevel.rectTransform.offsetMin = new Vector2(10, -3);
-                bevel.rectTransform.offsetMax = new Vector2(-10, -1);
                 // Tint only the active choice, never Forge's default answer.
                 var tint = b.colors;
                 tint.selectedColor = new Color(1.32f, 1.18f, .92f);
@@ -339,8 +334,7 @@ namespace MTGFabric.UI
             }
 
             // Text choices: a readable column in the middle, not the full width.
-            int side = Mathf.Clamp((int)((root.rect.width * .74f - 980f) * .5f), 24, 160);
-            col.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(side, side, 24, 24);
+            Stage.Narrow(col, 1000);
             var words = new List<(GameObject go, string text)>();
             if (r.options.Count > SearchFrom) SearchBox(col, r, words, singlePick ? (Action<int>)Toggle : null);
             var list = Ui.ScrollList(col, "Choices", out _);
@@ -484,7 +478,7 @@ namespace MTGFabric.UI
                 {
                     int p = pos;
                     var o = r.options.First(x => x.index == order[p]);
-                    var row = Ui.Panel(list, "Row", canDrag ? Theme.Hex("#273A48") : RowColor);
+                    var row = Ui.Panel(list, "Row", canDrag ? Theme.Hex("#2F423C") : RowColor);
                     if (canDrag) Ui.Round(row);
                     Ui.Size(row, -1, triggers ? 98 : 60);
                     Ui.HRow(row.rectTransform, 6, 4);
@@ -568,7 +562,7 @@ namespace MTGFabric.UI
 
         static void DressOrderMove(Button button)
         {
-            button.image.color = Theme.Hex("#3D5668");
+            button.image.color = Theme.Hex("#476058");
             var tint = button.colors;
             tint.disabledColor = new Color(.52f, .60f, .66f, .48f);
             button.colors = tint;
@@ -628,11 +622,11 @@ namespace MTGFabric.UI
         // number / text: an input field.
         void BuildInput(RectTransform col, RequestMessage r)
         {
+            Stage.Narrow(col, 820);
             if (r.kind == "number" && r.stepper) { BuildStepper(col, r); return; }
-            var go = TMP_DefaultControls.CreateInputField(new TMP_DefaultControls.Resources());
-            go.transform.SetParent(col, false);
-            Ui.Size(go.GetComponent<RectTransform>(), -1, 44);
-            var input = go.GetComponent<TMP_InputField>();
+            var input = MenuScreen.Input(col, "", false);
+            input.textComponent.fontSize = 22;
+            Ui.Size(input.GetComponent<RectTransform>(), -1, 52);
             input.text = r.initial ?? "";
             if (r.kind == "number") input.contentType = TMP_InputField.ContentType.IntegerNumber;
             input.ActivateInputField();
@@ -649,7 +643,6 @@ namespace MTGFabric.UI
             int value = int.TryParse(r.initial, out int v) ? v : min;
             Ui.Text(col, capped ? $"You can pay for up to {max}" : max >= 0 ? $"From {min} to {max}" : $"{min} or more",
                 18, Theme.TextDim, TextAlignmentOptions.Center);
-            Ui.Size(Ui.Rect(col, "Space"), -1, -1, -1, 1);
             var row = Ui.Rect(col, "Stepper");
             Ui.HRow(row, 30, 0, TextAnchor.MiddleCenter).childForceExpandHeight = false; // round buttons, not tall pills
             Ui.Size(row, -1, 150);
@@ -678,7 +671,6 @@ namespace MTGFabric.UI
             MenuScreen.Choice(quick, "Min (" + min + ")", false, () => Set(min));
             if (max >= 0) MenuScreen.Choice(quick, "Max (" + max + ")", false, () => Set(max));
             foreach (Transform chip in quick) Ui.Size(chip.GetComponent<Image>(), 150, 40); // chips, not slivers
-            Ui.Size(Ui.Rect(col, "Space"), -1, -1, -1, 1);
             Set(value);
             var done = AddFooter(col, "OK", () => session.Reply(ProtocolParser.ReplyValue(r.requestId, value.ToString())), () => true);
             AddFooterButton(done.transform.parent, "Cancel", () => session.Reply(ProtocolParser.ReplyValue(r.requestId, null)));

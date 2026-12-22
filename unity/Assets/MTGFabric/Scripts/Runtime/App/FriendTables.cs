@@ -42,6 +42,7 @@ namespace MTGFabric.App
         // Looking for tables, from the menu.
         readonly ConcurrentQueue<(Friends.Host host, TableInfo table)> answers = new ConcurrentQueue<(Friends.Host, TableInfo)>();
         readonly Dictionary<string, string> told = new Dictionary<string, string>(); // host -> the table you were told about
+        readonly Dictionary<string, int> missed = new Dictionary<string, int>(); // host -> looks in a row without an answer
         Task looking;
         float lookAt;
 
@@ -157,6 +158,9 @@ namespace MTGFabric.App
             while (answers.TryDequeue(out var a))
             {
                 if (!inMenu) continue;
+                // One lost answer is only the network: the table counts as gone after three.
+                int misses = missed[a.host.Id] = a.table != null ? 0 : (missed.TryGetValue(a.host.Id, out int m) ? m : 0) + 1;
+                if (misses == 1 || misses == 2) continue;
                 bool invites = a.table?.invited == true && a.table.open > 0;
                 if (!invites)
                 {

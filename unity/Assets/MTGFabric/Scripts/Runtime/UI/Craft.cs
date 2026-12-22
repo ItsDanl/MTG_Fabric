@@ -44,6 +44,7 @@ namespace MTGFabric.UI
         public static Button Paint(Button b, Kind kind)
         {
             var face = b.GetComponent<Image>();
+            Surface.Remove(face);
             face.material = null;
             Face(face, kind == Kind.Main ? "main" : kind == Kind.Chosen ? "chosen" : kind == Kind.Danger ? "danger" : "quiet",
                 kind == Kind.Main ? MainCorner : PlainCorner);

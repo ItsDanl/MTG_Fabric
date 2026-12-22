@@ -119,6 +119,7 @@ namespace MTGFabric.UI
         RectTransform profileBlock;
         Button updateReady;
         PersonalizeScreen personalize;
+        bool personalizeWasTyping;
 
         void BuildRail()
         {
@@ -172,7 +173,7 @@ namespace MTGFabric.UI
         void DrawProfile()
         {
             Ui.Clear(profileBlock);
-            var hit = Ui.Panel(profileBlock, "Personalize", Color.clear);
+            var hit = Ui.Panel(profileBlock, "Nav Personalize", Color.clear);
             Ui.Stretch(hit.rectTransform);
             Ui.Clickable(hit.gameObject, OpenPersonalize);
             Juice.HoverGrow(hit.gameObject, 1.03f);
@@ -199,6 +200,7 @@ namespace MTGFabric.UI
         void OpenPersonalize()
         {
             if (personalize != null) return;
+            personalizeWasTyping = false;
             personalize = new PersonalizeScreen(root, CommanderOf(myDeck), decks.Select(CommanderOf), DrawProfile, () => { personalize = null; DrawProfile(); });
         }
 

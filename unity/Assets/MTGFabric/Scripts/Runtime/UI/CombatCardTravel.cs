@@ -110,28 +110,40 @@ namespace MTGFabric.UI
             public bool Visible()
             {
                 if (!rect || !layer || !rect.gameObject.activeInHierarchy || rect.rect.width <= 0 || rect.rect.height <= 0) return false;
+                var own = OwnLayer();
                 rect.GetWorldCorners(corners);
                 foreach (var p in corners)
                 {
                     if (!Inside(layer, p)) return false;
-                    foreach (var m in masks) if (m && m.isActiveAndEnabled && !Inside(m.rectTransform,p)) return false;
-                    foreach (var m in stencil) if (m && m.isActiveAndEnabled && m.rectTransform != rect && !Inside(m.rectTransform,p)) return false;
+                    foreach (var m in masks) if (m && m.isActiveAndEnabled && Cuts(m,own) && !Inside(m.rectTransform,p,m.padding)) return false;
+                    foreach (var m in stencil) if (m && m.isActiveAndEnabled && m.rectTransform != rect && Cuts(m,own) && !Inside(m.rectTransform,p)) return false;
                 }
                 return true;
             }
-            static bool Inside(RectTransform r, Vector3 p) {
+            // Like Unity: a card raised onto its own layer (a lunging blocker) is not cut by masks above that layer.
+            static bool Cuts(Component mask, Transform own) => !own || mask.transform.IsChildOf(own);
+            Transform OwnLayer()
+            {
+                for (Transform t = rect; t; t = t.parent)
+                    if (t.TryGetComponent<Canvas>(out var c) && c.isActiveAndEnabled && c.overrideSorting) return t;
+                return null;
+            }
+            static bool Inside(RectTransform r, Vector3 p, Vector4 pad = default) {
                 var local = r.InverseTransformPoint(p);
                 var box = r.rect;
-                return local.x >= box.xMin-.1f && local.x <= box.xMax+.1f && local.y >= box.yMin-.1f && local.y <= box.yMax+.1f;
+                return local.x >= box.xMin+pad.x-.1f && local.x <= box.xMax-pad.z+.1f && local.y >= box.yMin+pad.y-.1f && local.y <= box.yMax-pad.w+.1f;
             }
         }
 
         RectTransform source, target, layer, body;
         Anchor sourceClip, targetClip;
-        CanvasGroup ink;
+        CanvasGroup ink, home;
+        FxRibbon trail;
         Func<bool> mayDraw;
         Action<Vector3> impact;
         bool portrait, struck;
+        EdgeMark mark, carried; // the attacker's blades lead the way
+        Vector3 way;
         float start;
         public static CombatCardTravel Show(RectTransform layer, RectTransform frame, RectTransform target, string publicName,
             bool portrait, float delay, Func<bool> valid, Action<Vector3> impact)
@@ -143,9 +155,9 @@ namespace MTGFabric.UI
             var body = Ui.Rect(layer,"Combat card travel");
             var group = body.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false; group.interactable = false; group.alpha = 0;
-            var border = Ui.Round(Ui.Panel(body,"Edge",Theme.Gold,false));
+            var border = Ui.CardShape(Ui.Panel(body,"Edge",new Color(.02f,.03f,.03f),false));
             Ui.Stretch(border.rectTransform);
-            var face = Ui.Round(Ui.Panel(body,"Face",Theme.Background,false));
+            var face = Ui.CardShape(Ui.Panel(body,"Face",Theme.Background,false));
             Ui.Stretch(face.rectTransform,1.5f,1.5f,1.5f,1.5f);
             face.gameObject.AddComponent<Mask>();
             if (art && art.isActiveAndEnabled && art.texture)
@@ -164,9 +176,14 @@ namespace MTGFabric.UI
             var fx = body.gameObject.AddComponent<CombatCardTravel>();
             fx.layer=layer; fx.source=frame; fx.target=target; fx.body=body;
             fx.sourceClip=sc; fx.targetClip=tc; fx.ink=group;
+            fx.home=Ui.GetOrAdd<CanvasGroup>(frame.gameObject);
+            fx.trail=FxRibbon.Create(layer,new Color(1f,.52f,.22f),34f);
+            if (fx.trail) fx.trail.transform.SetSiblingIndex(body.GetSiblingIndex());
             fx.mayDraw=valid; fx.impact=impact; fx.portrait=portrait; fx.start=Anim.Now+delay;
-            float h=Mathf.Clamp(frame.rect.height * frame.lossyScale.y / Mathf.Max(.0001f,layer.lossyScale.y) * .77f,24,100);
+            float h=Mathf.Clamp(frame.rect.height * frame.lossyScale.y / Mathf.Max(.0001f,layer.lossyScale.y) *1f,24,260); // the card itself, at its own size
             body.sizeDelta=new Vector2(h*frame.rect.width/Mathf.Max(1f,frame.rect.height),h);
+            fx.mark=frame.GetComponentInParent<CardWidget>()?.Mark;
+            if (fx.mark) fx.carried=fx.mark.Carried(body);
             return fx;
         }
         // Visible contact must be able to win over the board update on their shared due frame.
@@ -188,18 +205,41 @@ namespace MTGFabric.UI
             if (!layer || !source || !target || !mayDraw() || !sourceClip.Visible() || !targetClip.Visible()) return false;
             home=source.TransformPoint(source.rect.center);
             Vector2 local=(Vector2)target.InverseTransformPoint(home)-target.rect.center;
-            end=target.TransformPoint(target.rect.center+NearEdge(local,target.rect.size*.5f,portrait));
+            var edge=NearEdge(local,target.rect.size*.5f,portrait);
+            end=target.TransformPoint(target.rect.center+edge);
+            way=(end-home).normalized;
+            // Into the blocker's shield, not onto the blocker: the points go halfway through it.
+            if (portrait && carried) end-=way*(.5f*body.sizeDelta.y+.6f*carried.rectTransform.rect.height)*layer.lossyScale.y*.78f; // the points reach the portrait, the card doesn't cover it
+            if (!portrait && carried) end-=way*(Reach()+1.25f*carried.rectTransform.rect.height*layer.lossyScale.y);
             return true;
+        }
+        // From the card's middle to its edge in the direction of the blow (it flies the way it lies).
+        float Reach()
+        {
+            Vector2 d=Quaternion.Inverse(body.rotation)*way, half=body.sizeDelta*.5f;
+            return Mathf.Min(half.x/Mathf.Max(.001f,Mathf.Abs(d.x)),half.y/Mathf.Max(.001f,Mathf.Abs(d.y)))*layer.lossyScale.y;
+        }
+        // Blocked, it slams in sideways as it lies. On its way to a player it turns head first, like a thrown spear.
+        Quaternion Facing(float turned) => !portrait || !carried ? source.rotation
+            : Quaternion.Slerp(source.rotation,Quaternion.LookRotation(Vector3.forward,way),turned);
+        void Point()
+        {
+            if (!carried) return;
+            carried.transform.rotation=Quaternion.LookRotation(Vector3.forward,way);
+            carried.transform.position=body.position+way*(Reach()+.4f*carried.rectTransform.rect.height*layer.lossyScale.y)*body.localScale.y;
         }
         void Land(Vector3 end)
         {
             struck=true;
-            impact?.Invoke(end);
+            if (trail) { trail.Release(); trail=null; }
+            if (carried) carried.Struck();
+            impact?.Invoke(!carried ? end : portrait ? target.TransformPoint(target.rect.center) : end+way*(Reach()+.72f*carried.rectTransform.rect.height*layer.lossyScale.y));
         }
         void DrawAtContact(Vector3 end)
         {
             body.position=end;
-            body.rotation=Quaternion.Slerp(source.rotation,layer.rotation,.72f);
+            body.rotation=carried ? Facing(1) : Quaternion.Slerp(source.rotation,layer.rotation,.72f);
+            Point();
             ink.alpha=1;
         }
         void LateUpdate()
@@ -223,9 +263,27 @@ namespace MTGFabric.UI
             if (age>=CardWidget.StrikeLength || age>=CardWidget.StrikeHit && Anim.Reduced) { Destroy(gameObject); return; }
             if (Anim.Reduced) { ink.alpha=0; return; }
             float p=Progress(age);
-            body.position=Vector3.LerpUnclamped(home,end,p);
-            body.rotation=Quaternion.Slerp(source.rotation,layer.rotation,.72f*p);
-            ink.alpha=Mathf.Clamp01(p*6);
+            // It draws back, then throws itself at the target; the slot it left stays as a ghost until it returns.
+            float back=struck ? 0 : .07f*Anim.Bump(Mathf.Clamp01(age/(CardWidget.StrikeHit*.55f)));
+            float reach=struck ? p : p*p;
+            body.position=Vector3.LerpUnclamped(home,end,reach-back);
+            // Blocked, it has hardly any room: a longer draw-back gives the blow its weight.
+            if (carried && !portrait) body.position-=way*(back*4.2f*body.sizeDelta.y*layer.lossyScale.y);
+            body.localScale=Vector3.one*(1+.16f*Anim.Bump(reach)-(portrait ? .22f*reach : 0));
+            if (!struck && trail) trail.Set(home,Vector3.Lerp(home,end,.5f),end,reach-.55f,reach);
+            if (!struck && portrait && carried && reach>.05f) CombatFx.Rushing(carried.transform.position,way,body.sizeDelta.y*.6f);
+            if (this.home) this.home.alpha=1-.75f*Mathf.Clamp01(p*6);
+            body.rotation=carried ? Facing(struck ? p : Mathf.Clamp01(age/(CardWidget.StrikeHit*.6f))) : Quaternion.Slerp(source.rotation,layer.rotation,.72f*p);
+            Point();
+            if (mark) mark.There(1-Mathf.Clamp01(Mathf.Max(p*6,back*40)));
+            ink.alpha=Mathf.Clamp01(Mathf.Max(p*6,back*40));
+        }
+
+        void OnDestroy()
+        {
+            if (home) home.alpha=1;
+            if (mark) mark.There(1);
+            if (trail) trail.Release();
         }
 
         /// <summary>Applies only to the exact queued snapshot. May keep one frame of live old anchors to draw contact,

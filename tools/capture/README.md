@@ -1,5 +1,7 @@
 # Capture rig (cloud only, developer tool)
 
+For pictures of the screens on the dev PC, use `tools/ui-tour.ps1` (see `docs/UI_TOUR.md`). This rig films animations.
+
 Records real games of MTG Fabric, frame-perfect, on a Linux machine with no GPU and no Unity licence.
 Used by Claude in the cloud to film the table's animations for the art-director critique loop.
 Players never see any of this: it only runs when the environment variables below are set.

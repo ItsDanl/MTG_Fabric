@@ -1,0 +1,133 @@
+<!doctype html><!-- Sculpts the two combat marks (original work) and bakes them for Fx/CombatMark.shader. See bake.sh.
+  #attack|block, then a pass: beauty | a (normal xy, occlusion) | b (coverage, seams, material) -->
+<style>html,body{margin:0;background:#1b2723;overflow:hidden}canvas{display:block}</style><canvas id=c></canvas><script>
+const [obj,pass='beauty']=location.hash.slice(1).split(','),W=1024,H=448,c=document.getElementById('c');c.width=W;c.height=H;
+const g=c.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:true,premultipliedAlpha:false});
+const fs=`#version 300 es
+precision highp float; out vec4 o; uniform vec2 size; uniform int obj, pass;
+float h1(float p){return fract(sin(p*127.1+3.7)*43758.5453);}
+float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+vec2 h22(vec2 p){return vec2(h2(p),h2(p+57.3));}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n2(p);p=p*2.03+17.;a*=.5;}return s;}
+// distance to the border between cells: a crack network
+float crack(vec2 p){vec2 i=floor(p),f=fract(p),mg,mr;float md=9.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),r=g+h22(i+g)-f;float d=dot(r,r);if(d<md){md=d;mr=r;mg=g;}}
+ md=9.;for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){vec2 g=mg+vec2(x,y),r=g+h22(i+g)-f;if(dot(mr-r,mr-r)>1e-5)md=min(md,dot(.5*(mr+r),normalize(r-mr)));}return md;}
+struct S{float h;float mat;float seam;};           // height (<0: nothing here), material 0 obsidian .5 jade 1 ivory, seam
+S top(S a,S b){if(a.h>b.h)return a;return b;}
+
+// A knapped blade: a bent spine, uneven edges, and overlapping flake scars struck from both edges.
+S blade(vec2 p,vec2 a,vec2 b,float bend,float wide,float lift,float seed){
+ vec2 ax=b-a;float L=length(ax);ax/=L;vec2 nx=vec2(-ax.y,ax.x);vec2 q=p-a;float t=dot(q,ax)/L,s=dot(q,nx);
+ s-=bend*4.*t*(1.-t)*L;
+ float side=s<0.?-1.:1.;
+ float e0=clamp(abs(s)/wide,0.,1.);
+ float prof=pow(max(1.-t,0.),.72)*mix(.80,1.,smoothstep(0.,.35,t))*1.12;
+ float k=t*L*(8.+side*1.3)+1.1*n2(vec2(t*6.,seed+side))+seed*3.+side*2.1-e0*1.1,cell=floor(k),f=fract(k);
+ float scallop=1.-.085*(1.-pow(abs(f-.5)*2.,2.))*pow(h1(cell+seed+side*9.),1.6)-.05*(fbm(p*30.+seed)-.5);
+ float w=wide*prof*scallop;
+ if(t<-.25||t>1.||w<=0.)return S(-1.,0.,0.);
+ float e=1.-abs(s)/w;if(e<0.)return S(-1.,0.,0.);
+ // two generations of scars, each a shallow bowl that runs in from the edge
+ float bowl=(1.-pow(abs(f-.5)*2.,2.6));
+ float k2=t*L*21.+seed*5.+side*4.3+e*1.2,f2=fract(k2);
+ float bowl2=(1.-pow(abs(f2-.5)*2.,2.));
+ float reach=.55+.45*h1(cell*1.7+seed);
+ float ridge=pow(e,.62);
+ float h=ridge*lift*prof;
+ h-=.055*bowl*smoothstep(reach,.0,e)*lift*2.2;
+ h-=.020*bowl2*smoothstep(.45,.0,e)*lift*2.;
+ // every scar is its own flat plane, so each catches the light differently: glass, not leaf
+ h+=(f-.5)*(h1(cell*3.1+seed)-.35)*.15*lift*smoothstep(0.,.35,e)*smoothstep(1.,.75,e);
+ h+=(h1(cell*5.3+seed*2.)-.5)*.10*lift*(e-.5);
+ h+=.006*(fbm(p*vec2(14.,14.)+seed)-.5);
+ float cr=crack(p*vec2(5.2,4.0)+seed+.35*vec2(fbm(p*7.),fbm(p*7.+9.)));
+ float keep=smoothstep(.34,.56,n2(p*3.1+seed*2.));
+ float thin=mix(.026,.006,smoothstep(.15,.85,t))*(.5+n2(p*17.));float seam=(1.-smoothstep(thin*.35,thin,cr))*keep*smoothstep(.02,.22,e)*smoothstep(.92,.55,t);
+ h-=.04*(1.-smoothstep(.0,.06,cr))*keep*smoothstep(.95,.6,t);
+ float hot=(1.-smoothstep(.0,.13+.10*n2(p*13.+seed),e))*smoothstep(-.05,.45,t)*(.55+.45*n2(p*8.+seed));
+ return S(max(h,.004)+.03,0.,max(seam,hot*.85));
+}
+S attack(vec2 p){
+ S s=S(-1.,0.,0.);
+ s=top(s,blade(p,vec2(-.50,-.10),vec2(-1.20,.40),-.17,.20,.24,2.3));
+ s=top(s,blade(p,vec2( .52,-.10),vec2( 1.17,.36), .18,.21,.24,7.9));
+ S l=blade(p,vec2(-.27,-.12),vec2(-.70,.70),-.13,.25,.32,4.1);l.h+=l.h>0.?.06:0.;s=top(s,l);
+ S r=blade(p,vec2( .29,-.12),vec2( .66,.64), .13,.25,.32,9.6);r.h+=r.h>0.?.05:0.;s=top(s,r);
+ S m=blade(p,vec2(.0,-.16),vec2(.02,.99),.018,.34,.46,5.2);m.h+=m.h>0.?.16:0.;s=top(s,m);
+ // bound at the root by a low band of worn bronze-dark stone, mostly behind the card's edge
+ float x=p.x,arch=.085-.055*x*x-.012*(fbm(vec2(x*9.,1.))-.5);
+ if(p.y<arch&&abs(x)<1.12){float d=min(arch-p.y,1.12-abs(x));float r=clamp(d/.06,0.,1.);
+  float h=.60+.09*sqrt(1.-(1.-r)*(1.-r))-.03*(1.-smoothstep(.0,.012,abs(arch-p.y-.06)))+.02*(fbm(p*22.)-.5);
+  s=top(s,S(h,1.,0.));}
+ return s;
+}
+S block(vec2 p){
+ S s=S(-1.,.5,0.);
+ vec2 q=vec2(p.x/1.16,(p.y+.10)/1.06);float r=length(q),a=atan(q.x,q.y);
+ float chip=.012*(fbm(vec2(a*12.,3.))-.5)+.032*smoothstep(.72,.90,n2(vec2(a*5.1+3.,7.)));
+ float R=1.-chip;
+ if(r<R){
+  vec2 pol=vec2(a*2.6+.55*(fbm(p*5.)-.5),r*1.35)+vec2(11.3,3.4);float cr=crack(pol);float keep=smoothstep(.40,.58,n2(pol*1.3+3.))*smoothstep(1.02,.55,r);
+  float thin=mix(.026,.007,smoothstep(.35,.95,r))*(.5+n2(p*19.));float seam=(1.-smoothstep(thin*.35,thin,cr))*keep;float cut=.045*(1.-smoothstep(0.,.05,cr))*keep;
+  float h,m;
+  float rim=(R-r)/.125;
+  if(rim<1.){ // travertine rim: a rounded moulding with a bead line
+   h=.34+.11*sqrt(max(1.-pow(rim*2.-1.,2.),0.));h-=.030*(1.-smoothstep(0.,.10,abs(rim-.74)));
+   h-=.012*smoothstep(.70,.86,n2(p*vec2(60.,70.)));h+=.016*(fbm(p*20.)-.5);
+   float nt=abs(fract(a*7.96+.5)-.5);h-=.028*(1.-smoothstep(.0,.05,nt))*smoothstep(1.,.75,rim)*smoothstep(0.,.2,rim);m=1.;
+  }else{
+   // jade field: a shallow dome cut into flutes that fan out from the boss like a corona
+   float n=13.,k=a/3.14159*n+.5,f=abs(fract(k)-.5)*2.,id=floor(k);
+   float run=smoothstep(.36,.46,r)*(1.-smoothstep(.72,.80,r-.05*mod(id,2.)));
+   h=.24+.20*(1.-r*r);h-=.075*run*(1.-pow(f,1.5));h+=.018*run*smoothstep(.86,1.,f);
+   h+=.014*(fbm(p*9.)-.5);m=.5;
+  }
+  if(r<.34){ // the boss: a dark disc in a raised ring, the eclipse
+   float b=r/.34; if(b>.72){float u=(b-.86)/.14;h=.47+.07*sqrt(max(1.-u*u,0.));m=1.;}
+   else {h=.44+.10*sqrt(max(1.-b*b,0.));m=0.;seam*=.6;}
+  }
+  s=S(h-cut,m,seam);
+ }
+ return s;
+}
+S map(vec2 p){if(obj==0)return attack(p);return block(p);}
+vec3 env(vec3 r){ // a studio: soft key above left, cool sky, warm floor bounce
+ float k=smoothstep(.55,.95,dot(r,normalize(vec3(-.45,.75,.5)))),b=smoothstep(.80,.97,dot(r,normalize(vec3(.8,.25,.45))));
+ return mix(vec3(.10,.09,.07),vec3(.20,.27,.27),r.y*.5+.5)+vec3(1.5,1.42,1.25)*k+vec3(.45,.62,.58)*b;}
+void main(){
+ vec2 px=vec2(2.5/size.x);vec4 acc=vec4(0);
+ const int A=3;
+ for(int j=0;j<A;j++)for(int i=0;i<A;i++){
+  vec2 f=gl_FragCoord.xy+vec2(float(i)+.5,float(j)+.5)/float(A)-.5;
+  vec2 p=vec2((f.x/size.x-.5)*2.5,f.y/size.x*2.5-.03);
+  S s=map(p);float cov=s.h>0.?1.:0.;
+  vec3 col=vec3(0);
+  if(cov>0.){
+   float e=px.x*1.2;float hx=map(p+vec2(e,0)).h,hy=map(p+vec2(0,e)).h,lx=map(p-vec2(e,0)).h,ly=map(p-vec2(0,e)).h;
+   hx=hx<0.?s.h-.02:hx;hy=hy<0.?s.h-.02:hy;lx=lx<0.?s.h-.02:lx;ly=ly<0.?s.h-.02:ly;
+   vec3 n=normalize(vec3(clamp((lx-hx)/(2.*e),-2.2,2.2),clamp((ly-hy)/(2.*e),-2.2,2.2),1.));
+   float ao=0.;for(int k=0;k<12;k++){float an=float(k)*2.4,ra=.012+.009*float(k);float q=map(p+vec2(cos(an),sin(an))*ra).h;ao+=clamp((q-s.h)/ra,0.,1.5);}
+   ao=clamp(1.-ao/12.*1.5,0.,1.);
+   if(pass==1)col=vec3(n.xy*.5+.5,ao);
+   else if(pass==2)col=vec3(1.,s.seam,s.mat);
+   else{
+    vec3 al=s.mat<.25?vec3(.05,.062,.066):s.mat<.75?mix(vec3(.05,.20,.145),vec3(.13,.36,.26),fbm(p*5.)):mix(vec3(.60,.53,.42),vec3(.83,.77,.65),fbm(p*vec2(6.,14.)));
+    vec3 L=normalize(vec3(-.45,.75,.62));float gl=s.mat<.25?.9:s.mat<.75?.45:.12;
+    vec3 v=vec3(0,0,1),r=reflect(-v,n);float fr=pow(1.-n.z,3.);
+    col=al*(.35+1.05*max(dot(n,L),0.))*mix(.35,1.,ao)+env(r)*(gl*(.30+.75*fr))*ao;
+    col=mix(col,vec3(1.,.42,.08)*1.5,s.seam);
+    col=pow(col,vec3(.80));
+   }
+  }else if(pass==0)col=vec3(.075,.12,.105);
+  else if(pass==1)col=vec3(.5,.5,1.);else col=vec3(0.);
+  acc+=vec4(col,1.);
+ }
+ o=vec4(acc.rgb/acc.w,1.);
+}`;
+const sh=(t,s)=>{const x=g.createShader(t);g.shaderSource(x,s);g.compileShader(x);if(!g.getShaderParameter(x,g.COMPILE_STATUS))document.body.innerHTML='<pre style="color:#fff">'+g.getShaderInfoLog(x);return x};
+const P=g.createProgram();g.attachShader(P,sh(g.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}'));g.attachShader(P,sh(g.FRAGMENT_SHADER,fs));g.linkProgram(P);g.useProgram(P);
+g.uniform2f(g.getUniformLocation(P,'size'),W,H);g.uniform1i(g.getUniformLocation(P,'obj'),obj=='attack'?0:1);g.uniform1i(g.getUniformLocation(P,'pass'),{beauty:0,a:1,b:2}[pass]);
+g.viewport(0,0,W,H);g.drawArrays(g.TRIANGLES,0,3);g.finish();
+</script>

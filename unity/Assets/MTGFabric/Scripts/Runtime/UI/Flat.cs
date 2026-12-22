@@ -7,9 +7,8 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// How this screen's surfaces look, in one place. Ordinary things are plain squares in one solid colour; the one
-    /// <see cref="Main"/> button of a screen has cut corners, so it stands out at a glance; only big panels carry a
-    /// faint static obsidian texture. No gradients, rims or glows.
+    /// The lobby's and Personalize's building blocks (texts, buttons, fields, placing). Buttons and fields get the game's
+    /// one finish from <see cref="Surface"/>; the full-screen backgrounds carry a faint static obsidian texture.
     /// </summary>
     public static class Flat
     {

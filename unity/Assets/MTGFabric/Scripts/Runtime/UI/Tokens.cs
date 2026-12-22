@@ -31,15 +31,15 @@ namespace MTGFabric.UI
         // supporting light only, never the sole sign of a state.
         static readonly Dictionary<UiState, StateStyle> States = new Dictionary<UiState, StateStyle>
         {
-            [UiState.Playable] = Make("#65D9AD", Icons.Sun, "Playable"),          // mint: you can play or use it
-            [UiState.LegalTarget] = Make("#75B9F5", Icons.Target, "Can target"),   // sky blue: a valid pick or target
-            [UiState.Selected] = Make("#B39BEF", Icons.Target, "Chosen"),          // amethyst: already chosen
-            [UiState.Targeted] = Make("#F49BC2", Icons.Target, "Targeted"),       // rose: what a spell on the stack affects
-            [UiState.Priority] = Make("#78DCE8", Icons.Hourglass, "Priority"),     // cyan: who may act now
-            [UiState.ActiveTurn] = Make("#EAC46E", Icons.Crown, "Active turn"),    // gold: whose turn it is
-            [UiState.Attacking] = Make("#EC7970", Icons.Sword, "Attacking"),       // coral red
-            [UiState.Blocking] = Make("#A5B8FF", Icons.Shield, "Blocking"),        // periwinkle
-            [UiState.AutoTap] = Make("#F3A65A", Icons.Tap, "Auto-tap"),            // amber: Auto would tap it
+            [UiState.Playable] = Make("#4FDBA0", Icons.Sun, "Playable"),          // mint: you can play or use it
+            [UiState.LegalTarget] = Make("#46AEFF", Icons.Target, "Can target"),   // sky blue: a valid pick or target
+            [UiState.Selected] = Make("#A97BFF", Icons.Target, "Chosen"),          // amethyst: already chosen
+            [UiState.Targeted] = Make("#FF5F8F", Icons.Target, "Targeted"),       // rose: what a spell on the stack affects
+            [UiState.Priority] = Make("#4FD8EC", Icons.Hourglass, "Priority"),     // cyan: who may act now
+            [UiState.ActiveTurn] = Make("#F0BE4E", Icons.Crown, "Active turn"),    // gold: whose turn it is
+            [UiState.Attacking] = Make("#F4584C", Icons.Sword, "Attacking"),       // coral red
+            [UiState.Blocking] = Make("#7F9DFF", Icons.Shield, "Blocking"),        // periwinkle
+            [UiState.AutoTap] = Make("#F7963E", Icons.Tap, "Auto-tap"),            // amber: Auto would tap it
             [UiState.Unavailable] = Make("#9A9FA8", Icons.Hourglass, "Unavailable"),
         };
 

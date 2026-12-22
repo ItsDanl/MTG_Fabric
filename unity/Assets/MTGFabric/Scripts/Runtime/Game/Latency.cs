@@ -40,7 +40,7 @@ namespace MTGFabric.Game
         /// </summary>
         public static readonly string DumpPath = System.Environment.GetEnvironmentVariable("MTGFABRIC_LATENCY");
         public static bool GameTime => !string.IsNullOrEmpty(DumpPath);
-        static double lastDump, lastDumpFrames; static int frames;
+        static double lastDump, lastDumpFrames; static int frames; static float worst;
         static readonly System.Collections.Generic.Dictionary<string, double> reasons = new System.Collections.Generic.Dictionary<string, double>();
         static readonly System.Collections.Generic.Dictionary<string, int> reasonCounts = new System.Collections.Generic.Dictionary<string, int>();
 
@@ -67,12 +67,14 @@ namespace MTGFabric.Game
         {
             if (!GameTime) return;
             frames++;
+            worst = UnityEngine.Mathf.Max(worst, UnityEngine.Time.unscaledDeltaTime);
             foreach (var m in queued) if (m != null && m.SeenAt <= 0) m.SeenAt = now;
-            if (now - lastDump < 5) return;
+            if (now - lastDump < 2) return;
             double fps = (frames - lastDumpFrames) / (now - lastDump);
             lastDump = now;
             lastDumpFrames = frames;
-            try { System.IO.File.AppendAllText(DumpPath, now.ToString("0.0") + " (" + fps.ToString("0") + " fps)  " + Summary() + "\n    holds by reason: " + Reasons() + "\n"); }
+            float slowest = worst; worst = 0;
+            try { System.IO.File.AppendAllText(DumpPath, now.ToString("0.0") + " (" + fps.ToString("0") + " fps, slowest frame " + (slowest * 1000).ToString("0") + " ms)  " + Summary() + "\n    holds by reason: " + Reasons() + "\n"); }
             catch (System.Exception) { }
         }
 

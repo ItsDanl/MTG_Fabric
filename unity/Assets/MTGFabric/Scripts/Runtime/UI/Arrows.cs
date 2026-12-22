@@ -74,6 +74,21 @@ namespace MTGFabric.UI
             Ui.Clear(labels);
         }
 
+        /// <summary>Between two points: twisted gold (<paramref name="braid"/>, two creatures joined in a fight) or a thin trail of embers (an attack on its way).</summary>
+        public void Thread(RectTransform under, Vector3 a, Vector3 b, Color color, string id, float delay, bool braid = false)
+        {
+            drawn.Add(id);
+            if (!born.TryGetValue(id, out float t)) { born[id] = t = Anim.Now + delay; lastDrawn[id] = Anim.Now; }
+            ribbons.TryGetValue(id, out var old);
+            Vector2 p = under.InverseTransformPoint(a), q = under.InverseTransformPoint(b);
+            var line = Ribbon(old.line, under, p, q, color, 46, 46, 0, false);
+            line.Plain = true;
+            line.Braid = braid;
+            line.material = FxQuad.MaterialFor(FxShape.Stream);
+            line.Born = t;
+            ribbons[id] = (line, line);
+        }
+
         void Hide(string key)
         {
             if (!ribbons.TryGetValue(key, out var pair)) return;
@@ -137,7 +152,6 @@ namespace MTGFabric.UI
             Ui.Stretch(t.rectTransform);
             var o = pill.gameObject.AddComponent<Outline>();
             o.effectColor = new Color(1, 1, 1, 0.35f);
-            pill.gameObject.AddComponent<Pulse>();
             return pill.rectTransform;
         }
 
@@ -168,6 +182,14 @@ namespace MTGFabric.UI
                 var land = OrreryTracer.Landing(source, to.rect.size * 0.5f, fan, portrait, out var inner);
                 b = layer.InverseTransformPoint(to.TransformPoint(center + land));
                 Vector2 aim = layer.InverseTransformPoint(to.TransformPoint(center + inner));
+                // Leaves from the source's edge: a line never runs across the card it comes from.
+                if (from.rect.width > 1 && from.rect.height > 1)
+                {
+                    Vector2 middle = from.rect.center;
+                    var exit = OrreryTracer.Landing((Vector2)from.InverseTransformPoint(layer.TransformPoint(b)) - middle, from.rect.size * 0.5f, Vector2.zero, false);
+                    Vector2 edge = layer.InverseTransformPoint(from.TransformPoint(middle + exit));
+                    if (Vector2.Dot(b - edge, b - a) > 0) a = edge;
+                }
                 a = OrreryTracer.MarkerStart(a, b, aim);
             }
             else
@@ -218,6 +240,7 @@ namespace MTGFabric.UI
         internal enum TracerPass { Off, Halo, Core }
         internal TracerPass Tracer;
         internal bool Dashed;
+        internal bool Plain, Braid;
         Vector2 from, to;
         float startWidth, endWidth, phase;
         /// <summary>How far the curve bows, as a share of its length (sign = side).</summary>
@@ -233,6 +256,7 @@ namespace MTGFabric.UI
         void Update()
         {
             if (Born >= 0 && Anim.Now - Born < Grow + 0.05f) { SetVerticesDirty(); }
+            if (Plain) FxQuad.Clock();
             if (!Flow) return;
             phase += Anim.Dt * 1.4f;
             SetVerticesDirty();
@@ -240,6 +264,7 @@ namespace MTGFabric.UI
 
         public void Set(Vector2 a, Vector2 b, float w0, float w1)
         {
+            if (Plain && from == a && to == b) return;
             from = a; to = b; startWidth = w0; endWidth = w1;
             SetVerticesDirty();
         }
@@ -249,6 +274,21 @@ namespace MTGFabric.UI
             vh.Clear();
             float grown = Grown;
             if (grown <= 0.01f) return;
+            if (Plain)
+            {
+                // A stream of metal between the two points (FxShape.Stream), a little into both.
+                Vector2 way = (to - from).normalized, over = way * 8, side = Perp(way) * startWidth / 2;
+                Vector2 a = from - over, b = Vector2.Lerp(from, to, grown) + over;
+                float length = (b - a).magnitude, seed = Braid ? 0 : from.x * 0.137f % 7;
+                if (!Braid) length = -length;
+                FxQuad.Vertex(vh, a - side, color, new Vector4(0, 0, seed, length));
+                FxQuad.Vertex(vh, a + side, color, new Vector4(0, 1, seed, length));
+                FxQuad.Vertex(vh, b + side, color, new Vector4(1, 1, seed, length));
+                FxQuad.Vertex(vh, b - side, color, new Vector4(1, 0, seed, length));
+                vh.AddTriangle(0, 1, 2);
+                vh.AddTriangle(0, 2, 3);
+                return;
+            }
             if (Tracer != TracerPass.Off)
             {
                 OrreryTracer.Append(vh, from, Vector2.Lerp(from, to, grown), Bend, color, Tracer == TracerPass.Halo, Flow, phase, Dashed);

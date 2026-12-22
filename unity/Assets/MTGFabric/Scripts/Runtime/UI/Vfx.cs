@@ -3,93 +3,26 @@ using UnityEngine;
 
 namespace MTGFabric.UI
 {
-    // One mesh per event. The arc tips and sparks share a clock and material, with no
-    // individual particle objects, input targets or dependency on the gameplay RNG.
-    [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class SpellPulse : UnityEngine.UI.MaskableGraphic
+    /// <summary>The three standard moments (something arrives, mends or is struck), each composed from TableFx shapes.</summary>
+    public static class SpellPulse
     {
         public enum Style { Arrival, Restore, Strike }
-        Style style;
-        float age, radius, duration;
 
         public static void Play(RectTransform layer, Vector3 point, Color tint, float radius, Style style)
         {
-            if (!layer || !layer.gameObject.activeInHierarchy || Anim.Reduced) return;
-            var rect = Ui.Rect(layer, style.ToString());
-            rect.position = point;
-            rect.sizeDelta = Vector2.one * radius * 3;
-            var pulse = rect.gameObject.AddComponent<SpellPulse>();
-            pulse.raycastTarget = false;
-            pulse.color = tint;
-            pulse.radius = radius;
-            pulse.style = style;
-            pulse.duration = style == Style.Strike ? 0.32f : 0.64f;
-        }
-
-        void Update()
-        {
-            age += Anim.Dt;
-            if (Anim.Reduced || age >= duration) Destroy(gameObject);
-            else SetVerticesDirty();
-        }
-
-        static Vector2 Polar(float angle) => new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-
-        static void Stroke(UnityEngine.UI.VertexHelper mesh, Vector2 a, Vector2 b, float width, Color ca, Color cb)
-        {
-            int start = mesh.currentVertCount;
-            var normal = Vector2.Perpendicular((b - a).normalized) * width;
-            mesh.AddVert(a - normal, ca, Vector2.zero);
-            mesh.AddVert(a + normal, ca, Vector2.zero);
-            mesh.AddVert(b + normal * 0.65f, cb, Vector2.zero);
-            mesh.AddVert(b - normal * 0.65f, cb, Vector2.zero);
-            mesh.AddTriangle(start, start + 1, start + 2);
-            mesh.AddTriangle(start, start + 2, start + 3);
-        }
-
-        protected override void OnPopulateMesh(UnityEngine.UI.VertexHelper mesh)
-        {
-            mesh.Clear();
-            if (duration <= 0) return;
-            float t = Mathf.Clamp01(age / duration);
-            float eased = 1 - (1 - t) * (1 - t);
-            var core = Color.Lerp(color, Color.white, 0.62f);
-            core.a = Mathf.Min(1, (1 - t) * 1.7f);
-            var tail = color;
-            tail.a = 0;
-            if (style != Style.Strike)
+            var hot = Color.Lerp(tint, Color.white, 0.35f);
+            switch (style)
             {
-                // Counter-rotating crescents trace the edge of the card.
-                for (int j = 0; j < 6; j++)
-                {
-                    float sign = j < 3 ? 1 : -1;
-                    float r = radius * (0.66f + eased * 0.35f + sign * 0.07f);
-                    float start = j * Mathf.PI * 2 / 3 + sign * eased * 2.3f;
-                    for (int i = 0; i < 16; i++)
-                    {
-                        float angle = start + sign * i * 0.088f;
-                        var a = Polar(angle) * r;
-                        var b = Polar(angle + sign * 0.088f) * r;
-                        var ink = Color.Lerp(tail, core, i / 16f);
-                        Stroke(mesh, a, b, 1.5f * (1 - t), ink, Color.Lerp(tail, core, (i + 1) / 16f));
-                        ink.a *= 0.16f;
-                        Stroke(mesh, a, b, 5 * (1 - t), ink, ink);
-                    }
-                }
-            }
-            for (int i = 0; i < 24; i++)
-            {
-                var dir = Polar(i * 2.39996f);
-                float speed = 0.65f + (i * 17 % 23) * 0.025f;
-                var tip = dir * radius * (style == Style.Strike ? 0.1f + eased * speed : 0.56f + eased * speed * 0.6f);
-                if (style == Style.Restore)
-                {
-                    tip.y += radius * (t * t - 0.3f);
-                    dir = Vector2.up;
-                }
-                float length = radius * (style == Style.Strike ? 0.46f : 0.16f) * (1 - t);
-                Stroke(mesh, tip - dir * length, tip, 2 * (1 - t), tail, core);
-                Stroke(mesh, tip - dir * length, tip, 0.8f * (1 - t), tail, Color.Lerp(core, color, 0.25f));
+                case Style.Arrival:
+                    FxQuad.Play(layer, FxShape.Shock, point, Vector2.one * radius * 3f, tint, 0.45f);
+                    break;
+                case Style.Restore:
+                    FxQuad.Play(layer, FxShape.Rise, point, Vector2.one * radius * 3f, tint, 0.65f);
+                    break;
+                case Style.Strike:
+                    FxQuad.Play(layer, FxShape.Shock, point, Vector2.one * radius * 3f, tint, 0.36f);
+                    FxQuad.Play(layer, FxShape.Flare, point, Vector2.one * radius * 4.2f, hot, 0.22f);
+                    break;
             }
         }
     }
@@ -226,50 +159,15 @@ namespace MTGFabric.UI
         }
     }
 
-    /// <summary>A card hit the table: a gold ring bursts out under it and fades (after <see cref="Delay"/>).</summary>
-    public sealed class ImpactRing : MonoBehaviour
+    /// <summary>A short shockwave: something landed or was hit here. Size is the visible width at its largest.</summary>
+    public static class ImpactRing
     {
-        public float Delay, Size = 160;
-        /// <summary>Ring colour (alpha is animated); emerald by default (ECLIPSE).</summary>
-        public Color Tint = new Color(0.44f, 0.86f, 0.66f, 1);
-        UnityEngine.UI.Image img;
-        float age;
+        static readonly Color Jade = new Color(0.44f, 0.86f, 0.66f, 1);
 
-        public static ImpactRing Spawn(RectTransform layer, Vector3 world, float size, float delay, Color tint)
-        {
-            var r = SpawnRing(layer, world, size, delay);
-            r.Tint = tint;
-            return r;
-        }
+        public static void Spawn(RectTransform layer, Vector3 world, float size, float delay) => Spawn(layer, world, size, delay, Jade);
 
-        public static void Spawn(RectTransform layer, Vector3 world, float size, float delay) => SpawnRing(layer, world, size, delay);
-
-        static ImpactRing SpawnRing(RectTransform layer, Vector3 world, float size, float delay)
-        {
-            var i = Ui.Panel(layer, "Impact", new Color(0.44f, 0.86f, 0.66f, 0), false);
-            i.sprite = Theme.Ring;
-            i.transform.position = world;
-            var r = i.gameObject.AddComponent<ImpactRing>();
-            r.Size = size;
-            r.Delay = delay;
-            r.img = i;
-            i.rectTransform.sizeDelta = Vector2.zero;
-            return r;
-        }
-
-        void Update()
-        {
-            if (img == null) img = GetComponent<UnityEngine.UI.Image>();
-            if (Anim.Reduced) { Destroy(gameObject); return; } // decorative: the card landing already says it
-            age += Anim.Dt;
-            // Quick and gone: it marks the moment, it never lingers into the next one.
-            float k = (age - Delay) / 0.32f;
-            if (k < 0) return;
-            if (k >= 1) { Destroy(gameObject); return; }
-            float e = 1 - (1 - k) * (1 - k);
-            img.rectTransform.sizeDelta = Vector2.one * Size * (0.4f + 0.9f * e);
-            var c = Tint; c.a = 0.9f * (1 - k) * (1 - k); img.color = c;
-        }
+        public static void Spawn(RectTransform layer, Vector3 world, float size, float delay, Color tint) =>
+            FxQuad.Play(layer, FxShape.Shock, world, Vector2.one * size * 1.5f, tint, 0.36f, delay);
     }
 
     /// <summary>
@@ -297,12 +195,8 @@ namespace MTGFabric.UI
             transform.position = target.position;
             if (Anim.Now < next) return;
             next = Anim.Now + 0.9f;
-            var ring = Ui.Panel(transform, "Ring", new Color(tint.r, tint.g, tint.b, 0), false);
-            ring.sprite = Theme.Ring;
-            var r = ring.gameObject.AddComponent<ImpactRing>();
-            r.Size = Mathf.Max(target.rect.width, target.rect.height, 80) * 1.5f;
-            r.Tint = tint;
-            ring.rectTransform.sizeDelta = Vector2.zero;
+            float size = Mathf.Max(target.rect.width, target.rect.height, 80) * 2f;
+            FxQuad.Play((RectTransform)transform, FxShape.Rise, transform.position, Vector2.one * size, tint, 0.8f);
         }
     }
     /// <summary>
@@ -386,7 +280,7 @@ namespace MTGFabric.UI
 {
     /// <summary>
     /// Mana travelling: a glowing orb in the mana's colour pops out of the land (or creature) that was tapped,
-    /// leaves a short trail, and is pulled into what it pays for (the spell being cast, the stack spotlight, or the
+    /// leaves a streaming tail, and is pulled into what it pays for (the spell being cast, the stack spotlight, or the
     /// player's mana pool), where it flashes. Never blocks clicks.
     /// </summary>
     public sealed class ManaOrb : MonoBehaviour
@@ -422,7 +316,6 @@ namespace MTGFabric.UI
             orb.size = size;
             orb.from = from;
             orb.lastTo = target.TransformPoint(target.rect.center);
-            orb.previous = from;
             orb.onHit = onHit;
             orb.onLand = onLand;
             orb.flight = onHit != null ? Anim.Strike : Anim.ManaFlight;
@@ -442,27 +335,19 @@ namespace MTGFabric.UI
         string symbol;
         TMPro.TextMeshProUGUI mark;
         float delay, size, age;
-        Vector3 previous;
-        Sparks particles;
+        FxRibbon ribbon;
         Vector3 from, control;
-        UnityEngine.UI.Image glow, core;
+        FxQuad bead;
 
         void Start()
         {
-            glow = Ui.Panel(transform, "Glow", new Color(color.r, color.g, color.b, 0), false);
-            glow.sprite = Theme.Dot; // a soft radial halo
-            glow.raycastTarget = false;
-            glow.rectTransform.sizeDelta = Vector2.one * size * 3.4f;
-            core = Ui.Panel(transform, "Core", new Color(1, 1, 1, 0), false);
-            core.sprite = Theme.Circle;
-            core.raycastTarget = false;
-            core.rectTransform.sizeDelta = Vector2.one * size;
+            bead = FxQuad.Steady((RectTransform)transform, FxShape.Orb, Vector2.one * size * 2.5f, new Color(color.r, color.g, color.b, 0)); // unseen until it sets off
             if (!string.IsNullOrEmpty(symbol))
             {
                 // The mana's own symbol on the orb (a white sun, a green tree...): which mana it is, at a glance.
-                mark = Ui.Text(core.transform, Icons.Mana(symbol), size * 0.68f, new Color(0.1f, 0.08f, 0.06f, 0f), TMPro.TextAlignmentOptions.Center, "Symbol");
+                mark = Ui.Text(transform, Icons.Mana(symbol), size * 0.68f, new Color(0.1f, 0.08f, 0.06f, 0f), TMPro.TextAlignmentOptions.Center, "Symbol");
                 mark.raycastTarget = false;
-                Ui.Stretch(mark.rectTransform);
+                mark.rectTransform.sizeDelta = Vector2.one * size;
             }
             control = Anim.ArcControl(from, Destination(), 0.22f);
         }
@@ -490,7 +375,6 @@ namespace MTGFabric.UI
             {
                 // Keep the arrival callbacks on the same clock even when motion is suppressed.
                 SetAlpha(0);
-                previous = Anim.Arc(from, control, to, eased);
                 if (local >= pop + flight) Land(to);
                 return;
             }
@@ -505,12 +389,8 @@ namespace MTGFabric.UI
             transform.position = Anim.Arc(from, control, to, eased);
             transform.localScale = Vector3.one * (Mathf.Lerp(1f, 0.8f, eased) + .18f * Anim.Bump(eased));
             SetAlpha(1);
-            if (layer != null)
-            {
-                if (particles == null) particles = Sparks.For(layer);
-                particles.Trail(previous, transform.position, color, size * transform.localScale.x);
-                previous = transform.position;
-            }
+            if (ribbon == null) ribbon = FxRibbon.Create(layer, color, size * 1.15f);
+            if (ribbon != null) ribbon.Set(from, control, to, eased - 0.42f, eased);
             if (progress >= 1f) Land(to);
         }
 
@@ -518,8 +398,9 @@ namespace MTGFabric.UI
         {
             if (!Anim.Reduced && layer != null)
             {
-                ImpactRing.Spawn(layer, to, size * (onHit != null ? 4f : 1.8f), 0f, color);
-                ImpactRing.Spawn(layer, to, size * (onHit != null ? 2.2f : 1.3f), 0f, Color.Lerp(color, Color.white, 0.6f));
+                // A blow lands hard (shock and glint); mana is simply absorbed.
+                if (onHit != null) SpellPulse.Play(layer, to, color, size * 1.7f, SpellPulse.Style.Strike);
+                else FxQuad.Play(layer, FxShape.Flare, to, Vector2.one * size * 3.2f, color, 0.24f);
             }
             onHit?.Invoke();
             onLand?.Invoke();
@@ -528,11 +409,11 @@ namespace MTGFabric.UI
 
         void SetAlpha(float a)
         {
-            glow.color = new Color(color.r, color.g, color.b, 1f * a);
-            core.color = new Color(Mathf.Lerp(color.r, 1, 0.55f), Mathf.Lerp(color.g, 1, 0.55f), Mathf.Lerp(color.b, 1, 0.55f), a);
+            if (bead != null) bead.color = new Color(color.r, color.g, color.b, a);
             if (mark != null) mark.alpha = 0.9f * a;
         }
 
+        void OnDestroy() { if (ribbon != null) ribbon.Release(); }
     }
 }
 
@@ -549,7 +430,7 @@ namespace MTGFabric.UI
         Color color;
         float age, flight = 0.13f;
         System.Action onHit;
-        UnityEngine.UI.Image glow, core;
+        FxRibbon ribbon;
 
         public static void Spawn(RectTransform layer, Vector3 from, RectTransform target, Color color, System.Action onHit)
         {
@@ -563,15 +444,7 @@ namespace MTGFabric.UI
             s.color = color;
             s.onHit = onHit;
             s.lastTo = target.TransformPoint(target.rect.center);
-            var c = rt.gameObject.AddComponent<Canvas>();
-            c.overrideSorting = true;
-            c.sortingOrder = 36; // over cards and orbs
-            s.glow = Ui.Panel(rt, "Glow", new Color(color.r, color.g, color.b, 0.6f), false);
-            s.glow.sprite = Theme.Dot;
-            s.glow.raycastTarget = false;
-            s.core = Ui.Panel(rt, "Core", new Color(1f, 0.95f, 0.85f, 1f), false);
-            s.core.sprite = Theme.Dot;
-            s.core.raycastTarget = false;
+            s.ribbon = FxRibbon.Create(layer, color, 46f);
             s.Step();
         }
 
@@ -589,16 +462,7 @@ namespace MTGFabric.UI
             float t = Mathf.Clamp01(age / flight);
             float head = Anim.InCubic(t) * 0.5f + t * 0.5f;
             float tail = Anim.InQuad(Mathf.Clamp01((age - flight * 0.6f) / (flight * 0.9f)));
-            Vector3 dir = lastTo - from;
-            float k = Mathf.Max(0.0001f, transform.lossyScale.x);
-            float total = dir.magnitude / k;
-            Vector3 a = Vector3.Lerp(from, lastTo, tail), b = Vector3.Lerp(from, lastTo, head);
-            float length = Mathf.Max(0f, (head - tail) * total);
-            transform.position = (a + b) * 0.5f;
-            transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
-            float thin = 1f - 0.6f * tail; // it thins as it is spent
-            glow.rectTransform.sizeDelta = new Vector2(length + 40f, 34f * thin);
-            core.rectTransform.sizeDelta = new Vector2(length + 10f, 9f * thin);
+            if (ribbon != null) ribbon.Set(from, (from + lastTo) * 0.5f, lastTo, tail, head);
             if (t >= 1f && onHit != null)
             {
                 onHit.Invoke();
@@ -606,6 +470,8 @@ namespace MTGFabric.UI
             }
             if (tail >= 1f) Destroy(gameObject);
         }
+
+        void OnDestroy() { if (ribbon != null) ribbon.Release(); }
     }
 }
 
@@ -617,7 +483,6 @@ namespace MTGFabric.UI
     public sealed class Sparks : UnityEngine.UI.MaskableGraphic
     {
         const int Capacity = 320;
-        const float TrailLife = .19f;
         const string LayerName = "Arc particles";
 
         struct Ember
@@ -628,17 +493,9 @@ namespace MTGFabric.UI
             public Color Tint;
         }
 
-        struct Segment
-        {
-            public Vector2 Start, End;
-            public float Born, Width;
-            public Color Tint;
-        }
-
         readonly Ember[] embers = new Ember[Capacity];
-        readonly Segment[] segments = new Segment[Capacity];
         readonly System.Random random = new System.Random(104729);
-        int nextEmber, nextSegment, emberCount, segmentCount;
+        int nextEmber, emberCount;
         public int LiveCount => emberCount;
         public override Texture mainTexture => Theme.Dot.texture;
 
@@ -686,22 +543,11 @@ namespace MTGFabric.UI
             mesh.SetVerticesDirty();
         }
 
-        internal void Trail(Vector3 start, Vector3 end, Color tint, float width)
-        {
-            Vector2 a = rectTransform.InverseTransformPoint(start);
-            Vector2 b = rectTransform.InverseTransformPoint(end);
-            if ((b - a).sqrMagnitude < .01f) return;
-            segments[nextSegment] = new Segment { Start = a, End = b, Born = Anim.Now, Width = width, Tint = tint };
-            nextSegment = (nextSegment + 1) % Capacity;
-            segmentCount = Mathf.Min(Capacity, segmentCount + 1);
-            SetVerticesDirty();
-        }
-
         void LateUpdate()
         {
-            if (emberCount + segmentCount == 0) return;
+            if (emberCount == 0) return;
             float now = Anim.Now;
-            if (Anim.Reduced) emberCount = segmentCount = 0;
+            if (Anim.Reduced) emberCount = 0;
             // Ember lifetimes differ. Compact only expired particles, with no allocations.
             int kept = 0;
             for (int i = 0; i < emberCount; i++)
@@ -710,8 +556,6 @@ namespace MTGFabric.UI
                 if (now - ember.Born < ember.Life) embers[kept++] = ember;
             }
             if (kept < emberCount) nextEmber = emberCount = kept;
-            while (segmentCount > 0 && now - segments[(nextSegment - segmentCount + Capacity) % Capacity].Born >= TrailLife)
-                segmentCount--;
             SetVerticesDirty();
         }
 
@@ -729,18 +573,6 @@ namespace MTGFabric.UI
         {
             mesh.Clear();
             float now = Anim.Now;
-            for (int i = segmentCount; i > 0; i--)
-            {
-                var seg = segments[(nextSegment - i + Capacity) % Capacity];
-                float life = Mathf.Clamp01(1 - (now - seg.Born) / TrailLife);
-                float half = seg.Width * .52f * life;
-                var ink = seg.Tint;
-                ink.a *= life * life * .64f;
-                Streak(mesh, seg.Start, seg.End, half, ink, true);
-                var core = Color.Lerp(ink, Color.white, .6f);
-                core.a = ink.a;
-                Streak(mesh, seg.Start, seg.End, half * .24f, core, true);
-            }
             for (int i = 0; i < emberCount; i++)
             {
                 var e = embers[i];
@@ -753,26 +585,22 @@ namespace MTGFabric.UI
                 var span = axis * (radius + Mathf.Min(radius * 4, delta.magnitude));
                 var ink = e.Tint;
                 ink.a *= 1 - t * t;
-                Streak(mesh, point - span, point + span, radius, ink, false);
+                Streak(mesh, point - span, point + span, radius, ink);
                 var core = Color.Lerp(ink, Color.white, .86f - .56f * t);
                 core.a = ink.a;
-                Streak(mesh, point - span * .64f, point + span * .64f, radius * .34f, core, false);
+                Streak(mesh, point - span * .64f, point + span * .64f, radius * .34f, core);
             }
         }
 
-        static void Streak(UnityEngine.UI.VertexHelper mesh, Vector2 a, Vector2 b, float half, Color tint, bool ribbon)
+        static void Streak(UnityEngine.UI.VertexHelper mesh, Vector2 a, Vector2 b, float half, Color tint)
         {
             var axis = (b - a).normalized;
             var n = Vector2.Perpendicular(axis) * half;
-            // The middle strip of the soft radial texture joins ribbon segments.
-            // Use the entire texture for a free spark, with softly tapered ends.
-            float u = ribbon ? .5f : 0;
-            if (ribbon) { a -= axis * .55f; b += axis * .55f; }
             int first = mesh.currentVertCount;
-            mesh.AddVert(a - n, tint, new Vector2(u, 0));
-            mesh.AddVert(a + n, tint, new Vector2(u, 1));
-            mesh.AddVert(b + n, tint, new Vector2(1 - u, 1));
-            mesh.AddVert(b - n, tint, new Vector2(1 - u, 0));
+            mesh.AddVert(a - n, tint, new Vector2(0, 0));
+            mesh.AddVert(a + n, tint, new Vector2(0, 1));
+            mesh.AddVert(b + n, tint, new Vector2(1, 1));
+            mesh.AddVert(b - n, tint, new Vector2(1, 0));
             mesh.AddTriangle(first, first + 1, first + 2);
             mesh.AddTriangle(first, first + 2, first + 3);
         }
@@ -805,64 +633,13 @@ namespace MTGFabric.UI
         }
     }
 
-    /// <summary>
-    /// The mark a heavy blow leaves on what it hits: three thick, bright claw strokes that rake across it in a
-    /// blink and fade. Reads as "struck" in a single frame, where a thin streak read as a laser.
-    /// </summary>
-    public sealed class ClawMark : MonoBehaviour
+    /// <summary>The mark a heavy blow leaves on what it hits: one hot blade cut raked across it, with a glint of contact.</summary>
+    public static class ClawMark
     {
-        UnityEngine.UI.Image[] strokes;
-        Color color;
-        float age, length;
-        const float Rake = 0.07f, Fade = 0.3f;
-
         public static void Spawn(RectTransform layer, Vector3 world, Color color, float length = 150f, float angle = -35f)
         {
-            if (layer == null) return;
-            var rt = Ui.Rect(layer, "Claw Mark");
-            rt.position = world;
-            rt.sizeDelta = Vector2.zero;
-            rt.localRotation = Quaternion.Euler(0, 0, angle);
-            var c = rt.gameObject.AddComponent<Canvas>();
-            c.overrideSorting = true;
-            c.sortingOrder = 37;
-            var m = rt.gameObject.AddComponent<ClawMark>();
-            m.color = color;
-            m.length = length;
-            m.strokes = new UnityEngine.UI.Image[3];
-            for (int i = 0; i < 3; i++)
-            {
-                var im = Ui.Panel(rt, "Stroke", color, false);
-                im.sprite = Theme.Dot;
-                im.raycastTarget = false;
-                im.rectTransform.anchoredPosition = new Vector2((i - 1) * 10f, (i - 1) * 26f);
-                var core = Ui.Panel(im.rectTransform, "Core", new Color(1f, 0.96f, 0.9f, 1f), false);
-                core.sprite = Theme.Dot;
-                core.raycastTarget = false;
-                Ui.Stretch(core.rectTransform);
-                core.rectTransform.offsetMin = new Vector2(10f, 5f);
-                core.rectTransform.offsetMax = new Vector2(-10f, -5f);
-                m.strokes[i] = im;
-            }
-            m.Update();
-        }
-
-        void Update()
-        {
-            age += Anim.Dt;
-            for (int i = 0; i < strokes.Length; i++)
-            {
-                // Each stroke rakes in a moment after the one before, then all thin out and fade together.
-                float k = Mathf.Clamp01((age - i * 0.02f) / Rake);
-                float fade = Mathf.Clamp01((age - Rake) / Fade);
-                float len = length * (i == 1 ? 1f : 0.8f) * Anim.OutCubic(k);
-                strokes[i].rectTransform.sizeDelta = new Vector2(len, 26f * (1f - 0.6f * fade));
-                float a = (k > 0 ? 1f : 0f) * (1f - fade);
-                strokes[i].color = new Color(color.r, color.g, color.b, a);
-                var core = strokes[i].transform.GetChild(0).GetComponent<UnityEngine.UI.Image>();
-                core.color = new Color(1f, 0.96f, 0.9f, a);
-            }
-            if (age >= Rake + Fade + 0.05f) Destroy(gameObject);
+            FxQuad.Play(layer, FxShape.Slash, world, new Vector2(length * 2.3f, length * 1.5f), color, 0.34f, 0, angle, 37);
+            FxQuad.Play(layer, FxShape.Flare, world, Vector2.one * length * 1.9f, Color.Lerp(color, Color.white, 0.5f), 0.2f, 0.03f, 0, 37);
         }
     }
 }

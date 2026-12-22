@@ -314,10 +314,10 @@ namespace MTGFabric.Tests
         }
 
         [TestCase(0, 2)]
-        [TestCase(1, 171)]
-        [TestCase(7, 171)]
-        [TestCase(8, 168)]
-        [TestCase(9, 63)]
+        [TestCase(1, 231)]
+        [TestCase(7, 214)]
+        [TestCase(8, 108)]
+        [TestCase(9, 3)]
         [TestCase(10, 2)]
         [TestCase(24, 2)]
         public void HandAlignmentSpendsOnlySpareSpaceAndResets(int count, int expectedRight)
@@ -328,7 +328,7 @@ namespace MTGFabric.Tests
 
             // 720p and 1080p both use a 1920-wide logical canvas. Simulate an ultrawide
             // shrinking to the smallest logical width and leaving/re-entering Focus.
-            const float handWidth = 1090.42f, minimum = handWidth - 10.8f;
+            const float handWidth = 1030.42f, minimum = handWidth - 10.8f;
             int wide = Right(true, handWidth + 640);
             Assert.That(wide, Is.EqualTo(expectedRight));
             Assert.That(Right(true, minimum), Is.EqualTo(wide));

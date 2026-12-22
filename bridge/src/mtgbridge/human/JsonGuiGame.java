@@ -107,6 +107,7 @@ public class JsonGuiGame extends AbstractGuiGame {
 
     /** The last snapshot this screen was sent (its JSON text), to skip sending the same board twice. */
     private String lastStateSent;
+    private volatile JsonObject lastState;
     private final Object stateLock = new Object();
 
     /**
@@ -115,10 +116,14 @@ public class JsonGuiGame extends AbstractGuiGame {
      * identical to the previous one; each still cost the screen a frame and a full redraw before the question
      * behind it could be shown. {@code force}: a rejoining screen starts empty and needs it anyway.
      */
-    private void sendState(boolean force) {
+    private void sendState(boolean force) { sendState(force, true); }
+
+    /** False: nothing was sent, a card is between two zones ({@code settled} true sends it all the same). */
+    private boolean sendState(boolean force, boolean settled) {
         GameView gv = getGameView();
-        if (gv == null) return;
+        if (gv == null) return true;
         JsonObject state = StateJson.snapshot(gv, myPlayerIds);
+        if (!settled && MovingCards.any(lastState, state)) return false;
         publicStyles.paint(gv, state);
         // This seat's active yield (Forge passes for it until then): "turn", "stack", "marker" or absent.
         if (getGameController() instanceof forge.player.PlayerControllerHuman h) {
@@ -138,10 +143,12 @@ public class JsonGuiGame extends AbstractGuiGame {
         synchronized (stateLock) { // the game thread and the 40 ms coalescer both send
             if (force || !text.equals(lastStateSent)) {
                 lastStateSent = text;
+                lastState = state;
                 client.send(state);
             }
         }
         sendNewLogEntries(gv);
+        return true;
     }
 
     /** Forge's yield interrupt preferences (what stops a pass). */
@@ -190,8 +197,15 @@ public class JsonGuiGame extends AbstractGuiGame {
     /** Coalesces many small updates into one snapshot. */
     private void queueState() {
         if (stateQueued.compareAndSet(false, true)) {
-            stateSender.schedule(() -> { stateQueued.set(false); sendStateNow(); }, 40, TimeUnit.MILLISECONDS);
+            stateSender.schedule(() -> { stateQueued.set(false); sendSettled(8); }, 40, TimeUnit.MILLISECONDS);
         }
+    }
+
+    /** The coalescer reads the board while the game thread works on it: it waits (at most 8 x 20 ms) for a card
+     *  that has left the battlefield but has not reached its graveyard yet, or the screen could not show it die. */
+    private void sendSettled(int tries) {
+        if (!sendState(false, tries <= 0))
+            stateSender.schedule(() -> sendSettled(tries - 1), 20, TimeUnit.MILLISECONDS);
     }
 
     @Override public void setGameView(GameView gameView) { super.setGameView(gameView); queueState(); }

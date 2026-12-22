@@ -58,7 +58,12 @@ namespace MTGFabric.UI
             if (overlay == null && !editorPopup && !PrintingPicker.IsOpen && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard) TickPlayNavigation();
             bool update = Engine.Updater.GameNew || Engine.Updater.EngineNew;
             if (updateReady.gameObject.activeSelf != update) updateReady.gameObject.SetActive(update);
-            if (personalize != null && UnityEngine.Input.GetKeyDown(KeyCode.Escape)) personalize.Close();
+            if (personalize != null)
+            {
+                bool typing = Ui.Typing();
+                if (!typing && !personalizeWasTyping && !EscapeMenu.HasKeyboard && UnityEngine.Input.GetKeyDown(KeyCode.Escape)) personalize.Close();
+                personalizeWasTyping = typing; // the first Esc only leaves the text field
+            }
         }
 
         RectTransform decksPage, importPopup;
@@ -103,6 +108,7 @@ namespace MTGFabric.UI
         void CloseOverlays()
         {
             editor?.Hide();
+            personalize?.Close();
             CloseImport();
             if (deckChooser != null) { UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; }
         }
@@ -282,8 +288,10 @@ namespace MTGFabric.UI
             input.lineType = multiline ? TMP_InputField.LineType.MultiLineNewline : TMP_InputField.LineType.SingleLine;
             if (multiline) input.scrollSensitivity = 6; // lines per wheel notch (Unity's 1: a pasted deck took ages)
             input.textComponent.alignment = multiline ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.MidlineLeft;
+            if (Theme.Body != null) input.fontAsset = Theme.Body; // the game's own face, not Unity's default
             input.textComponent.fontSize = 14;
             var ph = (TextMeshProUGUI)input.placeholder;
+            if (Theme.Body != null) ph.font = Theme.Body;
             ph.text = placeholder;
             ph.fontSize = 14;
             ph.alignment = input.textComponent.alignment;

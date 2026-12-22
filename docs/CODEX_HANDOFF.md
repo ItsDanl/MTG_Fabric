@@ -1,5 +1,26 @@
 # MTG Fabric development handoff — 2026-12-15
 
+## 2026-12-22 — Lobby, invites, Personalize and the combat look in one update
+
+Branch claude/project-thread-48ci4a, on the live release 2026.12.22.002657 (40f5606). It merges the lobby and invites (0lhnho), the attack-hit fix (ba6u3w), the graveyard count and screenshot tour (lxjn8t) and the combat look (claude/art-critique, b8043ba).
+
+- Personalize also opens from the main menu.
+- Found while combining, fixed: joining an invite now closes a running campaign; Esc in a lobby panel closes that panel, not the game menu; an open invite owns the keyboard; one lost answer no longer brings back an invite you declined; the updater waits until no copy of the game is open and gives up on a locked file after 10 tries. The updater fix helps from the update after this one.
+- Tests: EditMode 1435/1435, the Java checks, lobby_test, decision_test and rejoin_test pass. A new screen works with the old engine and the other way round.
+- Two PlayMode tests were wrong, not the game: the news lane test measured a canvas size no screen produces, and the library search test did not allow a snapshot between a land arriving and being tapped.
+- The new look gave the back row a fixed 34% of the mat, so opponents' lands in four-player games fell from 56 to 40 wide. The row now always gets the height of the smallest readable card. The crowded-board check (28-crowded-board) passes with its original limits, and LongStackAndCounterspell passes on its own.
+- Checked on the package: updating a copy of the live game, a real invite link clicked in Edge (game open and closed), a filmed four-player fight.
+- Not proven: a game between two homes.
+
+## 2026-12-21 — The seven remaining failing tests
+
+Branch claude/project-thread-ba6u3w, on cc4639f (the live Eclipse build). Not released.
+
+- Game bug (FullControlStopsBetweenCombatDamageSteps): attackers lean out of their row and the row's mask cropped them. CombatCardTravel refuses cropped cards, so hits on players never showed. The mask now leaves vertical room for the lean and its badges. The travel check also honours mask padding and cards raised onto their own layer, because a lunging blocker used to cancel the hit before contact.
+- FullControl still counted the old Slash effect. It now checks which attackers' cards landed, by card id.
+- Outdated tests: mode picker row order and "AI players"/"AI allies" labels, the "Paste more cards" label (now defined once, in DeckPasteDraft), the "Undo keep"/"Keep queued" labels, the travel return (contact is held for one frame), and the deck popup fixture (its canvas was in world space, and the keyboard hint moved to the footer).
+- EditMode 1422/1422. PlayMode 47 passed, 0 failed, 44 opt-in tests skipped. 12 of the opt-in tests, including every one touched here, pass when named. One Unity start crashed (0xC0000005) before any test ran; the rerun was fine.
+
 ## 2026-12-21 — Eclipse combined with the live release (8820630)
 
 Branch codex/eclipse-release, based on the live game tag game-2026.12.21.054610. Codex applied the uncommitted Eclipse work from the integration checkout as a patch and resolved 12 overlapping UI files, then ran out of usage. Claude checked, fixed and finished it.
@@ -9,6 +30,17 @@ Branch codex/eclipse-release, based on the live game tag game-2026.12.21.054610.
 - tools/release.ps1 silences Unity during its PlayMode tests and restores the setting before the Windows build.
 - EditMode 1422/1422. Full PlayMode 72 of 90 passed, 9 skipped, 9 failed. Eight of the nine fail the same way on 8820630: DeckTransferPopupTests (2), MountedPromptDistinguishesQueuedLiveAndPutBackControls, ButtonStagesSyntheticTextAndKeepsTypedDraft, TheCampaignMenuSelectsAnExactResumeRowAndKeepsCreateSeparate, PaintOnlyProxyHitsTheSidePortrait, FullControlStopsBetweenCombatDamageSteps and EveryMenuPageOpens. The last is fixed (the art picker's close button has its own name). The ninth, OpponentsShareTheRowWithoutEmptySlots(2), was float rounding between touching mats.
 - Next: bring the seven remaining outdated or failing tests up to date, starting with the combat travel return position. The in-run campaign map, boss encounter and pack opening still need a visual walkthrough. Some deck editor trays are still navy.
+
+Released: this work, with the fallback font fix (cc4639f), is live as game-2026.12.22.001054.
+
+## 2026-12-21 — Screenshot tour (tools/ui-tour.ps1)
+
+Branch claude/project-thread-lxjn8t, from cc4639f. One hidden, silent command photographs 24 screens at two sizes and reports only what failed or changed. See docs/UI_TOUR.md.
+
+- New: tools/ui-tour.ps1, tools/ui-tour-screens.csv, Tests/PlayMode/UiTourTest.cs (14 menu pages). Reuses PromptLook and TableLookScreenshots, which now wait for a still screen during a tour.
+- Result: the last two complete runs of the same code took 187 s and 192 s, with no failures and nothing missing. 46 of 48 pictures matched. The two that did not are under Known false alarms in docs/UI_TOUR.md. A third run was stopped on request.
+- The tour found a bug, fixed here: after a death, a graveyard count could stay one too low until the pile was next redrawn (TableScreen.RefreshPiles). EditMode and the full PlayMode suite were not run for this fix.
+- Next: fix the two false alarms and get zero changes twice, then the popups, then the devtests boards, then the campaign (list in docs/UI_TOUR.md).
 
 ## 2026-12-17 UTC — Windows update 2026.12.17.025937
 

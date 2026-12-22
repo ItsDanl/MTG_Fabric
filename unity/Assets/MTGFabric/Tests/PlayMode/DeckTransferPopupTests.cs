@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using MTGFabric.UI;
@@ -6,6 +7,7 @@ using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.TestTools;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
@@ -13,22 +15,22 @@ namespace MTGFabric.Tests
 {
     public sealed class DeckTransferPopupTests
     {
-        [TestCase("Import", 640f)]
-        [TestCase("Export", 280f)]
+        [UnityTest]
         [Explicit("Mounted synthetic pointer raycasts only; requires approved disposable Unity QA.")]
-        public void InteriorDoesNotDismissAndActionsAndOutsideStillWork(string title, float height)
+        public IEnumerator InteriorDoesNotDismissAndActionsAndOutsideStillWork([Values("Import", "Export")] string title)
         {
+            float height = title == "Import" ? 640f : 280f;
             var host = new GameObject("Synthetic transfer", typeof(RectTransform), typeof(Canvas),
                 typeof(CanvasScaler), typeof(GraphicRaycaster));
             var existingEvents = EventSystem.current;
             GameObject testEvents = existingEvents == null ? new GameObject("Synthetic events", typeof(EventSystem)) : null;
             try
             {
+                // A canvas made in code starts in world space, where screen clicks land nowhere.
+                host.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
                 var scaler = host.GetComponent<CanvasScaler>();
                 scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
                 scaler.referenceResolution = new Vector2(1920, 1080);
-                // Set the fixture's scale synchronously before measuring screen-space raycasts.
-                host.GetComponent<Canvas>().scaleFactor = Mathf.Min(Screen.width / 1920f, Screen.height / 1080f);
                 var events = existingEvents != null ? existingEvents : testEvents.GetComponent<EventSystem>();
                 var build = typeof(DeckEditor).GetMethod("BuildTransferPopup", BindingFlags.Static | BindingFlags.NonPublic);
                 Assert.NotNull(build);
@@ -48,8 +50,9 @@ namespace MTGFabric.Tests
                 Ui.HRow(actions, 10, 0, TextAnchor.MiddleRight);
                 var action = Ui.Button(actions, "Synthetic action", () => choice++);
                 Ui.Size(action, 180, 52);
-                Canvas.ForceUpdateCanvases();
-                LayoutRebuilder.ForceRebuildLayoutImmediate(box);
+                // Unity only lets a click hit graphics that have been drawn once, so the popup needs a real frame.
+                yield return null;
+                yield return null;
                 Canvas.ForceUpdateCanvases();
 
                 GameObject Click(RectTransform rectangle, Vector2 local)

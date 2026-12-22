@@ -1,0 +1,13 @@
+[metadata]
+Name:One attacker, one blocker
+Description:They attack with one creature, you block it. Does the pair read, and does the hit feel good?
+[state]
+turn=4
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p1life=20
+p0hand=Forest
+p0battlefield=Forest;Forest;Forest;Centaur Courser
+p1battlefield=Mountain;Mountain;Mountain;Mountain;Colossal Dreadmaw
