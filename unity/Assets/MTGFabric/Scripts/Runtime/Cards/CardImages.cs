@@ -70,7 +70,7 @@ namespace MTGFabric.Cards
             if (string.IsNullOrEmpty(name)) return;
             if (!art && !exact) setCode = PreferredPrintings.Resolve(name, setCode); // the art you picked (P)
             string key = Key(name, setCode) + (art ? ArtSuffix : "") + (small ? SmallTag : "");
-            string slot = art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
+            string slot = art ? (setCode != null && setCode.Contains("#") ? setCode : "") + ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
             Request(key, name, slot, face, onReady);
         }
 
@@ -174,14 +174,15 @@ namespace MTGFabric.Cards
                 // Closing a gallery shouldn't spend API turns on a page of abandoned tiles.
                 if (thumbnail && (!galleryViews.TryGetValue(key, out var viewers) || !viewers.Exists(v => v != null)))
                 { Fail(key); continue; }
-                if (thumbnail || set == ArtSuffix || (set != null && set.EndsWith(SmallTag)))
+                bool artOnly = !thumbnail && set != null && set.EndsWith(ArtSuffix);
+                if (thumbnail || artOnly || (set != null && set.EndsWith(SmallTag)))
                 {
                     // Art crop of any printing (encounter cards), or a printing's small image (printing grids):
                     // one request, no printing lookups, no mipmaps.
-                    string artUrl = thumbnail ? "https://api.scryfall.com/cards/" + set + "?format=image&version=" + PrintingThumbnail.Version(key) : set == ArtSuffix
-                        ? "https://api.scryfall.com/cards/named?format=image&version=art_crop&exact=" + UnityWebRequest.EscapeURL(name)
+                    string artUrl = thumbnail ? "https://api.scryfall.com/cards/" + set + "?format=image&version=" + PrintingThumbnail.Version(key) : artOnly
+                        ? Url(name, set.Length > ArtSuffix.Length ? set.Substring(0, set.Length - ArtSuffix.Length) : null).Replace("version=normal", "version=art_crop")
                         : Url(name, set.Substring(0, set.Length - SmallTag.Length) is var s0 && s0.Length > 0 ? s0 : null).Replace("version=normal", "version=small");
-                    using (var req = new UnityWebRequest(artUrl, "GET", Decoder(set == ArtSuffix || thumbnail && !PrintingThumbnail.IsSmall(key)), null))
+                    using (var req = new UnityWebRequest(artUrl, "GET", Decoder(artOnly || thumbnail && !PrintingThumbnail.IsSmall(key)), null))
                     {
                         req.SetRequestHeader("User-Agent", UserAgent);
                         req.SetRequestHeader("Accept", "image/*");
@@ -199,6 +200,8 @@ namespace MTGFabric.Cards
                             }
                         }
                         else if (req.responseCode == 429) busy = true;
+                        // Scryfall doesn't know that exact printing: the card's usual art instead.
+                        else if (artOnly && set != ArtSuffix && req.responseCode == 404) { queue.Enqueue((key, name, ArtSuffix, face)); continue; }
                     }
                     if (busy) { Enqueue(key, name, set, face); yield return new WaitForSecondsRealtime(2f); continue; }
                     if (tex == null) { Fail(key); continue; }

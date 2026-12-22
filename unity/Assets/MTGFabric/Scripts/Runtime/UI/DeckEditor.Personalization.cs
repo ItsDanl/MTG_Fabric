@@ -11,7 +11,6 @@ namespace MTGFabric.UI
     public sealed partial class DeckEditor
     {
         Button personalEntry, editorBack, deckScope, profileScope;
-        GameObject[] personalHidden;
         RectTransform personalPage, personalDeck, personalProfile;
         ScrollRect deckScrollLook, profileScrollLook;
         bool showingProfile;
@@ -39,10 +38,7 @@ namespace MTGFabric.UI
             if (personalPage == null) BuildPersonalPage();
             // Mark the page open before disabling panes: hover-exit can call ShowPreview.
             personalPage.gameObject.SetActive(true);
-            foreach (var item in personalHidden) item.SetActive(false);
             personalPage.SetAsLastSibling();
-            Ui.SetLabel(personalEntry, "Back to cards");
-            Ui.SetLabel(editorBack, "Leave editor");
             ChangeScope(false);
             RefreshSleeve();
             RefreshDeckPlaymat();
@@ -53,13 +49,6 @@ namespace MTGFabric.UI
         {
             if (personalPage == null || !personalPage.gameObject.activeSelf) return;
             personalPage.gameObject.SetActive(false);
-            if (personalHidden != null)
-                foreach (var item in personalHidden)
-                    if (inspectorPane == null || item != inspectorPane.gameObject) item.SetActive(true);
-            if (deck != null)
-                SyncWorkspace(deck.Commanders.Count == 0 && deck.Main.Count == 0, preview != null && preview.enabled);
-            Ui.SetLabel(personalEntry, "Personalize");
-            Ui.SetLabel(editorBack, "Back");
             personalInputFrame=Time.frameCount;
             if (restore && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(personalEntry.gameObject);
         }

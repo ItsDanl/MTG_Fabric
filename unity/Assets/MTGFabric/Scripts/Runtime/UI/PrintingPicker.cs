@@ -99,7 +99,7 @@ namespace MTGFabric.UI
                 now.enabled = true;
             }, exact: true);
             newFace = Reader(Left + LeftWidth - ReaderWidth, "New", Flat.Ivory, out newArtist, out newSet);
-            newFace.transform.parent.GetComponent<Image>().color = DeckParts.Well;
+            newFace.transform.parent.GetComponent<RoundPicture>().color = DeckParts.Well;
 
             var line = Ui.Rect(root, "Separator place");
             Flat.At(line, Left, 0, LeftWidth, 10);
@@ -126,7 +126,7 @@ namespace MTGFabric.UI
 
             wall = DeckParts.PlainScroll(root, "Pictures", out wallScroll);
             Ui.Stretch(wallScroll.viewport, WallX - 24, 0, 12, 0);
-            DeckParts.Thumb(wallScroll, 12);
+            Craft.Bar(wallScroll);
         }
 
         RawImage Reader(float x, string label, Color color, out TextMeshProUGUI artist, out TextMeshProUGUI set)
@@ -283,7 +283,7 @@ namespace MTGFabric.UI
             // A fresh view each time, so an earlier slower download can never land on this card.
             var holder = newFace.transform.parent;
             Destroy(newFace.gameObject);
-            newFace = FadeIn.Add(Ui.Rect(holder, "Picture"));
+            newFace = DeckParts.Picture(holder);
             CardImages.Instance.BindPrintingThumbnail(printing, newFace, null, PrintingThumbnail.Size.Card);
             ShowVersions(picture);
             PaintUse();
@@ -322,8 +322,8 @@ namespace MTGFabric.UI
         void Scope(bool every)
         {
             everyDeck = every;
-            DeckParts.PaintSwitch(thisDeck, !every);
-            DeckParts.PaintSwitch(allDecks, every);
+            Craft.Chosen(thisDeck, !every);
+            Craft.Chosen(allDecks, every);
             if (use != null) PaintUse();
         }
 

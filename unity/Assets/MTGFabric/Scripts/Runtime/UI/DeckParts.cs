@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using MTGFabric.Cards;
 using TMPro;
 using UnityEngine;
@@ -32,25 +33,6 @@ namespace MTGFabric.UI
             return frame;
         }
 
-        /// <summary>A thin bar at the right of a list, only while there is more than fits.</summary>
-        public static void Thumb(ScrollRect scroll, float inset = 0)
-        {
-            var track = Ui.Panel(scroll.viewport, "Scroll", new Color(0, 0, 0, 0.001f)).rectTransform;
-            Ui.Anchor(track, 1, 0, 1, 1);
-            track.pivot = new Vector2(1, 0.5f);
-            track.offsetMin = new Vector2(-14, inset);
-            track.offsetMax = new Vector2(0, -inset);
-            var area = Ui.Stretch(Ui.Rect(track, "Sliding area"), 6, 0, 0, 0);
-            var thumb = Ui.Panel(area, "Thumb", Theme.Hex("#7C7F77"));
-            Ui.Stretch(thumb.rectTransform);
-            var bar = track.gameObject.AddComponent<Scrollbar>();
-            bar.direction = Scrollbar.Direction.BottomToTop;
-            bar.targetGraphic = thumb;
-            bar.handleRect = thumb.rectTransform;
-            scroll.verticalScrollbar = bar;
-            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-        }
-
         /// <summary>A list whose rows are placed by hand (thousands of layout passes saved): give it its height yourself.</summary>
         public static RectTransform PlainScroll(Transform parent, string name, out ScrollRect scroll)
         {
@@ -63,14 +45,122 @@ namespace MTGFabric.UI
         /// <summary>A card-shaped place with a printed card's corners. The picture inside fades in when it is here.</summary>
         public static RawImage CardFace(Transform parent, string name, float width)
         {
-            var frame = Ui.Panel(parent, name, Flat.Field);
-            Ui.RoundCorners(frame, width);
-            return FadeIn.Add(Ui.Rect(frame.transform, "Picture"));
+            var place = Ui.Rect(parent, name).gameObject.AddComponent<RoundPicture>();
+            place.color = Flat.Field;
+            return Picture(place.transform);
         }
 
-        /// <summary>The colours a deck may use, as mana symbols.</summary>
-        public static string Pips(string identity) =>
-            Icons.ManaCost(string.Concat(System.Linq.Enumerable.Select(string.IsNullOrEmpty(identity) ? "C" : identity, c => "{" + c + "}")));
+        /// <summary>An empty card picture filling its parent, with a printed card's corners.</summary>
+        public static RawImage Picture(Transform parent)
+        {
+            var rt = Ui.Stretch(Ui.Rect(parent, "Picture"));
+            var view = rt.gameObject.AddComponent<RoundPicture>();
+            FadeIn.Add(view);
+            return view;
+        }
+
+        static readonly Dictionary<char, Color> PipColour = new Dictionary<char, Color>
+        {
+            ['W'] = Theme.Hex("#F8F0C8"), ['U'] = Theme.Hex("#A9D9F2"), ['B'] = Theme.Hex("#C9C1BD"),
+            ['R'] = Theme.Hex("#F3A583"), ['G'] = Theme.Hex("#9CD3AD"),
+        };
+
+        /// <summary>One mana symbol as printed on cards: a dark mark on a coloured disc.</summary>
+        public static RectTransform Pip(Transform parent, string symbol, float size)
+        {
+            var place = Ui.Rect(parent, "Mana " + symbol);
+            place.sizeDelta = new Vector2(size, size);
+            var halves = symbol.Split('/');
+            if (halves.Length > 1 && halves[1] != "P")
+            {
+                // Hybrid: both symbols, smaller, one over the other's edge.
+                for (int i = 0; i < 2; i++)
+                {
+                    var half = Pip(place, halves[i], size * 0.7f);
+                    half.anchorMin = half.anchorMax = half.pivot = new Vector2(i, 1 - i);
+                    half.anchoredPosition = Vector2.zero;
+                }
+                return place;
+            }
+            var disc = Ui.Panel(place, "Disc", PipColour.TryGetValue(symbol[0], out var c) ? c : Theme.Hex("#CBC5C1"), false);
+            disc.sprite = Theme.Circle;
+            Ui.Stretch(disc.rectTransform);
+            string glyph = halves.Length > 1 ? Icons.Phyrexian : Icons.ManaGlyph(symbol);
+            var mark = Ui.Text(place, glyph ?? symbol, size * (glyph != null ? 0.66f : 0.7f), Theme.Hex("#14110D"), TextAlignmentOptions.Center, "Mark");
+            if (glyph != null && Icons.ManaFont != null) mark.font = Icons.ManaFont;
+            mark.textWrappingMode = TextWrappingModes.NoWrap;
+            mark.overflowMode = TextOverflowModes.Overflow;
+            mark.raycastTarget = false;
+            Ui.Stretch(mark.rectTransform);
+            return place;
+        }
+
+        /// <summary>A mana cost as symbols, ending at the right edge (x from the right, y from the top). Returns its width.</summary>
+        public static float Cost(Transform parent, string cost, float size, float right, float top)
+        {
+            if (string.IsNullOrEmpty(cost) || cost[0] != '{') return 0;
+            var symbols = Icons.JoinDigits(cost.Split(new[] { " // " }, StringSplitOptions.None)[0]).Trim('{', '}').Split(new[] { "}{" }, StringSplitOptions.None);
+            float step = size + 2;
+            for (int i = 0; i < symbols.Length; i++)
+            {
+                var pip = Pip(parent, symbols[i], size);
+                pip.anchorMin = pip.anchorMax = pip.pivot = Vector2.one;
+                pip.anchoredPosition = new Vector2(-right - (symbols.Length - 1 - i) * step, -top);
+            }
+            return symbols.Length * step;
+        }
+
+        /// <summary>A red disc with an exclamation mark.</summary>
+        public static Image ProblemMark(Transform parent, float size)
+        {
+            var disc = Ui.Panel(parent, "Problem", Theme.Hex("#B3372F"));
+            disc.sprite = Theme.Circle;
+            var mark = Words(disc.transform, "!", size * 0.8f, Color.white, TextAlignmentOptions.Center, true, "Mark");
+            mark.overflowMode = TextOverflowModes.Overflow;
+            Ui.Stretch(mark.rectTransform);
+            return disc;
+        }
+
+        static readonly Dictionary<string, Texture2D> stones = new Dictionary<string, Texture2D>();
+        /// <summary>A picture of the carved table (see tools/art/deck-table.py).</summary>
+        public static Texture2D Stone(string name)
+        {
+            if (!stones.TryGetValue(name, out var tex) || tex == null)
+                stones[name] = tex = Flat.RawTexture("Deck/" + name, name == "stone" ? TextureWrapMode.Mirror : TextureWrapMode.Clamp);
+            return tex;
+        }
+
+        /// <summary>Text cut into light stone: dark, with the light catching its lower edge.</summary>
+        public static TextMeshProUGUI Engraved(Transform parent, float size, TextAlignmentOptions align, string name)
+        {
+            var lit = Flat.Title(parent, "", size, align, name + " light");
+            lit.color = new Color(1, 1, 1, 0.55f);
+            var cut = Flat.Title(lit.transform, "", size, align, name);
+            cut.color = Ink;
+            Ui.Stretch(cut.rectTransform, -1, 1.5f, 1, -1.5f);
+            lit.raycastTarget = cut.raycastTarget = false;
+            return lit;
+        }
+
+        public static void SetEngraved(TextMeshProUGUI engraved, string text)
+        {
+            engraved.text = text;
+            engraved.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = text;
+        }
+
+        /// <summary>A card's art filling a place, in the printing this deck shows.</summary>
+        public static RawImage CoverArtOf(Transform parent, string cardName, string printing, float focus)
+        {
+            var art = CoverArt.Create(parent, "Art", focus);
+            FadeIn.Add(art);
+            CardImages.Instance.Get(cardName, PreferredPrintings.Resolve(cardName, printing), tex =>
+            {
+                if (art == null) return;
+                art.texture = tex;
+                art.enabled = true;
+            }, art: true);
+            return art;
+        }
 
         public static TextMeshProUGUI Words(Transform parent, string text, float size, Color color,
             TextAlignmentOptions align = TextAlignmentOptions.TopLeft, bool bold = false, string name = "Text")
@@ -80,26 +170,6 @@ namespace MTGFabric.UI
             t.overflowMode = TextOverflowModes.Ellipsis;
             if (bold) t.fontStyle = FontStyles.Bold;
             return t;
-        }
-
-        /// <summary>Two or three choices in one sunken strip, of which one is on.</summary>
-        public static void PaintSwitch(Button b, bool on)
-        {
-            b.GetComponent<Image>().color = on ? Flat.Raised : Color.clear;
-            b.GetComponentInChildren<TextMeshProUGUI>().color = on ? Flat.Ivory : Flat.Dim;
-            Underline(b, on);
-        }
-
-        /// <summary>The mark of the choice that is on: an ivory line under it.</summary>
-        public static void Underline(Button b, bool on)
-        {
-            var line = b.transform.Find("On");
-            if (line == null)
-            {
-                if (!on) return;
-                line = Flat.AcrossBottom(Ui.Panel(b.transform, "On", Flat.Ivory, false), 0, 3);
-            }
-            line.gameObject.SetActive(on);
         }
     }
 
@@ -112,25 +182,35 @@ namespace MTGFabric.UI
         Texture shown;
         float since;
 
+        int born;
+
         public static RawImage Add(RectTransform rt)
         {
-            var raw = rt.gameObject.AddComponent<RawImage>();
-            raw.raycastTarget = false;
-            raw.enabled = false;
             Ui.Stretch(rt);
-            rt.gameObject.AddComponent<FadeIn>();
+            return Add(rt.gameObject.AddComponent<RawImage>());
+        }
+
+        public static RawImage Add(RawImage raw)
+        {
+            raw.raycastTarget = false;
+            raw.enabled = false; // until its picture is here
+            raw.gameObject.AddComponent<FadeIn>();
             return raw;
         }
 
-        void Awake() => view = GetComponent<RawImage>();
+        void Awake()
+        {
+            view = GetComponent<RawImage>();
+            born = Time.frameCount;
+        }
 
         void LateUpdate()
         {
             if (!view.enabled) { shown = null; return; }
             if (view.texture != shown)
             {
-                // A new picture over an old one just replaces it; only an empty place fades.
-                since = shown == null && !Anim.Reduced ? 0 : Seconds;
+                // Only a place that stood empty fades; a picture that was ready, or replaces another, is simply there.
+                since = shown == null && !Anim.Reduced && Time.frameCount > born + 1 ? 0 : Seconds;
                 shown = view.texture;
             }
             else if (since >= Seconds) return;
@@ -142,3 +222,41 @@ namespace MTGFabric.UI
         }
     }
 }
+
+    /// <summary>A picture (or, without one, a plain plate) with a printed card's rounded corners, smooth at any size.</summary>
+    sealed class RoundPicture : RawImage
+    {
+        const float Corner = 0.0475f; // of the width, as on printed cards
+        const int Steps = 6;
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            var r = GetPixelAdjustedRect();
+            if (r.width <= 0 || r.height <= 0) return;
+            float radius = r.width * Corner, soft = 1f / Mathf.Max(0.1f, canvas != null ? canvas.scaleFactor : 1);
+            Color32 solid = color, clear = new Color(color.r, color.g, color.b, 0);
+            void Point(Vector2 p, Color32 c) => vh.AddVert(p, c, new Vector2(
+                uvRect.x + uvRect.width * (p.x - r.xMin) / r.width, uvRect.y + uvRect.height * (p.y - r.yMin) / r.height));
+            Point(r.center, solid);
+            for (int i = 0; i < 4; i++)
+            {
+                var centre = new Vector2(i == 0 || i == 3 ? r.xMax - radius : r.xMin + radius, i < 2 ? r.yMax - radius : r.yMin + radius);
+                for (int k = 0; k <= Steps; k++)
+                {
+                    float angle = (i + (float)k / Steps) * Mathf.PI / 2;
+                    var way = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    Point(centre + way * (radius - soft), solid);
+                    Point(centre + way * radius, clear);
+                }
+            }
+            const int around = 4 * (Steps + 1);
+            for (int i = 0; i < around; i++)
+            {
+                int a = 1 + i * 2, b = 1 + (i + 1) % around * 2;
+                vh.AddTriangle(0, b, a);
+                vh.AddTriangle(a, b, a + 1);
+                vh.AddTriangle(b, b + 1, a + 1);
+            }
+        }
+    }
