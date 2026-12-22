@@ -6,6 +6,26 @@ _Last updated: 2026-12-12._
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
 AI allies tested; friend join over the network not yet tested).**
 
+## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, not released)
+- Done: the online lobby. Engine side `Lobby.java` / `PlayerProfile.java` (chat, profiles, deck check before Ready, the host
+  gives a seat to the computer, closes or reopens it, removes a player); screen `UI/LobbyScreen.cs`, words in
+  `CommanderLobbyStyle.cs`, look in `Flat.cs` (to be replaced by the shared `Surface.cs`), borders and titles in `ProfileLook.cs`.
+  Banner art (carved borders, metal edges, separators) is made by `tools/art/profile-art.py` into `Resources/Profile`.
+  Protocol: `lobbyV2` in `docs/PROTOCOL.md`. The next release must ship the new bridge jar.
+- Checked in the cloud: `python tools/lobby_test.py` (real engine, 30 checks), the lobby and profile EditMode tests outside Unity, and
+  the real game under Wine at 1920x1080 and 3440x1440 (Commander and Overlord, host and friend). **Not run yet:** Unity's
+  own EditMode/PlayMode suites, and a game between two houses.
+- Done: Personalize (`UI/PersonalizeScreen.cs`, saved by `Game/MyProfile.cs` on this PC, drawn by `UI/PlayerBanner.cs`): name, and
+  any card's art as picture and banner, a border, a title. Opened from the lobby; the main menu still needs an entry.
+- Done: inviting. An open seat copies an invite link, or opens the friends list once there are friends
+  (`UI/InvitePanel.cs`). A clicked link opens the game (`Engine/InviteLink.cs`, registered for this Windows user at every start) on
+  `UI/InviteCard.cs`, which first asks the host's engine who is there (`Engine/TableLook.cs`, `look` in `docs/PROTOCOL.md`).
+  Friends (`Game/Friends.cs`, kept in `friends.json` on this PC; `App/FriendTables.cs`): there is no server, a friend's game in the
+  menu asks the last address it knew of each host every 8 seconds.
+- **Before releasing this:** the web page behind the link (`site/`: `join.html`, `invite.jpg`) must be live at
+  https://itsdanl.github.io/MTG_Fabric/join (GitHub Pages, branch `gh-pages`, holding the files of `site/`).
+- Next: playmats and sleeves, your own pictures, and staying together after a game.
+
 ## Environment (verified on the dev PC)
 | Tool | Version | Notes |
 |---|---|---|

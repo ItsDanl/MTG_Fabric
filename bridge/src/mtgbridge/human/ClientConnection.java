@@ -34,16 +34,13 @@ public class ClientConnection {
 
     /** Secret the screen gets in "hello" and must send back to rejoin this seat. */
     public final String token = UUID.randomUUID().toString();
-    /** The screen's "join" message (name, deck text, join code); completed with null if it disconnects first. */
+    /** The screen's first message: "join" (name, deck text, join code), or "look" in a lobby; completed with null if it disconnects first. */
     public final CompletableFuture<JsonObject> joined = new CompletableFuture<>();
 
-    /** Lobby (before an online game): the deck this player picked ({"deckText","deckName","commander"}) and whether
-     *  they are ready. {@link #lobbyChanged} runs after either changes. */
-    public volatile JsonObject lobbyDeck;
-    public volatile boolean ready;
-    public volatile Runnable lobbyChanged = () -> {};
-    /** Lobby: the host pressed Start (only set on the host's seat). */
-    public volatile Runnable startAsked = () -> {};
+    /** Lobby (before an online game): what the player does there. Messages that arrive before the lobby listens
+     *  (right after the join) wait in {@link #earlyLobby}. */
+    private Consumer<JsonObject> lobbyHandler;
+    private final java.util.ArrayDeque<JsonObject> earlyLobby = new java.util.ArrayDeque<>();
 
     /** The player's name at the table (set when the game starts), for "Waiting for Ana to rejoin". */
     public volatile String name;
@@ -86,6 +83,27 @@ public class ClientConnection {
     public boolean isConceded() { return conceded; }
     /** When the screen left (System.currentTimeMillis), or 0 while it is here. */
     public long awaySince() { return open ? 0 : disconnectedAt; }
+
+    /** The lobby listens from now on; what already arrived is handed over first, in order. */
+    void setLobbyHandler(Consumer<JsonObject> handler) {
+        synchronized (earlyLobby) {
+            lobbyHandler = handler;
+            while (!earlyLobby.isEmpty()) handler.accept(earlyLobby.poll());
+        }
+    }
+
+    private void toLobby(JsonObject msg) {
+        synchronized (earlyLobby) {
+            if (lobbyHandler != null) lobbyHandler.accept(msg);
+            else if (earlyLobby.size() < 32) earlyLobby.add(msg);
+        }
+    }
+
+    /** Ends this screen's connection (the host took its lobby seat back). What was sent before still arrives. */
+    void close() {
+        try { socket.shutdownOutput(); } catch (IOException ignored) { }
+        try { socket.close(); } catch (IOException ignored) { }
+    }
 
     private synchronized void connect(Socket s) throws IOException {
         socket = s;
@@ -188,17 +206,10 @@ public class ClientConnection {
                     continue;
                 }
                 String type = msg.has("type") ? msg.get("type").getAsString() : "";
-                if (type.equals("join")) {
+                if (type.equals("join") || type.equals("look")) { // look: asks who is here, without sitting down
                     joined.complete(msg);
-                } else if (type.equals("lobbyDeck")) {
-                    lobbyDeck = msg;
-                    ready = false; // a new deck: ready again when you are
-                    lobbyChanged.run();
-                } else if (type.equals("ready")) {
-                    ready = msg.has("ready") && msg.get("ready").getAsBoolean();
-                    lobbyChanged.run();
-                } else if (type.equals("lobbyStart")) {
-                    startAsked.run();
+                } else if (type.startsWith("lobby") || type.equals("ready")) {
+                    toLobby(msg);
                 } else if (type.equals("concedeFor")) {
                     if (msg.has("seat")) concedeForAsked.accept(msg.get("seat").getAsInt());
                 } else if (type.equals("reply")) {

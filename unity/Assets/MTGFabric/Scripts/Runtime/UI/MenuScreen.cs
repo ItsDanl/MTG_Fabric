@@ -201,6 +201,7 @@ namespace MTGFabric.UI
         }
 
         public void Hide() => root.gameObject.SetActive(false);
+        public bool Visible => root.gameObject.activeSelf;
 
         // A private local game hides this existing screen, not a new menu. Do not reload decks,
         // reset the selected tab or refresh an unrelated rejoin ticket when returning to it.
@@ -390,8 +391,8 @@ namespace MTGFabric.UI
             var join = Card(onlinePane, "Join", 0.515f, 1);
             Ui.Anchor(join, 0.515f, 0.22f, 1, 0.74f);
             CardText(join, "JOIN A FRIEND", null);
-            SetupFieldLabel(join, "Invite code", 65);
-            inviteField = Input(join, "Paste the code from your friend", false);
+            SetupFieldLabel(join, "Invite link", 65);
+            inviteField = Input(join, "Paste the link from your friend", false);
             Field(inviteField, 92);
             SetupFieldLabel(join, "Display name", 149);
             nameField = Input(join, "Enter your name", false);
@@ -1482,7 +1483,7 @@ namespace MTGFabric.UI
         void JoinCampaign()
         {
             if (!mode.WithFriends || !campaignJoinPanel.gameObject.activeInHierarchy) return;
-            var decoded = InviteCode.Decode(campaignInvite.text, out string error);
+            var decoded = InviteCode.Decode(InviteLink.Find(campaignInvite.text), out string error);
             if (decoded == null || decoded.Addresses.Count == 0)
             {
                 campaignStatus.text = "<color=#F87171>" + (error ?? "The invite code has no address.") + "</color>";
@@ -1556,21 +1557,17 @@ namespace MTGFabric.UI
             else onStart(GameSetup.Commander(myDeck, ai, mode.OnlineFriendSeats));
         }
 
-        /// <summary>Joins with the invite code: every address in it is tried, best first.</summary>
+        /// <summary>Set by the app: shows who sent this invite link (or code), with a button to join. Returns what is wrong with it, or null.</summary>
+        public Func<string, string> OpenInvite;
+
+        /// <summary>Shows the invite that was pasted.</summary>
         void Join()
         {
             if (!mode.WithFriends || !onlinePane.gameObject.activeInHierarchy) return;
-            var decoded = InviteCode.Decode(inviteField.text, out string error);
-            if (decoded == null || decoded.Addresses.Count == 0)
-            {
-                joinStatus.text = "<color=#F87171>" + (error ?? "The invite code has no address.") + "</color>";
-                return;
-            }
-            joinStatus.text = "";
-            string name = nameField.text.Trim().Length > 0 ? nameField.text.Trim() : "Friend";
-            PlayerPrefs.SetString("PlayerName", name);
-            string hosts = string.Join(",", decoded.Addresses.OrderBy(InviteCode.Rank).Select(a => a.ToString()));
-            onJoin(hosts, decoded.Port, decoded.JoinCode, null, name); // the deck is picked in the lobby
+            string name = nameField.text.Trim();
+            if (name.Length > 0) MyProfile.Name = name;
+            string error = OpenInvite?.Invoke(inviteField.text);
+            joinStatus.text = error == null ? "" : "<color=#F87171>" + error + "</color>";
         }
 
         // ---- Play page pieces ----

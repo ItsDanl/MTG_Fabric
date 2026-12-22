@@ -434,6 +434,19 @@ namespace MTGFabric.Game
                             BindDeckSleeve(localLobbyBackdrop.AcceptedSleeve, lobby.you);
                     }
                     break;
+                case LobbyChatMessage _:
+                case LobbyNoteMessage _:
+                    lobbyTalk.Add(msg);
+                    break;
+                case LobbyFriendMessage friend:
+                    LobbyFriend?.Invoke(friend);
+                    break;
+                case LobbyFriendSeenMessage seen:
+                    LobbyFriendSeen?.Invoke(seen.key);
+                    break;
+                case LobbyDeckCheckMessage check:
+                    lobbyDeckChecks[check.seat] = check;
+                    break;
                 case PresenceMessage presence:
                     Presence = presence;
                     PresenceReceivedAt = UnityEngine.Time.realtimeSinceStartup;
@@ -554,6 +567,25 @@ namespace MTGFabric.Game
             Send(ProtocolParser.LobbyDeck(deckText, deckName, commander, bracket, IsConnected && appliedHelloOnConnection && Hello?.seatCosmeticsV1 == true && Hello.protocolVersion == ProtocolParser.SupportedProtocolVersion ? cosmetics : null));
         public bool SendReady(bool ready) => Send(ProtocolParser.Ready(ready));
         public bool SendLobbyStart() => Send(ProtocolParser.LobbyStart());
+
+        // An older host's engine doesn't know these: nothing is sent, and the screen hides what they're for.
+        readonly List<ServerMessage> lobbyTalk = new List<ServerMessage>();
+        readonly Dictionary<int, LobbyDeckCheckMessage> lobbyDeckChecks = new Dictionary<int, LobbyDeckCheckMessage>();
+        /// <summary>What was said in the lobby and who came or went, in order (it can start before the lobby is shown).</summary>
+        public IReadOnlyList<ServerMessage> LobbyTalk => lobbyTalk;
+        /// <summary>What Forge last said about the deck you picked for this seat (yours, or the computer's); null if nothing.</summary>
+        public LobbyDeckCheckMessage LobbyDeckCheck(int seat) => lobbyDeckChecks.TryGetValue(seat, out var c) ? c : null;
+        public bool LobbyV2 => Hello?.lobbyV2 == true;
+        public bool SendLobbyProfile(PlayerProfile profile, string name) => LobbyV2 && Send(ProtocolParser.LobbyProfile(profile, name));
+        /// <summary>For the host: a player who can be invited by name; a friend whose game is open.</summary>
+        public event Action<LobbyFriendMessage> LobbyFriend;
+        public event Action<string> LobbyFriendSeen;
+        public bool SendLobbyFriend(string key) => LobbyV2 && Send(ProtocolParser.LobbyFriend(key));
+        public bool SendLobbyFriends(IEnumerable<string> known, IEnumerable<string> invited) => LobbyV2 && Send(ProtocolParser.LobbyFriends(known, invited));
+        public bool SendLobbyChat(string text) => LobbyV2 && Send(ProtocolParser.LobbyChat(text));
+        public bool SendLobbySeat(int seat, string to) => LobbyV2 && Send(ProtocolParser.LobbySeatTo(seat, to));
+        public bool SendLobbyComputer(int seat, string deckText, string deckName, string commander, int bracket) =>
+            LobbyV2 && Send(ProtocolParser.LobbySeatComputer(seat, deckText, deckName, commander, bracket));
 
         /// <summary>Who is at the table and who is away (null until the server says).</summary>
         public PresenceMessage Presence { get; private set; }

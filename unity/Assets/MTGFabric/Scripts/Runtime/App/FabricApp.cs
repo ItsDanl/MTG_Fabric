@@ -73,6 +73,13 @@ namespace MTGFabric.App
         void Start()
         {
             Anim.StartCapture(); // developer capture rig only (environment variable)
+            string clicked = Application.isEditor ? null : InviteLink.FromArguments(Environment.GetCommandLineArgs());
+            if (clicked != null && InviteLink.HandOver(clicked, Application.persistentDataPath))
+            {
+                enabled = false; // the game that is already open shows the invite
+                Application.Quit();
+                return;
+            }
             Application.runInBackground = true; // keep talking to Forge while the window is unfocused
             Game.Preferences.ApplyAtStartup();
             logDirectory = Path.Combine(Application.persistentDataPath, "Logs");
@@ -80,10 +87,19 @@ namespace MTGFabric.App
             CrashLog.Start(logDirectory); // errors log, "last run crashed" check, header in Player.log
             NetLog.Write("---- MTG Fabric started (" + Application.version + ")");
             EnsureCameraAndEventSystem();
+            friends = new FriendTables(Friends.Load(Path.Combine(Application.persistentDataPath, "friends.json")));
             BuildCanvas();
             string menuRoot = ForgeServerSettings.FindRoot(Application.dataPath);
+            friends.Invited += (host, table) => { if (!inviteCard.Visible) inviteCard.Open(host, table); };
+            friends.Withdrawn += host => { if (inviteCard.Visible && inviteCard.HostId == host) inviteCard.Close(); };
+            if (!Application.isEditor)
+            {
+                string exe = Firewall.GameExe;
+                System.Threading.Tasks.Task.Run(() => InviteLink.Register(exe));
+            }
             menu = new MenuScreen(canvas.transform, menuRoot, StartGame, JoinGame)
             {
+                OpenInvite = text => inviteCard.Open(text, out string problem) ? null : problem,
                 StandardAvailable = () => LocalStandardChild.IsAvailable(menuRoot),
                 StartStandard = (human, ai) =>
                 {
@@ -111,6 +127,7 @@ namespace MTGFabric.App
                 Connect("127.0.0.1", Showcase.Port);
             }
             else if (showcase != null) StartGame(showcase); // developer capture rig only (environment variable)
+            if (clicked != null) inviteCard.Open(clicked, out _);
             if (Updater.CanUpdate) _ = Updater.Check(quiet: true); // the Settings nav gets a dot when something is new
             // Forge's card list for the deck builder's offline search: built once in the background, then loaded.
             try { Cards.CardIndexFile.Ensure(ForgeServerSettings.CreateDefault(Application.dataPath)); }
@@ -264,7 +281,7 @@ namespace MTGFabric.App
                 port = ForgeServerSettings.HostPort;
                 settings.Bind = "0.0.0.0";
                 settings.JoinCode = NewJoinCode();
-                joinMessage = new JObject { ["type"] = "join", ["name"] = "Host", ["code"] = settings.JoinCode };
+                joinMessage = MyProfile.Dress(new JObject { ["type"] = "join", ["name"] = MyProfile.Name.Length > 0 ? MyProfile.Name : "Host", ["code"] = settings.JoinCode, ["hostId"] = friends.Book.MyId });
                 // Ask the router to open the port (UPnP) in the background; the invite code follows when it answers.
                 hostFriends = setup.Friends;
                 hosting = true;
@@ -318,6 +335,51 @@ namespace MTGFabric.App
         /// <summary>This PC is hosting the online game being set up (its lobby shows the invite code).</summary>
         bool hosting;
         LobbyScreen lobbyScreen;
+        InviteCard inviteCard;
+        FriendTables friends;
+        float inviteFileAt;
+
+        /// <summary>Hosting: the one thing that keeps friends from joining, if we know of one.</summary>
+        LobbyScreen.HostWarning WhatKeepsFriendsOut()
+        {
+            if (!hosting || inviteCode == null) return null;
+            if (firewallBlocked && settings != null)
+                return new LobbyScreen.HostWarning { Text = "Windows is blocking your friends", Button = "Allow", Fix = AllowThroughFirewall };
+            if (hostNet?.Problem == null || hasTailscale) return null; // with Tailscale the router doesn't matter
+            return new LobbyScreen.HostWarning { Text = "Friends in other homes can't reach you yet", Button = "Fix", Fix = () => OnlineHelp.Show(canvas.transform) };
+        }
+        bool hasTailscale;
+
+        void AllowThroughFirewall()
+        {
+            string gameExe = Firewall.GameExe, javaExe = settings.JavaExecutable;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                firewallBlocked = !Firewall.Allow(gameExe, javaExe);
+                hostNetReady = true; // redraw the waiting text
+            });
+        }
+
+        /// <summary>Accepting an invite.</summary>
+        void JoinTable(List<string> addresses, int port, string code, string name)
+        {
+            friends.Joining(addresses, port);
+            JoinGame(string.Join(",", addresses), port, code, null, name);
+        }
+
+        /// <summary>Every frame: invites from a clicked link or a friend, and who is at the table.</summary>
+        void UpdateInvites()
+        {
+            if (Time.realtimeSinceStartup > inviteFileAt)
+            {
+                inviteFileAt = Time.realtimeSinceStartup + 0.5f;
+                string clicked = InviteLink.Take(Application.persistentDataPath);
+                if (clicked != null) inviteCard.Open(clicked, out _);
+            }
+            inviteCard.Tick();
+            friends.Tick(session, hosting, connection?.ConnectedHost);
+            friends.LookForTables(session == null && server == null && campaign == null && menu != null && menu.Visible);
+        }
         string hostJoinCode, inviteCode;
 
         string HostWaitingText()
@@ -352,12 +414,7 @@ namespace MTGFabric.App
             Ui.Size(copy, 280, 56);
             if (firewallBlocked && settings != null)
             {
-                string gameExe = Firewall.GameExe, javaExe = settings.JavaExecutable;
-                var fix = Ui.Button(buttons, "Allow through firewall", () => System.Threading.Tasks.Task.Run(() =>
-                {
-                    firewallBlocked = !Firewall.Allow(gameExe, javaExe);
-                    hostNetReady = true; // redraw the waiting text
-                }), 18);
+                var fix = Ui.Button(buttons, "Allow through firewall", AllowThroughFirewall, 18);
                 Ui.Size(fix, 240, 56);
             }
         }
@@ -371,6 +428,7 @@ namespace MTGFabric.App
                 return;
             }
             menu?.Tick();
+            UpdateInvites();
             Updater.Tick();
             UpdateCampaign();
             if (inviteDeadline > 0 && inviteCode == null && Time.realtimeSinceStartup > inviteDeadline) hostNetReady = true;
@@ -378,7 +436,11 @@ namespace MTGFabric.App
             {
                 hostNetReady = false;
                 inviteDeadline = 0;
-                try { inviteCode = BuildInvite(); }
+                try
+                {
+                    inviteCode = BuildInvite();
+                    hasTailscale = InviteCode.Decode(inviteCode, out _)?.Addresses.Any(a => InviteCode.Rank(a) == 1) == true;
+                }
                 catch (Exception e) { Debug.LogWarning("[MTG Fabric] Invite code: " + e.Message); }
                 waitingText = HostWaitingText();
                 if (statusScreen.gameObject.activeSelf && connectStarted && session != null && session.State == null) ShowWaiting();
@@ -579,7 +641,7 @@ namespace MTGFabric.App
             CleanUp();
             ForgetLeftGame(); // one game at a time: a new game ends the one you left
             menu.Hide();
-            joinMessage = new JObject { ["type"] = "join", ["name"] = playerName, ["code"] = code };
+            joinMessage = MyProfile.Dress(new JObject { ["type"] = "join", ["name"] = playerName, ["code"] = code });
             if (deckFile != null) joinMessage["deckText"] = File.ReadAllText(deckFile);
             if (deckFile != null) PrefetchDecks(new[] { deckFile });
             if (claim != null) joinMessage["claim"] = claim;
@@ -677,10 +739,12 @@ namespace MTGFabric.App
             if (escMenu == null || !Input.GetKeyDown(KeyCode.Escape)) return;
             if (OnlineHelp.IsOpen) { OnlineHelp.Hide(); return; }
             if (escMenu.IsOpen) { escMenu.Close(); return; }
+            if (inviteCard != null && inviteCard.Visible) { inviteCard.Close(); return; }
             if (table != null) return;
             if (typing || wasTyping || PrintingPicker.IsOpen || PackOpening.IsOpen) return;
             if (campaignScreen != null && campaignScreen.DeckOpen) return;
             if (menu != null && menu.OverlayOpen) return; // the deck chooser closes itself
+            if (lobbyScreen != null && lobbyScreen.CloseOverlay()) return;
             OpenAppMenu();
         }
 
@@ -799,7 +863,8 @@ namespace MTGFabric.App
             rule.sizeDelta = new Vector2(0, 1);
             // Online games: the lobby (seats, decks, ready, the invite) over the waiting screen until the game starts.
             lobbyScreen = new LobbyScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath),
-                () => hosting ? (inviteCode ?? "") : null, LeaveLobby);
+                () => hosting ? (inviteCode ?? "") : null, LeaveLobby, friends, WhatKeepsFriendsOut);
+            inviteCard = new InviteCard(canvas.transform, JoinTable, () => session != null, () => OnlineHelp.Show(canvas.transform));
             var title = Ui.Text(statusScreen, "MTG FABRIC", 50, Theme.Text, TextAlignmentOptions.Center, "Title");
             if (Theme.Display != null) title.font = Theme.Display;
             title.characterSpacing = 12;
