@@ -1,0 +1,13 @@
+[metadata]
+Name:Scry, search and forced choices
+Description:Cast Preordain (scry 2: two trays), Cultivate (pick two lands: numbered picks), Plaguecrafter (a forced sacrifice: no Cancel), Forked Bolt (up to two targets).
+[state]
+turn=4
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p1life=40
+p0hand=Preordain;Cultivate;Forked Bolt;Plaguecrafter
+p0battlefield=Island;Island;Forest;Forest;Forest;Swamp;Swamp;Swamp;Mountain;Mountain;Grizzly Bears;Serra Angel;Llanowar Elves
+p0library=Serra Angel;Lightning Bolt;Giant Growth;Forest;Island;Swamp;Plains;Mountain;Forest;Grizzly Bears;Counterspell;Forest;Hill Giant;Island
+p1battlefield=Swamp;Swamp;Grizzly Bears;Hill Giant

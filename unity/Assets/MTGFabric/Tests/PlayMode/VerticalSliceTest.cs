@@ -1683,8 +1683,7 @@ namespace MTGFabric.Tests
                     "{\"type\":\"buttons\",\"ok\":{\"label\":\"OK\",\"enabled\":false},\"cancel\":{\"label\":\"Cancel\",\"enabled\":true},\"focusOk\":false}", OneOfYours);
                 {
                     var banner = go.GetComponentsInChildren<RectTransform>().First(r => r.name == "Prompt Banner");
-                    StringAssert.Contains("hover for full text", banner.GetComponentInChildren<TMPro.TextMeshProUGUI>().text);
-                    StringAssert.Contains("discard two cards at random from your hand.", banner.GetComponent<Tooltip>().Text);
+                    StringAssert.Contains("discard two cards at random from your hand.", banner.GetComponentInChildren<TMPro.TextMeshProUGUI>().text, "p3: read whole");
                     Assert.IsFalse(banner.Find("Source frame").gameObject.activeSelf, "p3: art for a source nobody named");
                 }
                 yield return Show("p4-mandatory", Prompt("Select a creature to sacrifice", bolt: false),

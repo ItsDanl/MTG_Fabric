@@ -270,6 +270,11 @@ namespace MTGFabric.Tests
             using (var t = new Table(1280, 720))
             {
                 t.Feed(lines);
+                string whole = t.Find("Prompt Banner").GetComponentInChildren<TMPro.TextMeshProUGUI>().text;
+                StringAssert.Contains("discard two cards at random from your hand.", whole, "a long question is read whole");
+                StringAssert.DoesNotContain("hover for full text", whole);
+                // Only one longer than the whole column is shortened.
+                t.Feed(new[] { Ask(string.Join(" ", Enumerable.Repeat(Long, 5)), 829, false) });
                 var banner = t.Find("Prompt Banner");
                 var text = banner.GetComponentInChildren<TMPro.TextMeshProUGUI>().text;
                 StringAssert.Contains("hover for full text", text);

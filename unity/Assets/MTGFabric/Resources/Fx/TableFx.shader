@@ -235,6 +235,7 @@ Shader "MTGFabric/UI/TableFx"
                 float turn = x * 0.17 - t * 1.7, drift = (noise(float2(x * 0.03 - t * 0.6, 2.7)) - 0.5) * 9 * ends;
                 float4 c = 0;
                 float hot = pow(noise(float2(x * 0.07 - t * 2.6, 4.7)), 2);
+                hot += smoothstep(len - 150, len - 12, x) * 0.7;                          // brightest where it lands
                 float first = cos(turn) > 0 ? 3.1416 : 0;
                 for (int n = 0; n < 2; n++) {
                     float a = turn + first + n * 3.1416;
@@ -247,7 +248,7 @@ Shader "MTGFabric/UI/TableFx"
                     metal += float3(1, 0.93, 0.72) * (pow(saturate(1 - abs(d - 0.35) * 1.6), 3) * 0.65 + hot * 0.9 * up);
                     c = lerp(c, float4(saturate(metal), 1), body);
                 }
-                float halo = exp(-abs(y - drift) * 0.17) * (0.34 + hot * 0.5) * ends * smoothstep(1, 0.6, abs(uv.y * 2 - 1));
+                float halo = exp(-abs(y - drift) * 0.17) * (0.46 + hot * 0.55) * ends * smoothstep(1, 0.6, abs(uv.y * 2 - 1));
                 return c + float4(tint * float3(1, 0.72, 0.40) * halo, halo * 0.9) * (1 - c.a);
             }
 

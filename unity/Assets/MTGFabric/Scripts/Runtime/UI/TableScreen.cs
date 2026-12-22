@@ -1042,6 +1042,7 @@ namespace MTGFabric.UI
             void Label(Button button, string arrow, int start, int end)
             {
                 button.interactable = end > start;
+                Ui.GetOrAdd<CanvasGroup>(button.gameObject).alpha = end > start ? 1 : 0; // nothing that way: no button
                 int count = 0, legal = 0;
                 bool marked = false;
                 for (int i = start; i < end; i++)
@@ -1062,8 +1063,17 @@ namespace MTGFabric.UI
                 var caption = BoardPageLabel(focusCommander, arrow, count, legal, marked);
                 if (label.rectTransform.offsetMin.x != caption.inset)
                     Ui.Stretch(label.rectTransform, caption.inset, 2, caption.inset, 2);
-                label.text = caption.text;
-                label.color = legal > 0 ? Theme.Selectable : caption.dim ? Theme.TextDim : Theme.Text;
+                // Choices on that page: lit like the cards that can be picked, with how many of the hidden cards they are.
+                label.text = legal > 0 ? $"{arrow}\n<b>{legal}</b>\n<size=75%>of {count}</size>" : caption.text;
+                label.color = legal > 0 ? Color.white : caption.dim ? Theme.TextDim : Theme.Text;
+                var lit = button.transform.Find("Choices")?.GetComponent<Image>();
+                if (lit == null && legal > 0)
+                {
+                    lit = Ui.Panel(button.transform, "Choices", Theme.Selectable, false);
+                    EdgeLight.On(lit, 0, 12, 2);
+                    Ui.Stretch(lit.rectTransform, -12, -12, -12, -12);
+                }
+                if (lit != null) lit.enabled = legal > 0;
             }
 
             // The pool assigns grid siblings in pile order. Use those slots even before
@@ -1824,6 +1834,9 @@ namespace MTGFabric.UI
 
         // The instruction panel (every prompt): sizes, look and where it was put (PlacePrompt).
         const float PromptPad = 14, PromptPadY = 9, PromptArt = 46, PromptMaxWidth = 600, PromptMaxText = 104, DockedPromptText = 180;
+        /// <summary>The question grows up into what the column has free (the stack keeps its place), so it is read whole.</summary>
+        float PromptRoom => Mathf.Max(DockedPromptText, root.rect.height - RailTop - FeedBottom - 40 -
+            (spotlight.gameObject.activeSelf ? spotHeight + (stackBox.gameObject.activeSelf ? 112 : 8) : 0));
         // The fallback line (no slot shows every legal target): text only, beside the phase strip.
         // The action keeps its normal size and the gold accent; the line is as tall as the phase strip beside it.
         const float PromptCompactType = 22, PromptCompactPad = 10, PromptCompactPadY = 3, PromptCompactInset = 15;
@@ -1893,10 +1906,10 @@ namespace MTGFabric.UI
             {
                 var sel = session.Selection; // how many, in words (nothing for the usual "exactly one")
                 string count = sel.min == sel.max ? $"choose {sel.max}" : sel.min == 0 ? $"up to {sel.max}" : $"{sel.min} to {sel.max}";
-                sub.Add($"{count}  \u00b7  {sel.chosenIds.Count} chosen");
+                sub.Add($"<color=#6FDCA8><b>{sel.chosenIds.Count} chosen</b></color>  \u00b7  {count}");
             }
             promptMain = text;
-            promptSub = text.Length > 0 ? string.Join("  \u00b7  ", sub) : "";
+            promptSub = text.Length > 0 ? string.Join("\n", sub) : ""; // the count on its own line
             promptMana = text.Length > 0 && p?.payingMana == true && session.Me?.manaPool.Count > 0
                 ? "Spend floating mana below your portrait or select a source" : "";
             text = text.Length > 0 ? Icons.Symbols(text) + PromptTail() : "";
@@ -1982,6 +1995,8 @@ namespace MTGFabric.UI
                 Ui.SetLabel(cancelButton, question != null ? Icons.Symbols(question.No) : SecondLabel(b.cancel.label));
                 cancelButton.interactable = live && b.cancel.enabled && !answered;
             }
+            // Nothing to take back or refuse (a forced choice, someone else's move): no button that looks like a way out.
+            Ui.GetOrAdd<CanvasGroup>(cancelButton.gameObject).alpha = cancelButton.interactable ? 1 : 0;
             payLifeButton.gameObject.SetActive(live && CanPayLife());
 
             var st = session.State;
@@ -2032,6 +2047,8 @@ namespace MTGFabric.UI
             bool request = requestDialog.IsOpen;
             bool modal = request || picker.gameObject.activeSelf ||
                 (decision != null && decision.gameObject.activeSelf && dockedQuestion == null);
+            var shown = picker.gameObject.activeSelf ? picker : request ? requestDialog.Root : null;
+            spotlightSeeThrough.Hidden = shown != null && shown.Find("About") != null;
             if (actionDock.gameObject.activeSelf == modal) actionDock.gameObject.SetActive(!modal);
             if (modal && promptBanner.gameObject.activeSelf) promptBanner.gameObject.SetActive(false);
             // The news lane is on a higher canvas for ordinary play. Keep its timers running
@@ -2186,13 +2203,13 @@ namespace MTGFabric.UI
             promptText.fontSize = awaitingMe ? 22 : 17;
             string tail = PromptTail();
             // Docked in the decision column: always the column's width, wrapped, the action shortened only past
-            // DockedPromptText (the whole text on hover).
+            // PromptRoom (the whole text on hover).
             float width = RailWidth;
             float room = width - inset - PromptPad;
-            promptFull = FitPrompt(tail, room, DockedPromptText, out promptFullClipped);
+            promptFull = FitPrompt(tail, room, PromptRoom, out promptFullClipped);
             float textHeight = promptText.GetPreferredValues(promptFull, room, 0).y;
             promptFullSize = new Vector2(width, Mathf.Max(promptShowArt ? PromptArt + 16 : 0,
-                Mathf.Ceil(Mathf.Min(DockedPromptText, textHeight)) + PromptPadY * 2 + 4));
+                Mathf.Ceil(Mathf.Min(PromptRoom, textHeight)) + PromptPadY * 2 + 4));
 
             promptText.fontSize = PromptCompactType;
             string line2 = promptSub.Length > 0 && promptMana.Length > 0 ? promptSub + "  \u00b7  " + promptMana : promptSub + promptMana;
@@ -2387,7 +2404,8 @@ namespace MTGFabric.UI
                 return s != null && s.combat.Count > 0 ? "Attack with " + s.combat.Count + Next("then their blocks") : "No attacks" + Next("then main phase 2");
             if (prompt.StartsWith("Select creatures to block"))
                 return (MyBlockers().Count > 0 ? "Block with " + MyBlockers().Count : "No blocks") + Next("then damage");
-            if (forgeLabel == "Auto") return "Pay"; // Forge's auto-payment: it pays (the gold-marked lands)
+            if (forgeLabel == "Auto" || session.Prompt?.payingMana == true && forgeLabel == "OK") return "Pay"; // Forge's auto-payment: it pays (the gold-marked lands)
+            if (forgeLabel == "OK" && session.Selection.max > 1) return "OK" + Next(session.Selection.chosenIds.Count + " chosen");
             return string.IsNullOrEmpty(forgeLabel) ? "OK" : forgeLabel;
         }
 
@@ -4322,7 +4340,7 @@ namespace MTGFabric.UI
                             }
                         }
                         if (life < before) Sfx.Play("damage");
-                        else if (life > before) SpellPulse.Play(effects, portrait.position, Theme.Hex("#5CE89C"), 76, SpellPulse.Style.Restore);
+                        else if (life > before) SpellPulse.Play(effects, portrait.position, Theme.Hex("#5CE89C"), 112, SpellPulse.Style.Restore);
                     };
                     // If a removal and life change arrive together, its visual can play first (not in a fight: there
                     // the blow that costs life has just been seen to land).
@@ -5863,12 +5881,11 @@ namespace MTGFabric.UI
                 ? new CardState { id = top.sourceCardId, name = "Face-down card", faceDown = true }
                 : top.source?.Face();
 
-            // It stands on the table like everything else: a plate over it says what it is, whose and when; the card; and
-            // a plate under it, cut into the same stone, for words, targets and who must answer.
+            // One place cut into the stone: what it is, whose and when; the card; then words, targets and who must answer.
             float foot = SpotCardTop + SpotCardHeight;
             var bg = Inlay.On(Ui.Panel(spotlight, "Background", Color.white, false), Inlay.Floor, 10, 4);
-            Ui.Stretch(bg.rectTransform, 0, 0, 0, foot - 8);
-            var head = Inlay.On(Ui.Panel(spotlight, "Head", Color.white, false), Inlay.Floor, 10, 4).rectTransform;
+            Ui.Stretch(bg.rectTransform);
+            var head = Ui.Rect(spotlight, "Head");
             Ui.Anchor(head, 0, 1, 1, 1);
             head.offsetMin = new Vector2(0, -34);
             head.offsetMax = Vector2.zero;
@@ -6479,9 +6496,9 @@ namespace MTGFabric.UI
                 Sfx.Play("turn");
                 var active = session.FindPlayer(s.activePlayerId);
                 bool mine = active != null && session.MyPlayerIds.Contains(active.id);
-                // Each side in its own colour (your teal mat, their crimson one): whose turn it is reads before the words.
-                ShowBanner(mine ? "Your turn" : Short(active?.name ?? "") + "'s turn", mine ? Theme.Gold : Theme.Text,
-                    mine ? new Color(0.16f, 0.62f, 0.66f) : new Color(0.82f, 0.2f, 0.2f));
+                // Your turn is brass, like the turn badge; theirs is dark red: whose turn it is reads before the words.
+                ShowBanner(mine ? "Your turn" : Short(active?.name ?? "") + "'s turn", EclipseIvory,
+                    mine ? Theme.Hex("#8A6527") : Color.Lerp(Inlay.Floor, new Color(0.82f, 0.2f, 0.2f), 0.42f));
             }
             RefreshDecision();
             RefreshGameOver();
@@ -6496,7 +6513,7 @@ namespace MTGFabric.UI
             var scrim = Ui.Panel(root, "Turn Banner", new Color(0, 0, 0, 0.22f), false); // the table dims a little
             Ui.Stretch(scrim.rectTransform);
             float seam = SeamY; // over the phase strip
-            var band = Inlay.On(Ui.Panel(scrim.transform, "Ribbon", Color.white, false), Color.Lerp(Inlay.Floor, side, 0.42f), 10, 6);
+            var band = Inlay.On(Ui.Panel(scrim.transform, "Ribbon", Color.white, false), side, 10, 6);
             var ribbon = band.rectTransform;
             // On the seam between the two battlefields (over the phase strip), not over anyone's creatures.
             ribbon.anchorMin = ribbon.anchorMax = new Vector2(0.5f, seam);
@@ -7386,7 +7403,12 @@ namespace MTGFabric.UI
             }
             string combat = session.CombatDescription(c.id);
             if (combat != null) live.Append("<color=#F87171>").Append(combat).Append("</color>\n");
-            if (c.IsCreature) live.Append("<b>").Append(c.power).Append('/').Append(c.toughness).Append("</b>  ");
+            if (c.IsCreature)
+            {
+                bool changed = c.basePower.HasValue && c.baseToughness.HasValue && (c.basePower != c.power || c.baseToughness != c.toughness);
+                live.Append(changed ? "Now <b>" : "<b>").Append(c.power).Append('/').Append(c.toughness).Append("</b>")
+                    .Append(changed ? $" (printed {c.basePower}/{c.baseToughness}). " : "  ");
+            }
             if (c.tapped) live.Append("Tapped. ");
             if (c.summoningSick && c.IsCreature) live.Append("Summoning sick. ");
             if (c.damage > 0) live.Append("Damage: ").Append(c.damage).Append(". ");
@@ -7584,6 +7606,8 @@ namespace MTGFabric.UI
         /// rectangle that does not move (where the panel sits at rest), or it would slide back and forth.
         /// </summary>
         public bool Slide;
+        /// <summary>Not shown at all for now (a popup shows the same card beside its question).</summary>
+        public bool Hidden;
         /// <summary>Share of its width that slides off screen (the rest stays as a tab at the edge).</summary>
         public float SlideShare = 0.88f;
         CanvasGroup group;
@@ -7608,7 +7632,7 @@ namespace MTGFabric.UI
                 return;
             }
             // Ease toward the target so it doesn't flicker as the pointer crosses the edge.
-            float alpha = over ? HoverAlpha : 1f;
+            float alpha = Hidden ? 0f : over ? HoverAlpha : 1f;
             group.alpha = Mathf.MoveTowards(group.alpha, alpha, Anim.Dt * 6f);
         }
 
