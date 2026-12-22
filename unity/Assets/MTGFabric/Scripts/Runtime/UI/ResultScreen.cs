@@ -54,6 +54,7 @@ namespace MTGFabric.UI
             }
 
             var title = Flat.Title(slab, draw ? "Draw" : won ? "Victory" : "Defeat", 84, TextAlignmentOptions.MidlineLeft, "Verdict");
+            title.overflowMode = TextOverflowModes.Overflow;
             Flat.Across(title, 34, 104, Pad, Pad);
             if (!string.IsNullOrEmpty(line))
                 Flat.Across(Flat.Line(slab, line, 24, Flat.Dim, TextAlignmentOptions.MidlineLeft, "Result line"), 138, 34, Pad, Pad);

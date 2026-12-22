@@ -4,23 +4,18 @@ using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
-    // Eclipse obsidian plate with a jade seam (Theme colours): paint only; no new input targets.
+    // The obsidian plate every popup stands on: paint only; no new input targets.
     internal static class PopupSurface
     {
         internal static Image Style(Image plate)
         {
             if (plate == null) return null;
-            Ui.Round(plate);
-            plate.color = Theme.Panel;
-            CommanderUiMaterial.Apply(plate, inset: 8);
-            if (plate.transform.Find("Popup seam") == null)
-            {
-                var edge = Ui.Panel(plate.transform, "Popup seam", Theme.GoldDeep, false);
-                edge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-                Ui.Anchor(edge.rectTransform, 0, 1, 1, 1);
-                edge.rectTransform.offsetMin = new Vector2(18, -3);
-                edge.rectTransform.offsetMax = new Vector2(-18, -1);
-            }
+            // The same obsidian slab as the menus: solid stone with one thin worked edge.
+            Flat.Textured(plate, Flat.PanelColor);
+            plate.material = null;
+            var edge = Ui.GetOrAdd<Outline>(plate.gameObject);
+            edge.effectColor = Theme.Hex("#46524D");
+            edge.effectDistance = new Vector2(1, -1);
             return plate;
         }
 
