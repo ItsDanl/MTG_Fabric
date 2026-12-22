@@ -333,23 +333,24 @@ namespace MTGFabric.Cards
         {
             bool thumbnail = PrintingThumbnail.IsThumbnailKey(key);
             if (thumbnail) galleryViews.Remove(key);
-            if (!thumbnail)
-            {
-                failed.Add(key);
-                failedAt[key] = Time.realtimeSinceStartup;
-                if (refusals.TryGetValue(key, out var told))
-                {
-                    refusals.Remove(key);
-                    foreach (var tell in told)
-                        try { tell(); } catch (Exception e) { Debug.LogException(e); }
-                }
-            }
+            if (!thumbnail) Refuse(key); // existing full-size art policy
             if (!waiting.TryGetValue(key, out var callbacks)) return;
             waiting.Remove(key);
             if (!thumbnail) return;
             // End any tile spinners. A future gallery open may retry after a transient failure.
             foreach (var cb in callbacks)
                 try { cb?.Invoke(null); } catch (Exception e) { Debug.LogException(e); }
+        }
+
+        /// <summary>Not to be had for now: those who asked put something else in its place.</summary>
+        void Refuse(string key)
+        {
+            failed.Add(key);
+            failedAt[key] = Time.realtimeSinceStartup;
+            if (!refusals.TryGetValue(key, out var told)) return;
+            refusals.Remove(key);
+            foreach (var tell in told)
+                try { tell(); } catch (Exception e) { Debug.LogException(e); }
         }
 
         void Ready(string key, Texture2D tex)

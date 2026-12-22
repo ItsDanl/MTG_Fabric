@@ -17,7 +17,7 @@ namespace MTGFabric.UI
     {
         public const string PersonalizationTitle = "DECK APPEARANCE";
         public const string PersonalizationNote = "Card sleeves and playmats: Decks > open a deck > Sleeve.";
-        public const string PersonalizationAliases = "appearance cosmetics commander deck editor library sleeve card back playmat tabletop backdrop hero badge icon owl avatar compass tideweave emberglass moonveil stone astral";
+        public const string PersonalizationAliases = "appearance personalize cosmetics commander deck editor library sleeve card back playmat tabletop backdrop hero badge icon owl avatar compass tideweave emberglass moonveil stone astral";
 
         readonly RectTransform list;
         readonly ScrollRect scroll;
