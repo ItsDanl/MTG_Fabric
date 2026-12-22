@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>The effect shapes in Resources/Fx/TableFx.shader (same order).</summary>
-    public enum FxShape { Shock, Slash, Ribbon, Flare, Ash, Aura, Rise, Orb, Rift, Pillar }
+    public enum FxShape { Shock, Slash, Ribbon, Flare, Ash, Aura, Rise, Orb, Rift, Pillar, Burn }
 
     /// <summary>
     /// One effect, one quad, one shader: the picture is worked out per pixel, so it keeps fine detail at any size.
@@ -33,6 +33,11 @@ namespace MTGFabric.UI
 
         float age, delay, life, seed;
         bool steady;
+        Texture picture;
+
+        /// <summary>The card picture a Burn eats away.</summary>
+        public Texture Picture { set { picture = value; SetMaterialDirty(); } }
+        public override Texture mainTexture => picture != null ? picture : s_WhiteTexture;
 
         /// <summary>Plays one effect centred on a world point. Sizes are in canvas units; the whole quad, not the visible core.</summary>
         public static FxQuad Play(RectTransform layer, FxShape shape, Vector3 world, Vector2 size, Color tint, float life,

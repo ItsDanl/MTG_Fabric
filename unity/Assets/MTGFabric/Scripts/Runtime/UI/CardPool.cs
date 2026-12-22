@@ -224,7 +224,7 @@ namespace MTGFabric.UI
         public const float InPlace = 0.6f;
 
         /// <summary>How long the card's slot stays taken (the row closes the gap after this).</summary>
-        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.4f : mode == Style.Exiled || mode == Style.Warped ? 0.5f : 0f;
+        public static float SlotHold(Style mode) => mode == Style.Dies ? 0.55f : mode == Style.Exiled || mode == Style.Warped ? 0.5f : 0f;
 
         bool flared, sentSpark, ashed;
 
@@ -415,18 +415,31 @@ namespace MTGFabric.UI
             }
         }
 
-        bool closed;
-        int ashWaves;
+        bool closed, burning;
+
+        /// <summary>Swaps the card for its own picture burning away exactly where it lies. False: no picture (it just fades).</summary>
+        bool Burn(float scaleK)
+        {
+            UnityEngine.UI.RawImage art = null;
+            foreach (var image in GetComponentsInChildren<UnityEngine.UI.RawImage>())
+                if (image.name == "Art" && image.enabled && image.texture != null) { art = image; break; }
+            if (art == null || fxLayer == null) return false;
+            var at = art.rectTransform;
+            var fx = FxQuad.Play(fxLayer, FxShape.Burn, at.TransformPoint(at.rect.center),
+                at.rect.size * (1.6f * at.lossyScale.y / scaleK), new Color(1f, 0.46f, 0.16f), 0.62f, 0, at.eulerAngles.z, 28);
+            if (fx == null) return false;
+            fx.Picture = art.texture;
+            return true;
+        }
 
         /// <summary>
         /// Death, where it stands: a blood-dark hit and a shudder, the colour drains to ash, then the card crumbles
-        /// away in waves of ash and embers (it never slides whole to the graveyard); only a dim ember goes there.
+        /// away from below in embers (it never slides whole to the graveyard); only a dim ember goes there.
         /// </summary>
         void DieStep(float local)
         {
             const float Hit = 0.08f, Drain = 0.12f, Crumble = 0.24f, Length = Hit + Drain + Crumble;
             float scaleK = Mathf.Max(0.0001f, fxLayer != null ? fxLayer.lossyScale.y : 1f);
-            float w = size.x * transform.lossyScale.x, h = size.y * transform.lossyScale.y;
             if (local < Hit)
             {
                 float k = local / Hit;
@@ -440,20 +453,12 @@ namespace MTGFabric.UI
             transform.position = from + Vector3.down * 10f * drain * transform.lossyScale.y;
             transform.localScale = Scaled(Vector3.one * (1f - 0.05f * drain - 0.12f * Anim.InQuad(crumble)));
             if (group != null) group.alpha = 1f - Anim.InQuad(crumble);
-            // Ash breaks off in three waves, from the top of the card down, as it crumbles.
-            while (fxLayer != null && ashWaves < 3 && crumble >= ashWaves / 3f + (local > Hit + Drain ? 0f : 1f))
+            if (crumble > 0 && !ashed)
             {
-                float y = Mathf.Lerp(0.35f, -0.35f, ashWaves / 2f) * h;
-                FxQuad.Play(fxLayer, FxShape.Ash, transform.position + Vector3.up * y * 0.6f, new Vector2(w * 1.7f, h * 1.15f) / scaleK,
-                    new Color(1f, 0.42f, 0.14f), 0.55f, 0, 0, 28);
-                for (int i = 0; i < 3; i++)
-                {
-                    var at = transform.position + new Vector3(Mathf.Lerp(-0.35f, 0.35f, i / 2f) * w, y, 0);
-                    Sparks.Burst(fxLayer, at, new Color(0.55f, 0.52f, 0.5f, 0.95f), 5, 18f, 120f, 12f);
-                    if (i == 1) Sparks.Burst(fxLayer, at, new Color(1f, 0.42f, 0.12f, 1f), 3, 14f, 140f, 9f);
-                }
-                ashWaves++;
+                ashed = true;
+                burning = Burn(scaleK);
             }
+            if (burning && group != null) group.alpha = 0; // the burning picture has taken its place
             if (!sentSpark && crumble >= 0.5f && Target != null && fxLayer != null)
             {
                 sentSpark = true; // what is left of it: a dim ember drifts to the graveyard

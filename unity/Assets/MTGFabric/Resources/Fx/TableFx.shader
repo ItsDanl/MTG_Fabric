@@ -5,7 +5,7 @@
 Shader "MTGFabric/UI/TableFx"
 {
     Properties {
-        [PerRendererData] _MainTex ("Unused", 2D) = "white" {}
+        [PerRendererData] _MainTex ("Card picture (burn only)", 2D) = "white" {}
         _Shape ("Shape", Float) = 0
     }
     SubShader {
@@ -22,6 +22,7 @@ Shader "MTGFabric/UI/TableFx"
             struct Input { float4 vertex : POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; };
             struct Output { float4 position : SV_POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; };
             float _Shape;
+            sampler2D _MainTex;
 
             Output vert(Input v) {
                 Output o;
@@ -61,14 +62,14 @@ Shader "MTGFabric/UI/TableFx"
             float4 shock(float2 p, float t, float seed, float3 tint) {
                 float r = length(p);
                 float2 dir = p / max(r, 1e-3);
-                float n = fbm(dir * 5.5 + seed + r * 2.6);
+                float n = fbm(dir * 3.1 + seed + r * 1.7) * 0.7 + noise(p * 11 + seed) * 0.3;
                 float R = lerp(0.14, 0.84, ease(t));
-                float w = lerp(0.20, 0.045, t);
-                float d = r - R - (n - 0.5) * 0.075;
+                float w = lerp(0.11, 0.03, t);
+                float d = r - R - (n - 0.5) * 0.05;
                 float ring = d > 0 ? exp(-d / (w * 0.13)) : exp(d / (w * 0.62));
                 ring *= smoothstep(t * 1.15 - 0.20, t * 1.15 + 0.08, n + 0.10);
                 // Splinters thrown outward: long thin rays that race the ring (noise round a circle has no seam).
-                float ray = pow(noise(dir * 13 + seed * 5), 7) * 3.2 * (1 - t) * smoothstep(R + 0.25, R * 0.4, r) * smoothstep(0.02, 0.22, r);
+                float ray = pow(noise(dir * 19 + seed * 5), 11) * 6 * (1 - t) * smoothstep(R + 0.25, R * 0.4, r) * smoothstep(0.02, 0.22, r);
                 float flash = exp(-r * r * 16) * (1 - smoothstep(0.0, 0.30, t)) * 2.2;
                 float fade = pow(1 - t, 0.9);
                 float heat = (ring * 1.35 + ray * 1.6) * fade + flash;
@@ -200,6 +201,31 @@ Shader "MTGFabric/UI/TableFx"
                 return light(tint, (column * (0.35 + shafts * 0.95) + edge * shafts) * fall * env * smoothstep(1, 0.8, abs(p.x)), column * fall * env * 0.3);
             }
 
+            // 10: a card burning away (the quad is 1.6 times the card and carries its picture): a glowing front eats
+            // upward through the char, and embers lift off it. One field drives all of it, so it stays one event.
+            float4 burn(float2 uv, float t, float seed, float3 tint) {
+                float2 q = (uv - 0.5) * 1.6 + 0.5;
+                float2 e = abs(q - 0.5) * float2(0.716, 1) - float2(0.358, 0.5) + 0.035;
+                float d = length(max(e, 0)) + min(max(e.x, e.y), 0) - 0.035;
+                float inside = smoothstep(0.006, -0.006, d);
+                float field = fbm(q * float2(4.2, 5.6) + seed * 3) * 0.75 + q.y * 0.42 + noise(q * 26 + seed) * 0.07;
+                float left = field - lerp(0.08, 1.24, t); // above 0: still there
+                float body = inside * smoothstep(0, 0.012, left);
+                float3 card = tex2D(_MainTex, q).rgb * 0.38 + float3(0.062, 0.05, 0.05);
+                card *= smoothstep(0.0, 0.20, left) * 0.9 + 0.1; // chars before the front reaches it
+                float front = inside * (exp(-abs(left) * 42) * 1.5 + exp(-abs(left) * 11) * 0.38);
+                // Embers: one point per cell, each with its own time and drift.
+                float2 g = float2(q.x * 9 + (noise(float2(q.y * 3 - t * 3, seed)) - 0.5) * 1.2, q.y * 7 - t * 7);
+                float2 cell = floor(g), f = frac(g) - 0.5;
+                float pick = hash(cell + floor(seed * 13));
+                f -= (float2(hash(cell + 3.1), hash(cell + 7.7)) - 0.5) * 0.6;
+                float ember = pick > 0.68 ? exp(-dot(f * float2(1.5, 0.8), f * float2(1.5, 0.8)) * lerp(130, 420, hash(cell + 1.9))) : 0;
+                float air = smoothstep(0.02, -0.12, left) * smoothstep(0.60, 0.25, abs(q.x - 0.5)) * smoothstep(1.28, 0.8, q.y) * smoothstep(-0.05, 0.15, q.y);
+                float fade = smoothstep(1.0, 0.75, t);
+                float4 lit = light(tint, front * fade + ember * air * 1.7 * fade, 0);
+                return float4(card, 1) * body * (1 - lit.a) + lit;
+            }
+
             float4 frag(Output i) : SV_Target {
                 float2 p = i.uv.xy * 2 - 1;
                 float t = saturate(i.uv.z), seed = i.uv.w;
@@ -214,7 +240,8 @@ Shader "MTGFabric/UI/TableFx"
                 else if (_Shape < 6.5) c = rise(p, t, seed, tint);
                 else if (_Shape < 7.5) c = orb(p, i.uv.z, seed, tint);
                 else if (_Shape < 8.5) c = rift(p, t, seed, tint);
-                else c = pillar(p, t, seed, tint);
+                else if (_Shape < 9.5) c = pillar(p, t, seed, tint);
+                else c = burn(i.uv.xy, t, seed, tint);
                 return c * i.color.a;
             }
             ENDCG
