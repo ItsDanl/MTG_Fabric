@@ -3294,6 +3294,8 @@ namespace MTGFabric.UI
                     return panels.TryGetValue(owner, out var panel) && panel.HandBacks.gameObject.activeInHierarchy
                         ? panel.HandBacks : Get(playerAnchors, owner);
             }
+            // A creature token leaves no card behind, but it dies like any other creature.
+            if (tokensBefore.TryGetValue(cardId, out int its)) return Get(zoneAnchors, (its, "graveyard"));
             return null; // somewhere else hidden: it just goes
         }
 
@@ -3308,6 +3310,7 @@ namespace MTGFabric.UI
                 var exiled = p.exile.FirstOrDefault(c => c.id == cardId);
                 if (exiled != null) return IsWarp(exiled) ? FlyingCard.Style.Warped : FlyingCard.Style.Exiled;
             }
+            if (tokensBefore.ContainsKey(cardId)) return FlyingCard.Style.Dies;
             return FlyingCard.Style.Plain;
         }
 
@@ -3456,6 +3459,9 @@ namespace MTGFabric.UI
         Dictionary<int, (int, string)> zonesBefore = new Dictionary<int, (int, string)>(), zonesNow = new Dictionary<int, (int, string)>();
         Dictionary<int, (int hand, int library)> countsBefore = new Dictionary<int, (int, int)>(), countsNow = new Dictionary<int, (int, int)>();
 
+        // Creature tokens one state back, with their owner.
+        Dictionary<int, int> tokensBefore = new Dictionary<int, int>(), tokensNow = new Dictionary<int, int>();
+
         void TrackBattlefield(StateMessage s)
         {
             if (ReferenceEquals(s, battlefieldSeen)) return;
@@ -3466,6 +3472,8 @@ namespace MTGFabric.UI
             ownerBefore = ownerNow;
             ownerNow = new Dictionary<int, int>();
             foreach (var c in s.players.SelectMany(p => p.battlefield)) ownerNow[c.id] = c.ownerId;
+            tokensBefore = tokensNow;
+            tokensNow = s.players.SelectMany(p => p.battlefield).Where(c => c.token && c.IsCreature).GroupBy(c => c.id).ToDictionary(g => g.Key, g => g.First().ownerId);
             countsBefore = countsNow;
             countsNow = s.players.ToDictionary(p => p.id, p => (Mathf.Max(p.handCount, p.hand.Count), p.libraryCount));
             zonesBefore = zonesNow;
