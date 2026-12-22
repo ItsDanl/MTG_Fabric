@@ -67,6 +67,7 @@ namespace MTGFabric.UI
             CardImages.Instance.Get(CardName, printing, tex =>
             {
                 if (this == null || mine != version) return;
+                tex.mipMapBias = -0.7f; // names on small cards need the sharper copy
                 picture.texture = tex;
                 picture.enabled = true;
             });
@@ -101,12 +102,12 @@ namespace MTGFabric.UI
             }
         }
 
-        /// <summary>A small stone tag clipped over the card's right edge.</summary>
+        /// <summary>A small stone tag at the card's right edge.</summary>
         RectTransform Tag(string name, float top, Vector2 size)
         {
             var stone = Flat.Textured(Ui.Panel(transform, name, Flat.PanelColor, false), Flat.PanelColor).rectTransform;
             stone.anchorMin = stone.anchorMax = stone.pivot = Vector2.one;
-            stone.anchoredPosition = new Vector2(4, -top);
+            stone.anchoredPosition = new Vector2(0, -top);
             stone.sizeDelta = size;
             Flat.Across(Ui.Panel(stone, "Light edge", new Color(1, 1, 1, 0.3f), false), 0, 2);
             Flat.AcrossBottom(Ui.Panel(stone, "Shade edge", new Color(0, 0, 0, 0.6f), false), 0, 2);

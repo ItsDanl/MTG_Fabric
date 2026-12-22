@@ -260,3 +260,38 @@ namespace MTGFabric.UI
             }
         }
     }
+
+    /// <summary>A picture whose right end fades away, so that whatever lies under it shows through.</summary>
+    sealed class FadeOutRight : BaseMeshEffect
+    {
+        const float From = 0.6f;
+
+        public override void ModifyMesh(VertexHelper mesh)
+        {
+            if (!IsActive() || mesh.currentVertCount != 4) return;
+            UIVertex bottomLeft = default, topLeft = default, topRight = default, bottomRight = default;
+            mesh.PopulateUIVertex(ref bottomLeft, 0);
+            mesh.PopulateUIVertex(ref topLeft, 1);
+            mesh.PopulateUIVertex(ref topRight, 2);
+            mesh.PopulateUIVertex(ref bottomRight, 3);
+            mesh.Clear();
+            const int steps = 12;
+            for (int i = 0; i <= steps + 1; i++)
+            {
+                float at = i == 0 ? 0 : From + (1 - From) * (i - 1) / steps;
+                float gone = Mathf.SmoothStep(0, 1, (at - From) / (1 - From));
+                foreach (var (left, right) in new[] { (bottomLeft, bottomRight), (topLeft, topRight) })
+                {
+                    var v = left;
+                    v.position = Vector3.Lerp(left.position, right.position, at);
+                    v.uv0 = Vector4.Lerp(left.uv0, right.uv0, at);
+                    v.color.a = (byte)(v.color.a * (1 - gone));
+                    mesh.AddVert(v);
+                }
+                if (i == 0) continue;
+                int k = i * 2;
+                mesh.AddTriangle(k - 2, k - 1, k + 1);
+                mesh.AddTriangle(k - 2, k + 1, k);
+            }
+        }
+    }

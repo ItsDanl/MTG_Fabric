@@ -164,7 +164,7 @@ namespace MTGFabric.UI
 
         void OpenFilters()
         {
-            const float w = 640, h = 400;
+            const float w = 640, h = 386;
             filterSheet = Ui.Stretch(Ui.Rect(root, "Filter sheet"));
             DeckPopupFrame.PointerOnly(Ui.Clickable(Ui.Stretch(Ui.Panel(filterSheet, "Outside", new Color(0, 0, 0, 0.001f)).rectTransform).gameObject, CloseFilters));
             var box = Flat.Textured(Ui.Panel(filterSheet, "Box", Flat.PanelColor), Theme.Hex("#1B2320")).rectTransform;

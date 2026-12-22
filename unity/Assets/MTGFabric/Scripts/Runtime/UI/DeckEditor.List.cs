@@ -15,7 +15,7 @@ namespace MTGFabric.UI
         float rowPitch = FullPitch; // a little tighter when that shows the whole deck at once
         float RowHeight => rowPitch - 2;
 
-        RectTransform deckSheet, banner, bannerArt, bannerEnd, curve, rowRoot;
+        RectTransform deckSheet, banner, bannerArt, curve, rowRoot;
         ScrollRect rowScroll;
         string bannerShows;
         readonly Dictionary<DeckModel.Entry, RowView> rows = new Dictionary<DeckModel.Entry, RowView>();
@@ -25,16 +25,13 @@ namespace MTGFabric.UI
         void BuildList()
         {
             deckSheet = Flat.Textured(Ui.Panel(root, "Deck list", Flat.PanelColor), Flat.PanelColor).rectTransform;
-            banner = Ui.Panel(deckSheet, "Commander banner", DeckParts.Well, false).rectTransform;
+            banner = Flat.Textured(Ui.Panel(deckSheet, "Commander banner", Flat.PanelColor, false), Flat.PanelColor).rectTransform;
             banner.gameObject.AddComponent<RectMask2D>();
             bannerArt = Ui.Stretch(Ui.Rect(banner, "Art"));
             var shade = Ui.Panel(banner, "Shade", new Color(0.035f, 0.05f, 0.045f, 0.93f), false);
             shade.sprite = Theme.FadeRight;
-            Ui.Anchor(shade.rectTransform, 0, 0, 0.72f, 1);
-            bannerEnd = Ui.Panel(banner, "Shade before the curve", Flat.PanelColor, false).rectTransform;
-            bannerEnd.GetComponent<Image>().sprite = Theme.FadeRight;
-            bannerEnd.localScale = new Vector3(-1, 1, 1);
-            curve = Flat.Textured(Ui.Panel(banner, "Mana curve", Flat.PanelColor, false), Flat.PanelColor).rectTransform;
+            Ui.Anchor(shade.rectTransform, 0, 0, 0.62f, 1);
+            curve = Ui.Rect(banner, "Mana curve");
             Flat.AcrossBottom(Ui.Panel(banner, "Edge", Theme.Hex("#8C7B55"), false), 0, 3);
             rowRoot = DeckParts.PlainScroll(deckSheet, "Cards", out rowScroll);
         }
@@ -52,11 +49,8 @@ namespace MTGFabric.UI
             nameInput.textComponent.fontSizeMax = Wide ? 46 : 38;
             Flat.At(commanderText, deckX + 28, 92, deckWidth * 0.5f, 32);
             PlaceCount(deckX + 28, 146, deckWidth * 0.5f - 20);
+            Ui.Stretch(bannerArt, 0, 0, Wide ? 336 : 272, 0); // the art runs out into the stone before the curve
             Flat.At(curve, deckWidth - (Wide ? 336 : 272), 0, Wide ? 336 : 272, BannerHeight - 3);
-            // Drawn mirrored around its middle: solid where the curve begins, gone 110 further left.
-            Flat.At(bannerEnd, deckWidth - (Wide ? 336 : 272) - 110, 0, 112, BannerHeight - 3);
-            bannerEnd.pivot = new Vector2(0.5f, 1);
-            bannerEnd.anchoredPosition = new Vector2(deckWidth - (Wide ? 336 : 272) - 54, 0);
             Ui.Stretch(rowScroll.viewport, 20, 100, 8, BannerHeight + 12);
 
             float small = Wide ? 122 : 100, x = deckX + 24;
@@ -148,7 +142,7 @@ namespace MTGFabric.UI
             head.raycastTarget = false;
             if (count < 0) head.color = Flat.Dim; // the group runs on from the column before
             Flat.At(head, x, y, w - 50, HeadHeight - 6);
-            if (count > 0) Flat.At(DeckParts.Words(rowRoot, count.ToString(), 21, Flat.Dim, TextAlignmentOptions.BottomRight, true, "Cards"), x + w - 50, y, 46, HeadHeight - 6);
+            if (count > 0) Flat.At(DeckParts.Words(rowRoot, count.ToString(), 21, Flat.Dim, TextAlignmentOptions.BottomRight, true, "Cards"), x + w - 50, y, 46, HeadHeight - 10);
         }
 
         void MakeRow(DeckModel.Entry e, float x, float y, float w)
@@ -184,6 +178,7 @@ namespace MTGFabric.UI
             view.name.enableAutoSizing = true;
             view.name.fontSizeMin = 16;
             view.name.fontSizeMax = 19;
+            var nameSize = view.name.rectTransform.sizeDelta;
             NameRow(e, view);
             if (!InRole(e.Name))
             {
@@ -195,12 +190,14 @@ namespace MTGFabric.UI
                 hoveredEntry = e;
                 plate.color = Flat.Raised;
                 view.cost.SetActive(false);
-                ShowTools(box, e, new Vector2(38, RowHeight), Vector2.zero);
+                ShowTools(box, e, new Vector2(36, RowHeight), Vector2.zero);
+                view.name.rectTransform.sizeDelta = new Vector2(w - from - toolbar.sizeDelta.x - 8, nameSize.y);
                 Read(e.Name, e.Printing, e);
             }, () =>
             {
                 plate.color = RowColor;
                 view.cost.SetActive(true);
+                view.name.rectTransform.sizeDelta = nameSize;
                 if (hoveredEntry == e) hoveredEntry = null;
                 if (toolbar.parent == box) ParkToolbar();
             });
@@ -225,7 +222,7 @@ namespace MTGFabric.UI
             if (shows == bannerShows) return;
             bannerShows = shows;
             Ui.Clear(bannerArt);
-            if (lead != null) DeckParts.CoverArtOf(bannerArt, lead.Name, lead.Printing, 0.7f);
+            if (lead != null) DeckParts.CoverArtOf(bannerArt, lead.Name, lead.Printing, 0.7f).gameObject.AddComponent<FadeOutRight>();
         }
 
         /// <summary>How many spells the deck has at each mana value, as bars of bone.</summary>
