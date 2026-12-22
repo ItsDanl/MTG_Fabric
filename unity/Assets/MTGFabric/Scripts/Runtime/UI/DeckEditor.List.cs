@@ -32,7 +32,6 @@ namespace MTGFabric.UI
             curve = Ui.Rect(banner, "Mana curve");
             Flat.AcrossBottom(Ui.Panel(banner, "Edge", Theme.Hex("#8C7B55"), false), 0, 3);
             rowRoot = DeckParts.PlainScroll(deckSheet, "Cards", out rowScroll);
-            Craft.Bar(rowScroll);
         }
 
         void ArrangeList()

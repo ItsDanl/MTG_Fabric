@@ -179,8 +179,20 @@ namespace MTGFabric.Cards
                 {
                     // Art crop of any printing (encounter cards), or a printing's small image (printing grids):
                     // one request, no printing lookups, no mipmaps.
+                    string exactArt = null;
+                    if (artOnly && set != ArtSuffix)
+                    {
+                        // The art of one exact printing: only if that number really is this card (see below), else its usual art.
+                        using (var info = UnityWebRequest.Get(Url(name, set.Substring(0, set.Length - ArtSuffix.Length)).Replace("format=image&version=normal", "format=json")))
+                        {
+                            info.SetRequestHeader("User-Agent", UserAgent);
+                            if (ScryfallGate.IsApi(info.url)) yield return ScryfallGate.Turn(); // one queue with CardData
+                            yield return info.SendWebRequest();
+                            if (info.result == UnityWebRequest.Result.Success) exactArt = ExactImage(info.downloadHandler.text, name, "art_crop");
+                        }
+                    }
                     string artUrl = thumbnail ? "https://api.scryfall.com/cards/" + set + "?format=image&version=" + PrintingThumbnail.Version(key) : artOnly
-                        ? Url(name, set.Length > ArtSuffix.Length ? set.Substring(0, set.Length - ArtSuffix.Length) : null).Replace("version=normal", "version=art_crop")
+                        ? exactArt ?? Url(name, null).Replace("version=normal", "version=art_crop")
                         : Url(name, set.Substring(0, set.Length - SmallTag.Length) is var s0 && s0.Length > 0 ? s0 : null).Replace("version=normal", "version=small");
                     using (var req = new UnityWebRequest(artUrl, "GET", Decoder(artOnly || thumbnail && !PrintingThumbnail.IsSmall(key)), null))
                     {
@@ -200,8 +212,6 @@ namespace MTGFabric.Cards
                             }
                         }
                         else if (req.responseCode == 429) busy = true;
-                        // Scryfall doesn't know that exact printing: the card's usual art instead.
-                        else if (artOnly && set != ArtSuffix && req.responseCode == 404) { queue.Enqueue((key, name, ArtSuffix, face)); continue; }
                     }
                     if (busy) { Enqueue(key, name, set, face); yield return new WaitForSecondsRealtime(2f); continue; }
                     if (tex == null) { Fail(key); continue; }
@@ -335,8 +345,8 @@ namespace MTGFabric.Cards
             return new DownloadHandlerTexture(p);
         }
 
-        /// <summary>The normal-size image of a Scryfall card (JSON) if its name is <paramref name="name"/>, else null.</summary>
-        static string ExactImage(string json, string name)
+        /// <summary>The image of a Scryfall card (JSON) if its name is <paramref name="name"/>, else null.</summary>
+        static string ExactImage(string json, string name, string version = "normal")
         {
             try
             {
@@ -348,15 +358,15 @@ namespace MTGFabric.Cards
                             || found.Contains("// " + name + " //");
                 if (!same) return null;
                 // One picture for the whole card (split, adventure, flip cards): that one.
-                string whole = (string)card["image_uris"]?["normal"];
+                string whole = (string)card["image_uris"]?[version];
                 if (whole != null) return whole;
                 // Double-faced: the picture of the side with this name (front if none matches).
                 var faces = card["card_faces"] as Newtonsoft.Json.Linq.JArray;
                 if (faces == null) return null;
                 foreach (var f in faces)
                     if (string.Equals((string)f["name"], name, StringComparison.OrdinalIgnoreCase) && f["image_uris"] != null)
-                        return (string)f["image_uris"]["normal"];
-                return (string)faces[0]?["image_uris"]?["normal"];
+                        return (string)f["image_uris"][version];
+                return (string)faces[0]?["image_uris"]?[version];
             }
             catch (Newtonsoft.Json.JsonException) { return null; }
         }

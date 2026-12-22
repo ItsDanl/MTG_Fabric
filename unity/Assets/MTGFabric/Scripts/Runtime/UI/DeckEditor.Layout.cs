@@ -53,7 +53,7 @@ namespace MTGFabric.UI
             if (Theme.Display != null) nameInput.fontAsset = Theme.Display;
             nameInput.textComponent.fontStyle = FontStyles.Bold;
             nameInput.textComponent.color = Flat.Ivory;
-            nameInput.onValueChanged.AddListener(_ => { UpdateSaved(); RefreshSleeve(); });
+            nameInput.onValueChanged.AddListener(_ => UpdateSaved());
             // A name you can click: an ivory line under it while the pointer is there or you type.
             var line = Flat.AcrossBottom(Ui.Panel(nameInput.transform, "Edit line", Flat.Ivory, false), 0, 2).gameObject;
             line.SetActive(false);
@@ -283,7 +283,7 @@ namespace MTGFabric.UI
             bool red = false;
             string words, tip = null;
             if (checking) words = "Checking";
-            else if (deck.Commanders.Count == 0) words = "Add a commander";
+            else if (deck.Commanders.Count == 0) words = "No commander";
             else if (cardProblems.Count > 0 || legal == false && missing == 0)
             {
                 red = true;

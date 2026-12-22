@@ -33,7 +33,6 @@ namespace MTGFabric.UI
         {
             content = DeckParts.PlainScroll(parent, "Found cards", out scroll);
             content.pivot = new Vector2(0, 1);
-            Craft.Bar(scroll);
         }
 
         /// <summary>One row of cards that runs off the bottom of the screen; the wheel moves it sideways.</summary>

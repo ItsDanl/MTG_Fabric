@@ -126,7 +126,6 @@ namespace MTGFabric.UI
 
             wall = DeckParts.PlainScroll(root, "Pictures", out wallScroll);
             Ui.Stretch(wallScroll.viewport, WallX - 24, 0, 12, 0);
-            Craft.Bar(wallScroll);
         }
 
         RawImage Reader(float x, string label, Color color, out TextMeshProUGUI artist, out TextMeshProUGUI set)

@@ -28,19 +28,16 @@ namespace MTGFabric.UI
         readonly Action onClose;
         DeckModel deck;
         string path, baseline; // baseline: parsed deck as loaded or saved
+        /// <summary>The open deck's file, if it was ever saved.</summary>
+        internal string OpenedFile => path;
         CommanderDeckBackdrop.FileRevision savedDeck;
         readonly CommanderDeckBackdrop.Retirements retiredPlaymats = new CommanderDeckBackdrop.Retirements();
         bool checking;
         readonly CommanderDeckBackdrop.EditChoice playmatEdit = new CommanderDeckBackdrop.EditChoice();
-        readonly Button[] playmatButtons = new Button[3];
-        TextMeshProUGUI playmatHint;
-        readonly Button[] sleeveButtons = new Button[5];
-        TextMeshProUGUI sleeveHint;
         string savedSleeve, selectedSleeve;
         bool localSleeveFile, sleeveEditable, retrySleeve, unconfirmedSleeve;
         bool SleeveDirty => sleeveEditable && (savedSleeve != selectedSleeve || retrySleeve);
-        static readonly string[] Sleeves = { null, CommanderSleeveChoice.Compass, CommanderSleeveChoice.Tideweave, CommanderSleeveChoice.Emberglass, CommanderSleeveChoice.Moonveil };
-        static readonly string[] SleeveLabels = { "Inherit", "Compass", "Tideweave", "Emberglass", "Moonveil" };
+        static readonly string[] Sleeves = { CommanderSleeveChoice.Compass, CommanderSleeveChoice.Tideweave, CommanderSleeveChoice.Emberglass, CommanderSleeveChoice.Moonveil };
         string note; // said together with the next message (e.g. which card became the commander)
         List<DeckRules.Problem> problems = new List<DeckRules.Problem>();
 
@@ -144,92 +141,6 @@ namespace MTGFabric.UI
             });
         }
 
-        void BuildDeckPlaymat(RectTransform parent)
-        {
-            var card = Ui.Round(Ui.Panel(parent, "Deck playmat", Theme.Panel, false)).rectTransform;
-            Ui.Size(card, -1, 144);
-            var body = Ui.Stretch(Ui.Rect(card, "Playmat choices"));
-            Ui.VCol(body, 2, 7);
-            var title = Ui.Text(body, "PLAYMAT", 18, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
-            title.characterSpacing = 2;
-            Ui.Size(title, -1, 23);
-            playmatHint = Ui.Text(body, "", 17, Theme.Text, TextAlignmentOptions.MidlineLeft, "Playmat status");
-            Ui.Size(playmatHint, -1, 43);
-            var choices = Ui.Rect(body, "Equip playmat");
-            Ui.Size(choices, -1, 52);
-            Ui.HRow(choices, 6, 0, expandWidth: true);
-            for (int i = 0; i < playmatButtons.Length; i++)
-            {
-                int option = i;
-                var button = Ui.Button(choices, "", () => ChooseDeckPlaymat(option), 18,
-                    "Playmat " + MatName(MatFor(option)));
-                Ui.Size(button, 0, 52, 1);
-                playmatButtons[i] = button;
-            }
-        }
-
-        void BuildDeckSleeve(RectTransform parent)
-        {
-            var card = Ui.Round(Ui.Panel(parent, "Deck library sleeve", Theme.Panel, false)).rectTransform;
-            Ui.Size(card, -1, 148);
-            var body = Ui.Stretch(Ui.Rect(card, "Sleeve choices"));
-            Ui.VCol(body, 3, 6);
-            sleeveHint = Ui.Text(body, "", 16, Theme.TextDim, TextAlignmentOptions.MidlineLeft, "Sleeve status");
-            Ui.Size(sleeveHint, -1, 26);
-            var row = Ui.Rect(body, "Equip library sleeve");
-            Ui.Size(row, -1, 103);
-            Ui.HRow(row, 4, 0, expandWidth: true);
-            for (int i = 0; i < sleeveButtons.Length; i++)
-            {
-                int index = i;
-                var button = Ui.Button(row, SleeveLabels[i], () =>
-                {
-                    if (!sleeveEditable || !PersonalPageOpen || PersonalInputBlocked()) return;
-                    selectedSleeve = Sleeves[index];
-                    RefreshSleeve();
-                }, 16, "Sleeve " + SleeveLabels[i]);
-                Ui.Size(button, 0, 101, 1);
-                if (index != 0)
-                {
-                    var sample = Ui.Panel(button.transform, "Sleeve swatch", Color.white, false);
-                    sample.sprite = CommanderSleeveArt.For(Sleeves[index]);
-                    sample.preserveAspect = true;
-                    Ui.Stretch(sample.rectTransform, 8, 29, 8, 5);
-                }
-                var label = button.GetComponentInChildren<TextMeshProUGUI>();
-                Ui.Anchor(label.rectTransform, 0,0,1,index == 0 ? 1 : 0);
-                label.rectTransform.offsetMin = new Vector2(4,2);
-                label.rectTransform.offsetMax = new Vector2(-4,index == 0 ? -2 : 29);
-                label.enableAutoSizing = true;
-                label.fontSizeMin = 13;
-                label.fontSizeMax = 16;
-                sleeveButtons[i] = button;
-            }
-        }
-
-        void RefreshSleeve()
-        {
-            if (sleeveHint == null) return;
-            string profile = CommanderSleeveChoice.Label(Preferences.SleeveProfile.Selected);
-            bool renameBecomesCopy = localSleeveFile && savedDeck?.SleeveIdentity == null &&
-                !DeckLibrary.SameTarget(path, nameInput.text);
-            sleeveHint.text = !sleeveEditable ? (renameBecomesCopy ? "New name saves a copy here"
-                : localSleeveFile ? "Sleeve unavailable on this drive" : "Sleeve: save a local copy first")
-                : unconfirmedSleeve ? "Sleeve save uncertain; retry"
-                : retrySleeve ? "Sleeve not saved; retry Save"
-                : SleeveDirty ? "Choose Save to equip this sleeve." : selectedSleeve == null ? "Sleeve: profile (" + profile + ")" : "Equipped on this deck: " + CommanderSleeveChoice.Label(selectedSleeve);
-            for (int i = 0; i < sleeveButtons.Length; i++)
-            {
-                bool on = sleeveEditable && selectedSleeve == Sleeves[i];
-                sleeveButtons[i].interactable = sleeveEditable;
-                var label = sleeveButtons[i].GetComponentInChildren<TextMeshProUGUI>();
-                label.text = SleeveLabels[i] + (on ? " · Selected" : "");
-                label.color = on ? Theme.Gold : Theme.Text;
-                label.fontStyle = on ? FontStyles.Bold : FontStyles.Normal;
-                sleeveButtons[i].GetComponent<Image>().color = on ? Theme.PanelActive : Theme.Background;
-            }
-        }
-
         void LoadDeckPlaymat(string file, bool saved)
         {
             var slots = CommanderDeckBackdrop.Local;
@@ -240,48 +151,6 @@ namespace MTGFabric.UI
             var sleeves = CommanderDeckSleeve.Local;
             savedSleeve = selectedSleeve = sleeveEditable ? sleeves.Read(file, savedDeck) : null;
             retrySleeve = unconfirmedSleeve = sleeveEditable && sleeves.HasUnconfirmedSave(savedDeck);
-            RefreshSleeve();
-            RefreshDeckPlaymat();
-        }
-
-        static DeckMat? MatFor(int option) => option == 0 ? null : option == 1 ? DeckMat.Stone : DeckMat.Astral;
-        static string MatName(DeckMat? mat) => mat == DeckMat.Astral ? "Astral" : mat == DeckMat.Stone ? "Stone" : "Inherit";
-
-        void RefreshDeckPlaymat()
-        {
-            if (playmatHint == null) return;
-            bool stone = CommanderTableSurface.Stone != null;
-            bool astral = stone && CommanderTableSurface.Astral != null;
-            DeckMat? profile = CommanderDeckBackdrop.Parse(Preferences.CommanderBackdrop);
-            var picked = playmatEdit.Selected;
-            string selected = picked.HasValue ? MatName(picked) : "Inherit (" + MatName(profile) + ")";
-            string detail = !stone ? "Built-in playmats unavailable."
-                : !astral && (picked ?? profile) == DeckMat.Astral ? "Astral unavailable; using Stone."
-                : "Your table in Commander Focus (3+ seats). Online, others see a small seat accent.";
-            string status = playmatEdit.Failed ? "Not saved. Press Save to retry."
-                : playmatEdit.Dirty ? selected + " · Save to equip."
-                : picked.HasValue ? selected + " equipped." : "Profile default: " + MatName(profile) + ".";
-            playmatHint.text = !playmatEdit.Editable ? "Save locally to choose a playmat.\nUsing your profile default."
-                : status + "\n" + detail;
-            for (int i = 0; i < playmatButtons.Length; i++)
-            {
-                var button = playmatButtons[i];
-                var label = button.GetComponentInChildren<TextMeshProUGUI>();
-                DeckMat? mat = MatFor(i);
-                bool active = playmatEdit.Editable && picked == mat;
-                button.interactable = playmatEdit.Editable && (i == 0 || (i == 1 ? stone : astral));
-                label.text = MatName(mat) + (active ? "  (selected)" : "");
-                label.color = active ? Theme.Gold : Theme.Text;
-                label.fontStyle = active ? FontStyles.Bold : FontStyles.Normal;
-                button.GetComponent<Image>().color = active ? Theme.PanelActive : Theme.Background;
-            }
-        }
-
-        void ChooseDeckPlaymat(int option)
-        {
-            if (!PersonalPageOpen || PersonalInputBlocked() || !playmatButtons[option].IsInteractable()) return;
-            if (!File.Exists(path)) { LoadDeckPlaymat(path, false); return; }
-            if (playmatEdit.Select(MatFor(option))) RefreshDeckPlaymat();
         }
 
         // ------------------------------------------------------------------
@@ -454,7 +323,7 @@ namespace MTGFabric.UI
                 bool wroteSleeve = SleeveDirty;
                 if (wroteSleeve && !SaveSleeveOnly()) return null;
                 if (playmatEdit.Dirty) return SavePlaymatOnly();
-                if (wroteSleeve) { Status("Sleeve saved. Deck file unchanged."); return path; }
+                if (wroteSleeve) { Status("Saved."); return path; }
                 if (!savedDeck.IsCurrent(path)) return DeckChangedExternally();
                 Status("Already saved.");
                 return path;
@@ -519,12 +388,10 @@ namespace MTGFabric.UI
                 selectedSleeve = intendedSleeve;
                 retrySleeve = true;
                 unconfirmedSleeve = sleeveResult == CommanderDeckSleeve.Result.WriteUnconfirmed;
-                RefreshSleeve();
             }
             if (!savedPlaymat)
             {
                 playmatEdit.RetainAfterFailure(intended);
-                RefreshDeckPlaymat();
                 Status(sleeveFailed ? "Deck saved; retry playmat and sleeve." : "Deck saved. Playmat not saved; retry Save.");
                 UpdateSaved();
                 return null; // keep the editor open rather than silently discarding a failed preference write
@@ -550,12 +417,10 @@ namespace MTGFabric.UI
             {
                 savedSleeve = selectedSleeve;
                 retrySleeve = unconfirmedSleeve = false;
-                RefreshSleeve();
                 return true;
             }
             retrySleeve = true;
             unconfirmedSleeve = result == CommanderDeckSleeve.Result.WriteUnconfirmed;
-            RefreshSleeve();
             if (result == CommanderDeckSleeve.Result.Changed) DeckChangedExternally();
             else if (unconfirmedSleeve) Status("Sleeve disk save uncertain. Keeping the previous look; retry Save.");
             else Status("Sleeve not saved. Reopen the deck or retry Save.");
@@ -569,13 +434,12 @@ namespace MTGFabric.UI
             {
                 case CommanderDeckBackdrop.PreferenceSave.Saved:
                     LoadDeckPlaymat(path, true);
-                    Status("Playmat saved. Deck file unchanged.");
+                    Status("Saved.");
                     return path;
                 case CommanderDeckBackdrop.PreferenceSave.Changed:
                     return DeckChangedExternally();
                 case CommanderDeckBackdrop.PreferenceSave.WriteFailed:
                     playmatEdit.RetainAfterFailure(playmatEdit.Selected);
-                    RefreshDeckPlaymat();
                     Status("Playmat not saved. Press Save to retry.");
                     return null;
                 default:
@@ -636,7 +500,6 @@ namespace MTGFabric.UI
                     UnityEngine.Object.Destroy(leavePopup.gameObject);
                 }
                 leavePopup = null;
-                if (PersonalPageOpen) RestorePersonalScopeFocus();
             }
             var discard = Ui.Button(row, "Don't save", () => { Dismiss(); Close(); }, 17);
             PopupSurface.Action(discard, false);
