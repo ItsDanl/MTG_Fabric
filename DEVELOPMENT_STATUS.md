@@ -1,10 +1,30 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-12-12._
+_Last updated: 2026-12-21._
 
 ## Current phase
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
 AI allies tested; friend join over the network not yet tested).**
+
+## Visual overhaul (branch `claude/art-critique`, paused 2026-12-21, not merged)
+Independent critique: 4.5 before, **5.5** after round 1 (target: competes with commercial games). The re-score does not
+include the burning death, which came after it.
+
+Done: stone mats and centred ultrawide table, shader effects (`Resources/Fx/TableFx.shader`, `UI/Fx.cs`), colliding
+cards, one button family, popups that fit their content, new result screen, cards that burn away when they die.
+
+Next, by how much each holds the score down:
+1. While choosing targets at 16:9 the hand and commander sit mid-table (seen in the decision gallery test pictures;
+   first check whether it also happens in the real game).
+2. Too many glowing outlines at once: light only valid cards and nameplates.
+3. Four players: minimum card width, buffs on the power/toughness plate, opponents get the full nameplate.
+4. Combat: impact on the victim instead of the phase bar, no dimmed copy left behind, recoil. The ember that flies to
+   the graveyard shows on the card before it has burned away.
+5. Card-picking popups: cards overlap and hide counts; the number popup is too wide.
+6. Art picker, deck import, campaign and settings lack the stone frame; the result screen has no commander art.
+
+Checks: the build has no errors. After the last popup and death changes only the divide-damage popup test and a short
+film were run, so run the full EditMode suite and the menu tour before merging.
 
 ## Environment (verified on the dev PC)
 | Tool | Version | Notes |
