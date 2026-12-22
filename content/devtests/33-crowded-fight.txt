@@ -1,0 +1,13 @@
+[metadata]
+Name:A crowded fight
+Description:They attack with everything and you block several. Can you still tell who fights whom, and does it stay smooth?
+[state]
+turn=4
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=60
+p1life=40
+p0hand=Forest
+p0battlefield=Forest;Forest;Forest;Centaur Courser;Thragtusk;Grizzly Bears;Wood Elves;Llanowar Elves;Acidic Slime
+p1battlefield=Mountain;Mountain;Mountain;Mountain;Colossal Dreadmaw;Craw Wurm;Hill Giant;Serra Angel;Colossal Dreadmaw;Craw Wurm;Goblin Piker;Serra Angel

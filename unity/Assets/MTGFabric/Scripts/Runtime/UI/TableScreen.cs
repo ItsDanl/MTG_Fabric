@@ -1860,8 +1860,10 @@ namespace MTGFabric.UI
                     text = "Choose an attacker to block or select an assigned attacker to remove that block";
             }
             // The question is still the last one heard when the blows are already falling.
-            bool over = session.GameOver != null || IsDamageStep(session.State?.phase) || session.State?.phase == "COMBAT_END";
-            ShowStep(over ? null : attacking ? session.State?.combat.Count > 0 ? "" : "Choose attackers"
+            bool over = session.GameOver != null || IsDamageStep(session.State?.phase) || session.State?.phase == "COMBAT_END" || Anim.Now < swingingUntil;
+            // Answered: the fight has moved on, only Forge's next question is not here yet. Its button goes quiet.
+            bool answered = attacking && (over || session.State?.phase == "COMBAT_DECLARE_BLOCKERS") || blocking && over;
+            ShowStep(over || answered ? null : attacking ? session.State?.combat.Count > 0 ? "" : "Choose attackers"
                 : blocking ? pendingBlocker >= 0 ? "Who does it block?" : MyBlockers().Count > 0 ? "" : "Choose blockers" : null);
 
             // The commander rule's long question ("Apply replacement effect of X to X? If a commander would be put into
@@ -1944,11 +1946,11 @@ namespace MTGFabric.UI
             bool live = session.IsConnected && session.GameOver == null && !requestDialog.IsOpen && session.Me?.lost != true;
             // A yes/no question uses the same action dock as an ordinary prompt.
             var question = live && ForgeQuestion() ? CurrentQuestion(out _) : null;
-            Ui.SetLabel(okButton, question != null ? Icons.Symbols(question.Yes) : ContextLabel(p?.message ?? "", b.ok.label));
-            okButton.interactable = live && b.ok.enabled;
+            Ui.SetLabel(okButton, question != null ? Icons.Symbols(question.Yes) : answered ? "OK" : ContextLabel(p?.message ?? "", b.ok.label));
+            okButton.interactable = live && b.ok.enabled && !answered;
             // A routine pass remains a full-size, enabled action, but only a real response lights up the dock.
             // A docked question is answered here: its yes is the lit action.
-            bool gold = question != null || (!QuietCommanderActions || okButton.interactable && (awaitingMe ||
+            bool gold = question != null || !answered && (!QuietCommanderActions || okButton.interactable && (awaitingMe ||
                 (asked.StartsWith("Priority:") && session.State?.stack.Count > 0)));
             if (goldActionPaint != gold)
             {
@@ -1974,12 +1976,12 @@ namespace MTGFabric.UI
             if (DeclaringBlocks)
             {
                 Ui.SetLabel(cancelButton, "Take back");
-                cancelButton.interactable = live && (MyBlockers().Count > 0 || pendingBlocker >= 0);
+                cancelButton.interactable = live && !answered && (MyBlockers().Count > 0 || pendingBlocker >= 0);
             }
             else
             {
                 Ui.SetLabel(cancelButton, question != null ? Icons.Symbols(question.No) : SecondLabel(b.cancel.label));
-                cancelButton.interactable = live && b.cancel.enabled;
+                cancelButton.interactable = live && b.cancel.enabled && !answered;
             }
             payLifeButton.gameObject.SetActive(live && CanPayLife());
 
@@ -3716,6 +3718,7 @@ namespace MTGFabric.UI
             RefreshTopBar(current);
             swingingUntil = Anim.Now + CardWidget.StrikeLength + gap * (i - 1) + DamageHold;
             blowsUntil = swingingUntil + 0.5f;
+            RefreshPrompt(); // the attack or block button has done its work
             Anim.Mark("combat-damage");
             // Power is not damage (prevention, infect, replacement effects, trample).
             // Only LifeChanges and DamageChanges report numbers, from actual Forge deltas.
@@ -3809,13 +3812,17 @@ namespace MTGFabric.UI
             // while declaring attackers are never held).
             bool theirs = session.Me != null && now.activePlayerId != session.Me.id;
             if (theirs && before.combat.Count == 0 && now.combat.Count > 0) { why = "after:their-attack"; return AttackHold; }
+            // Their blocks: see who stands in front of whom before the blows fall (your own blocks are your clicks).
+            var blocking = new HashSet<int>(before.combat.SelectMany(a => a.blockerIds));
+            if (now.combat.SelectMany(a => a.blockerIds).Any(b => !blocking.Contains(b) && session.FindCard(b)?.controllerId != session.Me?.id))
+            { why = "after:their-blocks"; return BlockHold; }
             return 0;
         }
 
         float bannerDelay, bannerEnd, swingingUntil;
         RectTransform phaseStrip;
         const float BannerLength = 0.82f;
-        const float BannerHold = 0.74f, StrikeGap = 0.18f, DamageHold = 1.1f, AttackHold = 0.55f;
+        const float BannerHold = 0.74f, StrikeGap = 0.18f, DamageHold = 1.1f, AttackHold = 0.55f, BlockHold = 0.75f;
         readonly CombatStrikes strikes = new CombatStrikes();
         readonly CombatCardTravel.BlockHistory travelBlocks = new CombatCardTravel.BlockHistory();
         readonly CombatCardTravel.ContactFrame travelContact = new CombatCardTravel.ContactFrame();
@@ -3886,11 +3893,9 @@ namespace MTGFabric.UI
                     ScreenShake.Play(tableRoot,5f);
                     return;
                 }
-                var tint=new Color(1f,.42f,.23f);
-                SpellPulse.Play(fxLayer,at,tint,130,SpellPulse.Style.Strike);
-                Sparks.Burst(fxLayer,at,tint,14,44f,40f,13f);
-                ScreenShake.Play(tableRoot,6f);
-                ClawMark.Spawn(fxLayer,at,tint,135f,order%2==0 ? -35f : 35f);
+                int power=Mathf.Max(1,w.Card?.power ?? 1);
+                CombatFx.Struck(at,dest.TransformPoint(dest.rect.center),face.position,w.CardHeight*.6f,power);
+                ScreenShake.Play(tableRoot,Mathf.Lerp(3f,9f,power/10f));
             });
         }
 
@@ -4306,10 +4311,11 @@ namespace MTGFabric.UI
                         if (life < before) Sfx.Play("damage");
                         else if (life > before) SpellPulse.Play(effects, portrait.position, Theme.Hex("#5CE89C"), 76, SpellPulse.Style.Restore);
                     };
-                    // If a removal and life change arrive together, its visual can play first.
+                    // If a removal and life change arrive together, its visual can play first (not in a fight: there
+                    // the blow that costs life has just been seen to land).
                     // In Commander that delays only the feedback, never the authoritative total.
                     bool pending = commander ? commanderLifePaint.HasCue(id) : shownLife.ContainsKey(id);
-                    if (MayShow() && !pending && battlefieldBefore.Any(c => !battlefieldNow.Contains(c)) &&
+                    if (MayShow() && !pending && Anim.Now > blowsUntil && battlefieldBefore.Any(c => !battlefieldNow.Contains(c)) &&
                         (!commander || CommanderLifePaint.RawSeatMatches(p, id, life)))
                     {
                         var token = commander ? commanderLifePaint.QueueCue(id, life) : null;
@@ -4381,7 +4387,7 @@ namespace MTGFabric.UI
                     Slash.Spawn(effects, at, portrait, new Color(1f, 0.55f, 0.2f), () =>
                     {
                         if (portrait == null || mayContinue?.Invoke() == false) return;
-                        Sparks.Burst(effects, portrait.TransformPoint(portrait.rect.center), new Color(1f, 0.6f, 0.25f), 8, 40f, 30f, 12f);
+                        CombatFx.Struck(portrait.TransformPoint(portrait.rect.center), portrait.TransformPoint(portrait.rect.center), at, 100f, 2);
                     });
                 if (delta < 0 && b.defender == playerId && b.commander && !b.blocked)
                 {
@@ -6218,7 +6224,7 @@ namespace MTGFabric.UI
             if (a == null || b == null || !a.TryGetComponent<CardWidget>(out var aw) || !b.TryGetComponent<CardWidget>(out var bw)) return;
             seamLines = true;
             arrows.Thread(threads, bw.MarkTip, aw.MarkTip, EdgeMark.Gold, "blk" + blocker + ">" + attacker,
-                Mathf.Max(after, Mathf.Max(aw.FlightLeft, bw.FlightLeft) + 0.05f));
+                Mathf.Max(after, Mathf.Max(aw.FlightLeft, bw.FlightLeft) + 0.05f), braid: true);
         }
 
         bool revealArrows;

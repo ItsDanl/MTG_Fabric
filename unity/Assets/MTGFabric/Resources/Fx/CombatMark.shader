@@ -1,6 +1,6 @@
 // A sculpted combat mark (tools/art/combat-marks.html bakes it): obsidian, jade and travertine under one moving light,
 // with seams that run molten when the creature attacks and turn to gold when it is paired.
-// uv0 = place in the art (xy, may leave 0..1 for the glow), seconds (z), turned over (w; 2: a broken piece, no glow round it).
+// uv0 = place in the art (xy, may leave 0..1 for the glow), turned over (w; 2: a broken piece, no glow round it).
 // Colour = heat, gold, flash, strength. Output is premultiplied (see TableFx).
 Shader "MTGFabric/UI/CombatMark"
 {
@@ -23,7 +23,7 @@ Shader "MTGFabric/UI/CombatMark"
             struct Input { float4 vertex : POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; };
             struct Output { float4 position : SV_POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; };
             sampler2D _Shape, _Parts;
-            float _Shield;
+            float _Shield, _FxNow;
             Output vert(Input v) { Output o; o.position = UnityObjectToClipPos(v.vertex); o.color = v.color; o.uv = v.uv; return o; }
 
             float hash(float2 p) { float3 q = frac(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
@@ -40,7 +40,7 @@ Shader "MTGFabric/UI/CombatMark"
 
             float4 frag(Output i) : SV_Target {
                 float2 uv = i.uv.xy;
-                float t = i.uv.z, heat = i.color.r, gold = i.color.g, flash = i.color.b, side = sign(i.uv.w), piece = step(1.5, abs(i.uv.w));
+                float t = _FxNow, heat = i.color.r, gold = i.color.g, flash = i.color.b, side = sign(i.uv.w), piece = step(1.5, abs(i.uv.w));
                 float2 p = float2((uv.x - 0.5) * 2.5, uv.y * 1.094);
                 float4 part = tex2D(_Parts, saturate(uv));
                 float inside = part.r * step(0, uv.x) * step(uv.x, 1) * step(uv.y, 1);
