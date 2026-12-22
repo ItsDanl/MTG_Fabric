@@ -861,8 +861,10 @@ namespace MTGFabric.UI
         sealed class BoardBand
         {
             const float Gap = 2, ButtonWidth = 42;
+            const float BadgeRoom = 0.1f; // combat badges overhang the card's edge
             public readonly RectTransform Area, Content;
             readonly RectTransform viewport;
+            readonly RectMask2D mask;
             readonly GridLayoutGroup grid;
             readonly Button previous, next;
             readonly System.Action redraw;
@@ -878,7 +880,7 @@ namespace MTGFabric.UI
                 this.redraw = redraw;
                 Area = Ui.Rect(parent, name);
                 viewport = Ui.Rect(Area, "Viewport");
-                viewport.gameObject.AddComponent<RectMask2D>();
+                mask = viewport.gameObject.AddComponent<RectMask2D>();
                 Content = Ui.Rect(viewport, "Cards");
                 grid = Content.gameObject.AddComponent<GridLayoutGroup>();
                 grid.spacing = Vector2.one * Gap;
@@ -924,6 +926,9 @@ namespace MTGFabric.UI
                     scale = Mathf.Max(min, scale - 0.025f);
                 }
                 grid.cellSize = Vector2.one * (stride - Gap);
+                // The mask hides other pages (left and right). Attackers step out of the row up or down: leave them room.
+                float step = CardWidget.BaseHeight * scale * (AttackStep + BadgeRoom);
+                mask.padding = new Vector4(0, -step, 0, -step);
                 paging = columns * stride - Gap > width && columns > 1;
                 previous.gameObject.SetActive(paging);
                 next.gameObject.SetActive(paging);
@@ -3803,6 +3808,8 @@ namespace MTGFabric.UI
             return move;
         }
 
+        const float AttackStep = 0.15f; // how far an attacker leans, as a share of its height
+
         /// <summary>Life lost or gained floats up next to the player, with a hit sound for damage.</summary>
         /// <summary>An attacking creature leans toward the other side of the table (up for yours, down for theirs).</summary>
         Vector2 AttackLean(int cardId, float scale, bool mine)
@@ -3813,7 +3820,7 @@ namespace MTGFabric.UI
             float h = CardWidget.BaseHeight * scale;
             // Attackers step well out of their row toward the defender (clear at a glance who is attacking);
             // blockers step forward to meet them, a little less.
-            if (a.attackerId == cardId) return new Vector2(0, dir * h * 0.15f);
+            if (a.attackerId == cardId) return new Vector2(0, dir * h * AttackStep);
             // A blocker stays under the pointer when its assignment changes.
             return Vector2.zero;
         }

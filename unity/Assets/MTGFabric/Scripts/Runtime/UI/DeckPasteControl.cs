@@ -56,8 +56,7 @@ namespace MTGFabric.UI
             var draft = new DeckPasteDraft(readClipboard ?? (() => GUIUtility.systemCopyBuffer));
             input.onValueChanged.AddListener(text =>
             {
-                string label = DeckPasteDraft.ButtonLabel(text);
-                Ui.SetLabel(paste, label == DeckPasteDraft.ButtonLabel(null) ? label : "Paste more cards");
+                Ui.SetLabel(paste, DeckPasteDraft.ButtonLabel(text));
                 feedback.text = "";
             });
             paste.onClick.AddListener(() =>
