@@ -77,6 +77,19 @@ namespace MTGFabric.UI
             return b;
         }
 
+        /// <summary>An ivory frame just inside something chosen that is too big to be ivory itself.</summary>
+        public static void Frame(Transform parent, float thick)
+        {
+            var frame = Ui.Stretch(Ui.Rect(parent, "Chosen frame"));
+            foreach (var (x0, y0, x1, y1) in new[] { (0, 0, 0, 1), (1, 0, 1, 1), (0, 0, 1, 0), (0, 1, 1, 1) })
+            {
+                var side = Ui.Panel(frame, "Side", Flat.Ivory, false).rectTransform;
+                Ui.Anchor(side, x0, y0, x1, y1);
+                side.offsetMin = new Vector2(x0 == 1 ? -thick : 0, y0 == 1 ? -thick : 0);
+                side.offsetMax = new Vector2(x1 == 0 ? thick : 0, y1 == 0 ? thick : 0);
+            }
+        }
+
         static Color LabelColor(Kind kind) => kind == Kind.Main || kind == Kind.Chosen ? Flat.OnJade
             : kind == Kind.Danger ? Theme.Hex("#FFD9D3") : Flat.Ivory;
 

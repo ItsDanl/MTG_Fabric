@@ -31,17 +31,17 @@ namespace MTGFabric.UI
             campaignSlab = GateSlab(campaignPage, "Campaign", out campaignBack);
             campaignBody = Ui.Stretch(Ui.Rect(campaignSlab, "Adventures"));
             campaignBody.SetSiblingIndex(campaignBack.transform.GetSiblingIndex());
-            campaignNotice = Say(campaignSlab, "", 20, Flat.Problem, Pad + 170, SlabHeight - 100, SlabWidth - 2 * Pad - 170, 60, name: "Save library status");
+            campaignNotice = Say(campaignSlab, "", 20, Flat.Problem, Pad + 170, SlabHeight - 100, SlabWidth - 2 * Pad - 170 - 340, 60, name: "Save library status");
             campaignNotice.textWrappingMode = TextWrappingModes.Normal;
 
             campaignJoin = Ui.Rect(campaignSlab, "Join a friend");
-            Put(campaignJoin, 0, 722, SlabWidth, 100);
+            Put(campaignJoin, 0, 146, SlabWidth, 70);
             campaignInvite = Input(campaignJoin, "Paste an invite link to join a friend", false);
             campaignInvite.name = "Invite link";
             campaignInvite.textComponent.fontSize = ((TextMeshProUGUI)campaignInvite.placeholder).fontSize = 22;
-            Put(campaignInvite, Pad, 30, 660, 60);
+            Put(campaignInvite, Pad, 4, 660, 60);
             joinRun = Flat.Quiet(campaignJoin, "Join", JoinCampaign, "Join run");
-            Put(joinRun, Pad + 676, 30, SlabWidth - 2 * Pad - 676, 60);
+            Put(joinRun, Pad + 676, 4, SlabWidth - 2 * Pad - 676, 60);
             campaignInvite.onValueChanged.AddListener(_ => { Notice(""); PaintCampaignMain(); });
         }
 
@@ -64,17 +64,17 @@ namespace MTGFabric.UI
             if (!usable) Notice(catalog == null ? "Your saved adventures can't be read." : "Some saved adventures can't be read right now.");
 
             bool any = catalog != null && catalog.Checkpoints.Count > 0;
-            float bottom = mode.WithFriends ? 722 : SlabHeight - 140;
-            float top = 152; // of the new adventure
+            float first = mode.WithFriends ? 236 : 152, bottom = SlabHeight - 140; // under the invite link
+            float top = first; // of the new adventure
             if (any)
             {
-                top = bottom - 178;
+                top = bottom - 156;
                 var list = Ui.ScrollList(campaignBody, "Saved adventures", out var scroll);
-                Put(scroll, Pad, 152, SlabWidth - 2 * Pad, top - 152 - 24);
+                Put(scroll, Pad, first, SlabWidth - 2 * Pad, top - first - 24);
                 scroll.GetComponent<Image>().color = Color.clear;
                 var column = list.GetComponent<VerticalLayoutGroup>();
                 column.spacing = 12;
-                bool scrolls = catalog.Checkpoints.Count * 124 - 12 > top - 152 - 24;
+                bool scrolls = catalog.Checkpoints.Count * 124 - 12 > top - first - 24;
                 column.padding = new RectOffset(0, scrolls ? 20 : 0, 0, 0);
                 foreach (var checkpoint in catalog.Checkpoints
                              .OrderBy(c => c.Availability == Campaign.RunCheckpointAvailability.Resumable ? 0 : 1)
@@ -86,9 +86,8 @@ namespace MTGFabric.UI
             Head(campaignBody, "New adventure", 32, Pad, top, 460, 56);
             newRun = Flat.Quiet(campaignBody, "Begin", () => { if (newRun.interactable) CampaignHost?.Invoke(null); }, "New run");
             newRun.interactable = usable;
-            if (any) Put(newRun, SlabWidth - Pad - 220, top - 2, 220, 60);
-            else Put(newRun, SlabWidth - Pad - 320, mode.WithFriends ? bottom - 84 : SlabHeight - 110, 320, 76);
-            DrawDifficulties(top + 72, any ? 90 : 330);
+            Put(newRun, SlabWidth - Pad - 320, SlabHeight - 110, 320, 76);
+            DrawDifficulties(top + 64, any ? 92 : 330);
             PaintCampaignMain();
         }
 
@@ -115,7 +114,7 @@ namespace MTGFabric.UI
             {
                 string level = levels[i];
                 int lives = Campaign.CampaignRules.Lives(level);
-                var b = BigChoice(row, level, Icons.Game(Icons.Heart) + " " + Campaign.CampaignRules.StartingHp(level) + "     " + Icons.Game(Icons.Shield) + " " + lives,
+                var b = BigChoice(row, level, Icons.Game(Icons.Heart) + " " + Campaign.CampaignRules.StartingHp(level) + " health   " + Icons.Game(Icons.Shield) + " " + lives + (lives == 1 ? " life" : " lives"),
                     current == level, i * (width + 14), 0, width, height, () =>
                     {
                         PlayerPrefs.SetString("CampaignDifficulty", level);

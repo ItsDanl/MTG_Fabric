@@ -65,8 +65,8 @@ namespace MTGFabric.UI
         {
             var slab = Slab(page, "Slab");
             slab.anchorMin = slab.anchorMax = slab.pivot = new Vector2(0, .5f);
-            slab.anchoredPosition = new Vector2(SlabLeft, 0);
             slab.sizeDelta = new Vector2(SlabWidth, SlabHeight);
+            hall.KeepBesideGate(slab, SlabLeft);
             Head(slab, title, 46, Pad, 34, SlabWidth - 2 * Pad, 64, "Mode title");
             Flat.Rule(slab, 118, SlabWidth - 2 * Pad);
             back = Flat.Quiet(slab, "Back", () => ShowPage(hallPage), "Back to modes");
@@ -234,7 +234,7 @@ namespace MTGFabric.UI
 
         internal static TextMeshProUGUI PlateWords(Transform parent)
         {
-            var words = Ui.Text(parent, "", 27, name: "Plate");
+            var words = Ui.Text(parent, "", 25, name: "Plate");
             Engrave(words);
             return words;
         }
@@ -364,7 +364,7 @@ namespace MTGFabric.UI
             rejoinBox = frame.rectTransform;
             rejoinBox.anchorMin = rejoinBox.anchorMax = new Vector2(.5f, 1);
             rejoinBox.pivot = new Vector2(.5f, 1);
-            rejoinBox.anchoredPosition = new Vector2((RailWidth - 40) / 2, -14);
+            rejoinBox.anchoredPosition = new Vector2((RailWidth - 40) / 2, -28);
             rejoinBox.sizeDelta = new Vector2(860, 84);
             hall.KeepUnderMiddle(rejoinBox);
             var body = Flat.Textured(Ui.Panel(rejoinBox, "Stone", Color.white, false), Flat.PanelColor);

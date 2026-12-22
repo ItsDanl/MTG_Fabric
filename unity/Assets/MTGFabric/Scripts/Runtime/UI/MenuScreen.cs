@@ -609,7 +609,7 @@ namespace MTGFabric.UI
                     es.currentSelectedGameObject.transform.IsChildOf(gridHolder);
                 Button selectedButton = null;
                 Ui.Clear(gridHolder);
-                foreach (string d in decks)
+                foreach (string d in decks.OrderBy(d => DeckLegality.IsDevDeck(d, repoRoot) ? 1 : 0)) // yours first
                 {
                     string deck = d;
                     var tile = DeckPlate(gridHolder, "Choose " + DeckLibrary.DisplayName(d), d, plate, 318, "", d == selected, () =>

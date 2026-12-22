@@ -45,6 +45,21 @@ def glow(img, left, right):
     a = np.asarray(part).astype(np.float32) / 255
     a = 1 - (1 - a) * (1 - np.clip(light, 0, .95))
     out = img.convert('RGB'); out.paste(Image.fromarray((a * 255).astype(np.uint8)), box[:2]); return out
+def rest(img, left, right):
+    """The Commander door stands where the cold sky mirrors in it: at rest its seam is dark and its stone as green-black as the others'."""
+    import numpy as np
+    w, h = img.size; a = np.asarray(img.convert('RGB')).astype(np.float32) / 255; x0, x1 = round(left * w), round(right * w); part = a[:, x0:x1].copy()
+    grey = part.mean(-1); cold = np.clip((part[..., 2] - part[..., 0]) * 14, 0, 1) * np.clip((.5 - grey) * 6, 0, 1) * (part[..., 1] - part[..., 0] < .10) # not the gems
+    cold = np.asarray(Image.fromarray((cold * 255).astype(np.uint8)).resize((x1 - x0, h))).astype(np.float32)[..., None] / 255
+    y0, y1 = round(h * .16), round(h * .872); cold[:y0] = 0; cold[y1:] = 0
+    part = part * (1 - cold) + grey[..., None] * np.float32([.86, .92, .84]) * cold
+    k = h / 1224; mid = (x1 - x0) // 2; n = round(9 * k); band = part[y0:y1, mid - n * 2:mid + n * 2]; g = band.mean(-1)
+    side = np.median(g, axis=1, keepdims=True); thin = np.clip((g - side - .035) * 14, 0, 1) * (side < .3) * (g < .75)
+    cx = np.abs(np.arange(band.shape[1]) - n * 2) < n; rows = np.arange(y0, y1) / h; bare = np.zeros(len(rows), bool)
+    for lo, hi in ((.243, .327), (.492, .603), (.6555, .872)): bare |= (rows > lo) & (rows < hi) # above the crown, under it, under the plate
+    thin = thin * cx * bare[:, None]
+    band[:] = band * (1 - thin[..., None]) + (side[..., None] * .55 * np.float32([.95, 1, .95])) * thin[..., None]
+    a[:, x0:x1] = part; return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
 def halo(img):
     """The victory sun shines: a warm corona behind it, strongest at the ring."""
     import numpy as np
@@ -72,7 +87,7 @@ for n, s, h in (('logo', 'title', 160), ('win', 'victory', 900), ('lose', 'defea
 for v in ('wide', 'std'):
     for k in ('idle', 'commander', 'overlord', 'campaign'):
         p = f'{src}/h-{v}-{k}.png'
-        if os.path.exists(p): save(Image.open(p) if k == 'idle' else glow(Image.open(p), 0, 1), f'Menu/hall-{v}-{k}', 90)
+        if os.path.exists(p): save(rest(Image.open(p), *((.3040, .4548) if v == 'wide' else (.2179, .4210))) if k == 'idle' else glow(Image.open(p), 0, 1), f'Menu/hall-{v}-{k}', 90)
 for k in ('commander', 'overlord', 'campaign', 'empty'):
     p = f'{src}/h-{k}-near.png'
     if os.path.exists(p): save(Image.open(p) if k == 'empty' else glow(Image.open(p), .135, .335), f'Menu/gate-{k}', 90)

@@ -65,9 +65,9 @@ namespace MTGFabric.UI
             Link(away, 0, "Get Tailscale", "https://tailscale.com/download");
             Link(away, 1, "Machines", "https://login.tailscale.com/admin/machines");
             var router = Column(slab, 2, "Without Tailscale",
-                "The host opens the router's page and finds Port forwarding.",
-                $"Forward TCP {port} to this PC.",
-                "If the provider shares one address between homes, this can't work.");
+                "Check that your provider gives you your own address. Some share one between homes.",
+                "Open the router's page and find Port forwarding.",
+                $"Forward TCP {port} to this PC.");
             routerStatus = Status(router);
             Small(router, 0, "Router page", () =>
             {
@@ -119,6 +119,7 @@ namespace MTGFabric.UI
                         ? "<color=#6FDCA8>●</color> Windows Firewall: allowed"
                         : "<color=#FF9A8F>●</color> Windows Firewall: not allowed yet (needed to host)";
                     firewallButton.gameObject.SetActive(!open && AllowFirewall != null);
+                    Flat.Paint(firewallButton, true); // the one thing here that surely needs doing
                 });
             });
         }

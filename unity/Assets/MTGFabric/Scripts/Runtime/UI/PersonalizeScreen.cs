@@ -84,7 +84,8 @@ namespace MTGFabric.UI
             nameField.text = MyProfile.Name;
             nameField.onValueChanged.AddListener(_ => Preview());
             var save = Flat.Main(right, "Save", Save, "Save profile");
-            Flat.AcrossBottom(save, 0, 100);
+            Flat.AcrossBottom(save, 0, 76);
+            save.GetComponentInChildren<TextMeshProUGUI>().fontSize = 32;
 
             var back = Flat.Quiet(root, "Back", Close, "Close personalize");
             var brt = (RectTransform)back.transform;

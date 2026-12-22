@@ -84,8 +84,8 @@ namespace MTGFabric.UI
             {
                 string level = all[i].Key;
                 var emblems = all[i].Value.Select(e => e.Replace("Boss Emblem - ", "")).ToList();
-                BigChoice(levels, level, emblems.Count == 0 ? "Nothing" : string.Join("\n", Pairs(emblems)), difficulty == level,
-                    0, i * (height + 16), Half, height, () => { difficulty = level; Redraw(); });
+                BigChoice(levels, level, emblems.Count == 0 ? "No emblems" : string.Join("\n", Pairs(emblems)), difficulty == level,
+                    0, i * (height + 16), Half, height, () => { difficulty = level; Redraw(); }, framed: true);
             }
             SlabMain(setupBody, "Start battle", Start, "Start Overlord");
         }
@@ -96,11 +96,13 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A large choice: its name, and what it means under it.</summary>
-        static Button BigChoice(RectTransform parent, string title, string detail, bool chosen, float x, float y, float w, float h, Action pick)
+        static Button BigChoice(RectTransform parent, string title, string detail, bool chosen, float x, float y, float w, float h, Action pick, bool framed = false)
         {
             var b = Ui.Button(parent, title, () => pick(), 32, "Button " + title);
             Put(b, x, y, w, h);
-            Craft.Chosen(b, chosen);
+            // A big one is framed in ivory like a chosen deck: filled, it would outshine the main button.
+            Craft.Chosen(b, chosen && !framed);
+            if (chosen && framed) Craft.Frame(b.transform, 4);
             Ui.GetOrAdd<ChosenMark>(b.gameObject).On = chosen;
             var name = b.GetComponentInChildren<TextMeshProUGUI>();
             if (Theme.Display != null) name.font = Theme.Display;
@@ -108,7 +110,7 @@ namespace MTGFabric.UI
             int lines = detail.Split('\n').Length;
             float block = 40 + 6 + lines * 28, top = (h - block) / 2;
             Ui.Stretch(name.rectTransform, 28, h - top - 42, 16, top - 2);
-            var t = Ui.Text(b.transform, detail, 21, chosen ? Theme.Hex("#201C15") : Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
+            var t = Ui.Text(b.transform, detail, 21, chosen && !framed ? Theme.Hex("#201C15") : Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
             t.raycastTarget = false;
             Ui.Stretch(t.rectTransform, 28, 0, 16, top + 46);
             return b;
@@ -217,7 +219,7 @@ namespace MTGFabric.UI
                 Tray(setupBody, "Overlord difficulty", Pad + 114, row + 60, 480, 48, levels, levels.IndexOf(difficulty),
                     i => { difficulty = levels[i]; Redraw(); }, tips: levels.Select(TipDifficulty).ToList());
                 var emblems = GameSetup.OverlordDifficulties[difficulty].Select(e => e.Replace("Boss Emblem - ", "")).ToList();
-                Say(setupBody, emblems.Count == 0 ? "The boss starts with nothing extra" : "The boss starts with " + string.Join(", ", emblems), 20, Flat.Dim, Pad + 114, row + 112, SlabWidth - 2 * Pad - 114, 30, name: "Boss start");
+                Say(setupBody, emblems.Count == 0 ? "The boss starts with no emblems" : "The boss starts with " + string.Join(", ", emblems), 20, Flat.Dim, Pad + 114, row + 112, SlabWidth - 2 * Pad - 114, 30, name: "Boss start");
                 top = row + 150;
             }
 
@@ -243,7 +245,7 @@ namespace MTGFabric.UI
         static void FriendPlace(RectTransform place)
         {
             PlayerBanner.Portrait(place, null, ProfileLook.Steel, 108, new Vector2(0, -88));
-            place.gameObject.AddComponent<CanvasGroup>().alpha = .6f;
+            place.Find("Border").GetComponent<RawImage>().color = new Color(.6f, .6f, .6f);
         }
 
         /// <summary>Joining stays put while the choices above it are redrawn, so a half-typed link is never lost.</summary>

@@ -15,7 +15,7 @@ namespace MTGFabric.UI
         const float Width = 960, Pad = 48;
         readonly RectTransform slab, words, buttons, detailBox;
         readonly TextMeshProUGUI title, message, details;
-        readonly GameObject busy;
+        readonly GameObject busy, tips;
         readonly ScrollRect detailScroll;
         Button more;
 
@@ -43,7 +43,7 @@ namespace MTGFabric.UI
             message.richText = message.parseCtrlCharacters = false; // may hold a host's or the system's own words
 
             var pips = Ui.Rect(words, "Busy");
-            Flat.Across(pips, 156, 64, Pad, Pad);
+            Flat.Across(pips, 150, 64);
             pips.gameObject.AddComponent<ManaPulse>().Build(pips);
             busy = pips.gameObject;
 
@@ -61,6 +61,7 @@ namespace MTGFabric.UI
             var band = Ui.Panel(Root, "Tip band", new Color(.04f, .05f, .046f, .92f), false).rectTransform;
             Ui.Anchor(band, 0, 0, 1, 0);
             band.offsetMax = new Vector2(0, 64);
+            tips = band.gameObject;
             var tip = Ui.Text(band, "", 22, Flat.Ivory, TextAlignmentOptions.Center, "Tip");
             Ui.Stretch(tip.rectTransform, 40, 0, 40, 0);
             tip.gameObject.AddComponent<TipCycler>();
@@ -81,12 +82,26 @@ namespace MTGFabric.UI
             title.text = what;
             message.text = about ?? "";
             busy.SetActive(!problem);
+            tips.SetActive(!problem);
+            title.alignment = problem ? TextAlignmentOptions.Left : TextAlignmentOptions.Center;
+            message.alignment = problem ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.Top;
+            // Waiting stands low, so the painting has the screen; a problem stands in the middle.
+            slab.anchorMin = slab.anchorMax = slab.pivot = new Vector2(.5f, problem ? .5f : 0);
+            slab.anchoredPosition = new Vector2(0, problem ? 0 : 112);
             details.text = log?.Trim() ?? "";
             detailBox.gameObject.SetActive(false);
             Ui.Clear(buttons);
+            if (more != null) UnityEngine.Object.Destroy(more.gameObject);
             more = null;
             Arrange();
             if (details.text.Length > 0) more = Action("Details", ToggleDetails, false, 160);
+            if (more == null) return;
+            // Looking into it is at the left, the ways on at the right.
+            more.transform.SetParent(slab, false);
+            var rt = (RectTransform)more.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = Vector2.zero;
+            rt.anchoredPosition = new Vector2(Pad, 42);
+            rt.sizeDelta = new Vector2(160, 60);
         }
 
         void ToggleDetails()
@@ -99,7 +114,8 @@ namespace MTGFabric.UI
 
         void Arrange()
         {
-            float y = busy.activeSelf ? 236 : 156;
+            bool ways = buttons.childCount > 0, small = busy.activeSelf && !ways && message.text.Length == 0;
+            float y = busy.activeSelf ? 232 : 156;
             float say = message.text.Length == 0 ? 0 : Mathf.Ceil(message.GetPreferredValues(message.text, Width - 2 * Pad, 0).y);
             Flat.Across(message, y, say, Pad, Pad);
             y += say + (say > 0 ? 28 : 0);
@@ -108,8 +124,7 @@ namespace MTGFabric.UI
                 Flat.Across(detailBox, y, 360, Pad, Pad);
                 y += 360 + 24;
             }
-            bool ways = buttons.childCount > 0;
-            slab.sizeDelta = new Vector2(Width, y + (ways ? 34 + 76 + 6 : 12));
+            slab.sizeDelta = new Vector2(small ? 620 : Width, y + (ways ? 34 + 76 + 6 : 12));
         }
 
         /// <summary>A way on. The main one always stands at the right end.</summary>
@@ -135,11 +150,13 @@ namespace MTGFabric.UI
                 string[] colours = { "W", "U", "B", "R", "G" };
                 for (int i = 0; i < colours.Length; i++)
                 {
+                    float x = (i - 2) * 72;
                     var t = Ui.Text(row, Icons.ManaCost("{" + colours[i] + "}"), 40, Color.white, TextAlignmentOptions.Center, "Mana " + colours[i]);
                     t.textWrappingMode = TextWrappingModes.NoWrap;
                     t.overflowMode = TextOverflowModes.Overflow;
-                    Flat.At(t, i * 68, 4, 56, 56).pivot = new Vector2(.5f, .5f);
-                    t.rectTransform.anchoredPosition = new Vector2(i * 68 + 28, -32);
+                    t.rectTransform.anchorMin = t.rectTransform.anchorMax = new Vector2(.5f, .5f);
+                    t.rectTransform.sizeDelta = new Vector2(56, 56);
+                    t.rectTransform.anchoredPosition = new Vector2(x, 0);
                     pips.Add(t);
                 }
             }
@@ -150,7 +167,7 @@ namespace MTGFabric.UI
                 {
                     float near = Mathf.Max(0, Mathf.Cos(Anim.Now * 2.6f - i * Mathf.PI * 2 / pips.Count));
                     near *= near;
-                    pips[i].alpha = .32f + .68f * near;
+                    pips[i].alpha = .55f + .45f * near;
                     pips[i].rectTransform.localScale = Vector3.one * (Anim.Reduced ? 1 : 1 + .14f * near);
                 }
             }

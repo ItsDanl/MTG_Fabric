@@ -172,11 +172,10 @@ namespace MTGFabric.UI
             if (room != size) { size = room; Arrange(); }
             float dt = Anim.Dt;
 
-            var bright = pointed ?? this.bright;
             float breath = Anim.Reduced ? 1 : .95f + .05f * Mathf.Sin(Anim.Now * 1.7f) * Mathf.Sin(Anim.Now * .63f + 1);
             foreach (var kv in lit)
             {
-                float a = kv.Value.color.a, want = kv.Key == bright && kv.Value.enabled ? breath : 0;
+                float a = kv.Value.color.a, want = !kv.Value.enabled ? 0 : kv.Key == pointed ? breath : pointed == null && kv.Key == bright ? .3f : 0; // the keys' place only glimmers
                 kv.Value.color = new Color(1, 1, 1, Mathf.MoveTowards(a, want, dt * (want > a ? 7 : 4)));
             }
 
@@ -206,6 +205,15 @@ namespace MTGFabric.UI
             centred.RemoveAll(t => t == null);
             centred.Add(thing);
             Centre(thing);
+        }
+
+        readonly List<(RectTransform rect, float x)> slabs = new List<(RectTransform, float)>();
+        float beside;
+        /// <summary>A slab that stands beside the close-up gate, this far from the left edge on an ordinary screen.</summary>
+        public void KeepBesideGate(RectTransform slab, float x)
+        {
+            slabs.Add((slab, x));
+            slab.anchoredPosition = new Vector2(x + beside, slab.anchoredPosition.y);
         }
 
         void Centre(RectTransform thing)
@@ -254,8 +262,11 @@ namespace MTGFabric.UI
             float w = near.sizeDelta.x * .118f, h = high * .062f;
             plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = new Vector2(610f / 2580, .3711f);
             plate.rectTransform.sizeDelta = new Vector2(w, h);
-            plate.fontSize = high * .0265f;
-            near.anchoredPosition = new Vector2(near.sizeDelta.x * near.pivot.x, high * (near.pivot.y - .5f));
+            plate.fontSize = high * .0245f;
+            // On a very wide screen the gate and its slab move together towards the middle; the hall is dark behind the rail.
+            beside = Mathf.Clamp((size.x - 1920) / 2 - 140, 0, 190);
+            foreach (var slab in slabs) if (slab.rect != null) slab.rect.anchoredPosition = new Vector2(slab.x + beside, slab.rect.anchoredPosition.y);
+            near.anchoredPosition = new Vector2(beside + near.sizeDelta.x * near.pivot.x, high * (near.pivot.y - .5f));
         }
 
         /// <summary>How high the name plate is on a gate's spot (0 to 1).</summary>

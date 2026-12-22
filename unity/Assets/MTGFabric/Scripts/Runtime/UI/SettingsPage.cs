@@ -48,7 +48,7 @@ namespace MTGFabric.UI
 
         public const string Gameplay = "Gameplay", Display = "Display", Sound = "Sound", Online = "Online", System = "System";
         static readonly string[] Tabs = { Gameplay, Display, Sound, Online, System };
-        const float Pad = 48, RowHeight = 60;
+        const float Pad = 48, RowHeight = 58;
 
         readonly Dictionary<string, Button> tabs = new();
         readonly Dictionary<GameObject, string> tabOf = new(); // which tab a row is on; none = found by search only

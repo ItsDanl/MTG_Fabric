@@ -69,7 +69,7 @@ elif k in('win','lose'):
     else:
         for sx,rz in((-.13,.3),(.15,-.42)):
             c=crystal(0,0,0,.15,.62,mat('dead',(.012,.02,.018),(.03,.05,.043),3,.25,bump=.3),n=5); c.location=(sx,-.36,.18*(1 if sx<0 else -1)); c.rotation_euler=(0,rz,0)
-    lights(1.15 if win else .9)
+    lights(1.15 if win else 1.35)
 elif k=='logo':
     s=reset(int(1500*Q),int(240*Q),64,ortho=7.5,env=.5,cam=(0,-12,0)); m=M(); text('MTG FABRIC',.92,0,0,-.32,mat('iv',(.62,.53,.41),(.84,.77,.65),3,.42,bump=.12,vein=(.5,.4,.28)),ext=.05,bev=.022,sp=1.12); lights(1.3)
 shot(f'{ART}/r/{k}.png')
