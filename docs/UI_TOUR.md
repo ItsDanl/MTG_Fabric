@@ -12,7 +12,7 @@ or look wrong. The tours are PlayMode tests, so they are never in the build frie
 .\tools\ui-tour.ps1 -Approve             # accept the latest run as the new "before" set
 ```
 
-The menus take about 5 minutes at both sizes and half that at one, the match part about 3, everything about 7.
+The first run after a cache was emptied takes longer, because it downloads card art. The menus take about 5 minutes at both sizes and half that at one, the match part about 3, everything about 7.
 Pictures are 1920x1080 and 1280x720, unless `-Size` names one. Needs `bridge\target\mtg-bridge.jar`
 (`.\tools\build-bridge.ps1`), and this folder's `unity` project closed in Unity. Another worktree's Unity may stay open.
 Each worktree has its own results and its own approved set.
