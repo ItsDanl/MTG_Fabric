@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -10,7 +11,8 @@ namespace MTGFabric.UI
     /// The hall behind every menu page. First the entrance: two doors, Singleplayer and Multiplayer. Choosing one walks
     /// through it into the room with a door for every way to play; choosing there steps up to that door, and its setup
     /// stands beside it. The door you point at opens a little. Everything is one building, rendered by
-    /// tools/art/menu/temple.py into Resources/Menu/(entrance|modes)-(idle|door) and gate-(door).
+    /// tools/art/menu/temple.py into Resources/Menu/(entrance|modes)-(idle|door) and gate-(door). Every picture exists
+    /// twice, with its lamps low and (-lit) high; <see cref="HallGlow"/> blends the two so that the light is alive.
     /// </summary>
     public sealed class MenuHall : MonoBehaviour
     {
@@ -43,6 +45,23 @@ namespace MTGFabric.UI
         };
         static readonly Place CloseUpDoor = new Place(0.1297f, 0.3432f, 0.0747f, 0.9089f, 0.166f, 0.1117f, 0.3069f, 0.5752f); // every close-up is taken from the same spot
 
+        static readonly HallLamps RoomLamps = new HallLamps
+        {
+            Lamps = new[] { new Vector2(.1892f, .4803f), new Vector2(.8108f, .4803f) },
+            Windows = new[] { Rect.MinMaxRect(.4449f, .2731f, .5551f, .7673f), Rect.MinMaxRect(.8356f, .2731f, .9458f, .7673f) },
+        };
+        static readonly HallLamps ModeLamps = new HallLamps
+        {
+            Lamps = new[] { new Vector2(.1892f, .4803f), new Vector2(.4024f, .4803f), new Vector2(.5976f, .4803f), new Vector2(.8108f, .4803f) },
+            Windows = new[] { Rect.MinMaxRect(.8356f, .2731f, .9458f, .7673f) },
+        };
+        static readonly HallLamps NearLamps = new HallLamps
+        {
+            Lamps = new[] { new Vector2(.1151f, .5103f), new Vector2(.3577f, .5103f) },
+            Windows = new[] { Rect.MinMaxRect(.7825f, .2822f, .9425f, .8554f) },
+            Scale = 1.24f,
+        };
+
         const float LitMargin = .06f; // how much wall the picture of an open door shows on both sides (temple.py)
         const float Shape = 3440f / 1440;
         const float WalkTime = .85f, BackTime = .5f, StepTime = .45f;
@@ -55,6 +74,9 @@ namespace MTGFabric.UI
             public RectTransform Root;
             public CanvasGroup Group;
             public RawImage Idle;
+            public HallGlow Glow;
+            public HallAir Air;
+            public readonly Dictionary<string, HallGlow> LitGlow = new Dictionary<string, HallGlow>();
             public readonly Dictionary<string, RawImage> Lit = new Dictionary<string, RawImage>();
             public readonly Dictionary<string, RectTransform> Spots = new Dictionary<string, RectTransform>();
         }
@@ -62,8 +84,11 @@ namespace MTGFabric.UI
         Room entrance, modes;
         RectTransform beyond, near;
         RawImage nearPicture;
+        HallGlow nearGlow;
+        HallAir nearAir;
         Image shade, veil, light;
         DoorLeaf leftLeaf, rightLeaf;
+        readonly Dictionary<string, Texture2D> closeLit = new Dictionary<string, Texture2D>();
         readonly Dictionary<string, Texture2D> close = new Dictionary<string, Texture2D>();
         bool keys, loaded; // keys: the keyboard was used last, not the mouse
         string pointed, bright = Single, through = Single; // through: the door between the two rooms
@@ -85,20 +110,24 @@ namespace MTGFabric.UI
         void Build(RectTransform root)
         {
             Ui.Stretch(Ui.Panel(root, "Dark", Theme.Hex("#0B0C0B")).rectTransform);
-            entrance = MakeRoom(root, "entrance", EntranceDoors);
+            entrance = MakeRoom(root, "entrance", EntranceDoors, RoomLamps);
             // The second room is seen through the opening of the door between them, until you stand in it.
             beyond = Ui.Rect(root, "Through the door");
             beyond.gameObject.AddComponent<RectMask2D>();
-            modes = MakeRoom(beyond, "modes", ModeDoors);
+            modes = MakeRoom(beyond, "modes", ModeDoors, ModeLamps);
             // While it is still far away, the opening shows more than the picture holds: its dark top and its floor just run on.
             Ui.Anchor(modes.Idle.rectTransform, 0, -.5f, 1, 1.5f);
             modes.Idle.uvRect = new Rect(0, -.5f, 1, 2);
+            Ui.Anchor(modes.Glow.rectTransform, 0, -.5f, 1, 1.5f);
+            modes.Glow.Part = new Rect(0, -.5f, 1, 2);
             light = Ui.Panel(beyond, "Light", Color.clear, false);
             Ui.Stretch(light.rectTransform);
             leftLeaf = DoorLeaf.Create(root, "Left leaf");
             rightLeaf = DoorLeaf.Create(root, "Right leaf");
             near = Ui.Rect(root, "Close up");
             nearPicture = Picture(near, "Door");
+            nearGlow = HallGlow.Create(near, NearLamps, new Rect(0, 0, 1, 1));
+            nearAir = HallAir.Create(near, NearLamps, new[] { CloseUpDoor.Opening });
             near.gameObject.SetActive(false);
             shade = Ui.Panel(root, "Rail shade", Color.white, false);
             shade.sprite = RailShade();
@@ -108,22 +137,28 @@ namespace MTGFabric.UI
             Ui.Stretch(veil.rectTransform);
         }
 
-        static Room MakeRoom(Transform parent, string name, Dictionary<string, Place> doors)
+        static Room MakeRoom(Transform parent, string name, Dictionary<string, Place> doors, HallLamps lamps)
         {
             var room = new Room { Name = name, Doors = doors, Root = Ui.Rect(parent, name) };
             room.Root.anchorMin = room.Root.anchorMax = new Vector2(.5f, .5f);
             room.Group = room.Root.gameObject.AddComponent<CanvasGroup>();
             room.Idle = Picture(room.Root, "Idle");
+            room.Glow = HallGlow.Create(room.Root, lamps, new Rect(0, 0, 1, 1));
             foreach (string door in doors.Keys)
             {
                 // Its light falls on the wall beside it, so the picture's sides fade into the one below.
                 var part = Ui.Rect(room.Root, "Open " + door);
                 part.gameObject.AddComponent<RectMask2D>().softness = new Vector2Int(70, 0);
                 var p = doors[door];
-                Ui.Anchor(part, Mathf.Max(0, p.Left - LitMargin), 0, Mathf.Min(1, p.Right + LitMargin), 1);
+                float left = Mathf.Max(0, p.Left - LitMargin), right = Mathf.Min(1, p.Right + LitMargin);
+                Ui.Anchor(part, left, 0, right, 1);
                 var img = room.Lit[door] = Picture(part, "Picture");
                 img.color = new Color(1, 1, 1, 0);
+                var glow = room.LitGlow[door] = HallGlow.Create(part, lamps, new Rect(left, 0, right - left, 1));
+                glow.Cut = true;
+                glow.color = img.color;
             }
+            room.Air = HallAir.Create(room.Root, lamps, doors.Values.Select(p => p.Opening).ToArray());
             foreach (string door in doors.Keys)
             {
                 var spot = room.Spots[door] = Ui.Rect(room.Root, "Door " + door);
@@ -192,6 +227,9 @@ namespace MTGFabric.UI
         {
             if (!close.TryGetValue(where, out var tex) || tex == null) close[where] = tex = Flat.RawTexture("Menu/gate-" + where, TextureWrapMode.Clamp);
             if (tex == null) return;
+            if (!closeLit.TryGetValue(where, out var lit) || lit == null) closeLit[where] = lit = Flat.RawTexture("Menu/gate-" + where + "-lit", TextureWrapMode.Clamp);
+            nearGlow.Picture = lit;
+            nearAir.Open(0, where == "empty" ? 0 : 1);
             nearPicture.texture = tex;
             nearPicture.enabled = true;
             standing = where;
@@ -201,8 +239,10 @@ namespace MTGFabric.UI
         /// <summary>The close-ups are big: let go of them while a game is played.</summary>
         void OnDisable()
         {
-            foreach (var tex in close.Values) if (tex != null) Destroy(tex);
+            foreach (var tex in close.Values.Concat(closeLit.Values)) if (tex != null) Destroy(tex);
             close.Clear();
+            closeLit.Clear();
+            nearGlow.Picture = null;
             nearPicture.texture = null;
             nearPicture.enabled = false;
             pointed = standing = null;
@@ -252,11 +292,14 @@ namespace MTGFabric.UI
         /// <summary>The door you point at stands open; so does the one you are walking through.</summary>
         void Glimmer(Room room, float dt, string open)
         {
+            int which = 0;
             foreach (var kv in room.Lit)
             {
                 float a = kv.Value.color.a;
                 float want = !kv.Value.enabled ? 0 : kv.Key == open ? 1 : open != null ? 0 : kv.Key == pointed || pointed == null && keys && kv.Key == bright ? 1 : 0;
-                kv.Value.color = new Color(1, 1, 1, Mathf.MoveTowards(a, want, dt * (want > a ? 6 : 4)));
+                a = Mathf.MoveTowards(a, want, dt * (want > a ? 6 : 4));
+                kv.Value.color = room.LitGlow[kv.Key].color = new Color(1, 1, 1, a);
+                room.Air.Open(which++, a);
             }
         }
 
@@ -288,8 +331,8 @@ namespace MTGFabric.UI
             modes.Root.anchoredPosition = walking ? home * depth : home;
             if (!walking) return;
             float turn = Mathf.Lerp(58, 88, Mathf.Clamp01(t * 1.9f)) * Mathf.Deg2Rad, eye = 13 / scale; // both in door widths
-            leftLeaf.Set(entrance.Idle.texture, new Rect(opening.x, opening.y, opening.width / 2, opening.height), at, gap * scale, turn, eye, -1);
-            rightLeaf.Set(entrance.Idle.texture, new Rect(opening.center.x, opening.y, opening.width / 2, opening.height), at, gap * scale, turn, eye, 1);
+            leftLeaf.Set(entrance.Glow.Picture ?? entrance.Idle.texture, new Rect(opening.x, opening.y, opening.width / 2, opening.height), at, gap * scale, turn, eye, -1);
+            rightLeaf.Set(entrance.Glow.Picture ?? entrance.Idle.texture, new Rect(opening.center.x, opening.y, opening.width / 2, opening.height), at, gap * scale, turn, eye, 1);
         }
 
         /// <summary>From the middle of a room (0) to one of its doors (1). Both pictures show the same wall, so they move as one.</summary>
@@ -297,7 +340,7 @@ namespace MTGFabric.UI
         {
             near.gameObject.SetActive(t > 0);
             if (t <= 0) return;
-            nearPicture.color = new Color(1, 1, 1, Mathf.Clamp01(t * 1.6f - .3f));
+            nearPicture.color = nearGlow.color = nearAir.color = new Color(1, 1, 1, Mathf.Clamp01(t * 1.6f - .3f));
             var room = inside ? modes : entrance;
             float scaleFar;
             if (standing != null) stood = standing;
@@ -385,13 +428,19 @@ namespace MTGFabric.UI
                 if (view.texture == null) view.texture = Flat.RawTexture("Menu/" + name, TextureWrapMode.Clamp);
                 view.enabled = view.texture != null;
             }
+            void Glow(HallGlow view, string name)
+            {
+                if (view.Picture == null) view.Picture = Flat.RawTexture("Menu/" + name, TextureWrapMode.Clamp);
+            }
             foreach (var room in new[] { entrance, modes }) // one picture a frame: reading them all at once would be felt
             {
                 Show(room.Idle, room.Name + "-idle");
+                Glow(room.Glow, room.Name + "-idle-lit");
                 yield return null;
                 foreach (string door in room.Doors.Keys)
                 {
                     Show(room.Lit[door], room.Name + "-" + door);
+                    Glow(room.LitGlow[door], room.Name + "-" + door + "-lit");
                     yield return null;
                 }
             }

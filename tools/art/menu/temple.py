@@ -16,12 +16,29 @@ s.camera.data.shift_y = (zc - 1.75) / UW
 if near: s.camera.data.shift_x = .5 - 610 / 2580
 s.render.film_transparent = False
 
+vl = s.view_layers[0]
+for g in ('base', 'lamps', 'sun', 'door'): vl.lightgroups.add(name=g)
+s.world.lightgroup = 'base'
+def area(*a, group='base', plain=area): o = plain(*a); o.lightgroup = group; return o
 m = M()
 m['wall'] = mat('wall', (.030, .037, .033), (.066, .076, .068), .9, .62, bump=.30, bscale=9, vein=(.085, .098, .085))
 m['bone'] = mat('bone', (.52, .44, .34), (.70, .62, .50), 1.6, .48, bump=.14, bscale=14, vein=(.36, .28, .19))
-m['door'] = mat('door', (.007, .030, .019), (.014, .056, .036), 1.6, .42, bump=.08, bscale=9, vein=(.045, .105, .075))
+m['door'] = mat('door', (.004, .018, .011), (.008, .034, .021), 1.6, .42, bump=.08, bscale=9, vein=(.045, .105, .075))
 next(n for n in m['door'].node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Specular IOR Level'].default_value = .18  # stays green when it stands open and is seen from the side
+def swirl(name, dark, light, scale, twist):
+    """Polished green marble: broad flowing bands with fine bright threads, like malachite."""
+    q = mat(name, dark, light, scale, .52, bump=.03, bscale=7); N = q.node_tree.nodes; L = q.node_tree.links; b = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
+    g = N.new('ShaderNodeNewGeometry'); f = N.new('ShaderNodeTexNoise'); f.inputs['Scale'].default_value = scale * .5; f.inputs['Detail'].default_value = 3; f.inputs['Distortion'].default_value = twist; L.new(g.outputs['Position'], f.inputs[0])
+    w = N.new('ShaderNodeTexNoise'); w.inputs['Scale'].default_value = scale * 1.1; w.inputs['Detail'].default_value = 7; w.inputs['Distortion'].default_value = twist * 1.6; b.inputs['Specular IOR Level'].default_value = .22; add_ = N.new('ShaderNodeVectorMath'); add_.operation = 'ADD'; L.new(g.outputs['Position'], add_.inputs[0]); L.new(f.outputs['Color'], add_.inputs[1]); L.new(add_.outputs[0], w.inputs[0])
+    r_ = N.new('ShaderNodeValToRGB'); e = r_.color_ramp.elements; e[0].position = .28; e[0].color = (*dark, 1); e[1].position = .80; e[1].color = (*light, 1)
+    mid = tuple((a + c) / 2 for a, c in zip(dark, light)); thread = tuple(min(1, c * 2.4) for c in light)
+    for p_, c in ((.44, mid), (.485, dark), (.50, thread), (.515, mid), (.62, dark)): k_ = e.new(p_); k_.color = (*c, 1)
+    L.new(w.outputs[0], r_.inputs[0]); L.new(r_.outputs[0], b.inputs['Base Color']); return q
+m['green'] = swirl('green', (.004, .016, .010), (.014, .050, .031), .55, 1.1)
+m['enamel'] = swirl('enamel', (.006, .040, .022), (.018, .115, .062), .9, .8)
+m['leaf'] = mat('leaf', (.012, .055, .032), (.024, .095, .056), 2.2, .30, bump=.05, bscale=20)
 m['back'] = mat('back', (.006, .011, .009), (.012, .021, .017), 2, .45, bump=.12, bscale=12)
+next(n for n in m['back'].node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Specular IOR Level'].default_value = .15
 m['gold'] = mat('gold', (.61, .385, .15), (.67, .43, .175), 2, .27, metal=1, bump=.03, bscale=24)
 m['star'] = mat('star', (.92, .62, .26), (.96, .67, .30), 2, .34, metal=.85, bump=.03, bscale=24)
 m['letter'] = mat('letter', (.86, .70, .44), (.95, .80, .54), 5, .38, metal=.35, bump=.03, emit=((1, .74, .40), .22))
@@ -79,7 +96,7 @@ def rays(cx, z, R):
     for i in range(1, 24):
         a = pi * i / 24; L = .93 if i % 2 else .80
         p = lambda r, w: (cx + r * cos(a) - w * sin(a), z + r * sin(a) + w * cos(a))
-        prism([p(R * .30, -.004), p(R * L, -.011), p(R * (L + .035), 0), p(R * L, .011), p(R * .30, .004)], -.022, .03, m['bronze'], bev=.003)
+        prism([p(R * .30, -.004), p(R * L, -.011), p(R * (L + .035), 0), p(R * L, .011), p(R * .30, .004)], -.022, .03, m['gold'], bev=.003)
 
 def sculpt(f, lo, hi, step, mm, at):
     """A solid from a distance function: parts melt into each other like modelled clay."""
@@ -168,6 +185,72 @@ def emblem(kind, cx, z, R):
                 e = Vector((cx + w * cos(a + g * pi / 4) * 1.3, y - .03, zz + w * sin(a + g * pi / 4) * 1.3))
                 back = Vector((cx, .02, zz)); mesh('st', [tuple(mid), tuple(e), tuple(tip), (tip.x, .02, tip.z), (e.x, .02, e.z)], [(0, 1, 2), (1, 4, 3, 2)], m['star'])
 
+def leaf(at, a, L, w, mm, h=.03, parent=None):
+    """One carved leaf lying on the wall: from its stalk at (x, y, z), pointing along angle a. Raised, creased along the middle, its tip curled."""
+    nu, nv = 14, 8; v = []; c_, s_ = cos(a), sin(a)
+    for i in range(nu + 1):
+        u = i / nu; half = w * (sin(pi * u ** .72) ** .85 if 0 < u < 1 else 0) + .0008; bend = .16 * L * u * u
+        for j in range(nv + 1):
+            t = 2 * j / nv - 1; up = h * (sin(pi * min(1, u * 1.02)) ** .6 * (.45 + .55 * abs(sin(pi * t))) * (1 - .25 * abs(t)) + .5 * u) * (1 if abs(t) < 1 else .2)
+            x, z = u * L, t * half + bend; v.append((at[0] + x * c_ - z * s_, at[1] - up, at[2] + x * s_ + z * c_))
+    f = [(i * (nv + 1) + j, (i + 1) * (nv + 1) + j, (i + 1) * (nv + 1) + j + 1, i * (nv + 1) + j + 1) for i in range(nu) for j in range(nv)]
+    return mesh('leaf', v, f, mm, smooth=True)
+
+def vine(path, y, size, mm, every=.13, stem=.009):
+    """A stem with leaves left and right along a path of (x, z) points; larger at the foot, finer at the tip."""
+    P = [Vector((x, 0, z)) for x, z in path]; total = sum((b - a).length for a, b in zip(P, P[1:])); n = len(P)
+    tube([(p.x, y - .006, p.z) for p in P], [stem * (1.25 - .8 * i / (n - 1)) for i in range(n)], mm)
+    d, want, side = 0, every * .6, 1
+    for a, b in zip(P, P[1:]):
+        L = (b - a).length
+        while want <= d + L:
+            q = a + (b - a) * ((want - d) / L); k = want / total; an = atan2(b.z - a.z, b.x - a.x); sz = size * (1.08 - .55 * k)
+            leaf((q.x, y - .004, q.z), an + side * .85, sz, sz * .27, mm, h=sz * .20); side = -side; want += every * (1.05 - .45 * k)
+        d += L
+    an = atan2(P[-1].z - P[-2].z, P[-1].x - P[-2].x); leaf((P[-1].x, y - .004, P[-1].z), an, size * .6, size * .15, mm, h=size * .09)
+
+def sprig(x0, x1, z0, z1, y, mm, flip):
+    """Fills a door panel: one S-shaped stem from the foot, two side shoots."""
+    W, H = x1 - x0, z1 - z0; X = lambda u: x0 + W * (u if flip > 0 else 1 - u)
+    main = [(X(.5 + .20 * sin(t * 4.4 + .3) * (1 - .25 * t) - .12 * (1 - t)), z0 + H * (.08 + .80 * t)) for t in [i / 22 for i in range(23)]]
+    sz = min(W * .46, H * .36); vine(main, y, sz, mm, every=sz * .62, stem=W * .014)
+    for t0, dx, dz in ((5, .30, .20), (11, -.34, .16)):
+        if H < W * 1.35 and t0 == 11: continue
+        a = main[t0]; g = 1 if flip > 0 else -1; path = [(a[0] + g * W * dx * sin(k * pi * .5), a[1] + H * dz * (k ** 1.3)) for k in [i / 9 for i in range(10)]]; vine(path, y, sz * .62, mm, every=sz * .5, stem=W * .010)
+
+def carved(piece, x0, x1, z0, z1, y, flip):
+    """A door panel after a painted picture: its height map raises the stone, its colours paint it, its gold is metal."""
+    key = 'panel ' + piece; folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pieces')
+    if key not in m:
+        img = bpy.data.images.load(f'{folder}/door-{piece}-colour.jpg'); q = bpy.data.materials.new(key); q.use_nodes = True; N = q.node_tree.nodes; L = q.node_tree.links; b = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
+        t = N.new('ShaderNodeTexImage'); t.image = img; sep = N.new('ShaderNodeSeparateColor'); L.new(t.outputs[0], sep.inputs[0])
+        less = N.new('ShaderNodeMath'); less.operation = 'SUBTRACT'; L.new(sep.outputs[0], less.inputs[0]); L.new(sep.outputs[1], less.inputs[1])  # gold: the only red-leaning colour
+        gold = N.new('ShaderNodeMapRange'); gold.inputs['From Min'].default_value = .01; gold.inputs['From Max'].default_value = .06; L.new(less.outputs[0], gold.inputs[0])
+        jade = N.new('ShaderNodeMix'); jade.data_type = 'RGBA'; jade.blend_type = 'MULTIPLY'; jade.inputs[0].default_value = 1; jade.inputs[7].default_value = (.40, .74, .80, 1); L.new(t.outputs[0], jade.inputs[6])  # from olive to the game's emerald
+        both = N.new('ShaderNodeMix'); both.data_type = 'RGBA'; both.inputs[7].default_value = (.64, .41, .165, 1); L.new(gold.outputs[0], both.inputs[0]); L.new(jade.outputs[2], both.inputs[6]); L.new(both.outputs[2], b.inputs['Base Color'])
+        L.new(gold.outputs[0], b.inputs['Metallic']); b.inputs['Roughness'].default_value = .36; b.inputs['Specular IOR Level'].default_value = .3; m[key] = q
+    img = bpy.data.images.load(f'{folder}/door-{piece}-height.png', check_existing=True); W, H = img.size
+    px = np.empty(W * H * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(H, W, 4)[..., 0]
+    nx = 340; nz = round(nx * H / W); u, v = np.meshgrid(np.linspace(0, 1, nx), np.linspace(0, 1, nz)); up = px[(v * (H - 1)).astype(int), (u * (W - 1)).astype(int)]
+    soft = np.pad(up, 1, 'edge'); up = (soft[1:-1, 1:-1] * 2 + soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:]) / 6
+    X = x0 + (1 - u if flip else u) * (x1 - x0); co = np.stack([X, y - up * .050, z0 + v * (z1 - z0)], -1).reshape(-1, 3)
+    i = np.arange(nx * nz).reshape(nz, nx); f = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+    if flip: f = f[:, ::-1]
+    me = bpy.data.meshes.new(key); me.from_pydata(co.tolist(), [], f.tolist()); uv = me.uv_layers.new(); uv.data.foreach_set('uv', np.stack([u, v], -1).reshape(-1, 2)[f.reshape(-1)].astype(np.float32).reshape(-1))
+    me.polygons.foreach_set('use_smooth', np.ones(len(f), bool)); o = bpy.data.objects.new(key, me); s.collection.objects.link(o); me.materials.append(m[key]); return o
+
+def lantern(x, z, y):
+    """A bronze lantern on the pillar; its flame is drawn live by the game."""
+    glow = emission('lamp glass', (1, .50, .16), .55)
+    lathe([(0, .30), (.012, .30), (.016, .25), (.03, .235), (.05, .20), (.105, .165), (.118, .15), (.118, .135), (.09, .135)], x, y, z, m['bronze'], n=6)
+    lathe([(.088, .135), (.074, -.135)], x, y, z, glow, n=6).lightgroup = 'lamps'
+    lathe([(.076, -.13), (.092, -.14), (.092, -.155), (.06, -.18), (.025, -.20), (.018, -.24), (.03, -.26), (0, -.285)], x, y, z, m['bronze'], n=6)
+    for i in range(6): a = 2 * pi * i / 6; tube([(x + .092 * cos(a), y + .092 * sin(a), z + .14), (x + .078 * cos(a), y + .078 * sin(a), z - .14)], .0085, m['gold'], bez=False)
+    tube([(x, y, z - .19), (x, y - .01, z - .36), (x, y + .08, z - .43), (x, y + .17, z - .34)], .014, m['bronze']); o = lathe([(0, -.03), (.05, -.025), (.075, 0)], 0, 0, 0, m['bronze'], n=24); o.rotation_euler = (pi / 2, 0, 0); o.location = (x, y + .15, z - .34)
+    l = bpy.data.lights.new('flame', 'POINT'); l.energy = 95; l.color = (1, .58, .24); l.shadow_soft_size = .07; o = bpy.data.objects.new('flame', l); s.collection.objects.link(o); o.location = (x, y - .16, z + .02); o.lightgroup = 'lamps'
+    LAMPS.append((x, y, z))
+LAMPS = []
+
 # ---- a door: opening (half width w, height h), lintel with its name, round field above with its emblem ----
 def door(kind, name, cx, w, h, lintel, opened):
     R = w + .02; z1 = h + lintel; J = .20 * w / 1.2 + .05  # the jamb
@@ -175,7 +258,7 @@ def door(kind, name, cx, w, h, lintel, opened):
     ring(cx, z1, R + .09, R + J + .10, -.17, .3, m['bone'])
     ring(cx, z1, R + .115, R + .14, -.185, -.1, m['bronze'], bev=.005)
     key = R + J + .10; prism([(cx - .10, z1 + R - .03), (cx + .10, z1 + R - .03), (cx + .145, z1 + key + .06), (cx - .145, z1 + key + .06)], -.24, .1, m['bone'], bev=.02)
-    prism([(cx - R, z1), (cx + R, z1)] + [(cx + R * cos(pi * i / 48), z1 + R * sin(pi * i / 48)) for i in range(1, 48)], .02, .3, m['back'])
+    prism([(cx - R, z1), (cx + R, z1)] + [(cx + R * cos(pi * i / 48), z1 + R * sin(pi * i / 48)) for i in range(1, 48)], .02, .3, m['enamel'])
     # the lintel carries the name
     out = R + J + .06
     box(cx - out - .06, cx + out + .06, z1 - .06, z1 + .03, -.30, .3, m['bone'], bev=.02)
@@ -207,14 +290,13 @@ def door(kind, name, cx, w, h, lintel, opened):
         e = .075
         for q in ((.02, w - .02, .03, .03 + e), (.02, w - .02, h - .04 - e, h - .04)): b2(*q, -.03, .02, m['bronze'])
         for q in ((.02, .02 + e), (w - .02 - e, w - .02)): b2(*q, .03, h - .04, -.03, .02, m['bronze'])
-        for z0, z2 in ((.24, h * .40), (h * .40 + .13, h - .25)):
-            i0, i1 = .02 + e + .09, w - .02 - e - .09
-            tube([(X(i0), -.012, z0), (X(i1), -.012, z0), (X(i1), -.012, z2), (X(i0), -.012, z2)], .013, m['gold'], cyc=True, bez=False)
-            b2(i0 + .05, i1 - .05, z0 + .05, z2 - .05, -.045, .02, m['door'], bev=.028)
-        for z in [h * .40 + .065]:
+        for z0, z2 in ((.215, h * .36), (h * .36 + .13, h - .20)):
+            i0, i1 = .02 + e + .012, w - .02 - e - .012
+            x_ = sorted((X(i0), X(i1))); carved('upper' if z2 - z0 > (i1 - i0) * 1.5 else 'lower', x_[0], x_[1], z0 - .055, z2 + .055, -.004, g < 0)
+        for z in [h * .36 + .065]:
             for j in range(5): 
                 bpy.ops.mesh.primitive_uv_sphere_add(radius=.018, location=(X(.12 + j * (w - .24) / 4), -.035, z)); add(bpy.context.object, m['gold'], smooth=True)
-        hx, hz = X(w - .02 - e - .07), h * .43
+        hx, hz = X(w - .02 - e / 2 - .035), h * .46
         lathe([(0, -.05), (.05, -.05), (.075, -.02), (.075, 0)], 0, 0, 0, m['gold']); o = s.collection.objects[-1]; o.rotation_euler = (-pi / 2, 0, 0); o.location = (hx, -.03, hz)
         o = tube([(.092 * cos(i / 32 * 2 * pi), 0, .092 * sin(i / 32 * 2 * pi)) for i in range(32)], .019, m['gold'], cyc=True); o.location = (hx, -.085, hz - .10)
         for o in set(s.collection.objects) - old - {hinge}:
@@ -223,17 +305,17 @@ def door(kind, name, cx, w, h, lintel, opened):
     if opened:
         # beyond it the painted world begins
         # stairs, arches and sky, never the crystal: that belongs to the window
-        u, v, mul, flip = dict(single=(1010, 610, 1, 1), multi=(790, 500, 1, 1), commander=(1010, 610, 1, 1), overlord=(1545, 560, .8, 1), campaign=(790, 500, 1, -1))[kind]
+        u, v, mul, flip = dict(single=(905, 600, 1, 1), multi=(790, 500, 1, 1), commander=(905, 600, 1, 1), overlord=(1545, 560, .8, 1), campaign=(790, 500, 1, -1))[kind]
         view_of(cx, h * .5, u, v, 2.4, 1.9 * mul, w * 1.25, flip)
         box(cx - w, cx + w, -.1, 0, .2, 2.4, m['bone'], bev=0)
-        area((cx, 1.9, h * .62), (cx, -3, .1), 1.3, 520, (1, .74, .44))
+        area((cx, 1.9, h * .62), (cx, -3, .1), 1.3, 620, (1, .70, .38), group='door')
 
 def view_of(cx, cz, px, py, y, power, half, flip=1):
     """Hangs the painting behind an opening so its pixel (px, py) is seen at (cx, cz), at its own sharpness."""
     k = (D + y) / D; u = k / PX * 1.12; X, Z = cx * k, 1.75 + (cz - 1.75) * k; W, H = PAINTING.size
     keep = half / u  # never so wide that it shows behind the next opening
     a, b, c, d = max(0, px - keep), min(W, px + keep), 0, H
-    o = mesh('beyond', [(X + flip * (p - px) * u, y, Z - (q - py) * u) for p, q in ((a, d), (b, d), (b, c), (a, c))], [(0, 1, 2, 3)], emission('beyond', (1, 1, 1), power, PAINTING))
+    o = mesh('beyond', [(X + flip * (p - px) * u, y, Z - (q - py) * u) for p, q in ((a, d), (b, d), (b, c), (a, c))], [(0, 1, 2, 3)], emission('beyond', (1, 1, 1), power, PAINTING)); o.lightgroup = 'base'
     uv = o.data.uv_layers.new()
     for i, (p, q) in enumerate(((a, d), (b, d), (b, c), (a, c))): uv.data[i].uv = (p / W, 1 - q / H)
 
@@ -248,8 +330,8 @@ def window(cx, z0, w, z1, look=(1253, 200, -.02), power=1.2, light=1):
     box(cx - w - .46, cx + w + .46, z0 - .16, z0, -.34, .9, m['bone'], bev=.025); box(cx - w - .36, cx + w + .36, z0 - .30, z0 - .15, -.24, .3, m['bone'], bev=.025)
     prism([(cx - .13, z1 + w + .02), (cx + .13, z1 + w + .02), (cx + .18, z1 + w + .46), (cx - .18, z1 + w + .46)], -.25, .1, m['bone'], bev=.02)
     # the light of the eclipse falls through the arch and lies on the floor
-    area((cx - .3, 5.2, z1 + 4.6), (cx + .2, -2.6, 0), .5, 6500 * light, (1, .72, .42)).data.spread = radians(70)
-    area((cx, 1.0, z1), (cx, -5, .2), w * 1.4, 170 * light, (1, .80, .55))
+    area((cx - .3, 5.2, z1 + 4.6), (cx + .2, -2.6, 0), .5, 5200 * light, (1, .62, .28), group='sun').data.spread = radians(70)
+    area((cx, 1.0, z1), (cx, -5, .2), w * 1.4, 170 * light, (1, .80, .55), group='sun')
 
 NAMES = dict(single='SINGLEPLAYER', multi='MULTIPLAYER', commander='COMMANDER', overlord='OVERLORD', campaign='CAMPAIGN')
 if view == 'entrance': doors = [('single', -2.95, 1.14, 2.85, .62), ('multi', 2.95, 1.14, 2.85, .62)]; win = [(0, 1.05, .98, 3.75), (6.95, 1.05, .98, 3.75, (745, 420, -.6), 1.5, .5)]
@@ -258,7 +340,7 @@ elif view == 'empty': doors = []; win = [(9.0, 1.0, 1.15, 3.3, (745, 400, -.6), 
 else: doors = [(view, 0, 1.0, 2.75, .50)]; win = [(9.0, 1.0, 1.15, 3.3, (745, 400, -.6), .9, .35)]
 
 # the wall: courses of blocks, left out where a door or the window goes
-random.seed(3); H = .56; z = -.28; row = 0
+random.seed(3)
 def free(x0, x1, z0, z1):
     for k, cx, w, h, l in doors:
         if x1 > cx - w - .1 and x0 < cx + w + .1:
@@ -269,63 +351,95 @@ def free(x0, x1, z0, z1):
             if z0 < W[3]: return False
             if hypot(max(0, abs((x0 + x1) / 2 - W[0]) - (x1 - x0) / 2), z0 - W[3]) < W[2] + .08: return False
     return True
-while z < 7.6:
-    x = -14 - (row % 2) * .6
-    while x < 24:
-        L = random.uniform(1.05, 1.45)
-        if free(x, x + L, z, z + H): box(x + .006, x + L - .006, z + .006, z + H - .006, random.uniform(-.012, .012), .3, m['wall'], bev=.018)
-        else:
-            v, f = [], []  # cut around the opening, still one block
-            for i in range(20):
-                for j in range(8):
-                    a, c = x + .006 + (L - .012) * i / 20, z + .006 + (H - .012) * j / 8; a2, c2 = a + (L - .012) / 20, c + (H - .012) / 8
-                    if not free(a, a2, c, c2): continue
-                    n = len(v); v += [(p, q, r) for p in (a, a2) for q in (0, .3) for r in (c, c2)]
-                    f += [tuple(n + t for t in q) for q in ((0, 4, 5, 1), (0, 1, 3, 2), (4, 6, 7, 5), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))]
-            if v: mesh('cut', v, f, m['wall'])
-        x += L
-    z += H; row += 1
 def arch(cx, w, z0, z1, n=48): return [(cx - w, z0), (cx + w, z0)] + [(cx + w * cos(pi * i / n), z1 + w * sin(pi * i / n)) for i in range(n + 1)]
 # no light through the joints: a solid core behind the blocks, open only where the doors and the window are
 hole = [[(cx - w - .05, -.5), (cx + w + .05, -.5), (cx + w + .05, h + l + .1), (cx - w - .05, h + l + .1)][::-1] for k, cx, w, h, l in doors]
 hole += [arch(W[0], W[2] + .12, W[1] - .1, W[3])[::-1] for W in win]
-prism([(-16, -1), (26, -1), (26, 9), (-16, 9)], .24, .32, m['black'], holes=hole)
+prism([(-16, -1), (26, -1), (26, 9), (-16, 9)], -.004, .32, m['green'], holes=hole)
 edge = -14  # the dado stops at every door
 for a, b in [(cx - w - .16, cx + w + .16) for k, cx, w, h, l in doors] + [(24, 24)]:
     box(edge, a, -.25, .42, -.09, .1, m['bone'], bev=.02); box(edge, a, .42, .50, -.13, .1, m['bone'], bev=.025); edge = b
 # pilasters between the bays carry the cornice
-P = dict(entrance=(-8.6, -5.25, 5.25, 8.65), modes=(-8.6, -5.25, -1.65, 1.65, 5.25, 8.65)).get(view, (-2.1, 2.1, 5.2, 11.2))
-top = 5.75 if not near else 5.0
+P = dict(entrance=(-8.6, -5.25, 5.25, 8.65), modes=(-8.6, -5.25, -1.65, 1.65, 5.25, 8.65)).get(view, (-2.25, 2.25, 5.2, 11.2))
+top = 5.42 if not near else 4.86
+def line(pts, rad=.007):
+    """Gold inlay, left out wherever a door, a window or a pillar stands."""
+    run = []
+    for p in list(pts) + [None]:
+        ok = p is not None and .62 < p[1] < top - .1 and all(abs(p[0] - x) > .33 for x in P) and free(p[0] - .02, p[0] + .02, p[1] - .02, p[1] + .02) and not any(abs(p[0] - q[1]) < q[2] + .42 and p[1] < q[3] + .7 for q in doors) and not any(hypot(p[0] - q[0], p[1] - q[3]) < q[2] + .42 if p[1] > q[3] else abs(p[0] - q[0]) < q[2] + .50 and p[1] > q[1] - .36 for q in win)
+        if ok and any(hypot(p[0] - q[1], p[1] - q[3] - q[4]) < q[2] + .42 for q in doors): ok = False
+        if ok: run.append((p[0], -.006, p[1])); continue
+        if len(run) > 3 and hypot(run[-1][0] - run[0][0], run[-1][2] - run[0][2]) > .9: tube(run, rad, m['gold'], res=2, bez=False)
+        run = []
+for a, b in zip((-14,) + tuple(P), tuple(P) + (24,)):  # a border in every bay, orbits and planets in the middle of it
+    e0, e1, h0, h1 = a + .42, b - .42, .72, top - .20
+    if e1 - e0 < .5: continue
+    N_ = 160; line([(e0, h0 + (h1 - h0) * i / N_) for i in range(N_)]); line([(e1, h0 + (h1 - h0) * i / N_) for i in range(N_)])
+    for h_ in (h0, h1): line([(e0 + (e1 - e0) * i / 300, h_) for i in range(301)])
+    cx_, cz_ = (a + b) / 2, 2.9
+    for k, (dx, dz, R_, planets) in enumerate(((.9, .3, 1.15, (2.1, 4.0)), (-.7, -.2, 1.9, (.75, 2.75, 5.3)), (.4, 1.1, 2.7, (3.5, 4.45, 5.9)), (0, -1.8, 3.6, (.95, 1.9)))):
+        Q_ = [(cx_ + dx + R_ * cos(2 * pi * i / 420), cz_ + dz + R_ * sin(2 * pi * i / 420)) for i in range(421)]; Q_ = [q if e0 + .05 < q[0] < e1 - .05 and h0 + .05 < q[1] < h1 - .05 else (0, -9) for q in Q_]; line(Q_, .005)
+        for t in planets:
+            p = (cx_ + dx + R_ * cos(t), cz_ + dz + R_ * sin(t)); n0 = len(s.collection.objects); rr = .035 + .035 * ((k * 7 + int(t * 10)) % 3) / 2
+            if e0 + .15 < p[0] < e1 - .15 and h0 + .15 < p[1] < h1 - .15 and free(p[0] - .5, p[0] + .5, p[1] - .4, p[1] + .1) and not any(hypot(p[0] - q[0], p[1] - q[3]) < q[2] + .6 or abs(p[0] - q[0]) < q[2] + .6 and p[1] < q[3] for q in win) and not any(hypot(p[0] - q[1], p[1] - q[3] - q[4]) < q[2] + .6 for q in doors):
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, radius=rr, location=(p[0], -.01, p[1])); add(bpy.context.object, m['gold'], smooth=True)
+    star = (cx_ + (.55 if b - a < 5 else 0), 4.35 if b - a < 5 else 1.0)
+    if b - a < 5 and free(star[0] - .5, star[0] + .5, star[1] - .4, star[1] + .1) and not any(abs(star[0] - q[0]) < q[2] + .5 for q in win):
+        prism([(star[0] + (.20 if i % 4 == 0 else .15 if i % 2 == 0 else .022) * cos(pi * i / 4 + pi / 2), star[1] + (.26 if i % 4 == 0 else .15 if i % 2 == 0 else .022) * sin(pi * i / 4 + pi / 2)) for i in range(8)], -.012, .02, m['gold'], bev=.002)
 for x in P:
     box(x - .20, x + .20, .5, top, -.20, .1, m['bone'], bev=.02)
     for k in (-1, 0, 1): box(x + k * .11 - .035, x + k * .11 + .035, .75, top - .3, -.235, 0, m['bone'], bev=.028)
     box(x - .27, x + .27, -.25, .5, -.28, .1, m['bone'], bev=.025); box(x - .27, x + .27, top - .2, top, -.28, .1, m['bone'], bev=.03)
-for z0, z2, y in ((0, .22, -.24), (.22, .34, -.31), (.34, .44, -.40), (.44, .60, -.34)): box(-14, 24, top + z0, top + z2, y, .1, m['bone'], bev=.022)
-tube([(-14, -.25, top + .11), (24, -.25, top + .11)], .014, m['bronze'], bez=False)
+for z0, z2, y in ((0, .10, -.24), (.10, .16, -.29), (.16, .52, -.22), (.52, .58, -.29), (.58, .68, -.36), (.68, .90, -.31)): box(-14, 24, top + z0, top + z2, y, .1, m['bone'], bev=.018)
+for i in range(-60, 104):  # the frieze: a laurel running to both sides from the middle
+    x = i * .23; g = 1 if x >= (0 if not near else 3) else -1
+    if -9.2 < x < 11.4:
+        for u in (-1, 1): leaf((x, -.222, top + .34 + u * .012), (0 if g > 0 else pi) + u * .62, .30, .066, m['bone'], h=.035)
+        tube([(x, -.232, top + .34), (x + g * .23, -.232, top + .34)], .009, m['bone'], bez=False)
+tube([(-14, -.25, top + .05), (24, -.25, top + .05)], .012, m['gold'], bez=False)
 for z in door and doors: door(z[0], NAMES[z[0]], *z[1:], lit == z[0])
 for W in win: window(*W)
+for x in P if not near else (-1.68, 1.68): lantern(x, 2.55 if not near else 2.35, -.47 if not near else -.26)
 # close to the eye, in shadow: a great column on the left, so the hall goes on behind you
-fy = -5.0; kf = (D + fy) / D; cx, cr = (-7.0, .62) if not near else (-2.75, .42); cx, cr = cx * kf, cr * kf
+fy = -5.0; kf = (D + fy) / D; cx, cr = (-7.0, .62) if not near else (-2.95, .42); cx, cr = cx * kf, cr * kf
 lathe([(cr * (1 + .02 * sin(3 * k)), k * .5 - 1) for k in range(24)], cx, fy, 0, m['back'], n=96)
 for i in range(20): a = 2 * pi * i / 20; tube([(cx + cr * cos(a), fy + cr * sin(a), -1), (cx + cr * cos(a), fy + cr * sin(a), 11)], cr * .10, m['back'], bez=False)
 area((cx - 3.2, fy + 1.5, 5), (cx, fy, 2.4), 1.5, 45, (.75, .88, 1))  # a cool edge on it
-fl = mat('floor', (.050, .055, .046), (.10, .10, .082), .45, .20, bump=.015, bscale=5, vein=(.17, .16, .13), coat=.3)
+fl = mat('floor', (.007, .015, .011), (.016, .030, .022), .45, .27, bump=.02, bscale=5, vein=(.05, .065, .05), coat=.15)
 for i in range(-9, 16):  # big polished flags
     for j in range(9): box(i * 1.6 + .004, i * 1.6 + 1.596, -.3, -.2 + 0, -14 + j * 1.6 + 1.0, -14 + j * 1.6 + 2.592, fl, bev=.006)
 
-area((-7, -9, 9.5), (0, 0, 2.2), 1.6, 95, (.86, .92, 1)); area((9, -11, 4), (0, 0, 2), 6, 55, (.60, .80, 1))
-for k, cx, w, h, l in doors:  # a pool of light on every door, from above and a little to the left
-    area((cx - 1.5, -4.2, h + 3.6), (cx, 0, h * .62), .6, 300 if view != 'modes' else 230, (1, .80, .56)).data.spread = radians(46)
+area((-7, -9, 9.5), (0, 0, 2.2), 1.6, 45, (.80, .90, 1)); area((9, -11, 4), (0, 0, 2), 6, 30, (.60, .80, 1))
+for k, cx, w, h, lintel_ in doors:  # a pool of light on every door, from above and a little to the left
+    area((cx - 1.5, -4.2, h + 3.6), (cx, 0, h * .62), .6, 165 if view != 'modes' else 125, (1, .72, .42), group='lamps').data.spread = radians(46)
+    area((cx, -5.5, h + 3.2), (cx, 0, h + lintel_ * .5), 1.6, 46, (1, .80, .56)).data.spread = radians(50)
 bpy.context.view_layer.update()
 def at(x, z): v = w2c(s, s.camera, Vector((x, -.05, z))); return round(v.x, 4), round(v.y, 4)
 place = {}
 for k, cx, w, h, l in doors:
     a = w2c(s, s.camera, Vector((cx - w, .1, 0))); b = w2c(s, s.camera, Vector((cx + w, .1, h)))
     place[k] = dict(open=(round(a.x, 4), round(a.y, 4), round(b.x, 4), round(b.y, 4)), left=at(cx - w - .5, 0)[0], right=at(cx + w + .5, 0)[0], bottom=at(cx, -.2)[1], top=at(cx, h + l + w + .45)[1])
+def seen(x, y, z): v = w2c(s, s.camera, Vector((x, y, z))); return round(v.x, 4), round(v.y, 4)
+place['lamps'] = [seen(*l) for l in LAMPS]
+place['windows'] = [seen(W[0] - W[2], .3, W[1]) + seen(W[0] + W[2], .3, W[3] + W[2]) for W in win]
 json.dump(place, open(f'{ART}/r/t-{view}.json', 'w')); print(place)
 if Q > .5 and not near and lit != "idle" and not os.environ.get("CROP"):
     p = place[lit]; r = s.render; r.use_border = r.use_crop_to_border = True; r.border_min_x = max(0, p['left'] - .06); r.border_max_x = min(1, p['right'] + .06); r.border_min_y = 0; r.border_max_y = 1
     json.dump([r.border_min_x, r.border_max_x], open(f'{ART}/r/t-{view}-{lit}.json', 'w'))
 c = os.environ.get("CROP")  # a test of one part: x0,y0,x1,y1
 if c: r = s.render; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_min_y, r.border_max_x, r.border_max_y = map(float, c.split(","))
-shot(f'{ART}/r/t-{view}-{lit}' + ('' if Q > .5 else '-s') + '.png')
+# one rendering, two pictures: every flame low and every flame high. The game blends between them, lamp by lamp.
+t = bpy.data.node_groups.new('lights', 'CompositorNodeTree'); s.compositing_node_group = t; vl.cycles.denoising_store_passes = True
+rl = t.nodes.new('CompositorNodeRLayers'); clean = {}
+for g in ('base', 'lamps', 'sun', 'door'):
+    d = t.nodes.new('CompositorNodeDenoise'); t.links.new(rl.outputs['Combined_' + g], d.inputs['Image']); clean[g] = d.outputs[0]
+    for k, p in (('Albedo', 'Denoising Albedo'), ('Normal', 'Denoising Normal')): t.links.new(rl.outputs[p], d.inputs[k])
+name = f't-{view}-{lit}'; tail = '' if Q > .5 else '-s'
+for kind, level in (('low', dict(lamps=.42, sun=.50, door=.65)), ('high', dict(lamps=1.25, sun=1.25, door=1.25))):
+    total = clean['base']
+    for g, k in level.items():
+        n = t.nodes.new('ShaderNodeMix'); n.data_type = 'RGBA'; n.blend_type = 'ADD'; n.clamp_result = False; n.inputs[0].default_value = k; t.links.new(total, n.inputs[6]); t.links.new(clean[g], n.inputs[7]); total = n.outputs[2]
+    o = t.nodes.new('CompositorNodeOutputFile'); o.directory = f'{ART}/r/'; o.file_name = f'{name}-{kind}{tail}'; o.format.media_type = 'IMAGE'; o.format.file_format = 'PNG'; o.format.color_mode = 'RGB'; o.save_as_render = True
+    o.file_output_items.new('RGBA', ''); t.links.new(total, o.inputs[0])
+s.render.compositor_device = 'CPU'
+T0 = time.time(); s.cycles.use_denoising = False; bpy.ops.render.render(); print(name, '%.0fs' % (time.time() - T0), flush=True)

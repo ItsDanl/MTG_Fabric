@@ -1,6 +1,6 @@
 """Turns the rendered pictures into the game's picture slots (Resources/<folder>/<name>.bytes): crops the empty edge,
 shrinks to the size the game needs, and writes the .meta Unity expects. python pack.py <renders folder> <Resources folder>"""
-import hashlib, io, os, sys
+import hashlib, io, json, os, sys
 from PIL import Image
 src, res = sys.argv[1:3]
 def save(img, slot, jpg=0):
@@ -61,11 +61,14 @@ def cut(name, slot, height):
     save(a, slot); print(slot, a.size)
 for n, s, h in (('on', 'switch-on', 96), ('off', 'switch-off', 96), ('knob', 'knob', 96), ('mark', 'mark', 48)): cut(n, 'Controls/' + s, h)
 for n, s, h in (('logo', 'title', 160), ('win', 'victory', 900), ('lose', 'defeat', 900)): cut(n, 'Menu/' + s, h)
-for view, doors in (('entrance', ('single', 'multi')), ('modes', ('commander', 'overlord', 'campaign'))):
-    for k in ('idle',) + doors:
-        p = f'{src}/t-{view}-{k}.png'
-        if os.path.exists(p): save(finish(Image.open(p)), f'Menu/{view}-{k}', 91); print(view, k)
-for k in ('commander', 'overlord', 'campaign', 'empty'):
-    p = f'{src}/t-{k}-{"idle" if k == "empty" else k}.png'
-    if os.path.exists(p): save(finish(Image.open(p)), f'Menu/gate-{k}', 91); print('close-up', k)
+pictures = [(f't-{v}-{k}', f'{v}-{k}') for v, doors in (('entrance', ('single', 'multi')), ('modes', ('commander', 'overlord', 'campaign'))) for k in ('idle',) + doors]
+pictures += [(f't-{k}-{"idle" if k == "empty" else k}', f'gate-{k}') for k in ('commander', 'overlord', 'campaign', 'empty')]
+for name, slot in pictures:  # each twice: its lamps low, and high (-lit)
+    for kind, end in (('low', ''), ('high', '-lit')):
+        p = f'{src}/{name}-{kind}{os.environ.get("TAIL", "")}.png'
+        if not os.path.exists(p): continue
+        img = Image.open(p); view, door = slot.split('-')
+        if view != 'gate' and door != 'idle' and img.width > img.height * 2:  # only the open door and the wall beside it
+            d = json.load(open(f'{src}/t-{view}.json'))[door]; img = img.crop((round(max(0, d['left'] - .06) * img.width), 0, round(min(1, d['right'] + .06) * img.width), img.height))
+        save(finish(img), 'Menu/' + slot + end, 90); print(slot + end, img.size)
 if os.path.exists(f'{src}/frame.png'): save(Image.open(f'{src}/frame.png').crop((1, 1, 1023, 1023)), 'Menu/frame')
