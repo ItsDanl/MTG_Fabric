@@ -147,7 +147,7 @@ namespace MTGFabric.UI
                 float y = 72 + i * 100;
                 var number = Flat.Title(column, (i + 1).ToString(), 40, TextAlignmentOptions.Top, "Number");
                 number.color = Flat.Jade;
-                Flat.Across(number, y - 6, 90, 0, ColumnWidth - 40);
+                Flat.Across(number, y - 15, 90, 0, ColumnWidth - 40);
                 var words = Ui.Text(column, steps[i], 23, Flat.Ivory, TextAlignmentOptions.TopLeft, "Step");
                 Flat.Across(words, y + 4, 92, 60);
             }

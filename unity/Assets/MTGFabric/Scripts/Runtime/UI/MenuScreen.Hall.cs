@@ -205,7 +205,7 @@ namespace MTGFabric.UI
 
         void Gate(PlayKind kind, string label, string name)
         {
-            var b = Ui.Button(hall.Spot(kind), label, () => OpenMode(kind), 27, name);
+            var b = Ui.Button(hall.Spot(kind), label, () => OpenMode(kind), 25, name);
             var face = b.GetComponent<Image>();
             face.sprite = null;
             face.color = Color.clear;

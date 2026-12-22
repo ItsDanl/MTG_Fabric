@@ -54,10 +54,11 @@ def rest(img, left, right):
     y0, y1 = round(h * .16), round(h * .872); cold[:y0] = 0; cold[y1:] = 0
     part = part * (1 - cold) + grey[..., None] * np.float32([.86, .92, .84]) * cold
     k = h / 1224; mid = (x1 - x0) // 2; n = round(9 * k); band = part[y0:y1, mid - n * 2:mid + n * 2]; g = band.mean(-1)
-    side = np.median(g, axis=1, keepdims=True); thin = np.clip((g - side - .035) * 14, 0, 1) * (side < .3) * (g < .75)
+    side = np.median(g, axis=1, keepdims=True); thin = np.clip((g - side - .02) * 25, 0, 1) * (side < .3) * (g < .75)
     cx = np.abs(np.arange(band.shape[1]) - n * 2) < n; rows = np.arange(y0, y1) / h; bare = np.zeros(len(rows), bool)
-    for lo, hi in ((.243, .327), (.492, .603), (.6555, .872)): bare |= (rows > lo) & (rows < hi) # above the crown, under it, under the plate
-    thin = thin * cx * bare[:, None]
+    for lo, hi in ((.243, .327), (.4885, .606), (.651, .872)): bare |= (rows > lo) & (rows < hi) # above the crown, under it, under the plate
+    pale = (band.max(-1) - band.min(-1)) / np.maximum(band.max(-1), .01) < .3; tip = (rows >= .327) & (rows < .362) # beside the crown's tip only what isn't gold
+    thin = thin * cx * (bare[:, None] | (tip[:, None] & pale))
     band[:] = band * (1 - thin[..., None]) + (side[..., None] * .55 * np.float32([.95, 1, .95])) * thin[..., None]
     a[:, x0:x1] = part; return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
 def halo(img):

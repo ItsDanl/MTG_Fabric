@@ -121,7 +121,7 @@ namespace MTGFabric.UI
                         DrawDifficulties(y, height);
                         foreach (var again in campaignBody.Find("Campaign difficulty") == null ? new Button[0] : campaignBody.GetComponentsInChildren<Button>())
                             if (again.name == "Button " + level) FocusModeControl(again);
-                    });
+                    }, framed: true);
                 Tooltip.Attach(b.GetComponent<Image>(), Tip(level, $"Heroes start with {Campaign.CampaignRules.StartingHp(level)} health. The team can lose {lives} {(lives == 1 ? "fight" : "fights")}."));
             }
         }

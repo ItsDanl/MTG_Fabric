@@ -195,8 +195,8 @@ namespace MTGFabric.UI
             this.plate = plate ?? throw new ArgumentNullException(nameof(plate));
             this.choose = choose ?? throw new ArgumentNullException(nameof(choose));
             Root = Ui.Stretch(Ui.Rect(parent, "Standard vs AI page"));
-            Flat.At(Flat.Line(Root, "You", 24, Flat.Dim), Pad, 152, 200, 44);
-            Flat.At(Flat.Line(Root, "AI", 24, Flat.Dim), RightColumn, 152, 200, 44);
+            Flat.At(Flat.Line(Root, "You", 24, Flat.Dim, TextAlignmentOptions.MidlineLeft), Pad, 152, 200, 44);
+            Flat.At(Flat.Line(Root, "AI", 24, Flat.Dim, TextAlignmentOptions.MidlineLeft), RightColumn, 152, 200, 44);
             status = Flat.Line(Root, "", 20, Flat.Dim, TextAlignmentOptions.MidlineLeft, "Standard status");
             status.textWrappingMode = TextWrappingModes.Normal;
             Flat.At(status, Pad + 170, 840, 340, 60);

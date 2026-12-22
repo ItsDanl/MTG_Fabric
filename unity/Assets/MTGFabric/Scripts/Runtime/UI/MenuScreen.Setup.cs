@@ -151,9 +151,10 @@ namespace MTGFabric.UI
             if (file == null)
             {
                 // Nothing here yet: a dark niche in the stone that says what to do.
-                box.GetComponent<Image>().color = Theme.Hex("#0B0F0D");
+                Flat.Textured(box.GetComponent<Image>(), Theme.Hex("#0D1210"));
+                Flat.Rule(box, height / 2 + 34, 260);
                 Ui.GetOrAdd<SeatHover>(frame.gameObject).Edge = frame;
-                Ui.Stretch(Flat.Title(box, "Choose a deck", 30, TextAlignmentOptions.Center, "Deck").rectTransform);
+                Ui.Stretch(Flat.Title(box, "Choose a deck", 30, TextAlignmentOptions.Center, "Deck").rectTransform, 0, 40, 0, 0);
                 return frame;
             }
             bool tall = height > 240; // art above the names, or beside them

@@ -15,6 +15,11 @@ AI allies tested; friend join over the network not yet tested).**
 - Pictures: `Resources/Menu` and `Resources/Controls`, made by `tools/art/menu` (see its README); each is one replaceable file.
 - Checked: compiles against Unity's libraries, and the real game under Wine. **Not run yet:** the Unity editor and its EditMode/PlayMode
   suites (menu tests were rewritten for the new menus).
+- This branch also holds the deck screens below: it is the one combined branch to build. 1,258 EditMode tests that need no Unity pass
+  outside it; the other 152 need the engine or its Mono runtime.
+- Standard vs AI now shows two decks like the Commander page (`UI/StandardQuickPlayPage.cs`; the menu draws the decks and the chooser).
+- Four critic rounds; the last found nothing broken. Left: a sharper hall painting (the old one is 1672 px wide), emblem pictures for the
+  boss, one set of difficulty names for Overlord and Campaign, a focus point for tall card art (heads can fall outside the crop).
 
 ## Deck screens (branch `claude/project-thread-fyyln9`, 2026-12-22, contains the menu overhaul, not released)
 - Library `UI/DeckLibraryPage.cs` (wall of commander art, the chosen deck beside it; double click edits), import box `UI/DeckImportBox.cs`.

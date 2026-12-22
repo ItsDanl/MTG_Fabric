@@ -237,7 +237,7 @@ namespace MTGFabric.UI
             }
             float shape = nowWide ? 3440f / 1440 : 16f / 9;
             // Fill the screen; on a very wide one keep the whole height instead (the hall is dark at both ends).
-            float width = nowWide && size.x / size.y > 2.6f ? size.y * shape : Mathf.Max(size.x, size.y * shape);
+            float width = (nowWide && size.x / size.y > 2.6f ? size.y * shape : Mathf.Max(size.x, size.y * shape)) + 6; // past the edges, or they'd show as a thin dark line
             var picture = new Vector2(width, width / shape);
             far.anchorMin = far.anchorMax = new Vector2(.5f, .5f);
             far.sizeDelta = picture;
@@ -258,13 +258,14 @@ namespace MTGFabric.UI
             const float nearShape = 3440f / 1440;
             float high = Mathf.Max(size.y, size.x / nearShape);
             if (size.x / size.y > 2.6f) high = size.y;
+            high += 4;
             near.anchorMin = near.anchorMax = new Vector2(0, .5f);
             near.pivot = new Vector2(610f / 2580, .45f);
             near.sizeDelta = new Vector2(high * nearShape, high);
             float w = near.sizeDelta.x * .118f, h = high * .062f;
             plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = new Vector2(610f / 2580, .3711f);
             plate.rectTransform.sizeDelta = new Vector2(w, h);
-            plate.fontSize = high * .0245f;
+            plate.fontSize = high * .0232f;
             // On a very wide screen the gate and its slab move together towards the middle; the hall is dark behind the rail.
             beside = Mathf.Clamp((size.x - 1920) / 2 - 140, 0, 190);
             foreach (var slab in slabs) if (slab.rect != null) slab.rect.anchoredPosition = new Vector2(slab.x + beside, slab.rect.anchoredPosition.y);

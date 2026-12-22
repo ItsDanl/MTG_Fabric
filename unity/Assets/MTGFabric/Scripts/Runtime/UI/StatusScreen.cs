@@ -52,8 +52,8 @@ namespace MTGFabric.UI
             Ui.Stretch((RectTransform)detailScroll.transform, 16, 12, 12, 12);
             list.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(4, 24, 24, 4);
             var cut = detailScroll.GetComponent<RectMask2D>(); // a line cut by the top edge fades out
-            cut.softness = new Vector2Int(0, 24);
-            cut.padding = new Vector4(0, -24, 0, 0);
+            cut.softness = new Vector2Int(0, 48);
+            cut.padding = new Vector4(0, -48, 0, 0);
             details = Ui.Text(list, "", 18, Flat.Dim, TextAlignmentOptions.TopLeft, "Log text");
             details.richText = details.parseCtrlCharacters = false;
 
@@ -92,7 +92,7 @@ namespace MTGFabric.UI
             // Waiting stands low, so the painting has the screen; a problem stands in the middle.
             slab.anchorMin = slab.anchorMax = slab.pivot = new Vector2(.5f, problem ? .5f : 0);
             slab.anchoredPosition = new Vector2(0, problem ? 0 : 112);
-            details.text = log?.Trim() ?? "";
+            details.text = LastLines(log?.Trim() ?? "", 80);
             detailBox.gameObject.SetActive(false);
             Ui.Clear(buttons);
             if (more != null) UnityEngine.Object.Destroy(more.gameObject);
@@ -108,12 +108,21 @@ namespace MTGFabric.UI
             rt.sizeDelta = new Vector2(160, 60);
         }
 
+        /// <summary>The end of a log says what happened; "Open logs" has all of it.</summary>
+        static string LastLines(string log, int count)
+        {
+            var lines = log.Split('\n');
+            return lines.Length <= count ? log : string.Join("\n", lines, lines.Length - count, count);
+        }
+
         void ToggleDetails()
         {
             detailBox.gameObject.SetActive(!detailBox.gameObject.activeSelf);
             Ui.SetLabel(more, detailBox.gameObject.activeSelf ? "Hide details" : "Details");
-            detailScroll.verticalNormalizedPosition = 0; // the last lines say what happened
             Arrange();
+            if (!detailBox.gameObject.activeSelf) return;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(detailScroll.content); // it has no height before its first layout
+            detailScroll.verticalNormalizedPosition = 0; // the last lines say what happened
         }
 
         void Arrange()
