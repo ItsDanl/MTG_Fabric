@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>MTG Fabric invite</title>
+<!-- What a chat shows under the link. -->
+<meta property="og:title" content="MTG Fabric invite">
+<meta property="og:description" content="Click to join the table">
+<meta property="og:image" content="https://itsdanl.github.io/MTG_Fabric/invite.jpg">
+<meta name="theme-color" content="#6FDCA8">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<!-- The invite sits after the # in the address. Browsers never send that part anywhere, and this page keeps nothing:
+     it only hands the invite to the game on this PC. -->
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { min-height: 100vh; display: grid; place-items: center; padding: 24px; color: #F4EFE3; text-align: center;
+         font: 18px/1.5 "Segoe UI", system-ui, sans-serif; background: #0B0F0D url(invite.jpg) center/cover fixed }
+  main { width: min(460px, 100%); padding: 40px; background: #141A18; border: 3px solid #F4EFE3 }
+  h1 { font: 600 34px/1.2 Georgia, serif; letter-spacing: .03em }
+  hr { width: 70%; margin: 22px auto 28px; border: 0; border-top: 1px solid #6FDCA8 }
+  a.go { display: block; padding: 24px; font-size: 24px; font-weight: 700; color: #06120D; background: #6FDCA8; text-decoration: none;
+         clip-path: polygon(15px 0, calc(100% - 15px) 0, 100% 15px, 100% calc(100% - 15px), calc(100% - 15px) 100%, 15px 100%, 0 calc(100% - 15px), 0 15px) }
+  a.go:hover { background: #83E9B9 }
+  a.go:focus-visible { background: #F4EFE3 }
+  p { margin-top: 24px; color: #BDB7A8 }
+  p a { color: #F4EFE3 }
+</style>
+<main>
+  <h1 id="title">You're invited</h1>
+  <hr>
+  <a class="go" id="go" href="#">Open MTG Fabric</a>
+  <p>Don't have it yet? <a href="https://github.com/ItsDanl/MTG_Fabric/releases">Get the game</a>, then click your invite again.</p>
+</main>
+<script>
+  const code = decodeURIComponent(location.hash.slice(1)).toUpperCase();
+  const go = document.getElementById('go');
+  if (/^FAB(-[A-Z2-9]{1,4}){4,}$/.test(code)) {
+    go.href = 'mtgfabric://join/' + code;
+    addEventListener('load', () => location.href = go.href); // the browser asks once whether it may open the game
+  } else {
+    document.getElementById('title').textContent = 'This invite is incomplete';
+    go.remove();
+  }
+</script>
+</html>
