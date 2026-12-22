@@ -71,21 +71,22 @@ namespace MTGFabric.Tests
             Assert.IsTrue(GameObject.Find("Decks page") != null, "Decks page opens");
             yield return Shot("m1-decks");
 
-            Click("Tile green-omnath");
+            Click("Tile green-omnath"); // chooses it; its button opens it
+            Click("Edit deck");
             yield return new WaitForSecondsRealtime(6f); // Scryfall facts + images
             Assert.IsTrue(GameObject.Find("Deck Editor") != null, "the deck editor opens");
             yield return Shot("m2-editor");
 
-            Click("View List");
+            if (GameObject.Find("Deck list") == null) Click("Switch view");
             yield return null;
             // Art picker: point at a row (its toolbar appears), click the first tool (Change art).
-            var row = GameObject.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).First(t => t.name.StartsWith("Row ") && t.name != "Row Tools").gameObject;
+            var row = GameObject.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).First(t => t.name.StartsWith("Row ")).gameObject;
             UnityEngine.EventSystems.ExecuteEvents.Execute(row, new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current),
                 UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
             yield return null;
-            GameObject.Find("Row Tools").GetComponentInChildren<Button>().onClick.Invoke();
+            GameObject.Find("Card tools").transform.Find("Art").GetComponent<Button>().onClick.Invoke();
             yield return new WaitForSecondsRealtime(5f); // every printing from Scryfall
-            Assert.IsNotNull(GameObject.Find("Art Picker"), "the art picker opens");
+            Assert.IsNotNull(GameObject.Find("Printing Picker"), "the art picker opens");
             yield return Shot("m2b-art-picker");
             GameObject.Find("Close art picker").GetComponent<Button>().onClick.Invoke();
 
@@ -101,7 +102,7 @@ namespace MTGFabric.Tests
             yield return null;
             Click("Button Import Deck");
             yield return new WaitForSecondsRealtime(0.5f);
-            Assert.IsTrue(GameObject.Find("Import popup") != null, "the import popup opens");
+            Assert.IsTrue(GameObject.Find("Import") != null, "the import popup opens");
             yield return Shot("m3-import");
 
             FabricApp.Instance.ShowMenu();

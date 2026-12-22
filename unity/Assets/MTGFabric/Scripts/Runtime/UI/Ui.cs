@@ -390,7 +390,9 @@ namespace MTGFabric.UI
         /// </summary>
         static Sprite Shape(int size, int radius, float feather, System.Func<float, float, Color> fill, bool sliced = true)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            // Unsliced shapes are drawn at many sizes: smaller copies keep their edge smooth when small.
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, !sliced)
+                { wrapMode = TextureWrapMode.Clamp, filterMode = sliced ? FilterMode.Bilinear : FilterMode.Trilinear };
             float inset = feather > 2 ? feather : 0; // soft shapes keep their fade inside the texture
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)

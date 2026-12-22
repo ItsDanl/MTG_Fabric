@@ -108,9 +108,8 @@ namespace MTGFabric.UI
         /// <summary>A tick just before a line of centred text (our fonts have no tick of their own).</summary>
         public static void Tick(TextMeshProUGUI beside, Color color)
         {
-            if (tick == null) tick = TickMark();
             var mark = Ui.Panel(beside.transform, "Tick", color, false);
-            mark.sprite = tick;
+            mark.sprite = TickSprite;
             var rt = mark.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(1, 0.5f);
@@ -120,6 +119,8 @@ namespace MTGFabric.UI
             beside.margin = new Vector4(size + 8, 0, 0, 0); // the pair stays centred
             rt.anchoredPosition = new Vector2((size + 8) / 2 - words / 2 - 8, 0);
         }
+
+        public static Sprite TickSprite => tick != null ? tick : tick = TickMark();
 
         static Sprite TickMark()
         {

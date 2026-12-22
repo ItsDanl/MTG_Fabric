@@ -152,5 +152,15 @@ namespace MTGFabric.Tests
             Assert.False(PrintingThumbnail.IsThumbnailKey(key.Replace('2','_')));
             Assert.AreNotEqual(key, PrintingThumbnail.Key(b));
         }
+
+        [TestCase(PrintingThumbnail.Size.Small, "small")]
+        [TestCase(PrintingThumbnail.Size.Card, "normal")]
+        [TestCase(PrintingThumbnail.Size.Art, "art_crop")]
+        public void GalleryPicturesComeStraightFromThePictureServer(PrintingThumbnail.Size size, string version)
+        {
+            const string id = "271b3ac5-58d0-43a2-927f-f20421272a97";
+            Assert.AreEqual("https://cards.scryfall.io/" + version + "/front/2/7/" + id + ".jpg",
+                PrintingThumbnail.Url(PrintingThumbnail.Key(id, size)));
+        }
     }
 }

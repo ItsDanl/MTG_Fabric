@@ -23,7 +23,7 @@ namespace MTGFabric.UI
         readonly Action<string, int, string, string, string> onJoin; // host, port, code, deck file, player name
         RectTransform deckChooser;
         readonly PopupNavigation deckPopupNav = new PopupNavigation();
-        Button deckChooserBack, libraryImportCancel;
+        Button deckChooserBack;
         bool deckPopupWasTyping;
         readonly List<string> allyDecks = new List<string>();
         RectTransform standardPage;
@@ -36,12 +36,7 @@ namespace MTGFabric.UI
         readonly List<string> aiDecks = new List<string>();
         RectTransform settingsPage;
         SettingsPage settings;
-        TMP_InputField deckSearch;
-        TextMeshProUGUI deckCount, emptyDecks;
-        Button clearDeckSearch;
-        ScrollRect deckScroll;
-        readonly List<(GameObject tile, DeckLibrarySearch index)> deckTiles = new List<(GameObject, DeckLibrarySearch)>();
-        Action cancelDeckDelete;
+        DeckLibraryPage deckLibrary;
 
         /// <summary>Every frame: lets pages finish background checks (the Settings page's firewall check).</summary>
         public void Tick()
@@ -54,11 +49,11 @@ namespace MTGFabric.UI
                 ? null : deckChooser != null ? deckChooser : importPopup != null && importPopup.gameObject.activeSelf ? importPopup : null;
             bool wasTyping = deckPopupWasTyping;
             deckPopupWasTyping = overlay != null && Ui.Typing();
-            deckPopupNav.Tick(overlay, overlay != null && overlay == deckChooser ? deckChooserBack : libraryImportCancel);
+            deckPopupNav.Tick(overlay, overlay != null && overlay == deckChooser ? deckChooserBack : importBox?.Cancel);
             if (overlay != null && !deckPopupWasTyping && !wasTyping && UnityEngine.Input.GetKeyDown(KeyCode.Escape))
             {
                 if (overlay == deckChooser) { UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; }
-                else importPopup.gameObject.SetActive(false);
+                else CloseImport();
             }
             if (overlay == null && !editorPopup && !PrintingPicker.IsOpen && !CardDetails.IsOpen && !EscapeMenu.HasKeyboard) TickPlayNavigation();
             bool update = Engine.Updater.GameNew || Engine.Updater.EngineNew;
@@ -66,14 +61,13 @@ namespace MTGFabric.UI
             if (personalize != null && UnityEngine.Input.GetKeyDown(KeyCode.Escape)) personalize.Close();
         }
 
-        RectTransform decksPage, tiles, importPopup;
+        RectTransform decksPage, importPopup;
         readonly Dictionary<string, DeckModel> models = new Dictionary<string, DeckModel>();
         readonly Dictionary<string, Button> navButtons = new Dictionary<string, Button>();
         DeckEditor editor;
         bool overlord => mode.Mode == PlayKind.Overlord;
         string difficulty = "Normal";
-        TMP_InputField importName, importText;
-        TextMeshProUGUI importStatus;
+        DeckImportBox importBox;
 
         readonly Transform canvasRoot;
 
@@ -105,28 +99,8 @@ namespace MTGFabric.UI
         void CloseOverlays()
         {
             editor?.Hide();
-            importPopup?.gameObject.SetActive(false);
+            CloseImport();
             if (deckChooser != null) { UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; }
-        }
-
-        /// <summary>
-        /// A menu popup in the menu's look: dimmed page, dark glass box with a gold hairline, the title in the
-        /// display face (gold capitals), an optional muted line under it. Returns the box (a column to fill).
-        /// </summary>
-        RectTransform Popup(string name, string title, string subtitle, float x0, float y0, float x1, float y1, out RectTransform popup)
-        {
-            popup = Ui.Stretch(Ui.Panel(root, name, new Color(0, 0, 0, 0.78f)).rectTransform);
-            Juice.Appear(popup.gameObject);
-            var box = PopupSurface.Style(Ui.Panel(popup, "Box", Theme.Panel)).rectTransform;
-            Ui.Anchor(box, x0, y0, x1, y1);
-            Ui.VCol(box, 12, 28);
-            var t = Ui.Text(box, title, 32, Theme.Text, TextAlignmentOptions.MidlineLeft);
-            if (Theme.Display != null) t.font = Theme.Display;
-            t.fontStyle = FontStyles.Bold;
-            Ui.Size(t, -1, 46, -1, 0);
-            if (subtitle != null)
-                Ui.Size(Ui.Text(box, subtitle, 20, Theme.TextDim, TextAlignmentOptions.MidlineLeft), -1, 52, -1, 0);
-            return box;
         }
 
         public void Hide() => root.gameObject.SetActive(false);
@@ -198,50 +172,10 @@ namespace MTGFabric.UI
             // Decks page: tiles + import + new, and the editor
             decksPage = Ui.Rect(root, "Decks page");
             Juice.Appear(decksPage.gameObject, 0.985f);
-            Ui.Stretch(decksPage, 300, 0, 20, 0);
-            var head = Ui.Rect(decksPage, "Header");
-            Ui.Anchor(head, 0, 1, 1, 1);
-            head.offsetMin = new Vector2(16, -70);
-            head.offsetMax = new Vector2(-16, -14);
-            Ui.HRow(head, 12, 0, TextAnchor.MiddleLeft);
-            var decksTitle = Ui.Text(head, "DECKS", 30, Theme.Text, TextAlignmentOptions.MidlineLeft);
-            if (Theme.Display != null) decksTitle.font = Theme.Display;
-            decksTitle.characterSpacing = 10;
-            decksTitle.fontStyle = FontStyles.Bold;
-            Ui.Size(decksTitle, 150);
-            deckSearch = Input(head, "Search by deck, commander or card name", false);
-            deckSearch.name = "Deck library search";
-            deckSearch.characterLimit = 256;
-            deckSearch.richText = false;
-            deckSearch.textComponent.fontSize = 18;
-            ((TextMeshProUGUI)deckSearch.placeholder).fontSize = 18;
-            Ui.Size(deckSearch, 320, -1, 1);
-            deckSearch.onValueChanged.AddListener(_ => FilterDeckTiles(true));
-            clearDeckSearch = Ui.Button(head, "Clear", () => deckSearch.text = "", 18, "Clear deck search");
-            Theme.Ghost(clearDeckSearch);
-            Ui.Size(clearDeckSearch, 90);
-            deckCount = Ui.Text(head, "", 18, Theme.TextDim, TextAlignmentOptions.Center, "Deck count");
-            Ui.Size(deckCount, 120);
-            var importDeck = Ui.Button(head, "Import Deck", () => { importStatus.text = ""; importPopup.gameObject.SetActive(true); importPopup.SetAsLastSibling(); }, 18);
-            Theme.Ghost(importDeck);
-            Ui.Size(importDeck, 230);
-            var newDeck = Ui.Primary(Ui.Button(head, "New deck", () => editor.Open(null), 18));
-            Ui.Size(newDeck, 160);
-            emptyDecks = Ui.Text(decksPage, "", 22, Theme.TextDim, TextAlignmentOptions.Center, "Empty deck library");
-            Ui.Stretch(emptyDecks.rectTransform, 16, 16, 16, 84);
-            var decksRule = Ui.Panel(decksPage, "Page Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false).rectTransform;
-            Ui.Anchor(decksRule, 0, 1, 1, 1);
-            decksRule.offsetMin = new Vector2(16, -78);
-            decksRule.offsetMax = new Vector2(-16, -77);
-            tiles = Ui.ScrollList(decksPage, "Tiles", out deckScroll);
-            Ui.Stretch((RectTransform)tiles.parent, 16, 16, 16, 84);
-            tiles.parent.GetComponent<Image>().color = Color.clear;
-            UnityEngine.Object.DestroyImmediate(tiles.GetComponent<VerticalLayoutGroup>()); // one layout group per object
-            var grid = tiles.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(TileWidth + 20, TileWidth * 1.4f + 70);
-            grid.spacing = new Vector2(14, 14);
-            BuildImportPopup();
-            editor = new DeckEditor(root, () => ForgeServerSettings.CreateDefault(Application.dataPath), () => { Reload(); ShowPage(decksPage); });
+            Ui.Stretch(decksPage, 281, 0, 0, 0);
+            deckLibrary = new DeckLibraryPage(decksPage, Model, file => editor.Open(file), OpenImport,
+                file => file.StartsWith(DeckLibrary.UserFolder), DeleteDeck, file => DeckLegality.IsDevDeck(file, repoRoot));
+            editor = new DeckEditor(root, () => ForgeServerSettings.CreateDefault(Application.dataPath), () => { Reload(); ShowPage(decksPage); RedrawTiles(editor.OpenedFile); });
 
             // Settings page: sound, opponent speed, passing, window.
             settingsPage = Ui.Rect(root, "Settings page");
@@ -258,185 +192,50 @@ namespace MTGFabric.UI
             ShowPage(hallPage);
         }
 
-        const float TileWidth = 180;
-
         DeckModel Model(string file)
         {
             if (!models.TryGetValue(file, out var m)) models[file] = m = DeckModel.Load(file);
             return m;
         }
 
-        /// <summary>
-        /// A deck as a card-shaped tile: the commander's card, the deck name on a plate below. The selected one is
-        /// lifted with a gold glow.
-        /// </summary>
-        RectTransform DeckTile(RectTransform parent, string file, bool selected, Action onClick, string name)
+
+        /// <summary>The deck library, freshly read. Test decks show only in developer mode.</summary>
+        void RedrawTiles(string choose = null) =>
+            deckLibrary.Show(allDecks.Where(d => Preferences.DevMode || !DeckLegality.IsDevDeck(d, repoRoot)), choose);
+
+        void DeleteDeck(string file)
         {
-            var model = Model(file);
-            float w = TileWidth, h = TileWidth * 1.4f;
-            var cell = Ui.Rect(parent, name);
-            Juice.HoverGrow(cell.gameObject, 1.04f);
-            Ui.Size(cell, w + 20, h + 70);
-            if (selected) Ui.Glow(Holder(cell, w, h, selected), new Color(0.37f, 0.86f, 0.80f, 0.52f), 12).sprite = Theme.Soft;
-            var shadow = Ui.Glow(Holder(cell, w, h, selected), new Color(0, 0, 0, 0.7f), 14, new Vector2(4, -8));
-            var frame = Ui.Round(Ui.Panel(cell, "Frame", new Color(0.11f, 0.126f, 0.117f)));
-            frame.pixelsPerUnitMultiplier = 2.5f;
-            var rt = frame.rectTransform;
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(w, h);
-            rt.anchoredPosition = new Vector2(0, TileY(selected));
-            shadow.rectTransform.anchoredPosition = rt.anchoredPosition + new Vector2(4, -8);
-            frame.gameObject.AddComponent<Mask>();
-            var art = Ui.Rect(frame.transform, "Art").gameObject.AddComponent<RawImage>();
-            Ui.Stretch(art.rectTransform);
-            art.raycastTarget = false;
-            art.enabled = false;
-            var commander = model.Commanders.FirstOrDefault();
-            var initial = Ui.Text(frame.transform, model.Name.Substring(0, 1).ToUpperInvariant(), 72, Theme.TextDim, TextAlignmentOptions.Center);
-            if (Theme.Display != null) initial.font = Theme.Display;
-            Ui.Stretch(initial.rectTransform);
-            initial.overflowMode = TextOverflowModes.Overflow;
-            if (commander != null)
-                CardImages.Instance.Get(commander.Name, commander.Printing, tex =>
-                {
-                    if (art == null) return;
-                    art.texture = tex;
-                    art.enabled = true;
-                    initial.gameObject.SetActive(false);
-                });
-            if (!selected) art.color = new Color(0.72f, 0.72f, 0.75f);
-            // Forge's verdict: development decks and unchecked or illegal decks say so; legal decks need no tag.
-            bool dev = DeckLegality.IsDevDeck(file, repoRoot);
-            bool? legal = DeckLegality.IsLegal(file);
-            string tag = dev ? "<color=#BDB7A8>DEV TEST DECK</color>"
-                : legal == false ? "<color=#F87171>Not legal</color>"
-                : legal == null ? "<color=#8A93A6>Checking with Forge…</color>" : $"<color=#80E3D2>{CommanderBracket.Label(CommanderBracket.Estimate(model).level)}</color>";
-            var label = Ui.Text(cell, "<b>" + model.Name + "</b>" + NLS + "<size=13><color=#8A93A6>" + (commander?.Name ?? "no commander") + "</color>"
-                + (tag.Length > 0 ? NLS + tag : "") + "</size>",
-                17, selected ? Theme.Gold : Theme.Text, TextAlignmentOptions.Top, "Label");
-            if (legal == true && !dev) Tooltip.Attach(label, CommanderBracket.Estimate(model).reason);
-            if (legal == false && !dev)
-                Tooltip.Attach(label, "<b>Forge: not a legal Commander deck</b>\n" + string.Join("\n", DeckLegality.Problems(file)));
-            label.rectTransform.anchorMin = new Vector2(0, 0.5f);
-            label.rectTransform.anchorMax = new Vector2(1, 0.5f);
-            label.rectTransform.pivot = new Vector2(0.5f, 1);
-            label.rectTransform.sizeDelta = new Vector2(0, 74);
-            label.rectTransform.anchoredPosition = new Vector2(0, TileY(false) - h / 2 - 8);
-            var hit = cell.gameObject.AddComponent<Image>();
-            hit.color = Color.clear;
-            Ui.Clickable(cell.gameObject, onClick);
-            return cell;
+            var forgetSleeve = CommanderDeckSleeve.Local.UponRetirement(file);
+            File.Delete(file);
+            forgetSleeve?.Invoke();
+            CommanderDeckBackdrop.Local.Set(file, null);
+            Reload();
+            RedrawTiles();
         }
 
-        const string NLS = "\n";
-
-        /// <summary>A placeholder rect the size and place of a tile's card (for its glow and shadow).</summary>
-        static RectTransform Holder(RectTransform cell, float w, float h, bool selected)
+        void OpenImport()
         {
-            var rt = Ui.Rect(cell, "Holder");
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(w, h);
-            rt.anchoredPosition = new Vector2(0, TileY(selected));
-            return rt;
+            CloseImport();
+            importBox = new DeckImportBox(root, FreeName, CloseImport, ("Import", "Button Import", true, SaveImport));
+            importPopup = importBox.Root;
         }
 
-        /// <summary>A tile's card sits above its label; the selected one is lifted.</summary>
-        static float TileY(bool selected) => 30 + (selected ? 14 : 0);
+        static bool HasDeck(string name) => DeckLibrary.List(null).Any(f => f.StartsWith(DeckLibrary.UserFolder) && DeckLibrary.SameTarget(f, name));
 
-        /// <summary>One tile per deck: commander art, name, card count. Click to edit.</summary>
-        void RedrawTiles()
+        static string FreeName(string name)
         {
-            cancelDeckDelete = null;
-            deckTiles.Clear();
-            Ui.Clear(tiles);
-            foreach (string file in allDecks.Where(d => Preferences.DevMode || !DeckLegality.IsDevDeck(d, repoRoot))) // test decks: developer mode only
-            {
-                string f = file;
-                var tile = DeckTile(tiles, f, false, () => editor.Open(f), "Tile " + DeckLibrary.DisplayName(f));
-                deckTiles.Add((tile.gameObject, new DeckLibrarySearch(Model(f))));
-                if (f.StartsWith(DeckLibrary.UserFolder))
-                {
-                    var del = Ui.Button(tile, "", null, 14, "Delete");
-                    var rt = (RectTransform)del.transform;
-                    rt.anchorMin = rt.anchorMax = new Vector2(1, 1);
-                    rt.sizeDelta = new Vector2(30, 30);
-                    rt.anchoredPosition = new Vector2(-20, -20);
-                    var bin = Ui.Panel(del.transform, "Trash", new Color(0.902f, 0.867f, 0.807f), false);
-                    bin.sprite = Theme.Trash;
-                    bin.preserveAspect = true;
-                    Ui.Stretch(bin.rectTransform, 6, 6, 6, 6);
-                    Tooltip.Attach(del.GetComponent<Image>(), "<b>Delete deck</b>");
-                    del.onClick.AddListener(() =>
-                    {
-                        // Two clicks: the first arms the button, the second deletes the file.
-                        var t = del.GetComponentInChildren<TextMeshProUGUI>();
-                        if (t.text != "Delete?")
-                        {
-                            cancelDeckDelete?.Invoke();
-                            t.text = "Delete?";
-                            bin.enabled = false;
-                            rt.sizeDelta = new Vector2(80, 30);
-                            cancelDeckDelete = () => { t.text = ""; bin.enabled = true; rt.sizeDelta = new Vector2(30, 30); };
-                            return;
-                        }
-                        var forgetSleeve = CommanderDeckSleeve.Local.UponRetirement(f);
-                        System.IO.File.Delete(f);
-                        forgetSleeve?.Invoke();
-                        CommanderDeckBackdrop.Local.Set(f, null);
-                        Reload();
-                        RedrawTiles();
-                    });
-                }
-            }
-            FilterDeckTiles(false); // keep the query and scroll position on return from the editor
+            string free = name;
+            for (int i = 2; HasDeck(free); i++) free = name + " " + i;
+            return free;
         }
 
-        void FilterDeckTiles(bool changed)
-        {
-            // Reuse the existing tiles; typing must not repeat file hashes, art requests or Forge checks.
-            var matches = DeckLibrarySearch.Compile(deckSearch.text);
-            int shown = 0;
-            if (changed)
-            {
-                cancelDeckDelete?.Invoke(); // a hidden/revealed tile must not still be armed
-                cancelDeckDelete = null;
-                deckScroll.StopMovement();
-                tiles.anchoredPosition = Vector2.zero;
-            }
-            foreach (var (tile, index) in deckTiles)
-            {
-                bool visible = matches(index);
-                if (tile.activeSelf != visible) tile.SetActive(visible);
-                if (visible) shown++;
-            }
-            clearDeckSearch.interactable = deckSearch.text.Length != 0;
-            deckCount.text = string.IsNullOrWhiteSpace(deckSearch.text)
-                ? shown + (shown == 1 ? " deck" : " decks") : shown + " of " + deckTiles.Count;
-            emptyDecks.gameObject.SetActive(shown == 0);
-            if (shown == 0) emptyDecks.text = deckTiles.Count == 0
-                ? "No decks yet. Import a deck or create a new one."
-                : "No matching decks. Try another name or clear the search.";
-        }
+        string importReplaces;
 
-        void BuildImportPopup()
+        void CloseImport()
         {
-            var box = Popup("Import popup", "Import Deck",
-                "Paste a deck list to review it. Import saves it to your library and can replace a deck with the same name.", 0.26f, 0.14f, 0.74f, 0.86f, out importPopup);
-            DeckPopupFrame.Fit(box, new Vector2(900, 715));
-            importName = Input(box, "Deck name", false);
-            Ui.Size(importName.GetComponent<RectTransform>(), -1, 40, -1, 0);
-            importText = DeckPasteControl.Build(box, "Paste or type a deck list", out importStatus);
-            var row = Ui.Rect(box, "Buttons");
-            Ui.Size(row, -1, 48, -1, 0);
-            Ui.HRow(row, 10, 0, TextAnchor.MiddleRight);
-            var cancelImport = Ui.Button(row, "Cancel", () => importPopup.gameObject.SetActive(false), 18);
-            libraryImportCancel = cancelImport;
-            PopupSurface.Action(cancelImport, false);
-            Ui.Size(cancelImport, 160);
-            var save = Ui.Button(row, "Import", SaveImport, 20);
-            PopupSurface.Action(save, true);
-            Ui.Size(save, 200);
-            importPopup.gameObject.SetActive(false);
+            if (importPopup != null) UnityEngine.Object.Destroy(importPopup.gameObject);
+            importPopup = null;
+            importReplaces = null;
         }
 
         static RectTransform Row(RectTransform column, float top)
@@ -644,21 +443,25 @@ namespace MTGFabric.UI
         void SaveImport()
         {
             // Saved in our own format, so Forge and the editor read the same thing whatever Moxfield export was pasted.
-            var parsed = DeckModel.Parse(importName.text, importText.text);
+            string name = importBox.Name.text.Trim();
+            var parsed = importBox.Read(name, out bool guessed);
             string error = null;
-            if (parsed.Main.Count + parsed.Commanders.Count == 0) error = "No cards found. Paste the list Moxfield exports.";
-            bool guessed = parsed.ApplyCommanderImportFallback();
-            string path = error == null ? DeckLibrary.SaveImport(importName.text, parsed.ToText(), out error,
+            if (parsed.Main.Count + parsed.Commanders.Count == 0) error = "No cards found";
+            else if (name.Length == 0) name = parsed.Name = FreeName(CardData.Front((parsed.Commanders.FirstOrDefault() ?? parsed.Main[0]).Name));
+            else if (HasDeck(name) && importReplaces != name)
+            {
+                importReplaces = name; // the next click means it
+                error = "You already have \"" + name + "\". Import again to replace it.";
+            }
+            string path = error == null ? DeckLibrary.SaveImport(name, parsed.ToText(), out error,
                 CommanderDeckSleeve.Local.UponRetirement) : null;
-            if (path == null) { importStatus.text = "<color=#F87171>" + error + "</color>"; return; }
+            if (path == null) { importBox.Problem(error); return; }
             CommanderDeckBackdrop.Local.Set(path, null); // a replacement import is a new deck, not a rename
-            importStatus.text = "";
             myDeck = path;
-            importText.text = "";
-            importPopup.gameObject.SetActive(false);
+            CloseImport();
             Reload();
-            RedrawTiles();
-            editor.Open(path, check: true, note: guessed ? "Commander: " + parsed.Commanders[0].Name + " (first card). Change it with the crowns." : null);
+            RedrawTiles(path);
+            editor.Open(path, check: true, note: guessed ? CardData.Front(parsed.Commanders[0].Name) + " leads this deck." : null);
         }
 
         void Start()

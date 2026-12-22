@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using MTGFabric.Cards;
 using TMPro;
@@ -8,16 +9,38 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// Pick the art you want to see for a card (P while hovering it): every paper printing from Scryfall, newest
-    /// first; yours glows. Click one to use it everywhere from now on; "Default" goes back to the deck's / Forge's
-    /// printing. Esc or a click outside closes it.
+    /// Choose a card's art (P while hovering it, or "Change art" in the deck editor). On the right one tile per
+    /// picture; on the left the art you have now beside the one you are looking at, and that picture's printings.
+    /// A click only selects; "Use this art" applies it: to every deck or, when opened from a deck, to that deck alone.
     /// </summary>
     public sealed class PrintingPicker : MonoBehaviour
     {
+        const float Left = 64, LeftWidth = 820, WallX = 940, Gap = 26, Label = 66, Edge = 44;
+        const float ReaderWidth = 400, ReaderY = 112, SmallWidth = 104, SmallStep = 122;
+
+        sealed class Tile
+        {
+            public CardPicture picture;
+            public RectTransform box, frame, art;
+            public TextMeshProUGUI artist;
+            public readonly List<RawImage> behind = new List<RawImage>();
+        }
+
         static PrintingPicker open;
         readonly PopupNavigation nav = new PopupNavigation();
-        Button safeClose;
-        RectTransform controls;
+        readonly List<Tile> tiles = new List<Tile>();
+        string card, inUse;
+        Action<string> forDeck;
+        bool everyDeck;
+        List<CardPicture> pictures = new List<CardPicture>();
+        CardInfo chosen;
+        RectTransform root, wall, versions, waiting;
+        ScrollRect wallScroll;
+        Button back, use, thisDeck, allDecks;
+        RawImage newFace;
+        TextMeshProUGUI nowArtist, nowSet, newArtist, newSet;
+        float laidOut, tileWidth, rowHeight;
+        int columns;
 
         public static bool IsOpen => open != null;
 
@@ -31,141 +54,321 @@ namespace MTGFabric.UI
             Destroy(closing.gameObject);
         }
 
-        /// <summary>At most this many printings at first (a basic land has hundreds); "Show all" adds the rest.</summary>
-        const int FirstPage = 40;
-
-        internal static RectTransform Header(RectTransform root, string name, string hint)
-        {
-            var band = Ui.Panel(root, "Choose art", Theme.Panel, false).rectTransform;
-            Ui.Anchor(band, 0, 0.865f, 1, 1);
-            var title = SecondaryPopupChrome.ReadingPane(band, "Printing name", name, 32, Theme.Text,
-                TextAlignmentOptions.TopLeft, out var titleView);
-            title.richText = false;
-            if (Theme.Display != null) title.font = Theme.Display;
-            Ui.Anchor(titleView, 0.04f, 0.36f, 0.55f, 0.92f);
-            DeckPopupFrame.IndicateOverflow(titleView.GetComponent<ScrollRect>());
-            var help = Ui.Text(band, hint, 18, Theme.TextDim, TextAlignmentOptions.MidlineLeft);
-            Ui.Anchor(help.rectTransform, 0.04f, 0.09f, 0.55f, 0.38f);
-            var edge = Ui.Panel(band, "Divider", Theme.GoldDeep, false);
-            Ui.Anchor(edge.rectTransform, 0.04f, 0, 0.96f, 0);
-            edge.rectTransform.offsetMax = new Vector2(0, 2);
-            var bar = Ui.Rect(root, "Bar");
-            Ui.Anchor(bar, 0.56f, 0.905f, 0.96f, 0.965f);
-            Ui.HRow(bar, 10, 0, TextAnchor.MiddleRight, true);
-            return bar;
-        }
-
-        public static void Show(Transform canvas, string cardName, bool all = false)
+        /// <param name="printing">The printing the card shows without a preference of yours ("set#number"), if known.</param>
+        /// <param name="forDeck">Opened from a deck: puts the chosen printing in that deck.</param>
+        public static void Show(Transform canvas, string cardName, string printing = null, Action<string> forDeck = null)
         {
             if (string.IsNullOrEmpty(cardName)) return;
             Close();
-            string name = CardData.Front(cardName);
             var root = Ui.Stretch(Ui.Rect(canvas, "Printing Picker"));
             var c = root.gameObject.AddComponent<Canvas>();
             c.overrideSorting = true;
             c.sortingOrder = 250; // above the table, its decisions and hover preview (tooltips are 200)
             root.gameObject.AddComponent<GraphicRaycaster>();
-            var owner = open = root.gameObject.AddComponent<PrintingPicker>();
-            var scrim = Ui.Panel(root, "Dismiss backdrop", new Color(.01f,.01f,.02f,.86f));
-            Ui.Stretch(scrim.rectTransform);
-            DeckPopupFrame.PointerOnly(Ui.Clickable(scrim.gameObject, Close));
+            open = root.gameObject.AddComponent<PrintingPicker>();
+            open.root = root;
+            open.card = CardData.Front(cardName);
+            open.inUse = PreferredPrintings.Resolve(cardName, printing);
+            open.forDeck = forDeck;
+            open.Build();
             Sfx.Play("open");
+            open.Load();
+        }
 
-            var sheet = PopupSurface.Style(Ui.Panel(root, "Printing surface", Theme.Panel)).rectTransform;
-            owner.controls = sheet;
-            DeckPopupFrame.Fit(sheet,new Vector2(.93f,.95f),true);
-            var bar = Header(sheet, name, "Choose art for this card everywhere. Default restores the original printing.");
-            MenuScreen.Choice(bar, "Default", PreferredPrintings.Get(name) == null, () => { PreferredPrintings.Set(name, null); Close(); });
-            MenuScreen.Choice(bar, "Close", false, Close);
-            owner.safeClose = bar.GetChild(bar.childCount-1).GetComponent<Button>();
+        void Build()
+        {
+            Ui.Stretch(Flat.Textured(Ui.Panel(root, "Choose art", Flat.PanelColor), Flat.PanelColor).rectTransform);
+            bool ownArt = PreferredPrintings.Get(card) != null;
+            var title = Flat.Title(root, card, 46, TextAlignmentOptions.Left, "Card name");
+            title.enableAutoSizing = true;
+            title.fontSizeMin = 26;
+            title.fontSizeMax = 46;
+            Flat.At(title, Left, 32, ownArt ? LeftWidth - 200 : LeftWidth, 60);
+            if (ownArt)
+                Flat.At(Flat.Quiet(root, "Original art", () =>
+                {
+                    Sfx.Play("confirm");
+                    PreferredPrintings.Set(card, null);
+                    Close();
+                }, "Original art"), Left + LeftWidth - 184, 38, 184, 48);
 
-            var grid = Ui.ScrollList(sheet, "Printings", out var scroll);
-            var view = (RectTransform)grid.parent;
-            Ui.Anchor(view, 0.04f, 0.04f, 0.96f, 0.84f);
-            view.GetComponent<Image>().color = Color.clear;
-            UnityEngine.Object.DestroyImmediate(grid.GetComponent<VerticalLayoutGroup>());
-            var g = grid.gameObject.AddComponent<GridLayoutGroup>();
-            g.cellSize = new Vector2(146, 204 + 26); // Scryfall's small image, shown at its own size
-            g.spacing = new Vector2(16, 16);
-            g.childAlignment = TextAnchor.UpperCenter;
-            Ui.CenterGrid(g, view);
-            scroll.scrollSensitivity = Ui.ScrollSpeed;
-            var spinner = Ui.Spinner(sheet, 56);
-            Ui.Anchor(spinner, 0.5f, 0.45f, 0.5f, 0.45f);
-            spinner.sizeDelta = new Vector2(56, 56);
-
-            string mine = PreferredPrintings.Get(name);
-            CardData.Instance.Printings(name, prints =>
+            var now = Reader(Left, "Now", Flat.Dim, out nowArtist, out nowSet);
+            CardImages.Instance.Get(card, inUse, tex =>
             {
-                if (grid == null || open != owner || !grid.gameObject.activeInHierarchy) return;
-                spinner.gameObject.SetActive(false);
-                if (prints.Count == 0)
-                {
-                    // In the middle of the screen (in the grid it sat in the top-left corner).
-                    var none = Ui.Text(sheet, "No other printings found.", 22, Theme.TextDim, TextAlignmentOptions.Center);
-                    Ui.Anchor(none.rectTransform, 0.2f, 0.4f, 0.8f, 0.5f);
-                    return;
-                }
-                // Keep the equipped tile reachable without forcing hundreds of art requests.
-                var shown = all ? prints : prints.Where((p,i) => IncludePrinting(i, FirstPage,
-                    CardImages.Printing(p.set,p.collector_number),mine)).ToList();
-                Button equipped = null;
-                if (shown.Count < prints.Count)
-                    MenuScreen.Choice(bar, "Show all " + prints.Count, false, () => Show(canvas, cardName, true));
-                foreach (var p in shown)
-                {
-                    string printing = CardImages.Printing(p.set, p.collector_number);
-                    bool current = string.Equals(printing, mine, StringComparison.OrdinalIgnoreCase);
-                    var cell = Ui.Rect(grid, printing);
-                    var frame = Ui.Panel(cell, "Frame", new Color(0.055f, 0.063f, 0.059f, 1));
-                    frame.rectTransform.anchorMin = Vector2.zero;
-                    frame.rectTransform.anchorMax = Vector2.one;
-                    frame.rectTransform.offsetMin = new Vector2(0, 26);
-                    frame.rectTransform.offsetMax = Vector2.zero;
-                    Ui.RoundCorners(frame, g.cellSize.x); // the picture gets a printed card's rounded corners
-                    var img = Ui.Rect(frame.transform, "Image").gameObject.AddComponent<RawImage>();
-                    Ui.Stretch(img.rectTransform);
-                    img.raycastTarget = false;
-                    img.enabled = false;
-                    CardImages.Instance.BindPrintingThumbnail(p, img);
-                    if (current) Ui.Glow(frame.rectTransform, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.9f), 10).sprite = Theme.Soft;
-                    var label = Ui.Text(cell, (current ? "Selected  ·  " : "") + p.set.ToUpperInvariant() + " · " + p.collector_number, 16, current ? Theme.Gold : Theme.TextDim, TextAlignmentOptions.Center);
-                    label.rectTransform.anchorMin = Vector2.zero;
-                    label.rectTransform.anchorMax = new Vector2(1, 0);
-                    label.rectTransform.pivot = new Vector2(0.5f, 0);
-                    label.rectTransform.sizeDelta = new Vector2(0, 24);
-                    label.raycastTarget = false;
-                    Juice.HoverGrow(cell.gameObject, 1.05f);
-                    var choose = Ui.Clickable(frame.gameObject, () =>
-                    {
-                        Sfx.Play("confirm");
-                        PreferredPrintings.Set(name, printing);
-                        Close();
-                    });
-                    if (current) equipped = choose;
-                }
-                if (equipped != null)
-                    MenuScreen.Choice(bar, "Find equipped", false, () =>
-                    {
-                        if (open != owner || equipped == null) return;
-                        Canvas.ForceUpdateCanvases();
-                        var es = UnityEngine.EventSystems.EventSystem.current;
-                        if (es != null) es.SetSelectedGameObject(equipped.gameObject);
-                        owner.nav.Reveal(sheet,(RectTransform)equipped.transform);
-                    });
+                if (now == null) return;
+                now.texture = tex;
+                now.enabled = true;
+            }, exact: true);
+            newFace = Reader(Left + LeftWidth - ReaderWidth, "New", Flat.Ivory, out newArtist, out newSet);
+            newFace.transform.parent.GetComponent<RoundPicture>().color = DeckParts.Well;
+
+            var line = Ui.Rect(root, "Separator place");
+            Flat.At(line, Left, 0, LeftWidth, 10);
+            Flat.Rule(line, 776, 560);
+
+            versions = Ui.Rect(root, "Printings of this picture");
+            Flat.At(versions, Left - 6, 804, LeftWidth + 12, 164);
+
+            float backX = Left;
+            if (forDeck != null)
+            {
+                var well = Flat.At(Ui.Panel(root, "Where to use it", DeckParts.Well, false), Left, 988, 280, 64);
+                thisDeck = Flat.At(Flat.Quiet(well, "This deck", () => Scope(false), "This deck"), 6, 6, 134, 52).GetComponent<Button>();
+                allDecks = Flat.At(Flat.Quiet(well, "Every deck", () => Scope(true), "Every deck"), 140, 6, 134, 52).GetComponent<Button>();
+                foreach (var b in new[] { thisDeck, allDecks }) b.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
+                Scope(false);
+                backX += 296;
+            }
+            back = Flat.Quiet(root, "Back", Close, "Close art picker");
+            Flat.At(back, backX, 988, 114, 64);
+            use = Flat.Main(root, "Use this art", Use, "Use this art");
+            Flat.At(use, backX + 130, 988, Left + LeftWidth - backX - 130, 64);
+            Flat.SetUsable(use, false);
+
+            wall = DeckParts.PlainScroll(root, "Pictures", out wallScroll);
+            Ui.Stretch(wallScroll.viewport, WallX - 24, 0, 12, 0);
+        }
+
+        RawImage Reader(float x, string label, Color color, out TextMeshProUGUI artist, out TextMeshProUGUI set)
+        {
+            var face = DeckParts.CardFace(root, label + " card", ReaderWidth);
+            Flat.At(face.transform.parent, x, ReaderY, ReaderWidth, DeckParts.CardHeight(ReaderWidth));
+            var head = Flat.Title(root, label, 28, TextAlignmentOptions.TopLeft, label);
+            head.color = color;
+            Flat.At(head, x, 686, 84, 40);
+            artist = DeckParts.Words(root, "", 24, Flat.Ivory, bold: true, name: label + " artist");
+            Flat.At(artist, x + 88, 684, ReaderWidth - 88, 32);
+            set = DeckParts.Words(root, "", 20, Flat.Dim, name: label + " printing");
+            Flat.At(set, x + 88, 716, ReaderWidth - 88, 28);
+            return face;
+        }
+
+        void Load()
+        {
+            if (waiting != null) Destroy(waiting.gameObject);
+            waiting = Ui.Stretch(Ui.Rect(root, "Waiting"), WallX, 0, 0, 0);
+            var spinner = Ui.Spinner(waiting, 56);
+            Ui.Anchor(spinner, 0.5f, 0.5f, 0.5f, 0.5f);
+            spinner.sizeDelta = new Vector2(56, 56);
+            // A card no deck or preference names a printing for shows Scryfall's own choice: find out which that is.
+            if (inUse == null) CardData.Instance.DefaultPrinting(card, p => { inUse = p; LoadPrintings(); });
+            else LoadPrintings();
+        }
+
+        void LoadPrintings()
+        {
+            if (this == null || open != this) return;
+            CardData.Instance.Printings(card, found =>
+            {
+                if (this == null || open != this) return;
+                Destroy(waiting.gameObject);
+                if (found.Count == 0) { Nothing(); return; }
+                pictures = CardPictures.Group(found, inUse);
+                var mine = pictures[0].Find(inUse);
+                if (mine != null) Describe(mine, nowArtist, nowSet);
+                chosen = mine;
+                if (mine != null) ShowVersions(pictures[0]);
+                LayWall();
             });
         }
 
-        internal static bool IncludePrinting(int index,int page,string printing,string equipped) =>
-            index < page || (!string.IsNullOrEmpty(equipped) && string.Equals(printing,equipped,StringComparison.OrdinalIgnoreCase));
+        void Nothing()
+        {
+            waiting = Ui.Stretch(Ui.Rect(root, "Waiting"), WallX, 0, 0, 0);
+            var none = Flat.Title(waiting, "No other art found", 32, TextAlignmentOptions.Center);
+            Ui.Anchor(none.rectTransform, 0, 0.5f, 1, 0.5f);
+            none.rectTransform.sizeDelta = new Vector2(0, 48);
+            var again = Flat.Quiet(waiting, "Try again", Load, "Try again");
+            var rt = Ui.Anchor((RectTransform)again.transform, 0.5f, 0.5f, 0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(180, 56);
+            rt.anchoredPosition = new Vector2(0, -72);
+        }
+
+        static void Describe(CardInfo p, TextMeshProUGUI artist, TextMeshProUGUI set)
+        {
+            artist.text = p.artist ?? "";
+            int year = CardPictures.Year(p);
+            set.text = (p.set_name ?? p.set.ToUpperInvariant()) + (year > 0 ? ", " + year : "");
+        }
+
+        // ---- the wall of pictures ----
+
+        void LayWall()
+        {
+            float width = wallScroll.viewport.rect.width - 24 - 32;
+            laidOut = wallScroll.viewport.rect.width;
+            float artHeight = 0, tall = wallScroll.viewport.rect.height - Edge;
+            // Few pictures are shown larger: the fewest columns that fit without scrolling.
+            int most = width > 1300 ? 4 : 3;
+            for (columns = 2; ; columns++)
+            {
+                tileWidth = (width - Gap * (columns - 1)) / columns;
+                artHeight = tileWidth / 1.37f;
+                rowHeight = artHeight + Label;
+                if (columns == most || (pictures.Count + columns - 1) / columns * rowHeight <= tall) break;
+            }
+            foreach (var t in tiles) Destroy(t.box.gameObject);
+            tiles.Clear();
+            for (int i = 0; i < pictures.Count; i++)
+            {
+                var picture = pictures[i];
+                var box = Ui.Rect(wall, "Picture by " + picture.Artist);
+                Flat.At(box, 24 + i % columns * (tileWidth + Gap), Edge + i / columns * rowHeight, tileWidth, artHeight);
+                var tile = new Tile { picture = picture, box = box };
+                // More printings of the same picture lie behind it, like a small pile.
+                for (int k = Mathf.Min(2, picture.Printings.Count - 1); k > 0; k--)
+                {
+                    // The upper edge of the same picture, darker the deeper it lies.
+                    var strip = FadeIn.Add(Ui.Rect(box, "Behind"));
+                    strip.color = k == 2 ? new Color(0.26f, 0.26f, 0.26f) : new Color(0.45f, 0.45f, 0.45f);
+                    strip.uvRect = new Rect(0, 0.96f, 1, 0.04f);
+                    tile.behind.Add(strip);
+                    var under = strip.rectTransform;
+                    Ui.Anchor(under, 0, 1, 1, 1);
+                    under.offsetMin = new Vector2(8 * k, 0);
+                    under.offsetMax = new Vector2(-8 * k, 7 * k);
+                    // The dark gap under each sheet keeps them apart, whatever the art's colour.
+                    Flat.AcrossBottom(Ui.Panel(box, "Gap", Theme.Hex("#0B100E"), false), 0, 2, 8 * k - 8, 8 * k - 8).anchoredPosition += new Vector2(0, artHeight + 7 * k - 7);
+                }
+                var face = Ui.Panel(box, "Face", Flat.Field);
+                Ui.Stretch(face.rectTransform);
+                tile.frame = DeckParts.Frame(box, 5, Flat.Ivory);
+                tile.artist = DeckParts.Words(box, picture.Artist ?? "", 21, Flat.Dim, name: "Artist");
+                Flat.At(tile.artist, 0, artHeight + 10, tileWidth - (picture.Printings.Count > 1 ? 138 : 0), 28);
+                if (picture.Printings.Count > 1)
+                    Flat.At(DeckParts.Words(box, picture.Printings.Count + " printings", 21, Flat.Dim, TextAlignmentOptions.TopRight, name: "Printings"),
+                        tileWidth - 130, artHeight + 10, 130, 28);
+                if (picture.Find(inUse) != null)
+                {
+                    var mark = Flat.At(Ui.Panel(box, "In use", DeckParts.Well, false), 0, 0, 78, 38);
+                    Ui.Stretch(DeckParts.Words(mark, "Now", 22, Flat.Ivory, TextAlignmentOptions.Center, true, "Words").rectTransform);
+                }
+                Ui.Clickable(face.gameObject, () => Choose(picture, picture.Find(inUse) ?? picture.Best));
+                Hover.Attach(face.gameObject, () => tile.artist.color = Flat.Ivory, () => PaintTile(tile));
+                PaintTile(tile);
+                tiles.Add(tile);
+            }
+            int rows = (pictures.Count + columns - 1) / columns;
+            wall.sizeDelta = new Vector2(0, Edge + rows * rowHeight + 8);
+        }
+
+        void PaintTile(Tile tile)
+        {
+            bool on = chosen != null && tile.picture.Printings.Contains(chosen);
+            tile.frame.gameObject.SetActive(on && !CardPictures.Same(chosen, inUse)); // the frame is for a new choice
+            tile.artist.color = on || tile.picture.Find(inUse) != null ? Flat.Ivory : Flat.Dim;
+        }
+
+        /// <summary>Only the pictures on (or next to) the screen are loaded and kept: a basic land has hundreds.</summary>
+        void ShowNearby()
+        {
+            if (tiles.Count == 0) return;
+            float top = wall.anchoredPosition.y, height = wallScroll.viewport.rect.height;
+            foreach (var tile in tiles)
+            {
+                float y = -tile.box.anchoredPosition.y;
+                bool near = y + rowHeight > top - rowHeight && y < top + height + rowHeight;
+                if (near == (tile.art != null)) continue;
+                if (!near) { Destroy(tile.art.gameObject); tile.art = null; continue; }
+                var holder = tile.art = Ui.Stretch(Ui.Rect(tile.box.Find("Face"), "Art"));
+                var picture = FadeIn.Add(Ui.Rect(holder, "Picture"));
+                picture.gameObject.AddComponent<CoverArt>().Focus = 0.5f;
+                CardImages.Instance.BindPrintingThumbnail(tile.picture.Best, picture, () =>
+                {
+                    foreach (var strip in tile.behind)
+                    {
+                        if (strip == null || picture == null) continue;
+                        strip.texture = picture.texture;
+                        strip.enabled = true;
+                    }
+                }, PrintingThumbnail.Size.Art);
+            }
+        }
+
+        // ---- choosing ----
+
+        void Choose(CardPicture picture, CardInfo printing)
+        {
+            Sfx.Play("click");
+            chosen = printing;
+            foreach (var tile in tiles) PaintTile(tile);
+            Describe(printing, newArtist, newSet);
+            // A fresh view each time, so an earlier slower download can never land on this card.
+            var holder = newFace.transform.parent;
+            Destroy(newFace.gameObject);
+            newFace = DeckParts.Picture(holder);
+            CardImages.Instance.BindPrintingThumbnail(printing, newFace, null, PrintingThumbnail.Size.Card);
+            ShowVersions(picture);
+            PaintUse();
+        }
+
+        void ShowVersions(CardPicture picture)
+        {
+            Ui.Clear(versions);
+            if (picture.Printings.Count < 2) return;
+            var view = Ui.Panel(versions, "View", new Color(0, 0, 0, 0.001f));
+            Ui.Stretch(view.rectTransform);
+            view.gameObject.AddComponent<RectMask2D>();
+            var row = Ui.Rect(view.transform, "Row");
+            Flat.At(row, 0, 0, picture.Printings.Count * SmallStep, 164);
+            var scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.content = row;
+            scroll.viewport = view.rectTransform;
+            scroll.vertical = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = Ui.ScrollSpeed;
+            for (int i = 0; i < picture.Printings.Count; i++)
+            {
+                var p = picture.Printings[i];
+                var face = DeckParts.CardFace(row, p.set_name ?? p.set, SmallWidth);
+                var box = Flat.At(face.transform.parent, 6 + i * SmallStep, 8, SmallWidth, DeckParts.CardHeight(SmallWidth));
+                CardImages.Instance.BindPrintingThumbnail(p, face);
+                if (p == chosen)
+                {
+                    var on = Flat.At(Ui.Panel(row, "On", Flat.Ivory, false), 6 + i * SmallStep, 157, SmallWidth, 4);
+                    on.SetAsLastSibling();
+                }
+                Ui.Clickable(box.gameObject, () => Choose(picture, p));
+            }
+        }
+
+        void Scope(bool every)
+        {
+            everyDeck = every;
+            Craft.Chosen(thisDeck, !every);
+            Craft.Chosen(allDecks, every);
+            if (use != null) PaintUse();
+        }
+
+        /// <summary>Something to do: another art, or the art in use for every deck instead of this one.</summary>
+        void PaintUse()
+        {
+            string printing = chosen == null ? null : CardImages.Printing(chosen.set, chosen.collector_number);
+            bool already = CardPictures.Same(chosen, inUse) && (forDeck == null || !everyDeck ||
+                string.Equals(PreferredPrintings.Get(card), printing, StringComparison.OrdinalIgnoreCase));
+            Flat.SetUsable(use, chosen != null && !already);
+        }
+
+        void Use()
+        {
+            if (chosen == null) return;
+            string printing = CardImages.Printing(chosen.set.ToUpperInvariant(), chosen.collector_number);
+            Sfx.Play("confirm");
+            forDeck?.Invoke(printing);
+            if (forDeck == null || everyDeck) PreferredPrintings.Set(card, printing);
+            else PreferredPrintings.KeepInDeck(card, printing);
+            Close();
+        }
 
         // Called after the app handles match hotkeys. Opening/closing with Submit cannot pass in the same frame.
         void LateUpdate()
         {
             if (open != this) return;
+            if (pictures.Count > 0 && !Mathf.Approximately(laidOut, wallScroll.viewport.rect.width)) LayWall();
+            ShowNearby();
             if (EscapeMenu.HasKeyboard) { nav.Tick(null); return; }
             if (Input.GetKeyDown(KeyCode.Escape)) { Close(); return; }
-            nav.Tick(controls,safeClose);
+            nav.Tick(root, back);
         }
 
         void OnDestroy()
