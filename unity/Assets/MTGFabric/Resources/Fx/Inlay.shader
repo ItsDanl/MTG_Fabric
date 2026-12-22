@@ -1,6 +1,6 @@
 // A place cut into the board: a rounded stone lip, a contact line round it, and a dark polished floor that lies deeper.
 // Lit from the upper left like everything on the table. uv0 = position from the centre (xy) and half size (zw), in canvas
-// units; _Look = corner radius, lip width. Vertex colour = the floor's colour. See Inlay.cs.
+// units; _Look = corner radius, lip width, 1 = only the lip and its shadow (what lies in it is drawn below). Vertex colour = the floor's colour. See Inlay.cs.
 Shader "MTGFabric/UI/Inlay"
 {
     Properties {
@@ -77,10 +77,15 @@ Shader "MTGFabric/UI/Inlay"
                 float onLip = saturate((d + lip) / px + 0.5);
                 float3 c = lerp(floor_, stone, onLip);
                 c *= 1 - 0.65 * saturate(1 - abs(d + lip) / (0.9 + px * 0.5));                         // the inner groove
-                float inside = saturate(0.5 - d / px);
+                float inside = saturate(0.5 - d / px), outside = 1 - inside;
+                if (_Look.z > 0.5) {                                                                    // a frame: shade on what it holds
+                    float shade = 0.72 * exp(-max(under, 0) / (lip * 1.6));
+                    c *= onLip;
+                    inside *= max(onLip, shade);
+                }
                 // Where it meets the board: a tight dark joint, and a little shadow below.
                 float joint = exp(-max(d, 0) / 1.3) * 0.55, cast = exp(-max(shape(p + light * 2.5, h, r), 0) / 3) * 0.34;
-                float around = saturate(joint + cast) * (1 - inside) * saturate(1 - max(d, 0) / 13);
+                float around = saturate(joint + cast) * outside * saturate(1 - max(d, 0) / 13);
                 float4 result = float4(c * inside, inside + around * (1 - inside)) * i.color.a;
                 #ifdef UNITY_UI_CLIP_RECT
                 result *= UnityGet2DClipping(i.world, _ClipRect);

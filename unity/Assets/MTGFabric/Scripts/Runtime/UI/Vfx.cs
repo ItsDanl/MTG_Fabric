@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
@@ -176,27 +177,36 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class SourceBeacon : MonoBehaviour
     {
+        const float Reach = 26;
         RectTransform target;
+        CardWidget card;
+        Image light;
         Color tint;
-        float next;
 
+        /// <summary>Its card's own edge lights up and breathes, for as long as its ability is the one being read.</summary>
         public static GameObject Begin(RectTransform layer, RectTransform target, Color tint)
         {
-            var go = Ui.Rect(layer, "Source Beacon").gameObject;
-            var b = go.AddComponent<SourceBeacon>();
+            var light = EdgeLight.On(Ui.Panel(layer, "Source Beacon", Color.clear, false), 6, Reach, 3);
+            var b = light.gameObject.AddComponent<SourceBeacon>();
             b.target = target;
-            b.tint = tint;
-            return go;
+            b.light = light;
+            b.tint = Color.Lerp(tint, Color.white, 0.15f);
+            b.Update();
+            return light.gameObject;
         }
 
         void Update()
         {
             if (target == null) { Destroy(gameObject); return; }
-            transform.position = target.position;
-            if (Anim.Now < next) return;
-            next = Anim.Now + 0.9f;
-            float size = Mathf.Max(target.rect.width, target.rect.height, 80) * 2f;
-            FxQuad.Play((RectTransform)transform, FxShape.Rise, transform.position, Vector2.one * size, tint, 0.8f);
+            if (card == null) card = target.GetComponentInParent<CardWidget>() ?? target.GetComponentInChildren<CardWidget>();
+            if (card == null) { light.color = Color.clear; return; }
+            var face = card.Turn != null ? card.Turn : (RectTransform)card.transform;
+            transform.SetPositionAndRotation(face.position, face.rotation);
+            float high = card.CardHeight * face.lossyScale.y / Mathf.Max(0.0001f, transform.parent.lossyScale.y);
+            light.rectTransform.sizeDelta = new Vector2(high * CardWidget.BaseWidth / CardWidget.BaseHeight, high) + Vector2.one * (2 * Reach);
+            var c = tint;
+            c.a = Anim.Reduced ? 0.9f : 0.78f + 0.22f * Mathf.Sin(Anim.Now * 5);
+            light.color = c;
         }
     }
     /// <summary>

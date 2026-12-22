@@ -14,12 +14,16 @@ namespace MTGFabric.UI
         public static readonly Color Floor = new Color(.070f, .088f, .080f), Danger = new Color(.40f, .055f, .07f);
         const float Margin = 14;
 
-
         /// <param name="lip">Width of the stone rim; it lies inside the image's rectangle.</param>
-        public static Image On(Image image, Color floor, float radius, float lip)
+        public static Image On(Image image, Color floor, float radius, float lip) => On(image, floor, radius, lip, 0);
+
+        /// <summary>Only the stone rim and its shadow, round something that lies lower than the table (a mat).</summary>
+        public static Image Rim(Image image, float radius, float lip) => On(image, Color.white, radius, lip, 1);
+
+        static Image On(Image image, Color floor, float radius, float lip, float open)
         {
             image.color = floor;
-            var material = EdgeLight.Look("Inlay", new Vector4(radius, lip, 0, 0));
+            var material = EdgeLight.Look("Inlay", new Vector4(radius, lip, open, 0));
             if (material == null) return image;
             image.sprite = null;
             image.type = Image.Type.Simple;

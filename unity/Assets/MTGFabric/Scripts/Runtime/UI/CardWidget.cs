@@ -1161,7 +1161,7 @@ namespace MTGFabric.UI
             return rt;
         }
 
-        const float TappedShade = 0.26f; // darker, but the picture and name still read
+        const float TappedShade = 0.14f; // darker, but the picture and name still read
         const float MarkShare = 0.32f;
         /// <summary>How far a mark stands out from its card, as a share of the card's height.</summary>
         public const float MarkReach = MarkShare * (1 - MarkRoot);

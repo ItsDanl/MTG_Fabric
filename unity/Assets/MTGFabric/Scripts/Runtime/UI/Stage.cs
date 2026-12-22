@@ -141,7 +141,7 @@ namespace MTGFabric.UI
         /// <param name="open">Cards to choose from: no panel, they lie on the darkened table and get the light.</param>
         public static RectTransform Column(RectTransform root, CardState about, bool compact = false, bool open = false)
         {
-            if (root.TryGetComponent<Image>(out var dim)) dim.color = open ? new Color(0.012f, 0.02f, 0.017f, 0.84f) : new Color(0, 0, 0, DimAlpha);
+            if (root.TryGetComponent<Image>(out var dim)) dim.color = open ? new Color(0.012f, 0.02f, 0.017f, 0.9f) : new Color(0, 0, 0, DimAlpha);
             bool side = about != null && !about.faceDown;
             if (!compact) PeekButton(root);
             if (about != null && !about.faceDown)
@@ -164,7 +164,8 @@ namespace MTGFabric.UI
             }
             else
             {
-                Ui.Anchor(col, side ? 0.22f : 0.08f, 0.05f, side ? 0.96f : 0.92f, 0.92f);
+                Ui.Anchor(col, side ? 0.22f : 0.08f, 0.05f, side ? (open ? 0.78f : 0.96f) : 0.92f, 0.92f); // open: centred on the table
+
                 col.gameObject.AddComponent<ColumnFit>();
             }
             if (!open)

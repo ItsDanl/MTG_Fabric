@@ -322,6 +322,7 @@ namespace MTGFabric.UI
             bool cue, eclipse;
             LayoutElement layout;
             LayoutPin pin;
+            Image rim;
 
             internal Seat(Image paint, Image light, int number)
             {
@@ -344,6 +345,7 @@ namespace MTGFabric.UI
             {
                 if (eclipse == on) return;
                 eclipse = on;
+                Sink(on);
                 if (on)
                 {
                     if (paint.sprite != original && paint.sprite != applied) return; // someone else's paint: leave it
@@ -357,6 +359,20 @@ namespace MTGFabric.UI
                 Surface.Remove(paint);
                 paint.sprite = applied ?? original;
                 light.enabled = applied == null && originalLighting;
+            }
+
+            /// <summary>The mat lies in the table, not on it: a stone lip round it, its shadow falling on the cloth.</summary>
+            void Sink(bool on)
+            {
+                if (rim == null && on)
+                {
+                    const float lip = 6;
+                    rim = Inlay.Rim(Ui.Panel(paint.transform, "Mat rim", Color.white, false), 5, lip);
+                    rim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                    Ui.Stretch(rim.rectTransform, -lip, -lip, -lip, -lip);
+                    rim.transform.SetAsFirstSibling();
+                }
+                if (rim != null) rim.gameObject.SetActive(on);
             }
 
             internal bool ShowsEclipseMat => paint != null && paint.sprite == EclipseMat;

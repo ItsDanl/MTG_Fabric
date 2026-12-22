@@ -1618,17 +1618,28 @@ namespace MTGFabric.UI
             if (quietPhasePaint != quiet)
             {
                 quietPhasePaint = quiet;
-                phaseFace.color = eclipse ? EclipseInk : quiet ? Theme.Panel : PhaseBase;
+                phaseFace.color = eclipse ? Inlay.Floor : quiet ? Theme.Panel : PhaseBase;
                 phaseRim.effectColor = quiet ? Theme.Steel : new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
                 phaseShadow.color = new Color(0, 0, 0, quiet ? 0.16f : 0.55f);
+                if (eclipse)
+                {
+                    // Two plates of the same stone as the names and piles.
+                    phaseRim.enabled = phaseShadow.enabled = false;
+                    Inlay.On(phaseFace, Inlay.Floor, 8, 4);
+                    Inlay.On(turnBadge, Inlay.Floor, 8, 4);
+                    phaseStrip.sizeDelta = new Vector2(phaseStrip.sizeDelta.x, 56);
+                    turnBadge.rectTransform.sizeDelta = new Vector2(TurnWidth - 6, 56);
+                    Ui.Stretch((RectTransform)pipRow.transform, 12, 0, 12, -5); // the names clear the lip
+                    Ui.Stretch(turnText.rectTransform, 14, 4, 14, 4);
+                }
                 turnText.characterSpacing = quiet ? 0 : 1;
                 foreach (var (_, _, label) in pips) label.characterSpacing = quiet ? 0 : 2;
                 foreach (var kv in stopMarkers)
                     kv.Value.rectTransform.anchoredPosition = StopMarkerOffset(true, !kv.Key.myTurn);
             }
             PaintMyMatRim(mine && eclipse && session.GameOver == null);
-            turnBadge.color = !mine && eclipse ? EclipseInk : quiet ? Theme.Panel : mine ? Tokens.Main(UiState.ActiveTurn) : Theme.PanelLight;
-            turnText.color = quiet ? (mine ? Theme.Text : Theme.TextDim) : mine ? Theme.OnGold : Theme.Gold;
+            turnBadge.color = eclipse ? (mine ? Theme.Hex("#8A6527") : Inlay.Floor) : quiet ? Theme.Panel : mine ? Tokens.Main(UiState.ActiveTurn) : Theme.PanelLight;
+            turnText.color = quiet || eclipse ? (mine ? Theme.Text : Theme.TextDim) : mine ? Theme.OnGold : Theme.Gold;
             // "YOUR TURN" arrives with a small punch, once per turn, so the start of your turn is noticed.
             if (mine && lastTurnCue != s.turn && turnText.gameObject.activeInHierarchy) Juice.Punch(turnBadge.rectTransform, 0.2f);
             lastTurnCue = mine ? s.turn : -1;
@@ -2642,7 +2653,7 @@ namespace MTGFabric.UI
                 Ui.Stretch(rim.rectTransform, -22, -22, -22, -22);
                 rim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             }
-            rim.transform.SetAsFirstSibling();
+            rim.transform.SetSiblingIndex(mat.Find("Mat rim") != null ? 1 : 0); // on the stone lip, under the cards
             rim.color = colour;
             rim.enabled = colour.a > 0;
         }
@@ -4815,7 +4826,7 @@ namespace MTGFabric.UI
                     lit.effectDistance = new Vector2(2, -2);
                 }
                 zoneAnchors[(id, zone)] = (RectTransform)b.transform;
-                if (count == 0) b.GetComponentInChildren<TextMeshProUGUI>().alpha = 0.4f; // empty: quiet, but still the anchor for cards going there
+                if (count == 0) Ui.GetOrAdd<CanvasGroup>(b.gameObject).alpha = 0; // empty: nothing to say, but still the anchor for cards going there
             }
             // An opponent's hand cards I may see (Telepathy, "play with your hand revealed", a card looked at): a chip.
             if (session.IsOpponent(p) && p.hand.Count > 0)
@@ -6479,42 +6490,28 @@ namespace MTGFabric.UI
         void ShowBanner(string text, Color color, Color side)
         {
             if (banner != null) Object.Destroy(banner.gameObject);
-            // A dark ribbon across the table with gold hairlines, the words in carved capitals. It sweeps open from
-            // the middle, the words settle in, holds just long enough to read, then closes: about one second, and
-            // the table only dims lightly behind it (you keep seeing your cards).
+            // A plate of the table's own stone on the seam, its floor in the side's colour, the words in carved capitals.
+            // It opens from the middle, the words settle in, holds just long enough to read, then closes: about one
+            // second, and the table only dims lightly behind it (you keep seeing your cards).
             var scrim = Ui.Panel(root, "Turn Banner", new Color(0, 0, 0, 0.22f), false); // the table dims a little
             Ui.Stretch(scrim.rectTransform);
             float seam = SeamY; // over the phase strip
-            var band = Ui.Panel(scrim.transform, "Ribbon", new Color(0.025f, 0.03f, 0.028f, 0.97f), false);
+            var band = Inlay.On(Ui.Panel(scrim.transform, "Ribbon", Color.white, false), Color.Lerp(Inlay.Floor, side, 0.42f), 10, 6);
             var ribbon = band.rectTransform;
             // On the seam between the two battlefields (over the phase strip), not over anyone's creatures.
-            ribbon.anchorMin = new Vector2(0, seam);
-            ribbon.anchorMax = new Vector2(1, seam);
-            ribbon.sizeDelta = new Vector2(0, 104);
-            var lines = new List<RectTransform>();
-            foreach (float edge in new[] { 0f, 1f })
-            {
-                var line = Ui.Panel(ribbon, "Hairline", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.8f), false);
-                line.rectTransform.anchorMin = new Vector2(0, edge);
-                line.rectTransform.anchorMax = new Vector2(1, edge);
-                line.rectTransform.sizeDelta = new Vector2(0, 2);
-                lines.Add(line.rectTransform);
-            }
-            // The side's colour fills the band, and a streak of light sweeps across it.
-            var tint = Ui.Panel(ribbon, "Side Glow", new Color(side.r, side.g, side.b, 0.3f), false);
-            tint.rectTransform.anchorMin = Vector2.zero;
-            tint.rectTransform.anchorMax = Vector2.one;
-            tint.rectTransform.sizeDelta = Vector2.zero;
+            ribbon.anchorMin = ribbon.anchorMax = new Vector2(0.5f, seam);
             var sweep = Ui.Panel(ribbon, "Sweep", new Color(1f, 0.95f, 0.85f, 0f), false);
             sweep.sprite = Theme.Dot;
             sweep.raycastTarget = false;
             sweep.rectTransform.anchorMin = sweep.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-            sweep.rectTransform.sizeDelta = new Vector2(120, 190);
+            sweep.rectTransform.sizeDelta = new Vector2(120, 84); // stays on the plate
             var t = Ui.Text(ribbon, text.ToUpperInvariant(), 60, color, TextAlignmentOptions.Center);
             if (Theme.Display != null) t.font = Theme.Display;
             t.fontStyle = FontStyles.Bold;
             t.characterSpacing = TurnBannerMotion.RestTracking;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
             Ui.Stretch(t.rectTransform);
+            ribbon.sizeDelta = new Vector2(Mathf.Max(TurnWidth + PhaseGroups.Length * PipWidth + 24, t.GetPreferredValues(t.text).x + 220), 100);
             var group = scrim.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             // Above flying cards (25) and lifted hand cards (30): nothing passes through the banner.
@@ -6528,7 +6525,6 @@ namespace MTGFabric.UI
             if (firstBannerAt < 0) firstBannerAt = Anim.Now;
             var motion = scrim.gameObject.AddComponent<TurnBannerMotion>();
             motion.Sweep = sweep;
-            motion.Glow = tint;
             motion.Init(scrim, ribbon, t, group, bannerDelay, CommanderSeats);
             banner = scrim.rectTransform;
         }

@@ -262,7 +262,7 @@ namespace MTGFabric.UI
             {
                 // The same living line an attack has, in this colour: its light runs to what is chosen.
                 ribbons.TryGetValue(key, out var old);
-                var stream = Ribbon(old.line, layer, a, b, color, 62, 62, 0, false);
+                var stream = Ribbon(old.line, layer, a, b, color, 96, 96, 0, false);
                 stream.Plain = true;
                 Vector2 bow = (a + b) / 2 + Perp(b - a) * bend;
                 stream.Curve(Vector2.Lerp(a, bow, 2 / 3f), Vector2.Lerp(b, bow, 2 / 3f));
