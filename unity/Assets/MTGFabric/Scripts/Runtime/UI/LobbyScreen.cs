@@ -21,6 +21,7 @@ namespace MTGFabric.UI
     {
         const float Margin = 64, Gap = 24, BannerTop = 176, BannerFoot = 220;
         const int MaxChat = 200;
+        const string NoDeckArt = "Command Tower"; // a player without a picture who has not picked a deck yet
         const string BossArt = "Emrakul, the Aeons Torn"; // the Overlord's deck has no commander to show
 
         readonly RectTransform root, left, side, inviteBox, chatBox, seats, chat;
@@ -28,13 +29,14 @@ namespace MTGFabric.UI
         readonly RawImage deckCard;
         readonly TMP_InputField say;
         readonly ScrollRect chatScroll;
-        readonly Button readyButton, notReadyButton, startButton, copyButton, changeDeck;
+        readonly Button readyButton, notReadyButton, startButton, copyButton, changeDeck, personalize;
         readonly string repoRoot;
         readonly Func<string> invite;   // the host's invite code ("" while it's being made); null for players who joined
         readonly Action leave;
         GameSession session;
         LobbyMessage shown;
         LobbyDeckCheckMessage shownCheck;
+        PersonalizeScreen profile;      // Personalize, while it's open
         RectTransform chooser;          // the deck list, while it's open
         List<string> decks;             // your playable decks, read when the lobby opens and when the list opens
         string myDeck, shownDeck;
@@ -75,9 +77,11 @@ namespace MTGFabric.UI
             Flat.AcrossBottom(deckLine, 106, 30, Margin + 126, 40);
             changeDeck = Flat.Quiet(left, "Change deck", () => OpenDecks(0), "Change deck");
             Foot(changeDeck, Margin + 126, 40, 190, 54);
+            personalize = Flat.Quiet(left, "Personalize", OpenProfile, "Personalize");
+            Foot(personalize, Margin + 332, 40, 190, 54);
             status = Flat.Line(left, "", 24, Flat.Ivory, TextAlignmentOptions.MidlineLeft, "Status");
             status.textWrappingMode = TextWrappingModes.Normal;
-            Flat.AcrossBottom(status, 32, 70, Margin + 346, 250);
+            Flat.AcrossBottom(status, 32, 70, Margin + 552, 250);
             var back = Flat.Quiet(left, "Leave", () => leave?.Invoke(), "Leave lobby");
             var brt = (RectTransform)back.transform;
             brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(1, 0);
@@ -142,7 +146,7 @@ namespace MTGFabric.UI
             if (!want)
             {
                 if (Visible) root.gameObject.SetActive(false);
-                CloseDecks();
+                CloseOverlay();
                 session = null;
                 shown = null;
                 return;
@@ -326,6 +330,7 @@ namespace MTGFabric.UI
         void ShowMyDeck()
         {
             changeDeck.interactable = decks.Count > 0;
+            personalize.gameObject.SetActive(session.LobbyV2); // an older engine wouldn't pass it on
             if (shownDeck == myDeck) return;
             shownDeck = myDeck;
             deckCard.enabled = false;
@@ -368,17 +373,6 @@ namespace MTGFabric.UI
             });
         }
 
-        static void Art(RawImage view, string card, string set = null)
-        {
-            if (string.IsNullOrEmpty(card)) return;
-            CardImages.Instance.Get(card, set, tex =>
-            {
-                if (view == null || tex == null) return;
-                view.texture = tex;
-                view.enabled = true;
-            }, art: true);
-        }
-
         /// <summary>One seat's banner: art on top, who it is, their deck, and a foot that says how far they are.</summary>
         void Seat(LobbySeat s, float width, bool host)
         {
@@ -387,24 +381,9 @@ namespace MTGFabric.UI
             var banner = Flat.Panel(seats, "Seat " + s.seat, person || state == "ai" ? Flat.PanelColor : Flat.Side, raycast: true);
             if (!person && state != "ai") { EmptySeat(banner, s, state, host); return; }
 
-            var profile = person ? s.profile : null;
-            string picture = profile?.picture?.card, backdrop = profile?.banner?.card ?? picture;
-            bool portrait = !string.IsNullOrEmpty(picture);
-            float artHeight = portrait ? 270 : 390;
-            var artBox = Ui.Panel(banner, "Art box", Flat.Field, false);
-            Flat.Across(artBox, 0, artHeight);
-            var art = CoverArt.Create(artBox.transform, "Art");
-            Art(art, backdrop ?? (string.IsNullOrEmpty(s.commander) && s.boss ? BossArt : s.commander), profile?.banner != null ? profile.banner.set : profile?.picture?.set);
-            if (portrait) Portrait(banner, profile, Mathf.Min(214, width / 1.5f), artHeight);
-
-            var name = Flat.Title(banner, CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat), 42, TextAlignmentOptions.Center, "Player name");
-            name.enableAutoSizing = true;
-            name.fontSizeMin = 24;
-            name.fontSizeMax = 42;
-            Flat.Across(name, 410, 54, 16, 16);
-            string line = ProfileLook.Title(profile?.title);
-            if (line.Length == 0) line = s.boss ? "The boss" : me ? "You" : s.seat == shown.host ? "Host" : "";
-            Flat.Across(Flat.Line(banner, line, 22, Flat.Dim, TextAlignmentOptions.Center, "Title"), 464, 32, 16, 16);
+            PlayerBanner.Head(banner, person ? s.profile : null, CommanderLobbyStyle.DisplayLabel(s.name, "Player " + s.seat),
+                s.boss ? "The boss" : me ? "You" : s.seat == shown.host ? "Host" : "",
+                !string.IsNullOrEmpty(s.commander) ? s.commander : s.boss ? BossArt : NoDeckArt, width);
 
             if (s.boss) { } // its deck is a file of ours, not something to read
             else if (string.IsNullOrEmpty(s.deckName))
@@ -434,24 +413,6 @@ namespace MTGFabric.UI
             if (ready) Flat.Tick(label, Flat.Jade);
 
             if (host && session.LobbyV2 && !me && !s.boss) HostButtons(banner, s, person);
-        }
-
-        static void Portrait(RectTransform banner, PlayerProfile profile, float size, float middle)
-        {
-            var disc = Ui.Panel(banner, "Picture", Flat.Field, false);
-            disc.sprite = Theme.Circle;
-            var rt = disc.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = new Vector2(0, -middle);
-            rt.sizeDelta = new Vector2(size, size);
-            disc.gameObject.AddComponent<Mask>();
-            Art(CoverArt.Create(rt, "Face"), profile.picture.card, profile.picture.set);
-            var border = Ui.Panel(banner, "Border", Color.white, false);
-            border.sprite = ProfileLook.Border(profile.border);
-            border.rectTransform.anchorMin = border.rectTransform.anchorMax = new Vector2(0.5f, 1);
-            border.rectTransform.anchoredPosition = new Vector2(0, -middle);
-            border.rectTransform.sizeDelta = Vector2.one * size * ProfileLook.BorderScale;
         }
 
         /// <summary>What the host can do with a taken seat. A person's button shows on hover and asks twice.</summary>
@@ -497,6 +458,27 @@ namespace MTGFabric.UI
         }
 
         // ---- Picking a deck --------------------------------------------------------------------------------------
+
+        /// <summary>Closes the deck list or Personalize (Esc). False if neither was open.</summary>
+        public bool CloseOverlay()
+        {
+            if (profile != null) { profile.Close(); return true; }
+            if (chooser == null) return false;
+            CloseDecks();
+            return true;
+        }
+
+        void OpenProfile()
+        {
+            if (session == null || profile != null) return;
+            string Commander(string file)
+            {
+                try { return file == null ? null : DeckModel.Load(file).Commanders.FirstOrDefault()?.Name; }
+                catch (Exception) { return null; } // a deck that can't be read has no picture to offer
+            }
+            profile = new PersonalizeScreen(root, Commander(myDeck), decks.Select(Commander),
+                () => session?.SendLobbyProfile(MyProfile.Load(), MyProfile.Name), () => profile = null);
+        }
 
         void CloseDecks()
         {

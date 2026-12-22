@@ -103,9 +103,13 @@ namespace MTGFabric.Protocol
             return o.ToString(Newtonsoft.Json.Formatting.None);
         }
 
-        /// <summary>Lobby: how I look to the others.</summary>
-        public static string LobbyProfile(PlayerProfile profile) =>
-            new JObject { ["type"] = "lobbyProfile", ["profile"] = profile.ToWire() }.ToString(Newtonsoft.Json.Formatting.None);
+        /// <summary>Lobby: how I look to the others, and my name (null or empty keeps the one I joined with).</summary>
+        public static string LobbyProfile(PlayerProfile profile, string name = null)
+        {
+            var o = new JObject { ["type"] = "lobbyProfile", ["profile"] = profile.ToWire() };
+            if (!string.IsNullOrEmpty(name)) o["name"] = name;
+            return o.ToString(Newtonsoft.Json.Formatting.None);
+        }
 
         public static string LobbyChat(string text) =>
             new JObject { ["type"] = "lobbyChat", ["text"] = text }.ToString(Newtonsoft.Json.Formatting.None);

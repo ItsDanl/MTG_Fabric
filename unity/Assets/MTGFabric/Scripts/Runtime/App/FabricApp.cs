@@ -264,7 +264,7 @@ namespace MTGFabric.App
                 port = ForgeServerSettings.HostPort;
                 settings.Bind = "0.0.0.0";
                 settings.JoinCode = NewJoinCode();
-                joinMessage = new JObject { ["type"] = "join", ["name"] = HostName(), ["code"] = settings.JoinCode };
+                joinMessage = MyProfile.Dress(new JObject { ["type"] = "join", ["name"] = MyProfile.Name.Length > 0 ? MyProfile.Name : "Host", ["code"] = settings.JoinCode });
                 // Ask the router to open the port (UPnP) in the background; the invite code follows when it answers.
                 hostFriends = setup.Friends;
                 hosting = true;
@@ -568,13 +568,6 @@ namespace MTGFabric.App
             connection.ConnectAsync(host, port, greeting != null ? (host == "127.0.0.1" ? 8 : 20) : host == "127.0.0.1" ? 15 : 30, greeting);
         }
 
-        /// <summary>The name you gave yourself in the menu; friends see it in the lobby and at the table.</summary>
-        static string HostName()
-        {
-            string name = PlayerPrefs.GetString("PlayerName", "").Trim();
-            return name.Length > 0 ? name : "Host";
-        }
-
         /// <summary>Joins a friend's hosted game: no local server; my deck travels with the join message.</summary>
         public void JoinGame(string host, int port, string code, string deckFile, string playerName) =>
             JoinGame(host, port, code, deckFile, playerName, null);
@@ -586,7 +579,7 @@ namespace MTGFabric.App
             CleanUp();
             ForgetLeftGame(); // one game at a time: a new game ends the one you left
             menu.Hide();
-            joinMessage = new JObject { ["type"] = "join", ["name"] = playerName, ["code"] = code };
+            joinMessage = MyProfile.Dress(new JObject { ["type"] = "join", ["name"] = playerName, ["code"] = code });
             if (deckFile != null) joinMessage["deckText"] = File.ReadAllText(deckFile);
             if (deckFile != null) PrefetchDecks(new[] { deckFile });
             if (claim != null) joinMessage["claim"] = claim;
@@ -688,6 +681,7 @@ namespace MTGFabric.App
             if (typing || wasTyping || PrintingPicker.IsOpen || PackOpening.IsOpen) return;
             if (campaignScreen != null && campaignScreen.DeckOpen) return;
             if (menu != null && menu.OverlayOpen) return; // the deck chooser closes itself
+            if (lobbyScreen != null && lobbyScreen.CloseOverlay()) return;
             OpenAppMenu();
         }
 

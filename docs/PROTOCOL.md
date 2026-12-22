@@ -357,7 +357,7 @@ an older client ignores what it doesn't know and still picks a deck, says ready 
 
 - Each `lobby` seat also has `"state"` (`player|ai|open|closed`), `"deckState"` (`none|checking|ok|problem`, for taken
   seats), `"boss":true` for the Overlord and an optional `"profile"`; `lobby` has `"host"`, the host's seat number.
-- `join` may carry `"profile"`, and `{"type":"lobbyProfile","profile":{..}}` replaces it:
+- `join` may carry `"profile"`, and `{"type":"lobbyProfile","profile":{..},"name":"Ana"}` replaces it (`name` optional):
   `{"picture":{"card":"Omnath, Locus of Mana","set":"WWK","number":"109"},"banner":{"card":".."},"border":"laurel","title":"keeper"}`.
   All fields are optional. Names and ids only, never image data or paths; the engine copies known fields and drops
   malformed ones. Screens show their default for an id they don't know. Player names are cut to 24 letters.

@@ -38,7 +38,14 @@ namespace MTGFabric.UI
         /// <summary>The border's drawing (ivory for none or an unknown one).</summary>
         public static Sprite Border(string id)
         {
-            if (id != "jade" && id != "laurel" && id != "eclipse") id = "ivory";
+            return Drawn(id == "jade" || id == "laurel" || id == "eclipse" ? id : "ivory");
+        }
+
+        /// <summary>A thin white ring to tint, the size of a border.</summary>
+        public static Sprite Edge => Drawn("edge");
+
+        static Sprite Drawn(string id)
+        {
             if (drawn.TryGetValue(id, out var sprite) && sprite != null) return sprite;
             var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, true)
                 { name = "Border " + id, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
@@ -58,7 +65,7 @@ namespace MTGFabric.UI
                 for (int x = 0; x < Size; x++)
                 {
                     float px = x + 0.5f - c, py = y + 0.5f - c, d = Mathf.Sqrt(px * px + py * py);
-                    if (d < r - 2) { pixels[y * Size + x] = new Color32(0, 0, 0, 0); continue; } // the picture's place
+                    if (d < r - w * 0.4f) { pixels[y * Size + x] = new Color32(0, 0, 0, 0); continue; } // the picture's place
                     // Rays and leaves repeat (and mirror) around the ring: fold the point into one of them.
                     float angle = Mathf.Atan2(px, -py); // 0 = straight down, positive to the right
                     Color colour; float dist;
@@ -93,6 +100,11 @@ namespace MTGFabric.UI
                         }
                         dist = Mathf.Min(ring, leaf);
                         colour = jade;
+                    }
+                    else if (id == "edge")
+                    {
+                        dist = Mathf.Abs(d - r) - w * 0.25f;
+                        colour = Color.white;
                     }
                     else
                     {

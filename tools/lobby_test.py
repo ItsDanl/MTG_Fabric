@@ -101,6 +101,11 @@ try:
     ana.send(type="lobbyProfile", profile=dict(border="<b>", title="x" * 99, banner=dict(card="Forest", set="../..")))
     check("odd profile values are dropped", wait(lambda: host.seat(2).get("profile") == dict(banner=dict(card="Forest"))), host.seat(2))
 
+    ana.send(type="lobbyProfile", name=" An\u202ena ", profile={})
+    check("a player can change their name", wait(lambda: host.seat(2)["name"] == "An na"), host.seat(2))
+    ana.send(type="lobbyProfile", name="Ana")
+    check("leaving out the looks clears them", wait(lambda: host.seat(2)["name"] == "Ana" and "profile" not in host.seat(2)), host.seat(2))
+
     wrong = Player("Eve", code="ZZZZZZ")
     check("a wrong code is turned away", wait(lambda: any("Wrong join code" in m["message"] for m in wrong.all("error"))))
 

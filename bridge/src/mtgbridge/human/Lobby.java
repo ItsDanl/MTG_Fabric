@@ -185,6 +185,8 @@ final class Lobby {
             case "lobbyDeck" -> { pickDeck(p, msg); broadcast(); }
             case "lobbyProfile" -> {
                 p.profile = PlayerProfile.from(msg);
+                String name = PlayerProfile.text(PlayerProfile.string(msg, "name"), PlayerProfile.MAX_NAME);
+                if (!name.isEmpty()) p.name = name;
                 broadcast();
             }
             case "ready" -> {

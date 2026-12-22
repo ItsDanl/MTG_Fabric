@@ -11,11 +11,12 @@ AI allies tested; friend join over the network not yet tested).**
   gives a seat to the computer, closes or reopens it, removes a player); screen `UI/LobbyScreen.cs`, words in
   `CommanderLobbyStyle.cs`, look in `Flat.cs` (to be replaced by the shared `Surface.cs`), borders and titles in `ProfileLook.cs`.
   Protocol: `lobbyV2` in `docs/PROTOCOL.md`. The next release must ship the new bridge jar.
-- Checked in the cloud: `python tools/lobby_test.py` (real engine, 28 checks), the 32 lobby EditMode tests outside Unity, and
+- Checked in the cloud: `python tools/lobby_test.py` (real engine, 30 checks), the lobby and profile EditMode tests outside Unity, and
   the real game under Wine at 1920x1080 and 3440x1440 (Commander and Overlord, host and friend). **Not run yet:** Unity's
   own EditMode/PlayMode suites, and a game between two houses.
-- Next: the Personalize screen, where you pick the picture, banner, border and title the lobby already shows. Then playmats
-  and sleeves, your own pictures, and staying together after a game.
+- Done: Personalize (`UI/PersonalizeScreen.cs`, saved by `Game/MyProfile.cs` on this PC, drawn by `UI/PlayerBanner.cs`): name, and
+  any card's art as picture and banner, a border, a title. Opened from the lobby; the main menu still needs an entry.
+- Next: a better way to invite friends. Then playmats and sleeves, your own pictures, and staying together after a game.
 
 ## Environment (verified on the dev PC)
 | Tool | Version | Notes |

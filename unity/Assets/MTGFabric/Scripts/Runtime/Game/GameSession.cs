@@ -570,7 +570,7 @@ namespace MTGFabric.Game
         /// <summary>What Forge last said about the deck you picked for this seat (yours, or the computer's); null if nothing.</summary>
         public LobbyDeckCheckMessage LobbyDeckCheck(int seat) => lobbyDeckChecks.TryGetValue(seat, out var c) ? c : null;
         public bool LobbyV2 => Hello?.lobbyV2 == true;
-        public bool SendLobbyProfile(PlayerProfile profile) => LobbyV2 && Send(ProtocolParser.LobbyProfile(profile));
+        public bool SendLobbyProfile(PlayerProfile profile, string name) => LobbyV2 && Send(ProtocolParser.LobbyProfile(profile, name));
         public bool SendLobbyChat(string text) => LobbyV2 && Send(ProtocolParser.LobbyChat(text));
         public bool SendLobbySeat(int seat, string to) => LobbyV2 && Send(ProtocolParser.LobbySeatTo(seat, to));
         public bool SendLobbyComputer(int seat, string deckText, string deckName, string commander, int bracket) =>
