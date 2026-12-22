@@ -344,51 +344,6 @@ namespace MTGFabric.UI
         }
     }
 
-    /// <summary>Waiting: a soft gold ring with the five mana symbols slowly circling it (the loading screen).</summary>
-    public sealed class LoadingOrbit : MonoBehaviour
-    {
-        RectTransform[] symbols;
-        float radius;
-
-        public static RectTransform Create(Transform parent, float size)
-        {
-            var root = Ui.Rect(parent, "Loading Orbit");
-            root.sizeDelta = new Vector2(size, size);
-            var ring = Ui.Panel(root, "Ring", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.55f), false);
-            ring.sprite = Theme.Ring;
-            Ui.Stretch(ring.rectTransform);
-            var inner = Ui.Panel(root, "Inner Ring", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.25f), false);
-            inner.sprite = Theme.Ring;
-            Ui.Stretch(inner.rectTransform, size * 0.22f, size * 0.22f, size * 0.22f, size * 0.22f);
-            var o = root.gameObject.AddComponent<LoadingOrbit>();
-            o.radius = size * 0.41f;
-            var colours = new[] { "W", "U", "B", "R", "G" };
-            o.symbols = new RectTransform[colours.Length];
-            for (int i = 0; i < colours.Length; i++)
-            {
-                var t = Ui.Text(root, Icons.ManaCost("{" + colours[i] + "}"), size * 0.17f, Color.white, TextAlignmentOptions.Center, "Mana " + colours[i]);
-                t.rectTransform.sizeDelta = new Vector2(size * 0.24f, size * 0.24f);
-                t.textWrappingMode = TextWrappingModes.NoWrap;
-                t.overflowMode = TextOverflowModes.Overflow;
-                o.symbols[i] = t.rectTransform;
-            }
-            return root;
-        }
-
-        void Update()
-        {
-            float a0 = Anim.Now * 0.9f;
-            for (int i = 0; i < symbols.Length; i++)
-            {
-                float a = a0 + i * Mathf.PI * 2 / symbols.Length;
-                symbols[i].anchoredPosition = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius;
-                // Each symbol swells as it passes the top, so the eye follows the circle.
-                float s = 1 + 0.25f * Mathf.Max(0, Mathf.Sin(a));
-                symbols[i].localScale = new Vector3(s, s, 1);
-            }
-        }
-    }
-
     /// <summary>A line of tips that changes every few seconds (fading out and in), for waiting screens.</summary>
     public sealed class TipCycler : MonoBehaviour
     {

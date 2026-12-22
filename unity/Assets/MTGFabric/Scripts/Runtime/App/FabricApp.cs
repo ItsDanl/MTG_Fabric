@@ -34,9 +34,8 @@ namespace MTGFabric.App
         GameSession session;
         TableScreen table;
         Canvas canvas;
-        RectTransform statusScreen;
-        TextMeshProUGUI statusText;
-        RectTransform statusSpinner;
+        StatusScreen status;
+        RectTransform statusScreen => status.Root;
         StreamWriter protocolLog;
         readonly object protocolLogLock = new object();
         string logDirectory;
@@ -176,8 +175,8 @@ namespace MTGFabric.App
             localStandardCleanup.Add(local.LocalStandardCleanup);
             connection = local;
             menu.Hide();
-            ShowStatus("Checking both decks with the bundled Standard rules...");
-            Ui.Size(Ui.Button(statusScreen.Find("Buttons"), "Cancel", ShowMenu, 18), 200);
+            status.Wait("Checking both decks");
+            status.Action("Cancel", ShowMenu, false);
             closedShown = false;
             autopilot = null;
             return true;
@@ -228,11 +227,9 @@ namespace MTGFabric.App
         {
             closedShown = true;
             connection.Dispose();
-            ShowStatus(session?.State == null
-                ? "Could not start local Standard.\nCheck both decks and the installed Forge engine."
-                : "The local Standard game stopped. This game cannot be rejoined.");
-            statusSpinner.gameObject.SetActive(false);
-            Ui.Size(Ui.Button(statusScreen.Find("Buttons"), "Menu", ShowMenu, 18), 200);
+            if (session?.State == null) status.Problem("Couldn't start Standard", "Check that both decks are legal in Standard.");
+            else status.Problem("The game stopped", "A Standard game can't be rejoined.");
+            status.Action("Menu", ShowMenu, true);
         }
 
         /// <summary>
@@ -246,7 +243,7 @@ namespace MTGFabric.App
             menu.Hide();
             lastSetup = setup;
             connectStarted = false;
-            ShowStatus("Shuffling up and dealing...");
+            status.Wait("Shuffling up");
             try
             {
                 settings = ForgeServerSettings.CreateDefault(Application.dataPath);
@@ -259,7 +256,7 @@ namespace MTGFabric.App
             }
             catch (InvalidOperationException e)
             {
-                ShowError("Setup problem", e.Message);
+                ShowError("Couldn't set up the game", e.Message);
                 return;
             }
 
@@ -384,13 +381,11 @@ namespace MTGFabric.App
 
         string HostWaitingText()
         {
-            string head = "<b>Waiting for " + hostFriends + (hostFriends == 1 ? " friend" : " friends") + "</b>\n\n";
-            if (inviteCode == null) return head + "<size=18><color=#8A93A6>Preparing the invite code...</color></size>";
-            string router = hostNet != null && hostNet.Problem == null
-                ? "<color=#5CC27A>Router: port " + hostPort + " open</color>"
-                : "<color=#F0A04B>" + (hostNet?.Problem ?? "") + "</color>\n<color=#8A93A6>Same network or Tailscale still works.</color>";
-            string wall = firewallBlocked ? "\n<color=#F0A04B>Windows Firewall: not allowed yet</color>" : "";
-            return head + "<size=40><color=#6FDCA8>" + inviteCode + "</color></size>\n\n<size=16>" + router + wall + "</size>";
+            string head = "Waiting for " + hostFriends + (hostFriends == 1 ? " friend" : " friends") + "\n";
+            if (inviteCode == null) return head + "Preparing the invite";
+            string router = hostNet != null && hostNet.Problem == null ? "Friends anywhere can join."
+                : (hostNet?.Problem + " Friends on the same network or Tailscale can still join.").Trim();
+            return head + router + (firewallBlocked ? "\nWindows Firewall doesn't let friends in yet." : "");
         }
 
         /// <summary>The invite code: this PC's addresses (home network, VPN, then the public one) + port + join code.</summary>
@@ -402,21 +397,16 @@ namespace MTGFabric.App
         /// <summary>The waiting screen; while hosting, with a button that copies the invite code.</summary>
         void ShowWaiting()
         {
-            ShowStatus(waitingText ?? "Connecting to Forge...");
+            var lines = (waitingText ?? "Connecting").Split(new[] { '\n' }, 2);
+            status.Wait(lines[0].TrimEnd('.', ' '), lines.Length > 1 ? lines[1].Trim() : "");
             if (inviteCode == null) return;
-            var buttons = statusScreen.Find("Buttons");
+            if (firewallBlocked && settings != null) status.Action("Allow through firewall", AllowThroughFirewall, false, 280);
             Button copy = null;
-            copy = Ui.Primary(Ui.Button(buttons, "Copy invite code", () =>
+            copy = status.Action("Copy invite", () =>
             {
                 GUIUtility.systemCopyBuffer = inviteCode;
                 Ui.SetLabel(copy, "Copied");
-            }, 20));
-            Ui.Size(copy, 280, 56);
-            if (firewallBlocked && settings != null)
-            {
-                var fix = Ui.Button(buttons, "Allow through firewall", AllowThroughFirewall, 18);
-                Ui.Size(fix, 240, 56);
-            }
+            }, true);
         }
 
         void Update()
@@ -451,8 +441,8 @@ namespace MTGFabric.App
                 switch (server.Status)
                 {
                     case ServerStatus.FailedToStart:
-                        if (statusScreen.gameObject.activeSelf && !statusText.text.StartsWith("<b>"))
-                            ShowError("The Forge rules engine could not start", server.FailureReason + "\n\n" + server.Tail);
+                        if (statusScreen.gameObject.activeSelf && !status.IsProblem)
+                            ShowError("The rules engine couldn't start", "Try once more. If it keeps happening, send the logs to whoever helps you.", server.FailureReason + "\n\n" + server.Tail);
                         return;
                     case ServerStatus.Starting:
                         if (launchSleeve != null && Time.realtimeSinceStartup >= launchSleeveUntil)
@@ -464,7 +454,7 @@ namespace MTGFabric.App
                         break;
                     // A started session drains its paced queue (including gameOver) before handling EOF.
                     case ServerStatus.Exited when session == null:
-                        ShowError("The Forge rules engine stopped", "Exit code " + server.ExitCode + ".\n\n" + server.Tail);
+                        ShowError("The rules engine stopped", "Try once more. If it keeps happening, send the logs to whoever helps you.", "Exit code " + server.ExitCode + "\n\n" + server.Tail);
                         server = null;
                         return;
                 }
@@ -539,10 +529,8 @@ namespace MTGFabric.App
                 {
                     closedShown = true;
                     var why = session.LastError;
-                    ShowStatus("<b>" + (why?.title ?? "The lobby closed") + "</b>\n\n<size=20><color=#D6CEBF>" +
-                               Escape(why?.message ?? "The connection to the host was lost.") + "</color></size>");
-                    statusSpinner.gameObject.SetActive(false);
-                    Ui.Size(Ui.Primary(Ui.Button(statusScreen.Find("Buttons"), "Menu", ShowMenu, 20)), 220, 56);
+                    status.Problem(why?.title ?? "The lobby closed", why?.message ?? "The connection to the host was lost.");
+                    status.Action("Menu", ShowMenu, true);
                 }
                 return;
             }
@@ -551,15 +539,14 @@ namespace MTGFabric.App
             {
                 if (!statusScreen.gameObject.activeSelf)
                 {
-                    ShowError("Lost the game connection", session.FatalError + "\n\nServer log:\n" + server?.Tail);
-                    AddRejoinButton();
+                    ShowError("Lost the game", session.FatalError, server?.Tail, rejoin: true);
                 }
                 return;
             }
             if (reconnectUntil == 0)
             {
                 reconnectUntil = Time.realtimeSinceStartup + 150;
-                ShowStatus("<b>Connection lost</b>\n\nReconnecting to the game...");
+                status.Wait("Reconnecting", "The connection to the game was lost.");
             }
             if (attempt != null && attempt.Status == ConnectionStatus.Connected)
             {
@@ -573,9 +560,8 @@ namespace MTGFabric.App
             if (Time.realtimeSinceStartup > reconnectUntil)
             {
                 reconnectUntil = 0;
-                ShowError("Lost the game connection", "Could not reconnect within 2.5 minutes. Your seat waits for you until " +
-                                                      "the game ends: rejoin from here or from the menu.\n\n" + session.FatalError);
-                AddRejoinButton();
+                ShowError("Lost the game", "Could not reconnect within 2.5 minutes. Your seat waits for you until " +
+                                                      "the game ends: rejoin from here or from the menu.\n\n" + session.FatalError, rejoin: true);
                 return;
             }
             if ((attempt == null || attempt.Status == ConnectionStatus.Closed) && Time.realtimeSinceStartup > nextAttemptAt)
@@ -794,35 +780,19 @@ namespace MTGFabric.App
         //  Status / error screens
         // ------------------------------------------------------------------
 
-        void ShowStatus(string text)
-        {
-            statusScreen.gameObject.SetActive(true);
-            statusScreen.SetAsLastSibling();
-            statusText.text = text;
-            statusSpinner.gameObject.SetActive(true);
-            Ui.Anchor(statusText.rectTransform, 0.15f, 0.18f, 0.85f, 0.4f);
-            Ui.Clear(statusScreen.Find("Buttons"));
-        }
-
-        void ShowError(string title, string details)
+        /// <param name="log">What happened, for whoever has to fix it; it stays folded away.</param>
+        /// <param name="rejoin">The seat may still be there: offer that instead of a new game.</param>
+        void ShowError(string title, string about, string log = null, bool rejoin = false)
         {
             ReleaseLaunchSleeve(discard: true);
-            Debug.LogError("[MTG Fabric] " + title + ": " + details);
-            statusScreen.gameObject.SetActive(true);
-            statusScreen.SetAsLastSibling();
-            statusText.text = "<b>" + title + "</b>\n\n<size=18><color=#D6CEBF>" + Escape(details) + "</color></size>";
-            statusSpinner.gameObject.SetActive(false);
-            Ui.Anchor(statusText.rectTransform, 0.15f, 0.18f, 0.85f, 0.74f); // room for the details where the orbit was
-            var buttons = statusScreen.Find("Buttons");
-            Ui.Clear(buttons);
-            Ui.Size(Ui.Primary(Ui.Button(buttons, "Try again", () => StartGame(lastSetup), 20)), 220);
-            Ui.Size(Ui.Button(buttons, "Menu", ShowMenu, 18), 200);
+            Debug.LogError("[MTG Fabric] " + title + ": " + about + "\n" + log);
+            status.Problem(title, about, log);
             if (server?.LogFilePath != null || Directory.Exists(logDirectory))
-                Ui.Size(Ui.Button(buttons, "Open log folder", () => Application.OpenURL("file:///" + logDirectory.Replace('\\', '/')), 18), 200);
-            Ui.Size(Ui.Button(buttons, "Quit", Quit, 18), 200);
+                status.Action("Open logs", () => Application.OpenURL("file:///" + logDirectory.Replace('\\', '/')), false);
+            status.Action("Menu", ShowMenu, false);
+            if (rejoin && RejoinTicket.Load(RejoinPath) != null) status.Action("Rejoin", RejoinSavedGame, true);
+            else status.Action("Try again", () => StartGame(lastSetup), true);
         }
-
-        static string Escape(string s) => (s ?? "").Replace("<", "<noparse><</noparse>");
 
         static void Quit()
         {
@@ -852,34 +822,11 @@ namespace MTGFabric.App
             go.AddComponent<GraphicRaycaster>();
             FpsCounter.Create(transform, Game.Preferences.ShowFps);
 
-            // Keep the message and controls on a quiet surface, separate from the rotating tip.
-            var bg = Ui.Panel(canvas.transform, "Status", Color.white);
-            bg.sprite = Theme.TableSurface();
-            statusScreen = Ui.Stretch(bg.rectTransform);
-            var surface = Ui.Panel(statusScreen, "Message surface", new Color(0.035f, 0.045f, 0.04f, 0.88f), false).rectTransform;
-            Ui.Anchor(surface, 0.125f, 0.085f, 0.875f, 0.93f);
-            var rule = Ui.Panel(surface, "Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.50f), false).rectTransform;
-            Ui.Anchor(rule, 0.04f, 0.82f, 0.96f, 0.82f);
-            rule.sizeDelta = new Vector2(0, 1);
+            status = new StatusScreen(canvas.transform);
             // Online games: the lobby (seats, decks, ready, the invite) over the waiting screen until the game starts.
             lobbyScreen = new LobbyScreen(canvas.transform, ForgeServerSettings.FindRoot(Application.dataPath),
                 () => hosting ? (inviteCode ?? "") : null, LeaveLobby, friends, WhatKeepsFriendsOut);
             inviteCard = new InviteCard(canvas.transform, JoinTable, () => session != null, () => OnlineHelp.Show(canvas.transform));
-            var title = Ui.Text(statusScreen, "MTG FABRIC", 50, Theme.Text, TextAlignmentOptions.Center, "Title");
-            if (Theme.Display != null) title.font = Theme.Display;
-            title.characterSpacing = 12;
-            Ui.Anchor(title.rectTransform, 0.1f, 0.78f, 0.9f, 0.9f);
-            statusText = Ui.Text(statusScreen, "", 26, Theme.Text, TextAlignmentOptions.Top);
-            Ui.Anchor(statusText.rectTransform, 0.15f, 0.18f, 0.85f, 0.4f);
-            statusText.overflowMode = TextOverflowModes.Truncate;
-            statusSpinner = LoadingOrbit.Create(statusScreen, 150);
-            statusSpinner.anchorMin = statusSpinner.anchorMax = new Vector2(0.5f, 0.58f);
-            var tip = Ui.Text(statusScreen, "", 19, Theme.Text, TextAlignmentOptions.Center, "Tip");
-            Ui.Anchor(tip.rectTransform, 0.12f, 0.012f, 0.88f, 0.072f);
-            tip.gameObject.AddComponent<TipCycler>();
-            var buttons = Ui.Rect(statusScreen, "Buttons");
-            Ui.Anchor(buttons, 0.15f, 0.105f, 0.85f, 0.165f);
-            Ui.HRow(buttons, 16, 0, TextAnchor.MiddleCenter);
         }
 
         static void EnsureCameraAndEventSystem()
@@ -1292,28 +1239,14 @@ namespace MTGFabric.App
             if (why != null || saved == null || saved.LocalEngine)
             {
                 ForgetLeftGame();
-                ShowStatus("<b>That game has ended</b>\n\n<size=20><color=#D6CEBF>" +
-                           Escape(why?.message ?? "It isn't running any more.") + "</color></size>");
-                statusSpinner.gameObject.SetActive(false);
-                Ui.Size(Ui.Primary(Ui.Button(statusScreen.Find("Buttons"), "Menu", ShowMenu, 20)), 220, 56);
+                status.Problem("That game has ended", why?.message ?? "It isn't running any more.");
+                status.Action("Menu", ShowMenu, true);
                 return;
             }
-            ShowStatus("<b>Couldn't reach the game</b>\n\n<size=20><color=#D6CEBF>It may have ended, or the host's PC can't be " +
-                       "reached right now. Your seat stays saved.</color></size>");
-            statusSpinner.gameObject.SetActive(false);
-            var buttons = statusScreen.Find("Buttons");
-            Ui.Size(Ui.Primary(Ui.Button(buttons, "Try again", RejoinSavedGame, 20)), 220, 56);
-            Ui.Size(Ui.Button(buttons, "Forget it", () => { ForgetLeftGame(); ShowMenu(); }, 18), 200, 56);
-            Ui.Size(Ui.Button(buttons, "Menu", ShowMenu, 18), 200, 56);
-        }
-
-        /// <summary>On a "lost the connection" screen: a REJOIN button when the seat is saved.</summary>
-        void AddRejoinButton()
-        {
-            if (RejoinTicket.Load(RejoinPath) == null) return;
-            var b = Ui.Primary(Ui.Button(statusScreen.Find("Buttons"), "Rejoin", RejoinSavedGame, 18));
-            Ui.Size(b, 200);
-            b.transform.SetAsFirstSibling();
+            status.Problem("Couldn't reach the game", "It may have ended, or the host's PC can't be reached right now. Your seat stays saved.");
+            status.Action("Menu", ShowMenu, false);
+            status.Action("Forget it", () => { ForgetLeftGame(); ShowMenu(); }, false);
+            status.Action("Try again", RejoinSavedGame, true);
         }
 
         void ReleaseLaunchSleeve(bool discard)
