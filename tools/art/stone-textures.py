@@ -1,4 +1,4 @@
-"""Makes the quiet stone textures (obsidian-quiet = Resources/UI/obsidian.bytes) and prints how readable text stays on them.
+"""First studies for the quiet stone textures (the game now uses obsidian.py) and prints how readable text stays on them.
 Our own, no outside images. Writes into the current folder; needs numpy and pillow."""
 import numpy as np
 from PIL import Image

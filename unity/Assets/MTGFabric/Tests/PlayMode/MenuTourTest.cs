@@ -107,9 +107,9 @@ namespace MTGFabric.Tests
             FabricApp.Instance.ShowMenu();
             Click("Nav Play");
             Assert.IsNull(GameObject.Find("Nav Campaign"), "Campaign is a mode, not a competing top-level page");
-            Assert.IsNotNull(GameObject.Find("Audience Single Player"), "Play shows a full Single Player choice");
-            Assert.IsNotNull(GameObject.Find("Audience Multiplayer"), "Play shows a full Multiplayer choice");
-            Assert.IsNull(GameObject.Find("Mode Commander"), "choosing an audience comes first");
+            Assert.IsNotNull(GameObject.Find("Audience Single Player"), "the hall offers Solo");
+            Assert.IsNotNull(GameObject.Find("Audience Multiplayer"), "the hall offers With friends");
+            AssertCommonModes(); // the three gates are there straight away
             Click("Audience Multiplayer");
             AssertCommonModes();
             Assert.IsNull(GameObject.Find("Open Standard vs AI"), "Standard is local only");
@@ -129,8 +129,6 @@ namespace MTGFabric.Tests
             Assert.IsNull(GameObject.Find("Start Overlord"), "Multiplayer does not show solo boss setup");
             Click("Back to modes");
             AssertSelected("Mode Eldrazi Overlord");
-            Click("Back to Play");
-            AssertSelected("Audience Multiplayer");
             Click("Audience Single Player");
             AssertCommonModes();
             Click("Mode Commander");
@@ -143,8 +141,6 @@ namespace MTGFabric.Tests
             Assert.IsNotNull(GameObject.Find("Start Overlord"), "Single Player retains Overlord with optional AI allies");
             Assert.IsNull(GameObject.Find("Host game"), "Single Player does not show a Host control");
             Click("Back to modes");
-            Click("Back to Play");
-            AssertSelected("Audience Single Player");
 
             FabricApp.Instance.ShowMenu();
             var settings = GameObject.Find("Nav Settings");
@@ -160,8 +156,7 @@ namespace MTGFabric.Tests
             Assert.IsNotNull(GameObject.Find("New run"), "Multiplayer Campaign opens adventure setup");
             Assert.IsNotNull(GameObject.Find("Join run"), "friends can still join a Campaign");
             yield return Shot("m6-campaign");
-            Click("Back to modes");
-            Click("Back to Play"); // leave the menu at the top-level audience selector
+            Click("Back to modes"); // leave the menu in the hall
         }
 
         static void AssertCommonModes()

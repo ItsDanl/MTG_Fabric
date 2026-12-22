@@ -1,10 +1,20 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-12-12._
+_Last updated: 2026-12-22._
 
 ## Current phase
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
 AI allies tested; friend join over the network not yet tested).**
+
+## Menu overhaul (branch `claude/project-thread-msiknp`, 2026-12-22, not released)
+- The hall is the menu: `UI/MenuHall.cs` (hall, three gates, close-ups), `UI/MenuScreen.Hall.cs` (left column, Solo / With friends, rejoin),
+  `.Setup.cs` (match, boss battle, online table, test table), `.Campaign.cs` (saved adventures). There is no separate mode page any more.
+- Shared controls: `UI/Craft.cs`. Jade with cut corners = the ONE main action, ivory = chosen, dark stone = other buttons, red stone = ends
+  something. New screens use `Flat.Main` / `Flat.Quiet` / `Craft.Chosen`, never their own button colours.
+- Settings: five tabs plus search, the same sheet in a match. Results: `UI/ResultScreen.cs`.
+- Pictures: `Resources/Menu` and `Resources/Controls`, made by `tools/art/menu` (see its README); each is one replaceable file.
+- Checked: compiles against Unity's libraries, and the real game under Wine. **Not run yet:** the Unity editor and its EditMode/PlayMode
+  suites (menu tests were rewritten for the new menus).
 
 ## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, not released)
 - Done: the online lobby. Engine side `Lobby.java` / `PlayerProfile.java` (chat, profiles, deck check before Ready, the host
@@ -16,7 +26,7 @@ AI allies tested; friend join over the network not yet tested).**
   the real game under Wine at 1920x1080 and 3440x1440 (Commander and Overlord, host and friend). **Not run yet:** Unity's
   own EditMode/PlayMode suites, and a game between two houses.
 - Done: Personalize (`UI/PersonalizeScreen.cs`, saved by `Game/MyProfile.cs` on this PC, drawn by `UI/PlayerBanner.cs`): name, and
-  any card's art as picture and banner, a border, a title. Opened from the lobby; the main menu still needs an entry.
+  any card's art as picture and banner, a border, a title. Opened from the lobby and from your name in the main menu.
 - Done: inviting. An open seat copies an invite link, or opens the friends list once there are friends
   (`UI/InvitePanel.cs`). A clicked link opens the game (`Engine/InviteLink.cs`, registered for this Windows user at every start) on
   `UI/InviteCard.cs`, which first asks the host's engine who is there (`Engine/TableLook.cs`, `look` in `docs/PROTOCOL.md`).

@@ -52,8 +52,8 @@ namespace MTGFabric.Tests
                 var navigate = (Func<MoveDirection, bool, bool>)Delegate.CreateDelegate(typeof(Func<MoveDirection, bool, bool>), menu, handler);
                 yield return null;
                 Canvas.ForceUpdateCanvases();
-                AssertFocus(events, Find(layer, "Audience Single Player"));
-                Assert.IsTrue(navigate(MoveDirection.None, true), "submit Single Player");
+                Submit(layer, navigate, "Audience Single Player");
+                Find(layer, "Mode Commander").Select();
                 EnterCampaign(layer, events, navigate);
                 Assert.IsNull(FindVisible(layer, "Join run"), "Single Player hides the multiplayer join form");
                 yield return null;
@@ -80,11 +80,8 @@ namespace MTGFabric.Tests
                 Assert.IsNull(actions[1], "only the explicit Create button creates a new slot");
 
                 Submit(layer, navigate, "Back to modes");
-                Submit(layer, navigate, "Back to Play");
-                AssertFocus(events, Find(layer, "Audience Single Player"));
-                Assert.IsTrue(navigate(MoveDirection.Right, false), "move right to Multiplayer");
-                AssertFocus(events, Find(layer, "Audience Multiplayer"));
-                Assert.IsTrue(navigate(MoveDirection.None, true), "submit Multiplayer");
+                Submit(layer, navigate, "Audience Multiplayer");
+                Find(layer, "Mode Commander").Select();
                 EnterCampaign(layer, events, navigate);
                 Assert.IsNotNull(FindVisible(layer, "Join run"), "Multiplayer exposes the Campaign join form");
                 Assert.IsNotNull(FindVisible(layer, "New run"), "Multiplayer can host a newly created adventure");
@@ -94,26 +91,23 @@ namespace MTGFabric.Tests
                 Assert.AreEqual(RunCatalog.LegacyId, actions[2].Id);
                 Submit(layer, navigate, "Back to modes");
                 AssertFocus(events, Find(layer, "Mode Campaign"));
-                Submit(layer, navigate, "Back to Play");
-                AssertFocus(events, Find(layer, "Audience Multiplayer"));
                 Assert.AreEqual(3, RunCatalog.Discover(root).Checkpoints.Count, "menu inspection itself never writes a save");
 
-                Assert.IsTrue(navigate(MoveDirection.None, true), "return to the Multiplayer mode picker");
                 Submit(layer, navigate, "Mode Commander");
-                ChooseHostCount(layer, navigate, "Friends", 3);
-                ChooseHostCount(layer, navigate, "AI", 0);
+                ChooseHostCount(layer, navigate, "Online friend seats", 3);
+                ChooseHostCount(layer, navigate, "Online computer seats", 0);
                 Submit(layer, navigate, "Back to modes");
                 Submit(layer, navigate, "Mode Eldrazi Overlord");
-                ChooseHostCount(layer, navigate, "Friends", 1);
-                ChooseHostCount(layer, navigate, "AI", 1);
+                ChooseHostCount(layer, navigate, "Online friend seats", 1);
+                ChooseHostCount(layer, navigate, "Online computer seats", 1);
                 Submit(layer, navigate, "Back to modes");
                 Submit(layer, navigate, "Mode Commander");
-                AssertHostCount(layer, "Friends", 3);
-                AssertHostCount(layer, "AI", 0);
+                AssertHostCount(layer, "Online friend seats", 3);
+                AssertHostCount(layer, "Online computer seats", 0);
                 Submit(layer, navigate, "Back to modes");
                 Submit(layer, navigate, "Mode Eldrazi Overlord");
-                AssertHostCount(layer, "Friends", 1);
-                AssertHostCount(layer, "AI", 1);
+                AssertHostCount(layer, "Online friend seats", 1);
+                AssertHostCount(layer, "Online computer seats", 1);
             }
             finally
             {
@@ -132,11 +126,11 @@ namespace MTGFabric.Tests
         static void EnterCampaign(GameObject layer, EventSystem events, Func<MoveDirection, bool, bool> navigate)
         {
             AssertFocus(events, Find(layer, "Mode Commander"));
-            Assert.IsTrue(navigate(MoveDirection.Down, false), "move down to Overlord in the mode picker");
+            Assert.IsTrue(navigate(MoveDirection.Right, false), "move right to the Overlord gate");
             AssertFocus(events, Find(layer, "Mode Eldrazi Overlord"));
             Assert.IsTrue(navigate(MoveDirection.Right, false), "move right to Campaign");
             AssertFocus(events, Find(layer, "Mode Campaign"));
-            Assert.IsTrue(navigate(MoveDirection.None, true), "submit the focused Campaign card");
+            Assert.IsTrue(navigate(MoveDirection.None, true), "submit the focused Campaign gate");
         }
 
         static void Submit(GameObject layer, Func<MoveDirection, bool, bool> navigate, string name)
@@ -153,13 +147,13 @@ namespace MTGFabric.Tests
         }
 
         static void AssertHostCount(GameObject layer, string row, int count) =>
-            Assert.IsNotNull(HostCount(layer, row, count).GetComponentInChildren<MenuTrim>(),
+            Assert.IsTrue(HostCount(layer, row, count).GetComponent<ChosenMark>().On,
                 row + " count " + count + " remains selected");
 
         static Button HostCount(GameObject layer, string row, int count)
         {
-            var label = layer.GetComponentsInChildren<TextMeshProUGUI>().Single(t => t.name == "Label" && t.text == row);
-            return label.transform.parent.GetComponentsInChildren<Button>().Single(b => b.name == "Button " + count);
+            var tray = layer.GetComponentsInChildren<RectTransform>().Single(t => t.name == row);
+            return tray.GetComponentsInChildren<Button>().Single(b => b.name == "Button " + count);
         }
 
         static Button FindVisible(GameObject layer, string name) =>

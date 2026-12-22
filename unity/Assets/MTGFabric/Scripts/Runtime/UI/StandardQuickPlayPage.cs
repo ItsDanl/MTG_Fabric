@@ -185,37 +185,35 @@ namespace MTGFabric.UI
             this.decks = decks ?? throw new ArgumentNullException(nameof(decks));
             this.launch = launch ?? throw new ArgumentNullException(nameof(launch));
             this.canRefresh = canRefresh;
-            Root = Ui.Stretch(Ui.Rect(parent, "Standard vs AI page"), 22, 18, 22, 18);
-            Ui.VCol(Root, 10, 10);
-            Ui.Size(Ui.Text(Root, "Standard vs AI", 30, Theme.Gold), -1, 40);
-            Ui.Size(Ui.Text(Root, "One game · bundled rules · up to 256 cards per deck, including sideboard.", 17, Theme.TextDim), -1, 36);
+            Root = Ui.Stretch(Ui.Rect(parent, "Standard vs AI page"));
+            Ui.VCol(Root, 16, 0);
 
             var seats = Ui.Rect(Root, "Deck selections");
-            Ui.HRow(seats, 10, 0);
-            Ui.Size(seats, -1, 54);
-            human = Ui.Button(seats, "Your deck", () => ChooseFor(Seat.Human), 18, "Select your Standard deck");
-            ai = Ui.Button(seats, "AI deck", () => ChooseFor(Seat.Ai), 18, "Select the AI Standard deck");
-            Ui.Size(human, 0, 54, 1);
-            Ui.Size(ai, 0, 54, 1);
+            Ui.HRow(seats, 12, 0);
+            Ui.Size(seats, -1, 64, -1, 0);
+            human = Ui.Button(seats, "Your deck", () => ChooseFor(Seat.Human), 22, "Select your Standard deck");
+            ai = Ui.Button(seats, "AI deck", () => ChooseFor(Seat.Ai), 22, "Select the AI Standard deck");
+            Ui.Size(human, 0, 64, 1);
+            Ui.Size(ai, 0, 64, 1);
             ConfigureText(human);
             ConfigureText(ai);
 
-            choosing = Ui.Text(Root, "", 16, Theme.TextDim);
-            Ui.Size(choosing, -1, 25);
+            choosing = Flat.Line(Root, "", 22, Flat.Dim, TextAlignmentOptions.MidlineLeft, "Choosing");
+            Ui.Size(choosing, -1, 32);
             var list = Ui.Rect(Root, "Local deck list");
             Ui.Size(list, -1, 80, -1, 1);
             rows = Ui.ScrollList(list, "Local Standard decks", out var scroll);
             Ui.Stretch(scroll.GetComponent<RectTransform>());
 
-            status = Ui.Text(Root, "", 16, Theme.TextDim, name: "Standard status");
-            Ui.Size(status, -1, 42);
+            status = Flat.Line(Root, "", 20, Flat.Dim, TextAlignmentOptions.MidlineLeft, "Standard status");
+            Ui.Size(status, -1, 30);
             var actions = Ui.Rect(Root, "Standard actions");
-            Ui.HRow(actions, 10, 0, TextAnchor.MiddleRight);
-            Ui.Size(actions, -1, 52);
-            refresh = Ui.Button(actions, "Refresh", Refresh, 18, "Refresh Standard decks");
-            Ui.Size(refresh, 120, 45);
-            play = Ui.Primary(Ui.Button(actions, "Play", Play, 22, "Start Standard vs AI"));
-            Ui.Size(play, 164, 50);
+            Ui.HRow(actions, 16, 0, TextAnchor.LowerRight);
+            Ui.Size(actions, -1, 72, -1, 0);
+            refresh = Flat.Quiet(actions, "Refresh", Refresh, "Refresh Standard decks");
+            Ui.Size(refresh, 148, 56);
+            play = Flat.Main(actions, "Start match", Play, "Start Standard vs AI");
+            Ui.Size(play, 300, 72);
             play.interactable = false;
             Root.gameObject.SetActive(false);
         }
@@ -248,7 +246,7 @@ namespace MTGFabric.UI
             try
             {
                 selection.Refresh(decks());
-                status.text = selection.Decks.Count == 0 ? "Place saved Standard .txt deck lists in your Decks folder, then Refresh." : "";
+                status.text = selection.Decks.Count == 0 ? "Save a Standard deck under Decks, then refresh." : "";
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException)
             {
@@ -263,22 +261,26 @@ namespace MTGFabric.UI
             Ui.SetLabel(human, "Your deck: " + (selection.DeckName(Seat.Human) ?? "Choose"));
             Ui.SetLabel(ai, "AI deck: " + (selection.DeckName(Seat.Ai) ?? "Choose"));
             choosing.text = editing == Seat.Human ? "Choose your deck" : "Choose the AI deck";
+            Craft.Chosen(human, editing == Seat.Human);
+            Craft.Chosen(ai, editing == Seat.Ai);
             Ui.Clear(rows);
             string selected = editing == Seat.Human ? selection.HumanPath : selection.AiPath;
             foreach (var deck in selection.Decks)
             {
-                var row = Ui.Button(rows, deck.Path == selected ? "Selected: " + deck.Name : deck.Name, () =>
+                var row = Ui.Button(rows, deck.Name, () =>
                 {
                     if (!selection.Select(editing, deck.Path)) return;
                     status.text = "";
                     DrawChoices();
-                }, 17, "Choose Standard deck");
-                Ui.Size(row, -1, 42);
+                }, 22, "Choose Standard deck");
+                Ui.Size(row, -1, 54);
+                Craft.Chosen(row, deck.Path == selected);
                 ConfigureText(row);
                 row.interactable = selection.CanEdit;
             }
             human.interactable = ai.interactable = refresh.interactable = selection.CanEdit;
             play.interactable = selection.CanLaunch;
+            Craft.SetUsable(play, selection.CanLaunch);
         }
 
         static Func<string, string, (bool accepted, string notice)> WithNotice(Func<string, string, bool> launch)

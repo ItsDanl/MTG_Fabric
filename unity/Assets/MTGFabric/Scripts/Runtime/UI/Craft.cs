@@ -45,7 +45,11 @@ namespace MTGFabric.UI
         {
             var face = b.GetComponent<Image>();
             face.material = null;
-            Face(face, kind == Kind.Main ? "main" : kind == Kind.Chosen ? "chosen" : kind == Kind.Danger ? "danger" : "quiet",
+            // A tall one is cut from a larger block, so its stone isn't stretched.
+            bool tall = (kind == Kind.Quiet || kind == Kind.Chosen) && ((RectTransform)b.transform).rect.height > 130;
+            if (tall && Picture("Controls/" + (kind == Kind.Quiet ? "quiet" : "chosen") + "-tall", .02f) != null)
+                Face(face, (kind == Kind.Quiet ? "quiet" : "chosen") + "-tall", .02f);
+            else Face(face, kind == Kind.Main ? "main" : kind == Kind.Chosen ? "chosen" : kind == Kind.Danger ? "danger" : "quiet",
                 kind == Kind.Main ? MainCorner : PlainCorner);
             var colors = b.colors;
             colors.colorMultiplier = 1.5f; // room to brighten on hover
@@ -142,6 +146,7 @@ namespace MTGFabric.UI
                 hint.color = Theme.Hex("#A39E91");
                 hint.fontStyle = FontStyles.Normal;
             }
+            if (input.textViewport != null) Ui.Stretch(input.textViewport, 16, 6, 16, 6);
             input.caretColor = Flat.Jade;
             input.customCaretColor = true;
         }
@@ -195,7 +200,7 @@ namespace MTGFabric.UI
                 var img = GetComponent<Image>();
                 float height = ((RectTransform)transform).rect.height;
                 if (img == null || img.sprite == null || height <= 0) return;
-                img.pixelsPerUnitMultiplier = img.sprite.rect.height / Mathf.Min(height, 150);
+                img.pixelsPerUnitMultiplier = img.sprite.rect.height / (img.sprite.border.y < img.sprite.rect.height * .05f ? height : Mathf.Min(height, 150));
             }
         }
     }
