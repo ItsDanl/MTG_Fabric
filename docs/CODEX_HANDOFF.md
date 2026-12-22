@@ -8,6 +8,8 @@ Branch claude/project-thread-48ci4a, on the live release 2026.12.22.002657 (40f5
 - Found while combining, fixed: joining an invite now closes a running campaign; Esc in a lobby panel closes that panel, not the game menu; an open invite owns the keyboard; one lost answer no longer brings back an invite you declined; the updater waits until no copy of the game is open and gives up on a locked file after 10 tries. The updater fix helps from the update after this one.
 - Tests: EditMode 1435/1435, the Java checks, lobby_test, decision_test and rejoin_test pass. A new screen works with the old engine and the other way round.
 - Two PlayMode tests were wrong, not the game: the news lane test measured a canvas size no screen produces, and the library search test did not allow a snapshot between a land arriving and being tapped.
+- The new look gave the back row a fixed 34% of the mat, so opponents' lands in four-player games fell from 56 to 40 wide. The row now always gets the height of the smallest readable card. The crowded-board check (28-crowded-board) passes with its original limits, and LongStackAndCounterspell passes on its own.
+- Checked on the package: updating a copy of the live game, a real invite link clicked in Edge (game open and closed), a filmed four-player fight.
 - Not proven: a game between two homes.
 
 ## 2026-12-21 — The seven remaining failing tests

@@ -2821,7 +2821,10 @@ namespace MTGFabric.UI
             int sparseSupport = !mine && !frontOnTop && right == 1f && view == BoardView.Focus && CommanderSeats
                 ? lands.Sum(group => group.Count) + other.Sum(group => group.Count) : 0;
             bool splitSupport = lands.Count != 0 && other.Count != 0;
-            const float share = 0.34f; // fixed: rows never jump in size when the last creature or land leaves
+            // Fixed: rows never jump in size when the last creature or land leaves. On a low mat the back row gets
+            // the height of the smallest readable card, or its lands would shrink below it.
+            float tall = ((RectTransform)r.Front.Area.parent).rect.height, edge = eclipse ? EclipseCardInset : 0;
+            float share = tall > 0 ? Mathf.Clamp((cell + 3 + 2 * edge) / tall, 0.34f, 0.45f) : 0.34f;
             float b0 = frontOnTop ? 0 : 1 - share, b1 = frontOnTop ? share : 1;
             float f0 = frontOnTop ? share : 0, f1 = frontOnTop ? 1 : 1 - share;
 
@@ -2833,7 +2836,6 @@ namespace MTGFabric.UI
                 bool creatures = band == r.Front;
                 // ECLIPSE seats: every card (tapped extent, P/T plate, counters, attachment tags) stays inside the
                 // mat's inner line, so nothing spills over its edge.
-                float edge = eclipse ? EclipseCardInset : 0;
                 area.offsetMin = new Vector2(6 + edge, (creatures && !frontOnTop ? CombatLane : 2) + edge);
                 area.offsetMax = new Vector2(-6 - edge, (creatures && frontOnTop ? -CombatLane : 0) - edge);
                 var supportAlignment = groups.Count > 0 && (band == r.Lands || band == r.Other)
