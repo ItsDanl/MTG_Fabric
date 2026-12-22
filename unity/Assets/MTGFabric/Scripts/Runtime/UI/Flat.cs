@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -190,6 +191,9 @@ namespace MTGFabric.UI
     {
         /// <summary>Which part stays when the picture is taller than its box: 0 = the bottom, 1 = the top.</summary>
         public float Focus = 0.65f;
+        /// <summary>The face to keep in view, if it is known (from the left, from the top).</summary>
+        public Vector2? Face;
+        Vector2? faced;
         RawImage view;
         Vector2 box;
         Texture shown;
@@ -209,19 +213,21 @@ namespace MTGFabric.UI
         void LateUpdate()
         {
             var size = ((RectTransform)transform).rect.size;
-            if (view.texture == null || size == box && view.texture == shown) return;
+            if (view.texture == null || size == box && view.texture == shown && Nullable.Equals(Face, faced)) return;
             box = size;
+            faced = Face;
             shown = view.texture;
-            view.uvRect = Crop(shown.width, shown.height, size.x, size.y, Focus);
+            view.uvRect = Crop(shown.width, shown.height, size.x, size.y, Focus, Face);
         }
 
-        public static Rect Crop(float width, float height, float boxWidth, float boxHeight, float focus)
+        public static Rect Crop(float width, float height, float boxWidth, float boxHeight, float focus, Vector2? face = null)
         {
             if (width <= 0 || height <= 0 || boxWidth <= 0 || boxHeight <= 0) return new Rect(0, 0, 1, 1);
             float picture = width / height, wanted = boxWidth / boxHeight;
-            if (picture > wanted) { float w = wanted / picture; return new Rect((1 - w) / 2, 0, w, 1); }
+            if (picture > wanted) { float w = wanted / picture; return new Rect(face == null ? (1 - w) / 2 : Mathf.Clamp(face.Value.x - w / 2, 0, 1 - w), 0, w, 1); }
             float h = picture / wanted;
-            return new Rect(0, (1 - h) * Mathf.Clamp01(focus), 1, h);
+            // A face sits a little above the middle of what is shown.
+            return new Rect(0, face == null ? (1 - h) * Mathf.Clamp01(focus) : Mathf.Clamp(1 - face.Value.y - .6f * h, 0, 1 - h), 1, h);
         }
     }
 }

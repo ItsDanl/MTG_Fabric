@@ -115,6 +115,7 @@ namespace MTGFabric.UI
         public static void Art(RawImage view, string card)
         {
             if (string.IsNullOrEmpty(card)) return;
+            if (view.TryGetComponent<CoverArt>(out var cover)) cover.Face = CardFaces.Of(card);
             CardImages.Instance.Get(card, null, tex =>
             {
                 if (view == null || tex == null) return;

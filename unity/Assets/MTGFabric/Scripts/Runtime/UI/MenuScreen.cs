@@ -83,7 +83,11 @@ namespace MTGFabric.UI
             Build();
         }
 
-        /// <summary>From the Esc menu, wherever you are in the menus.</summary>
+        /// <summary>A deck is open in the editor: going to another page would drop its unsaved changes.</summary>
+        public bool EditingDeck => editor != null && editor.IsOpen;
+        public bool HasUnsavedDeck => editor != null && editor.HasUnsavedChanges;
+
+        /// <summary>From the Esc menu, on any menu page but the deck editor.</summary>
         public void OpenSettings() => ShowPage(settingsPage);
 
         public void Show()

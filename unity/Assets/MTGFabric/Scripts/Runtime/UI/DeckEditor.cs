@@ -435,6 +435,8 @@ namespace MTGFabric.UI
             nameInput.text.Trim() != (deck.Name ?? "").Trim());
 
         /// <summary>Cards, name or local playmat changed since opening or saving.</summary>
+        public bool IsOpen => root != null && root.gameObject.activeInHierarchy;
+        public bool HasUnsavedChanges => IsOpen && Unsaved;
         bool Unsaved => deck != null && (playmatEdit.Dirty || SleeveDirty || DeckFileEdited);
 
         RectTransform leavePopup;

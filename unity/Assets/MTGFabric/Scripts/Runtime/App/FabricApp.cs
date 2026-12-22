@@ -771,9 +771,9 @@ namespace MTGFabric.App
                     campaign is Campaign.CampaignHost ? (campaign.Problem == null ? "Close the run for everyone? It's saved."
                           : "Close the paused run? The last changes were not confirmed saved.") : "Leave the run?"));
             bool inSomething = campaign != null || session != null || statusScreen.gameObject.activeSelf;
-            if (!inSomething) items.Add(new EscapeMenu.Item("Settings", menu.OpenSettings));
+            if (!inSomething && !menu.EditingDeck) items.Add(new EscapeMenu.Item("Settings", menu.OpenSettings));
             items.Add(new EscapeMenu.Item("How to connect", () => OnlineHelp.Show(canvas.transform)));
-            items.Add(new EscapeMenu.Item("Quit MTG Fabric", Quit, EscapeMenu.Kind.Danger, inSomething ? "Quit MTG Fabric?" : null));
+            items.Add(new EscapeMenu.Item("Quit MTG Fabric", Quit, EscapeMenu.Kind.Danger, menu.HasUnsavedDeck ? "Quit? This deck's changes aren't saved." : inSomething ? "Quit MTG Fabric?" : null));
             escMenu.Open("Menu", items);
         }
 

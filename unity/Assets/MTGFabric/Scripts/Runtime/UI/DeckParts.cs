@@ -153,7 +153,9 @@ namespace MTGFabric.UI
         {
             var art = CoverArt.Create(parent, "Art", focus);
             FadeIn.Add(art);
-            CardImages.Instance.Get(cardName, PreferredPrintings.Resolve(cardName, printing), tex =>
+            string shown = PreferredPrintings.Resolve(cardName, printing);
+            art.GetComponent<CoverArt>().Face = CardFaces.Of(cardName, shown);
+            CardImages.Instance.Get(cardName, shown, tex =>
             {
                 if (art == null) return;
                 art.texture = tex;
