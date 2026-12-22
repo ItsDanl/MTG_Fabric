@@ -264,7 +264,15 @@ namespace MTGFabric.Tests
                 {
                     new StandardQuickPlaySelection.Deck(human, Path.Combine(qaRoot, "temp", "fake-human.txt")),
                     new StandardQuickPlaySelection.Deck(ai, Path.Combine(qaRoot, "temp", "fake-ai.txt")),
-                }, (_, _) => { attempts++; return false; });
+                }, (_, _) => { attempts++; return (false, null); }, null, FakePlate, (title, paths, current, picked) =>
+                {
+                    foreach (string path in paths)
+                    {
+                        string name = Path.GetFileNameWithoutExtension(path) == "fake-human" ? human : ai;
+                        Button tile = null;
+                        tile = Ui.Button(root.transform, name, () => { tile.gameObject.SetActive(false); ClearChooser(root); picked(path); }, 20, "Choose " + name);
+                    }
+                });
                 page.Show();
                 var view = page.Root.gameObject;
                 var play = ChooseBothQaDecks(view, human, ai);
@@ -282,15 +290,25 @@ namespace MTGFabric.Tests
             }
         }
 
+        /// <summary>A plain stand-in for the menu's deck pictures.</summary>
+        static Button FakePlate(Transform parent, string path, float width, float height, Action click) =>
+            Ui.Button(parent, path == null ? "Choose a deck" : Path.GetFileNameWithoutExtension(path) == "fake-human" ? "Fake Human" : "Fake AI", () => click(), 20, "Deck");
+
+        static void ClearChooser(GameObject root)
+        {
+            foreach (var b in root.GetComponentsInChildren<Button>())
+                if (b.name.StartsWith("Choose ", StringComparison.Ordinal)) b.gameObject.SetActive(false);
+        }
+
         static Button ChooseBothQaDecks(GameObject page, string human, string ai)
         {
             var play = QaButton(page, "Start Standard vs AI");
             Assert.That(play.IsInteractable(), Is.False, "no launch with empty choices");
             ClickQaButton(QaButton(page, "Select your Standard deck"));
-            ClickQaButton(QaButton(page, "Choose Standard deck", human));
+            ClickQaButton(QaButton(page.transform.root.gameObject, "Choose " + human));
             Assert.That(play.IsInteractable(), Is.False, "human choice alone cannot launch");
             ClickQaButton(QaButton(page, "Select the AI Standard deck"));
-            ClickQaButton(QaButton(page, "Choose Standard deck", ai));
+            ClickQaButton(QaButton(page.transform.root.gameObject, "Choose " + ai));
             AssertQaChoices(page, human, ai);
             Assert.That(play.IsInteractable(), Is.True, "both choices enable visible Play");
             return play;
@@ -298,17 +316,17 @@ namespace MTGFabric.Tests
 
         static void AssertQaChoices(GameObject page, string human, string ai)
         {
-            Assert.That(QaLabel(QaButton(page, "Select your Standard deck")), Is.EqualTo("Your deck: " + human));
-            Assert.That(QaLabel(QaButton(page, "Select the AI Standard deck")), Is.EqualTo("AI deck: " + ai));
+            Assert.That(QaLabel(QaButton(page, "Select your Standard deck")), Is.EqualTo(MenuScreen.SpokenName(human)));
+            Assert.That(QaLabel(QaButton(page, "Select the AI Standard deck")), Is.EqualTo(MenuScreen.SpokenName(ai)));
         }
 
         static string QaLabel(Button button) => button.GetComponentInChildren<TMP_Text>().text;
 
-        static Button QaButton(GameObject owner, string name, string rowLabel = null)
+        static Button QaButton(GameObject owner, string name)
         {
             var matches = owner.GetComponentsInChildren<Button>()
-                .Where(b => b.name == name && (rowLabel == null || QaLabel(b) == rowLabel)).ToArray();
-            Assert.That(matches.Length, Is.EqualTo(1), "expected one active control: " + name + " " + rowLabel);
+                .Where(b => b.name == name).ToArray();
+            Assert.That(matches.Length, Is.EqualTo(1), "expected one active control: " + name);
             return matches[0];
         }
 

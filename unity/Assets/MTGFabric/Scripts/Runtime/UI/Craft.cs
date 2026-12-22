@@ -96,12 +96,18 @@ namespace MTGFabric.UI
         /// <summary>One option of several: ivory when chosen, dark stone when not.</summary>
         public static Button Chosen(Button b, bool on) => Paint(b, on ? Kind.Chosen : Kind.Quiet);
 
-        /// <summary>A main button that can't be used yet keeps its place and size, but it is plain stone.</summary>
+        /// <summary>A main button that can't be used yet keeps its place, size and cut corners; only its colour is gone.</summary>
         public static void SetUsable(Button main, bool usable)
         {
             main.interactable = usable;
-            Paint(main, usable ? Kind.Main : Kind.Quiet);
-            if (!usable) main.GetComponentInChildren<TextMeshProUGUI>().color = Flat.Dim;
+            Paint(main, Kind.Main);
+            if (usable) return;
+            Face(main.GetComponent<Image>(), "main-off", MainCorner);
+            var colors = main.colors;
+            colors.disabledColor = colors.normalColor; // the picture itself is already unlit
+            main.colors = colors;
+            main.transform.Find("Light")?.gameObject.SetActive(false);
+            main.GetComponentInChildren<TextMeshProUGUI>().color = Theme.Hex("#B9B5A8");
         }
 
         /// <summary>A switch: jade with its knob to the right when on, dark with its knob to the left when off.</summary>
@@ -181,6 +187,15 @@ namespace MTGFabric.UI
             bar.direction = Scrollbar.Direction.BottomToTop;
             scroll.verticalScrollbar = bar;
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        }
+
+        /// <summary>Whatever the bottom edge of a list cuts through fades out there. Leave that much room under its last row.</summary>
+        public static void FadeEnd(ScrollRect scroll, int height)
+        {
+            // The mask fades both ends, so its top is moved out of sight.
+            var cut = scroll.GetComponent<RectMask2D>();
+            cut.softness = new Vector2Int(0, height);
+            cut.padding = new Vector4(0, 0, 0, -height);
         }
 
         /// <summary>The page you are on, in a list of pages: ivory words with a line under them. No plate.</summary>

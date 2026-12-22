@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MTGFabric.Cards;
 using MTGFabric.Engine;
 using MTGFabric.Game;
 using TMPro;
@@ -140,12 +141,21 @@ namespace MTGFabric.UI
         Image DeckPlate(Transform parent, string objectName, string file, float width, float height, string note, bool chosen, Action click)
         {
             var model = file == null ? null : Model(file);
-            var commander = model?.Commanders.FirstOrDefault();
+            // A Standard deck has no commander: the spell it has most of stands for it.
+            var commander = model == null ? null : model.Commanders.FirstOrDefault() ?? Face(model);
             var frame = Ui.Panel(parent, objectName, SeatHover.Rest);
             frame.rectTransform.sizeDelta = new Vector2(width, height);
             Ui.Clickable(frame.gameObject, click);
             float edge = chosen ? 4 : 1;
             var box = Ui.Stretch(Ui.Panel(frame.transform, "Body", Flat.Field, false).rectTransform, edge, edge, edge, edge);
+            if (file == null)
+            {
+                // Nothing here yet: a dark niche in the stone that says what to do.
+                box.GetComponent<Image>().color = Theme.Hex("#0B0F0D");
+                Ui.GetOrAdd<SeatHover>(frame.gameObject).Edge = frame;
+                Ui.Stretch(Flat.Title(box, "Choose a deck", 30, TextAlignmentOptions.Center, "Deck").rectTransform);
+                return frame;
+            }
             bool tall = height > 240; // art above the names, or beside them
             const float strip = 122;
             var window = Ui.Rect(box, "Window");
@@ -160,13 +170,20 @@ namespace MTGFabric.UI
             hover.Chosen = chosen;
 
             float left = (tall ? 20 : 188) - edge, words = width - left - 20, top = (tall ? height - strip + 12 : (height - 92) / 2) - edge;
-            var name = Head(box, model?.Name ?? "Choose a deck", 25, left, top, words, 34, "Deck");
+            var name = Head(box, SpokenName(model.Name), 25, left, top, words, 34, "Deck");
             name.overflowMode = TextOverflowModes.Ellipsis;
-            var who = Say(box, commander?.Name ?? "", 20, Flat.Dim, left, top + 36, words, 26, name: "Commander");
+            var who = Say(box, model.Commanders.FirstOrDefault()?.Name ?? "", 20, Flat.Dim, left, top + 36, words, 26, name: "Commander");
             who.overflowMode = TextOverflowModes.Ellipsis;
             hover.Note = Say(box, note, 19, Flat.Jade, left, top + 62, words, 26, name: "Note");
             return frame;
         }
+
+        static readonly HashSet<string> Basics = new HashSet<string> { "Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes" };
+        static DeckModel.Entry Face(DeckModel deck) => deck.Main.Where(e => !Basics.Contains(e.Name)).OrderByDescending(e => e.Count).FirstOrDefault();
+
+        /// <summary>A deck named like a file ("green-omnath") reads like a name; any other name stays as its owner wrote it.</summary>
+        public static string SpokenName(string name) => name.Any(char.IsUpper) || name.Contains(' ') ? name
+            : System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('-', ' ').Replace('_', ' '));
 
         /// <summary>A seat answers the pointer: its art comes forward and its edge turns ivory.</summary>
         sealed class SeatHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler
@@ -186,6 +203,7 @@ namespace MTGFabric.UI
             {
                 shown = Mathf.MoveTowards(shown, over || focused ? 1 : 0, Anim.Dt * 8);
                 Edge.color = Chosen ? Flat.Ivory : Color.Lerp(Rest, Flat.Ivory, shown);
+                if (Art == null) return; // an empty place
                 Art.color = Color.Lerp(new Color(.86f, .86f, .86f), Color.white, shown);
                 if (!Anim.Reduced) Art.rectTransform.localScale = Vector3.one * (1 + .035f * shown);
                 if (NoteAnswers) Note.color = Color.Lerp(Flat.Jade, Flat.Ivory, shown);
@@ -251,21 +269,28 @@ namespace MTGFabric.UI
         /// <summary>Joining stays put while the choices above it are redrawn, so a half-typed link is never lost.</summary>
         void BuildJoinBand()
         {
-            joinBand = Ui.Rect(setupSlab, "Join a friend");
-            Put(joinBand, 0, 146, SlabWidth, HostTop - 146);
-            Head(joinBand, "Join a friend", 32, Pad, 0, 400, 48);
-            inviteField = Input(joinBand, "Paste an invite link", false);
-            inviteField.name = "Invite link";
-            inviteField.textComponent.fontSize = ((TextMeshProUGUI)inviteField.placeholder).fontSize = 22;
-            Put(inviteField, Pad, 62, 660, 60);
+            joinBand = JoinBand(setupSlab, out inviteField);
             joinButton = Flat.Quiet(joinBand, "Join", Join, "Join game");
             Put(joinButton, Pad + 676, 62, SlabWidth - 2 * Pad - 676, 60);
             joinStatus = Say(joinBand, "", 20, Flat.Problem, Pad, 128, SlabWidth - 2 * Pad, 30, name: "Status");
             inviteField.onValueChanged.AddListener(_ => { joinStatus.text = ""; PaintJoin(); });
-            var help = Flat.Quiet(joinBand, "How to connect", () => OnlineHelp.Show(canvasRoot), "How to connect");
+        }
+
+        /// <summary>Joining looks the same whatever is played: the link, and help beside the heading. The page adds its Join button.</summary>
+        RectTransform JoinBand(RectTransform slab, out TMP_InputField field)
+        {
+            var band = Ui.Rect(slab, "Join a friend");
+            Put(band, 0, 146, SlabWidth, HostTop - 146);
+            Head(band, "Join a friend", 32, Pad, 0, 400, 48);
+            field = Input(band, "Paste an invite link", false);
+            field.name = "Invite link";
+            field.textComponent.fontSize = ((TextMeshProUGUI)field.placeholder).fontSize = 22;
+            Put(field, Pad, 62, 660, 60);
+            var help = Flat.Quiet(band, "How to connect", () => OnlineHelp.Show(canvasRoot), "How to connect");
             help.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
             Put(help, SlabWidth - Pad - 220, 0, 220, 48);
-            Flat.Rule(joinBand, 178, SlabWidth - 2 * Pad);
+            Flat.Rule(band, 178, SlabWidth - 2 * Pad);
+            return band;
         }
 
         /// <summary>The one main button is Open table, until there is a link to join with.</summary>

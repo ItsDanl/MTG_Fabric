@@ -13,7 +13,7 @@ namespace MTGFabric.UI
     public sealed class StatusScreen
     {
         const float Width = 960, Pad = 48;
-        readonly RectTransform slab, words, buttons, detailBox;
+        readonly RectTransform slab, words, buttons, detailBox, rule;
         readonly TextMeshProUGUI title, message, details;
         readonly GameObject busy, tips;
         readonly ScrollRect detailScroll;
@@ -38,7 +38,7 @@ namespace MTGFabric.UI
             title.fontSizeMin = 28;
             title.fontSizeMax = 46;
             Flat.Across(title, 34, 64, Pad, Pad);
-            Flat.Rule(words, 118, Width - 2 * Pad);
+            rule = Flat.Rule(words, 118, Width - 2 * Pad);
             message = Ui.Text(words, "", 25, Flat.Dim, TextAlignmentOptions.TopLeft, "Status message");
             message.richText = message.parseCtrlCharacters = false; // may hold a host's or the system's own words
 
@@ -50,6 +50,10 @@ namespace MTGFabric.UI
             detailBox = Ui.Panel(slab, "Details", Flat.Side, false).rectTransform;
             var list = Ui.ScrollList(detailBox, "Log", out detailScroll);
             Ui.Stretch((RectTransform)detailScroll.transform, 16, 12, 12, 12);
+            list.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(4, 24, 24, 4);
+            var cut = detailScroll.GetComponent<RectMask2D>(); // a line cut by the top edge fades out
+            cut.softness = new Vector2Int(0, 24);
+            cut.padding = new Vector4(0, -24, 0, 0);
             details = Ui.Text(list, "", 18, Flat.Dim, TextAlignmentOptions.TopLeft, "Log text");
             details.richText = details.parseCtrlCharacters = false;
 
@@ -124,6 +128,8 @@ namespace MTGFabric.UI
                 Flat.Across(detailBox, y, 360, Pad, Pad);
                 y += 360 + 24;
             }
+            float across = (small ? 620 : Width) - 2 * Pad;
+            rule.sizeDelta = new Vector2(across, across * .08f);
             slab.sizeDelta = new Vector2(small ? 620 : Width, y + (ways ? 34 + 76 + 6 : 12));
         }
 

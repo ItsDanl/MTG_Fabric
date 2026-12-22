@@ -34,14 +34,9 @@ namespace MTGFabric.UI
             campaignNotice = Say(campaignSlab, "", 20, Flat.Problem, Pad + 170, SlabHeight - 100, SlabWidth - 2 * Pad - 170 - 340, 60, name: "Save library status");
             campaignNotice.textWrappingMode = TextWrappingModes.Normal;
 
-            campaignJoin = Ui.Rect(campaignSlab, "Join a friend");
-            Put(campaignJoin, 0, 146, SlabWidth, 70);
-            campaignInvite = Input(campaignJoin, "Paste an invite link to join a friend", false);
-            campaignInvite.name = "Invite link";
-            campaignInvite.textComponent.fontSize = ((TextMeshProUGUI)campaignInvite.placeholder).fontSize = 22;
-            Put(campaignInvite, Pad, 4, 660, 60);
+            campaignJoin = JoinBand(campaignSlab, out campaignInvite);
             joinRun = Flat.Quiet(campaignJoin, "Join", JoinCampaign, "Join run");
-            Put(joinRun, Pad + 676, 4, SlabWidth - 2 * Pad - 676, 60);
+            Put(joinRun, Pad + 676, 62, SlabWidth - 2 * Pad - 676, 60);
             campaignInvite.onValueChanged.AddListener(_ => { Notice(""); PaintCampaignMain(); });
         }
 
@@ -64,7 +59,7 @@ namespace MTGFabric.UI
             if (!usable) Notice(catalog == null ? "Your saved adventures can't be read." : "Some saved adventures can't be read right now.");
 
             bool any = catalog != null && catalog.Checkpoints.Count > 0;
-            float first = mode.WithFriends ? 236 : 152, bottom = SlabHeight - 140; // under the invite link
+            float first = mode.WithFriends ? HostTop + 8 : 152, bottom = SlabHeight - 140; // under the invite link
             float top = first; // of the new adventure
             if (any)
             {
@@ -86,8 +81,7 @@ namespace MTGFabric.UI
             Head(campaignBody, "New adventure", 32, Pad, top, 460, 56);
             newRun = Flat.Quiet(campaignBody, "Begin", () => { if (newRun.interactable) CampaignHost?.Invoke(null); }, "New run");
             newRun.interactable = usable;
-            Put(newRun, SlabWidth - Pad - 320, SlabHeight - 110, 320, 76);
-            DrawDifficulties(top + 64, any ? 92 : 330);
+            DrawDifficulties(top + 64, any ? 92 : mode.WithFriends ? 240 : 330);
             PaintCampaignMain();
         }
 
@@ -98,8 +92,12 @@ namespace MTGFabric.UI
             joinRun.interactable = link;
             Craft.Paint(joinRun, link ? Craft.Kind.Main : Craft.Kind.Quiet).GetComponentInChildren<TextMeshProUGUI>().color = link ? Flat.OnJade : Flat.Dim;
             if (firstCampaignResume != null) Craft.Paint(firstCampaignResume, link ? Craft.Kind.Quiet : Craft.Kind.Main);
-            Craft.Paint(newRun, link || firstCampaignResume != null ? Craft.Kind.Quiet : Craft.Kind.Main);
-            newRun.GetComponentInChildren<TextMeshProUGUI>().fontSize = 28;
+            // Beside another main button it is an ordinary one, in the same corner.
+            bool main = !link && firstCampaignResume == null;
+            Craft.Paint(newRun, main ? Craft.Kind.Main : Craft.Kind.Quiet).GetComponentInChildren<TextMeshProUGUI>().fontSize = main ? 32 : 24;
+            Ui.SetLabel(newRun, main ? "Begin" : "Begin new");
+            if (main) Put(newRun, SlabWidth - Pad - 320, SlabHeight - 110, 320, 76);
+            else Put(newRun, SlabWidth - Pad - 200, SlabHeight - 100, 200, 60);
         }
 
         /// <summary>A new run's difficulty (saved): each hero's starting health and the fights the team may lose. A resumed run keeps its own.</summary>

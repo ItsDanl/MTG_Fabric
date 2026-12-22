@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace MTGFabric.UI
 {
     /// <summary>
-    /// "Playing online": the three ways to connect side by side (same Wi-Fi, Tailscale, port forwarding), with this
+    /// "How to connect": the three ways to connect side by side (same Wi-Fi, Tailscale, port forwarding), with this
     /// PC's own addresses filled in and buttons that open the right web pages. From the Esc menu and the multiplayer setups.
     /// Esc or Close shuts it.
     /// </summary>
@@ -19,7 +19,7 @@ namespace MTGFabric.UI
     {
         readonly RectTransform root;
         readonly TextMeshProUGUI tailscaleStatus, routerStatus, firewallStatus;
-        readonly Button firewallButton;
+        readonly Button firewallButton, closeButton;
         static OnlineHelp instance;
 
         /// <summary>Set by the app: is the game allowed through Windows Firewall, and a way to allow it (asks Windows).</summary>
@@ -87,10 +87,18 @@ namespace MTGFabric.UI
                 System.Threading.Tasks.Task.Run(() => { try { allow?.Invoke(); } catch (Exception) { } })
                     .ContinueWith(_ => MainThread.Post(() => { firewallButton.interactable = true; Refresh(); }));
             }, "Allow firewall");
-            Corner(firewallButton, Pad + 200, 300);
-            Corner(Flat.Quiet(slab, "Close", Hide, "Close"), Pad, 180);
+            Corner(firewallButton, Pad, 300);
+            closeButton = Flat.Quiet(slab, "Close", Hide, "Close");
+            Corner(closeButton, Pad, 180);
 
             root.gameObject.SetActive(false);
+        }
+
+        /// <summary>The main button has the corner; closing stands to its left, or in the corner when it is alone.</summary>
+        void ShowFirewallButton(bool on)
+        {
+            firewallButton.gameObject.SetActive(on);
+            Corner(closeButton, on ? Pad + 316 : Pad, 180);
         }
 
         void Refresh()
@@ -105,7 +113,7 @@ namespace MTGFabric.UI
                                 (gateway != null ? "\nRouter: <b>" + gateway + "</b>" : "");
             // The firewall check runs netsh (about a second): in the background, shown when known.
             firewallStatus.text = "";
-            firewallButton.gameObject.SetActive(false);
+            ShowFirewallButton(false);
             var check = FirewallOpen;
             if (check == null) return;
             System.Threading.Tasks.Task.Run(() =>
@@ -118,7 +126,7 @@ namespace MTGFabric.UI
                     firewallStatus.text = open
                         ? "<color=#6FDCA8>●</color> Windows Firewall: allowed"
                         : "<color=#FF9A8F>●</color> Windows Firewall: not allowed yet (needed to host)";
-                    firewallButton.gameObject.SetActive(!open && AllowFirewall != null);
+                    ShowFirewallButton(!open && AllowFirewall != null);
                     Flat.Paint(firewallButton, true); // the one thing here that surely needs doing
                 });
             });

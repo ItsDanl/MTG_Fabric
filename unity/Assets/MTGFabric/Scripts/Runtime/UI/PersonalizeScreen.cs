@@ -155,14 +155,11 @@ namespace MTGFabric.UI
             }
             results = Ui.ScrollList(middle, "Results", out var scroll);
             Ui.Stretch((RectTransform)scroll.transform, -8, 0, 0, cards ? 80 : 0);
-            // The row cut by the bottom edge fades out. The mask fades both ends, so its top is moved out of sight.
-            var cut = scroll.GetComponent<RectMask2D>();
-            cut.softness = new Vector2Int(0, 60);
-            cut.padding = new Vector4(0, 0, 0, -60);
+            Craft.FadeEnd(scroll, 60);
             UnityEngine.Object.DestroyImmediate(results.GetComponent<VerticalLayoutGroup>());
             var grid = results.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = part == Part.Picture ? new Vector2(190, 236) : part == Part.Border ? new Vector2(236, 290)
-                : part == Part.Banner ? new Vector2(318, 240) : new Vector2(360, 72);
+                : part == Part.Banner ? new Vector2(318, 240) : new Vector2(484, 76);
             grid.spacing = part == Part.Title ? new Vector2(16, 12) : new Vector2(part == Part.Picture ? 8 : 16, 16);
             grid.padding = new RectOffset(8, 8, 8, 16);
             Results();
@@ -197,7 +194,7 @@ namespace MTGFabric.UI
 
         IEnumerable<string> Cards()
         {
-            var chosen = part == Part.Picture ? draft.picture?.card : draft.banner?.card;
+            var chosen = part == Part.Picture ? draft.picture?.card : PlayerBanner.Place(draft, fallbackArt);
             if (search.Length == 0)
                 return new[] { chosen }.Concat(part == Part.Picture ? mine.Concat(Faces) : Places.Concat(mine)).Where(c => !string.IsNullOrEmpty(c)).Distinct().Take(MaxFound);
             var index = CardIndexFile.Current;
@@ -214,7 +211,7 @@ namespace MTGFabric.UI
         void CardChoice(string card)
         {
             bool picture = part == Part.Picture;
-            bool current = card == (picture ? draft.picture?.card : draft.banner?.card);
+            bool current = card == (picture ? draft.picture?.card : PlayerBanner.Place(draft, fallbackArt));
             var tile = Choice("Art " + card, () =>
             {
                 var art = new PlayerProfile.CardArt { card = card };
@@ -227,10 +224,10 @@ namespace MTGFabric.UI
             }
             else
             {
-                if (current) Flat.Across(Ui.Panel(tile, "Chosen", Flat.Ivory, false), 0, 198);
                 var box = Ui.Panel(tile, "Picture", Flat.Field, false);
-                Flat.Across(box, 4, 190, 4, 4);
+                Flat.Across(box, 0, 198);
                 PlayerBanner.Art(CoverArt.Create(box.transform, "Face"), card);
+                if (current) Craft.Frame(box.transform, 4);
             }
             Label(tile, picture ? card.Split(',')[0] : card, current); // "Kozilek" is enough beside its picture
         }
@@ -240,42 +237,44 @@ namespace MTGFabric.UI
             bool current = id == (draft.border ?? "ivory");
             var tile = Choice("Border " + id, () => draft.border = id);
             PlayerBanner.Portrait(tile, draft.picture?.card, id, 146, new Vector2(0, -124));
-            if (current) Flat.AcrossBottom(Ui.Panel(tile, "Chosen", Flat.Ivory, false), 0, 3, 78, 78);
             Label(tile, label, current);
         }
 
         void TitleChoice(string id, string label)
         {
             bool current = id == draft.title;
-            var tile = Choice("Title " + (id ?? "none"), () => draft.title = id);
-            if (current) Ui.Stretch(Ui.Panel(tile, "Chosen", Flat.Ivory, false).rectTransform);
-            var face = Flat.Panel(tile, "Face", Flat.Raised);
-            Ui.Stretch(face, current ? 3 : 0, current ? 3 : 0, current ? 3 : 0, current ? 3 : 0);
-            var words = Flat.Line(face, label, 24, Flat.Ivory, TextAlignmentOptions.Center);
-            words.fontStyle = FontStyles.Bold;
-            Ui.Stretch(words.rectTransform, 12, 0, 12, 0);
-            if (current) Flat.Tick(words, Flat.Ivory);
+            var b = Flat.Quiet(results, label, () => Pick(() => draft.title = id), "Title " + (id ?? "none"));
+            b.GetComponentInChildren<TextMeshProUGUI>().fontSize = 24;
+            if (current) Craft.Frame(b.transform, 4);
         }
 
         RectTransform Choice(string name, Action pick)
         {
             var tile = Ui.Rect(results, name);
             tile.gameObject.AddComponent<Image>().color = Color.clear;
-            Ui.Clickable(tile.gameObject, () =>
-            {
-                pick();
-                Sfx.Play("click");
-                Preview();
-                Results();
-            });
+            Ui.Clickable(tile.gameObject, () => { Sfx.Play("click"); Pick(pick); });
             return tile;
         }
 
-        static void Label(RectTransform tile, string text, bool current)
+        void Pick(Action pick)
+        {
+            pick();
+            Preview();
+            Results();
+        }
+
+        void Label(RectTransform tile, string text, bool current)
         {
             var label = Flat.Line(tile, CommanderLobbyStyle.DisplayLabel(text), 20, current ? Flat.Ivory : Flat.Dim, TextAlignmentOptions.Center, "Name");
-            if (current) label.fontStyle = FontStyles.Bold;
-            Flat.AcrossBottom(label, 2, 34, 4, 4);
+            Flat.AcrossBottom(label, 4, 34, 4, 4);
+            if (!current) return;
+            label.fontStyle = FontStyles.Bold;
+            if (part == Part.Banner) return; // its picture has the frame
+            float wide = Mathf.Min(label.GetPreferredValues(label.text).x, ((GridLayoutGroup)results.GetComponent<LayoutGroup>()).cellSize.x - 8);
+            var mark = Ui.Panel(tile, "Chosen", Flat.Ivory, false).rectTransform;
+            mark.anchorMin = mark.anchorMax = new Vector2(.5f, 0);
+            mark.sizeDelta = new Vector2(wide, 3);
+            mark.anchoredPosition = new Vector2(0, 3);
         }
     }
 }

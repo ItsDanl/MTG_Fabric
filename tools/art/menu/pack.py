@@ -83,6 +83,11 @@ def cut(name, slot, height):
     save(a, slot); print(slot, a.size)
 for n, s, h in (('btn', 'main', 240), ('stone', 'quiet', 128), ('ivory', 'chosen', 128), ('field', 'field', 128), ('danger', 'danger', 128), ('stoneb', 'quiet-tall', 400), ('ivoryb', 'chosen-tall', 400),
                 ('on', 'switch-on', 96), ('off', 'switch-off', 96), ('knob', 'knob', 96), ('mark', 'mark', 48)): cut(n, 'Controls/' + s, h)
+if os.path.exists(f'{src}/btn.png'): # the main button while it can't be used: the same cut stone without its colour
+    from PIL import ImageEnhance
+    a = cool(Image.open(f'{src}/btn.png').convert('RGBA'), 'btn'); a = a.crop(a.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox())
+    a = a.resize((round(a.width * 240 / a.height), 240), Image.LANCZOS); al = a.getchannel('A')
+    a = ImageEnhance.Brightness(ImageEnhance.Color(a.convert('RGB')).enhance(.16)).enhance(.36); a.putalpha(al); save(a, 'Controls/main-off')
 for n, s, h in (('logo', 'title', 160), ('win', 'victory', 900), ('lose', 'defeat', 900)): cut(n, 'Menu/' + s, h)
 for v in ('wide', 'std'):
     for k in ('idle', 'commander', 'overlord', 'campaign'):

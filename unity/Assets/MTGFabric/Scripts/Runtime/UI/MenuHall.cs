@@ -51,6 +51,7 @@ namespace MTGFabric.UI
         readonly Dictionary<PlayKind, RawImage> lit = new Dictionary<PlayKind, RawImage>();
         readonly Dictionary<PlayKind, RectTransform> spots = new Dictionary<PlayKind, RectTransform>();
         readonly Dictionary<string, Texture2D> close = new Dictionary<string, Texture2D>();
+        bool keys; // the keyboard was used last, not the mouse
         bool? wide;
         PlayKind bright = PlayKind.Commander;
         PlayKind? pointed;
@@ -171,11 +172,12 @@ namespace MTGFabric.UI
             if (room.x < 1 || room.y < 1) return;
             if (room != size) { size = room; Arrange(); }
             float dt = Anim.Dt;
+            if (Input.anyKeyDown) keys = !Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1);
 
             float breath = Anim.Reduced ? 1 : .95f + .05f * Mathf.Sin(Anim.Now * 1.7f) * Mathf.Sin(Anim.Now * .63f + 1);
             foreach (var kv in lit)
             {
-                float a = kv.Value.color.a, want = !kv.Value.enabled ? 0 : kv.Key == pointed ? breath : pointed == null && kv.Key == bright ? .3f : 0; // the keys' place only glimmers
+                float a = kv.Value.color.a, want = !kv.Value.enabled ? 0 : kv.Key == pointed ? breath : pointed == null && keys && kv.Key == bright ? .3f : 0; // the keys' place glimmers, once they are used
                 kv.Value.color = new Color(1, 1, 1, Mathf.MoveTowards(a, want, dt * (want > a ? 7 : 4)));
             }
 
@@ -266,7 +268,9 @@ namespace MTGFabric.UI
             // On a very wide screen the gate and its slab move together towards the middle; the hall is dark behind the rail.
             beside = Mathf.Clamp((size.x - 1920) / 2 - 140, 0, 190);
             foreach (var slab in slabs) if (slab.rect != null) slab.rect.anchoredPosition = new Vector2(slab.x + beside, slab.rect.anchoredPosition.y);
-            near.anchoredPosition = new Vector2(beside + near.sizeDelta.x * near.pivot.x, high * (near.pivot.y - .5f));
+            // On a squarer one the gate is bigger, so it steps left to stay clear of the slab.
+            float clear = Mathf.Max(0, high - 1080) * .85f;
+            near.anchoredPosition = new Vector2(beside - clear + near.sizeDelta.x * near.pivot.x, high * (near.pivot.y - .5f));
         }
 
         /// <summary>How high the name plate is on a gate's spot (0 to 1).</summary>

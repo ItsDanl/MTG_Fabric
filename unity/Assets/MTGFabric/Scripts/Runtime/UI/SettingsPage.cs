@@ -101,11 +101,12 @@ namespace MTGFabric.UI
             list = Ui.ScrollList(sheet, "Settings", out scroll);
             scroll.scrollSensitivity = Ui.ScrollSpeed;
             var view = (RectTransform)list.parent;
-            Ui.Stretch(view, Pad, 24, Pad - 24, 190);
+            Ui.Stretch(view, Pad, 2, Pad - 24, 190);
+            Craft.FadeEnd(scroll, 34);
             view.GetComponent<Image>().color = Color.clear;
             var col = list.GetComponent<VerticalLayoutGroup>();
             col.spacing = 0;
-            col.padding = new RectOffset(0, 24, 0, 16);
+            col.padding = new RectOffset(0, 24, 0, 36);
             col.childForceExpandHeight = false;
             search.onValueChanged.AddListener(_ =>
             {
@@ -457,8 +458,7 @@ namespace MTGFabric.UI
             var version = Flat.Line(row, $"Game {Engine.Updater.GameVersion}  ·  Engine {Engine.Updater.EngineVersion}", 18, Flat.Dim, TextAlignmentOptions.MidlineLeft, "Versions");
             Ui.Stretch(version.rectTransform, 0, 14, 220, 52);
             if (!Engine.Updater.CanUpdate) return;
-            var b = RowButton(row, available ? "Update now" : "Check now", () => _ = Engine.Updater.UpdateAll(), "Update", 200);
-            ((RectTransform)b.transform).sizeDelta = new Vector2(200, 60);
+            var b = RowButton(row, available ? "Update now" : "Check now", () => _ = Engine.Updater.UpdateAll(), "Update", 160);
             if (available) Craft.Paint(b, Craft.Kind.Main);
             b.interactable = !Engine.Updater.Busy;
             Tooltip.Attach(b.GetComponent<Image>(), "<b>Checks and installs game and engine updates</b>\n<color=#D6CEBF>The game closes and opens again by itself. Your decks and runs are kept.</color>");
@@ -491,7 +491,7 @@ namespace MTGFabric.UI
         void Section(string title, bool repeatsTab = false)
         {
             var t = Flat.Title(list, title, 26, TextAlignmentOptions.BottomLeft, "Heading");
-            Ui.Size(t, -1, 66);
+            Ui.Size(t, -1, 60);
             t.margin = new Vector4(0, 0, 0, 10);
             index.Section(t.gameObject, title);
             if (!repeatsTab) tabOf[t.gameObject] = drawing;
@@ -500,7 +500,7 @@ namespace MTGFabric.UI
         void Note(string text)
         {
             var t = Flat.Line(list, text, 21, Flat.Dim, TextAlignmentOptions.BottomLeft, "Note");
-            Ui.Size(t, -1, 56);
+            Ui.Size(t, -1, 50);
             t.margin = new Vector4(0, 0, 0, 8);
             index.Note(t.gameObject, text);
             tabOf[t.gameObject] = drawing;

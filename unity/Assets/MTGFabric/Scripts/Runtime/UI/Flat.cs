@@ -43,7 +43,7 @@ namespace MTGFabric.UI
         }
 
         /// <summary>The separator: fills a gap where words would say nothing. <paramref name="y"/> is its middle, from the parent's top.</summary>
-        public static void Rule(Transform parent, float y, float width, string material = ProfileLook.Steel)
+        public static RectTransform Rule(Transform parent, float y, float width, string material = ProfileLook.Steel)
         {
             var line = Ui.Rect(parent, "Separator").gameObject.AddComponent<RawImage>();
             line.raycastTarget = false;
@@ -53,6 +53,7 @@ namespace MTGFabric.UI
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
             rt.anchoredPosition = new Vector2(0, -y);
             rt.sizeDelta = new Vector2(width, width * 0.08f);
+            return rt;
         }
 
         static Sprite Draw(string name, int size, int border, Color32[] pixels, TextureWrapMode wrap)

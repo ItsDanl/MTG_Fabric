@@ -9,7 +9,7 @@ namespace MTGFabric.UI
     /// <summary>
     /// The Esc menu is a right-edge sheet over the current screen. What it offers depends
     /// on where you are (the app fills it in): in a game Resume, Auto-pass, Concede, Leave game, Quit; on the menus
-    /// Resume, Playing online, Quit. Buttons that end something you're in (leave, concede, quit mid-game) ask once.
+    /// Resume, Settings, How to connect, Quit. Buttons that end something you're in (leave, concede, quit mid-game) ask once.
     /// Esc or a click outside closes it.
     /// </summary>
     public sealed class EscapeMenu

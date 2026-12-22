@@ -28,7 +28,7 @@ namespace MTGFabric.UI
             var art = CoverArt.Create(banner, "Art");
             Flat.Across(art, 0, Bottom + 4);
             art.color = lit ? Color.white : new Color(0.6f, 0.6f, 0.6f);
-            Art(art, Or(profile?.banner?.card, Home(commander)));
+            Art(art, Place(profile, commander));
             Scoop.Add(banner, "Panel", null, middle, scale);
             Scoop.Add(banner, "Metal edge", ProfileLook.EdgeStrip(border), middle, scale);
             Portrait(banner, Or(profile?.picture?.card, commander), border, size, new Vector2(0, -middle));
@@ -37,11 +37,14 @@ namespace MTGFabric.UI
             who.enableAutoSizing = true;
             who.fontSizeMin = 24;
             who.fontSizeMax = 44;
-            Flat.Across(who, 408, 56, 16, 16);
             string words = Or(ProfileLook.Title(profile?.title), line);
+            Flat.Across(who, words.Length > 0 ? 408 : 442, 56, 16, 16); // alone it stands in the middle of the stone
             if (words.Length > 0) Flat.Across(Flat.Line(banner, words, 23, Flat.Dim, TextAlignmentOptions.Center, "Title"), 464, 34, 16, 16);
-            Flat.Rule(banner, words.Length > 0 ? 520 : 496, Mathf.Min(300, width - 60), Or(border, "ivory"));
+            if (words.Length > 0) Flat.Rule(banner, 520, Mathf.Min(300, width - 60), Or(border, "ivory"));
         }
+
+        /// <summary>The place on a player's banner: the one they picked, else their commander's home.</summary>
+        public static string Place(PlayerProfile profile, string commander) => Or(profile?.banner?.card, Home(commander));
 
         static string Or(string picked, string otherwise) => string.IsNullOrEmpty(picked) ? otherwise : picked;
 

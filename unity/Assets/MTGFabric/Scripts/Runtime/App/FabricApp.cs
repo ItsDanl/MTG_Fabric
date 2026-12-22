@@ -752,13 +752,13 @@ namespace MTGFabric.App
                 new EscapeMenu.Item("Settings", t.ShowSettings),
                 new EscapeMenu.Item("Auto-pass", t.ShowAutoPass),
                 new EscapeMenu.Item("How to play", t.ToggleHelp),
-                new EscapeMenu.Item("Playing online", () => OnlineHelp.Show(canvas.transform)),
+                new EscapeMenu.Item("How to connect", () => OnlineHelp.Show(canvas.transform)),
             };
             if (t.CanConcede) items.Add(new EscapeMenu.Item("Concede", t.Concede, EscapeMenu.Kind.Danger, "Concede this game?"));
             items.Add(new EscapeMenu.Item("Leave game", t.Leave, EscapeMenu.Kind.Danger,
                 session?.GameOver != null ? null : ticketSaved ? "Leave the game? You can rejoin it from the menu." : "Leave the game?"));
             items.Add(new EscapeMenu.Item("Quit MTG Fabric", Quit, EscapeMenu.Kind.Danger, "Quit MTG Fabric?"));
-            escMenu.Open("MENU", items);
+            escMenu.Open("Menu", items);
         }
 
         /// <summary>On the menus, the campaign map, or a loading screen.</summary>
@@ -770,10 +770,11 @@ namespace MTGFabric.App
                 items.Add(new EscapeMenu.Item("Leave run", LeaveCampaign, EscapeMenu.Kind.Danger,
                     campaign is Campaign.CampaignHost ? (campaign.Problem == null ? "Close the run for everyone? It's saved."
                           : "Close the paused run? The last changes were not confirmed saved.") : "Leave the run?"));
-            items.Add(new EscapeMenu.Item("Playing online", () => OnlineHelp.Show(canvas.transform)));
             bool inSomething = campaign != null || session != null || statusScreen.gameObject.activeSelf;
+            if (!inSomething) items.Add(new EscapeMenu.Item("Settings", menu.OpenSettings));
+            items.Add(new EscapeMenu.Item("How to connect", () => OnlineHelp.Show(canvas.transform)));
             items.Add(new EscapeMenu.Item("Quit MTG Fabric", Quit, EscapeMenu.Kind.Danger, inSomething ? "Quit MTG Fabric?" : null));
-            escMenu.Open("MENU", items);
+            escMenu.Open("Menu", items);
         }
 
         // ------------------------------------------------------------------

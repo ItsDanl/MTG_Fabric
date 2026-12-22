@@ -89,6 +89,9 @@ namespace MTGFabric.UI
             Build();
         }
 
+        /// <summary>From the Esc menu, wherever you are in the menus.</summary>
+        public void OpenSettings() => ShowPage(settingsPage);
+
         public void Show()
         {
             root.gameObject.SetActive(true);
@@ -158,15 +161,16 @@ namespace MTGFabric.UI
                 standardPage = Ui.Stretch(Ui.Rect(root, "Standard Play page"));
                 Juice.Appear(standardPage.gameObject, 0.985f);
                 var slab = GateSlab(standardPage, "Standard", out standardBack);
-                var content = Ui.Rect(slab, "Standard setup");
-                Put(content, Pad, 140, SlabWidth - 2 * Pad, SlabHeight - 176);
+                var content = Ui.Stretch(Ui.Rect(slab, "Standard setup"));
                 standardBack.transform.SetAsLastSibling();
                 standardQuickPlay = new StandardQuickPlayPage(content,
                     () => StandardQuickPlayDeckFiles.Read(DeckLibrary.UserFolder),
                     (human, ai) => standardPage.gameObject.activeInHierarchy && OffersStandard()
                         ? StartStandard(human, ai)
                         : (false, "The local Standard engine is not available."),
-                    RecheckStandardBeforeRefresh);
+                    RecheckStandardBeforeRefresh,
+                    (parent, path, w, h, click) => DeckPlate(parent, "Deck", path, w, h, "Change deck", false, click).GetComponent<Button>(),
+                    (title, paths, now, picked) => DeckPicker(title, now, null, picked, paths));
             }
             ShowPage(standardPage);
             standardQuickPlay.Show();
@@ -565,8 +569,10 @@ namespace MTGFabric.UI
         }
 
         /// <param name="go">The confirm button's label; null = a click on a tile chooses at once.</param>
-        void DeckPicker(string title, string current, string go, Action<string> chosen)
+        /// <param name="only">A Standard game offers just these; no Commander rules are told about them. Null = every deck.</param>
+        void DeckPicker(string title, string current, string go, Action<string> chosen, IReadOnlyList<string> only = null)
         {
+            IReadOnlyList<string> offered = only ?? decks;
             if (deckChooser != null) UnityEngine.Object.Destroy(deckChooser.gameObject);
             var dim = Ui.Panel(root, "Deck chooser", new Color(0.01f, 0.013f, 0.012f, 0.94f));
             deckChooser = Ui.Stretch(dim.rectTransform);
@@ -578,7 +584,7 @@ namespace MTGFabric.UI
             Head(sheet, title, 46, Pad, 34, width - 2 * Pad, 64, "Title");
             Flat.Rule(sheet, 118, SlabWidth - 2 * Pad);
             System.Action close = () => { if (deckChooser != null) UnityEngine.Object.Destroy(deckChooser.gameObject); deckChooser = null; };
-            string selected = current != null && decks.Contains(current) ? current : decks.FirstOrDefault();
+            string selected = current != null && offered.Contains(current) ? current : only != null ? null : offered.FirstOrDefault();
 
             var gridHolder = Ui.ScrollList(sheet, "Decks", out var scroll);
             Put(scroll, Pad, 152, width - 2 * Pad + 24, SlabHeight - 152 - 134); // the bar stands in the margin
@@ -609,7 +615,7 @@ namespace MTGFabric.UI
                     es.currentSelectedGameObject.transform.IsChildOf(gridHolder);
                 Button selectedButton = null;
                 Ui.Clear(gridHolder);
-                foreach (string d in decks.OrderBy(d => DeckLegality.IsDevDeck(d, repoRoot) ? 1 : 0)) // yours first
+                foreach (string d in offered.OrderBy(d => only != null ? Model(d).Commanders.Count : DeckLegality.IsDevDeck(d, repoRoot) ? 1 : 0)) // yours first; for Standard the decks without a commander
                 {
                     string deck = d;
                     var tile = DeckPlate(gridHolder, "Choose " + DeckLibrary.DisplayName(d), d, plate, 318, "", d == selected, () =>
@@ -618,14 +624,14 @@ namespace MTGFabric.UI
                         selected = deck;
                         Fill();
                     });
-                    DeckNote(tile, d);
+                    if (only == null) DeckNote(tile, d);
                     if (d == selected) selectedButton = tile.GetComponent<Button>();
                 }
                 if (restoreTile && selectedButton != null) es.SetSelectedGameObject(selectedButton.gameObject);
                 if (confirm != null) Craft.SetUsable(confirm, selected != null);
             }
             Fill();
-            if (decks.Count == 0)
+            if (offered.Count == 0)
             {
                 var none = Ui.Button(sheet, "No decks yet. Import or build one on the Decks page", () => { close(); ShowPage(decksPage); }, 20, "No decks");
                 Theme.Ghost(none);
