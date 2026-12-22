@@ -14,9 +14,9 @@ namespace MTGFabric.UI
         public static bool Applies(HelloMessage hello, StateMessage state) =>
             hello?.gameType == "Commander" && state?.players?.Count >= 3;
 
-        public enum Part { Name, Turn, Life, LowLife, Halo }
+        public enum Part { Name, Turn, Life, LowLife }
 
-        static readonly Sprite[] sprites = new Sprite[5];
+        static readonly Sprite[] sprites = new Sprite[4];
 
         // The portrait is 88 wide. Tuck the nameplate under its centre; end before the zone buttons.
         internal static void Name(RectTransform seat, bool active)
@@ -49,8 +49,7 @@ namespace MTGFabric.UI
 
         internal static void PortraitHalo(Image glow)
         {
-            glow.sprite = Art(Part.Halo);
-            glow.type = Image.Type.Simple;
+            EdgeLight.On(glow, EdgeLight.Circle, 18, 2);
         }
 
         internal static void PriorityBadge(Image badge)
@@ -78,24 +77,14 @@ namespace MTGFabric.UI
         /// <summary>Native badge units, bottom-up. Keep the exact painted pixels testable without a GPU.</summary>
         public static Color32[] Raster(Part part, out int w, out int h)
         {
-            bool halo = part == Part.Halo, turn = part == Part.Turn, low = part == Part.LowLife;
+            bool turn = part == Part.Turn, low = part == Part.LowLife;
             bool name = turn || part == Part.Name;
-            w = halo ? 132 : name ? 192 : 90;
-            h = halo ? 132 : name ? 60 : 42;
+            w = name ? 192 : 90;
+            h = name ? 60 : 42;
             var pixels = new Color32[w * h];
             for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x)
             {
-                if (halo)
-                {
-                    // Both glows use this annulus. Even at the larger priority size its outside edge
-                    // ends before the first character at seat x=98 (portrait centre x=44).
-                    double u = x + .5 - w / 2, v = y + .5 - h / 2;
-                    double a = Math.Max(0, 1 - Math.Abs(Math.Sqrt(u * u + v * v) - 47) / 6);
-                    pixels[y * w + x] = new Color32(255, 255, 255, (byte)(255 * a * a));
-                    continue;
-                }
-
                 int top = h - 1 - y, dx = Math.Min(x, w - 1 - x), dy = Math.Min(y, top);
                 int edge = Math.Min(dx, dy);
 

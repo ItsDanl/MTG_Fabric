@@ -502,7 +502,7 @@ namespace MTGFabric.UI
                             art.enabled = tex != null;
                         }, art: true);
                     }
-                    string description = o.label ?? "";
+                    string description = StackText.Clean(o.label);
                     if (!string.IsNullOrEmpty(source) && !Names(description, source))
                         description = source + "  ·  " + description;
                     string symbols = Icons.Symbols(description);

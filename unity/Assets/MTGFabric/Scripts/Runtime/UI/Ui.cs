@@ -215,7 +215,7 @@ namespace MTGFabric.UI
 
         static Sprite cardRounded;
         /// <summary>A printed card's shape, for cards and what outlines them only.</summary>
-        public static Sprite CardRounded => cardRounded != null ? cardRounded : cardRounded = Shape(48, 4, 1f, (x, y) => Color.white);
+        public static Sprite CardRounded => cardRounded != null ? cardRounded : cardRounded = Shape(48, 12, 1f, (x, y) => Color.white);
 
         /// <summary>Soft blurred rectangle, 9-sliced: tinted black it is a drop shadow, tinted bright it is a glow.</summary>
         public static Sprite Soft => soft != null ? soft : soft = Shape(64, 24, 24f, (x, y) => Color.white);
@@ -583,8 +583,7 @@ namespace MTGFabric.UI
             // ECLIPSE (flat): no soft drop shadows. A dark "glow" is a shadow: it is kept (callers may hold it) but
             // never drawn. Coloured glows are state cues (selected, legal) and stay.
             if (color.r + color.g + color.b < 0.3f) g.enabled = false;
-            g.sprite = Theme.Soft;
-            g.type = Image.Type.Sliced;
+            else EdgeLight.On(g, 3, spread);
             var rt = g.rectTransform;
             rt.anchorMin = target.anchorMin;
             rt.anchorMax = target.anchorMax;
@@ -744,11 +743,14 @@ namespace MTGFabric.UI
             grid.childAlignment = TextAnchor.UpperLeft;
         }
 
+        /// <summary>A printed card's corner radius, as a share of its width.</summary>
+        public const float CardCorner = .05f;
+
         /// <summary>Rounded corners like a printed card's, for a picture inside <paramref name="frame"/> (a mask).</summary>
         public static void RoundCorners(Image frame, float cardWidth)
         {
             CardShape(frame);
-            frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1, cardWidth * 0.045f)); // ~4.5% of the width
+            frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1, cardWidth * CardCorner));
             if (frame.GetComponent<Mask>() == null) frame.gameObject.AddComponent<Mask>();
         }
 

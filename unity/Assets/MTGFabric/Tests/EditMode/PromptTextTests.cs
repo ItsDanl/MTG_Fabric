@@ -49,6 +49,9 @@ namespace MTGFabric.Tests
         {
             var b = PromptText.Banner("Mightform Harmonizer - Creature 4 / 4 (Warped)\n\nPay Mana Cost: {2}{G}", null);
             Assert.AreEqual("<b>Pay {2}{G}</b>", b.Text);
+            b = PromptText.Banner("Lightning Greaves\nPay Mana Cost: {2}", null);
+            Assert.AreEqual("<b>Pay {2}</b>", b.Text);
+            Assert.AreEqual("Lightning Greaves", b.Source);
         }
 
         [Test]

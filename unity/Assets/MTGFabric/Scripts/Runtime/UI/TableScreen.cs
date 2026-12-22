@@ -380,8 +380,7 @@ namespace MTGFabric.UI
             var emptyDock = Ui.Rect(cz, "Empty");
             Ui.Stretch(emptyDock);
             var czGlow = Ui.Panel(emptyDock, "Glow", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), false);
-            czGlow.sprite = Theme.Soft;
-            czGlow.type = Image.Type.Sliced;
+            EdgeLight.On(czGlow, 6, 16);
             Ui.Anchor(czGlow.rectTransform, 0.12f, HandHidden - 0.05f, 0.88f, 1.06f);
             var crown = Ui.Text(emptyDock, Icons.Game(Icons.Crown), 34, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), TextAlignmentOptions.Center, "Crown");
             Ui.Anchor(crown.rectTransform, 0, HandHidden, 1, 1);
@@ -450,14 +449,12 @@ namespace MTGFabric.UI
             // Arena-like: a warm glow pulses behind the button while the game waits for you; off otherwise.
             // A sibling drawn just before the button (a child would be drawn over it), following its place.
             okGlow = Ui.Panel(actions, "Your Move Glow", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.55f), false);
-            okGlow.sprite = Theme.Soft;
-            okGlow.type = Image.Type.Sliced;
+            EdgeLight.On(okGlow, EdgeLight.Cut, 26);
             okGlow.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             okGlow.transform.SetSiblingIndex(okButton.transform.GetSiblingIndex());
             var follow = okGlow.gameObject.AddComponent<FollowRect>();
             follow.Target = (RectTransform)okButton.transform;
-            follow.Padding = new Vector2(26, 22);
-            okGlow.gameObject.AddComponent<Pulse>();
+            follow.Padding = new Vector2(26, 26);
 
             // While Forge passes for you (end of turn / until the stack is empty): what it's doing, click to stop.
             yieldPill = Ui.Round(Ui.Panel(root, "Yield Pill", Theme.Glass)).rectTransform;
@@ -1342,7 +1339,7 @@ namespace MTGFabric.UI
                 if (priorityBadge != null) Object.Destroy(priorityBadge.gameObject);
                 priorityGlow = Ui.Panel(at, "Priority Glow", PriorityColor, false);
                 CommanderSeatInlay.PortraitHalo(priorityGlow);
-                Ui.Stretch(priorityGlow.rectTransform, -22, -22, -22, -22);
+                Ui.Stretch(priorityGlow.rectTransform, -18, -18, -18, -18);
                 priorityGlow.transform.SetAsFirstSibling(); // under the portrait
                 var badge = Ui.Round(Ui.Panel(at, "Priority Badge", new Color(0.075f, 0.085f, 0.08f, 0.96f)));
                 priorityBadge = badge.rectTransform;
@@ -1964,9 +1961,9 @@ namespace MTGFabric.UI
                 }
             }
             FitPrimaryActionLabel();
-            okGlow.enabled = gold; // Leave the existing activation and Pulse timing alone.
+            okGlow.enabled = gold;
             okGlow.gameObject.SetActive(okButton.interactable);
-            okGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.4f);
+            okGlow.color = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.85f);
             if (endTurnAsk != null && (session.State?.turn != passTurnNumber || !b.cancel.enabled ||
                 !string.Equals(b.cancel.label?.Trim(), "End Turn", System.StringComparison.OrdinalIgnoreCase)))
             {
@@ -2038,7 +2035,7 @@ namespace MTGFabric.UI
             // The news lane is on a higher canvas for ordinary play. Keep its timers running
             // behind modal choices, without covering selectable cards or swallowing clicks.
             if (newsGroup == null) return;
-            newsGroup.alpha = modal ? 0 : 1;
+            newsGroup.alpha = modal || PageOpen || (help != null && help.IsOpen) ? 0 : 1;
             if (!modal && toasts.childCount > 0) LayoutNews();
         }
 
@@ -5494,6 +5491,12 @@ namespace MTGFabric.UI
                 // The Commander line belongs to the rail, not the latest card. Keep it while the
                 // other children are retired (Destroy leaves inactive children until end of frame).
                 Ui.Clear(spotlight, commanderWaitingLine != null ? commanderWaitingLine.transform : null);
+                // On before it is filled: text measured in a switched-off panel has no height.
+                if (!spotlight.gameObject.activeSelf)
+                {
+                    Ui.GetOrAdd<CanvasGroup>(spotlight.gameObject).alpha = 0;
+                    spotlight.gameObject.SetActive(true);
+                }
                 BuildSpotlight(s, top, out var w);
                 StackOptions(top);
                 FinishSpotlightLayout();
@@ -6979,12 +6982,12 @@ namespace MTGFabric.UI
             var band = slab.rectTransform;
             Ui.Anchor(band, 0.5f, 0.5f, 0.5f, 0.5f);
             band.sizeDelta = new Vector2(920, height);
-            Surface.Panel(slab, !over.draw && session.Me != null && over.winner == session.Me.name ? Attention.Rare : Attention.Quiet);
             Juice.Appear(gameOverPanel.gameObject, 0.9f);
             bool won = !over.draw && session.Me != null && over.winner == session.Me.name;
             // Team games (Campaign): my team won when every seat of the other teams lost.
             var mine = over.seats.FirstOrDefault(x => session.Me != null && x.name == session.Me.name);
             if (mine != null && mine.team > 0) won = over.seats.Where(x => x.team != mine.team).All(x => x.lost);
+            Surface.Panel(slab, won ? Attention.Rare : Attention.Quiet);
             if (!over.draw) Sfx.Play(won ? "win" : "lose");
             var title = Ui.Text(band, over.draw ? "Draw" : won ? "Victory" : "Defeat", 96,
                 won ? new Color(0.44f, 0.86f, 0.66f) : over.draw ? Color.white : new Color(0.85f, 0.35f, 0.38f), TextAlignmentOptions.Center);
@@ -7000,7 +7003,9 @@ namespace MTGFabric.UI
                 var glow = won ? new Color(0.44f, 0.95f, 0.7f) : new Color(0.95f, 0.3f, 0.2f);
                 Canvas.ForceUpdateCanvases();
                 FxQuad.Play(light, FxShape.Flare, light.position, new Vector2(2700, 1500), new Color(glow.r, glow.g, glow.b, 0.6f), 1.1f);
-                if (won) FxQuad.Steady(light, FxShape.Rise, new Vector2(1500, height + 460), glow);
+                var edge = Ui.Panel(light, "Edge light", new Color(glow.r, glow.g, glow.b, won ? 1 : 0.6f), false);
+                edge.rectTransform.sizeDelta = new Vector2(920, height) + Vector2.one * 320;
+                EdgeLight.On(edge, 0, 160, 2);
             }
             ResultStandings(over, band);
             if (UseCommanderResultCaptions(session.Hello?.gameType, Continue != null, CommanderSeats, over))

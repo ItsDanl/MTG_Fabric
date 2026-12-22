@@ -75,17 +75,5 @@ namespace MTGFabric.Tests
             Assert.GreaterOrEqual(worst, 4.5);
         }
 
-        [Test]
-        public void PriorityIsARingAndDoesNotWashOutTheName()
-        {
-            var pixels = CommanderSeatInlay.Raster(Part.Halo, out int w, out int h);
-            Assert.AreEqual(88 + 2 * 22, w);
-            Assert.AreEqual(w, h);
-            Assert.AreEqual(0, pixels[h / 2 * w + w / 2].a);
-            Assert.Greater(pixels[h / 2 * w + w / 2 + 47].a, 200);
-            for (int y = 0; y < h; ++y)
-            for (int x = w / 2 + (98 - 44) - 1; x < w; ++x)
-                if (pixels[y * w + x].a != 0) Assert.Fail("Halo reaches name or its bilinear sample.");
-        }
     }
 }

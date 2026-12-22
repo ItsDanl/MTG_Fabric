@@ -46,9 +46,18 @@ namespace MTGFabric.Game
                 lines = new List<string> { "<b>" + action + "</b>", lines[0] };
             }
             // "Pay Mana Cost: {W}" -> "Pay {W}", with what it pays for when Forge names it.
-            if (lines.Count == 1 && lines[0].StartsWith("Pay Mana Cost:"))
-                lines[0] = "<b>Pay " + lines[0].Substring("Pay Mana Cost:".Length).Trim() + "</b>"
+            int cost = lines.FindIndex(l => l.StartsWith("Pay Mana Cost:"));
+            if (cost >= 0)
+            {
+                lines[cost] = "<b>Pay " + lines[cost].Substring("Pay Mana Cost:".Length).Trim() + "</b>"
                     + (string.IsNullOrEmpty(chosen) ? "" : "  ·  " + chosen);
+                // A line of its own before it is the card's name, already shown as the source.
+                if (cost == 1 && (string.IsNullOrEmpty(sourceName) || lines[0] == sourceName))
+                {
+                    sourceName = lines[0];
+                    lines.RemoveAt(0);
+                }
+            }
             return (string.Join("  ·  ", lines), sourceName);
         }
     }
