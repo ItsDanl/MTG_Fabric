@@ -34,16 +34,18 @@ def cut(name, slot, height):
     if not os.path.exists(p): return
     a = Image.open(p).convert('RGBA'); a = a.crop(a.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox())
     if a.height > height: a = a.resize((round(a.width * height / a.height), height), Image.LANCZOS)
-    if name in ('stone', 'field'): r, g, b, al = a.split(); a = Image.merge('RGBA', (r.point(lambda v: v * .90), g.point(lambda v: min(255, v * 1.06)), b.point(lambda v: min(255, v * 1.14)), al)) # the warm key light, taken back out
-    if name in ('btn', 'on', 'off', 'knob', 'mark', 'ivory'): a = cool(a, name)
+    if name in ('stone', 'field', 'stoneb'): r, g, b, al = a.split(); a = Image.merge('RGBA', (r.point(lambda v: v * .90), g.point(lambda v: min(255, v * 1.06)), b.point(lambda v: min(255, v * 1.14)), al)) # the warm key light, taken back out
+    if name in ('btn', 'on', 'off', 'knob', 'mark', 'ivory', 'ivoryb'): a = cool(a, name)
+    if name == 'logo': # the bevel left needles on the T and the F
+        for box in ((106, 0, 138, 20), (229, 0, 256, 20), (350, 0, 404, 20)): a.paste((0, 0, 0, 0), box)
     save(a, slot); print(slot, a.size)
-for n, s, h in (('btn', 'main', 240), ('stone', 'quiet', 128), ('ivory', 'chosen', 128), ('field', 'field', 128), ('danger', 'danger', 128),
+for n, s, h in (('btn', 'main', 240), ('stone', 'quiet', 128), ('ivory', 'chosen', 128), ('field', 'field', 128), ('danger', 'danger', 128), ('stoneb', 'quiet-tall', 400), ('ivoryb', 'chosen-tall', 400),
                 ('on', 'switch-on', 96), ('off', 'switch-off', 96), ('knob', 'knob', 96), ('mark', 'mark', 48)): cut(n, 'Controls/' + s, h)
 for n, s, h in (('logo', 'title', 160), ('win', 'victory', 900), ('lose', 'defeat', 900)): cut(n, 'Menu/' + s, h)
 for v in ('wide', 'std'):
     for k in ('idle', 'commander', 'overlord', 'campaign'):
         p = f'{src}/h-{v}-{k}.png'
         if os.path.exists(p): save(Image.open(p), f'Menu/hall-{v}-{k}', 90)
-for k in ('commander', 'overlord', 'campaign'):
+for k in ('commander', 'overlord', 'campaign', 'empty'):
     p = f'{src}/h-{k}-near.png'
     if os.path.exists(p): save(Image.open(p), f'Menu/gate-{k}', 90)

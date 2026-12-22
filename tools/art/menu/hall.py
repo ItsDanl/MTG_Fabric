@@ -9,7 +9,7 @@ else: RW,RH,UH,zc,cx,D=3440,1440,5.75,2.45,0,13.
 UW=UH*RW/RH
 if view not in('wide','std'):
     # step up to one gate: it stands 610/2580 of the way across
-    cx=KX[view]; cx=0 if view!='x' else cx
+    cx=0
 s=reset(int(RW*Q),int(RH*Q),smp,cam=(cx,-D,1.9),look=(cx,0,1.9),lens=36*D/UW,env=.32,exp=.1)
 s.camera.data.shift_y=(zc-1.9)/UW
 near=view not in('wide','std')
@@ -17,7 +17,7 @@ if near: s.camera.data.shift_x=.5-610/2580
 s.render.film_transparent=False
 m=M(); C=s.collection
 GX=.35 if not near else 0
-for kind,x,y,r in([(view,0,0,0)] if near else [(k,KX[k],.55 if k=='overlord' else 0,KR[k]) for k in KX]):
+for kind,x,y,r in([] if view=='empty' else [(view,0,0,0)] if near else [(k,KX[k],.55 if k=='overlord' else 0,KR[k]) for k in KX]):
     old=set(C.objects); exec(body,dict(globals(),kind=kind,m=m,s=s)); e=bpy.data.objects.new('e',None); C.objects.link(e)
     for o in set(C.objects)-old-{e}:
         if o.parent is None: o.parent=e
@@ -41,7 +41,7 @@ for z in(.3,):
     bpy.ops.mesh.primitive_cube_add(size=1,location=(px,10.3,z)); o=bpy.context.object; o.scale=(pw*1.35,.9,.9); bpy.ops.object.transform_apply(location=False,scale=True); add(o,m['bone'],bev=.08)
 area((px-5,5,7),(px,10.5,4),2,160,(1,.8,.55))
 mesh('wall',[(-40,11.2,-12),(40,11.2,-12),(40,11.2,20),(-40,11.2,20)],[(0,1,2,3)],m['black'])
-L=near or lit!='idle'; k0=view if near else lit
+L=(near or lit!='idle') and view!='empty'; k0=view if near else lit
 area((5.5,-6,8),(GX,0,2.4),2,1500 if not near else 900,(1,.86,.68)); area((-5,-9,4),(GX,0,2),5,420 if not near else 230,(.75,.88,1))
 for x in((-1.3,2.0) if not near else (-1.7,1.7)): area((x,3.2,4.6),(x,-.5,1),1.2,260,(1,.75,.45))
 if L:

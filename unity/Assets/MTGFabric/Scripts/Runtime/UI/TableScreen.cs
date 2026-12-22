@@ -6746,103 +6746,36 @@ namespace MTGFabric.UI
             if (over == null || gameOverPanel != null) return;
             if (gameOverSeenAt < 0) gameOverSeenAt = Anim.Now;
             if (Anim.Now - gameOverSeenAt < GameOverPause) return; // Tick calls again until it's time
-            gameOverPanel = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Game Over", new Color(0, 0, 0, 0.55f)).rectTransform));
-            // RESULTS (structural pass): one flat band across the table, read left to right: the verdict and how it
-            // ended, then every seat's standing, then what to do next (bottom right, where the action dock was).
-            var band = Ui.Panel(gameOverPanel, "Result Band", new Color(Theme.Panel.r, Theme.Panel.g, Theme.Panel.b, 0.97f), false).rectTransform;
-            Ui.Anchor(band, 0, 0.3f, 1, 0.72f);
-            foreach (var y in new[] { 0f, 1f })
-            {
-                var rule = Ui.Panel(band, "Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.6f), false).rectTransform;
-                Ui.Anchor(rule, 0, y, 1, y);
-                rule.sizeDelta = new Vector2(0, 2);
-            }
-            Juice.Appear(gameOverPanel.gameObject, 0.9f);
+            gameOverPanel = Stage.Layer(Ui.Stretch(Ui.Panel(root, "Game Over", new Color(.02f, .027f, .024f, .8f)).rectTransform));
+            Juice.Appear(gameOverPanel.gameObject, 1);
             bool won = !over.draw && session.Me != null && over.winner == session.Me.name;
             // Team games (Campaign): my team won when every seat of the other teams lost.
             var mine = over.seats.FirstOrDefault(x => session.Me != null && x.name == session.Me.name);
             if (mine != null && mine.team > 0) won = over.seats.Where(x => x.team != mine.team).All(x => x.lost);
             if (!over.draw) Sfx.Play(won ? "win" : "lose");
-            var title = Ui.Text(gameOverPanel, over.draw ? "Draw" : won ? "Victory" : "Defeat", 96,
-                won ? new Color(0.44f, 0.86f, 0.66f) : over.draw ? Color.white : new Color(0.85f, 0.35f, 0.38f), TextAlignmentOptions.Center);
-            title.fontStyle = FontStyles.Bold;
-            if (Theme.Display != null) title.font = Theme.Display;
-            title.characterSpacing = 10;
-            Ui.Anchor(title.rectTransform, 0.08f, 0.5f, 0.5f, 0.68f);
-            title.alignment = TextAlignmentOptions.BottomLeft;
-            title.fontSize = 88;
-            ResultStandings(over);
+            string line = "";
             if (UseCommanderResultCaptions(session.Hello?.gameType, Continue != null, CommanderSeats, over))
             {
                 var captions = CommanderResultCaptions(over);
-                bool hasTurns = !string.IsNullOrEmpty(captions.turns);
-                if (!string.IsNullOrEmpty(captions.winner))
-                {
-                    // Room for the existing display-safe name. An unusually long one can scroll without
-                    // touching the turn count or the fixed, delayed actions.
-                    var content = Ui.ScrollList(gameOverPanel, "Result winner text", out var scroll);
-                    content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0, 0, 0, 0);
-                    Ui.Anchor(scroll.viewport, .08f, .43f, .5f, .49f);
-                    var line = ResultLine(content, captions.winner, "Result winner");
-                    line.overflowMode = TextOverflowModes.Overflow;
-                }
-                if (hasTurns)
-                {
-                    var line = ResultLine(gameOverPanel, captions.turns, "Result turns");
-                    var rt = line.rectTransform;
-                    Ui.Anchor(rt, .08f, .43f, .5f, .43f);
-                    rt.offsetMin = new Vector2(0, -36);
-                    rt.offsetMax = new Vector2(0, -4);
-                }
-                TextMeshProUGUI ResultLine(Transform parent, string text, string name)
-                {
-                    var line = Ui.Text(parent, text, 26, Theme.TextDim, TextAlignmentOptions.Left, name);
-                    line.richText = false;
-                    line.parseCtrlCharacters = false;
-                    return line;
-                }
+                line = string.Join("  ·  ", new[] { captions.winner, captions.turns }.Where(x => !string.IsNullOrEmpty(x)));
             }
+            else if (Continue == null) line = (over.draw ? "" : Short(over.winner) + " won ") + "after " + over.turns + " turns";
+            string Face(string seat)
+            {
+                var player = session.State?.players.FirstOrDefault(x => x.name == seat);
+                return player == null || player.commanderIds.Count == 0 ? null : session.FindCard(player.commanderIds[0])?.name;
+            }
+            var row = ResultScreen.Build(gameOverPanel, over, won, line, session.Me?.name, Short, Face);
+            if (Continue != null) ResultScreen.Answer(row, "Continue", () => Continue(), "Continue", true); // Campaign: back to the map
             else
             {
-                var sub = Ui.Text(gameOverPanel, Continue != null ? "" : (over.draw ? "" : Short(over.winner) + " won") + " after " + over.turns + " turns", 26, Theme.TextDim, TextAlignmentOptions.Left);
-                Ui.Anchor(sub.rectTransform, 0.08f, 0.42f, 0.5f, 0.5f);
-            }
-            var row = Ui.Rect(gameOverPanel, "Buttons");
-            row.anchorMin = row.anchorMax = row.pivot = new Vector2(0.92f, 0.33f);
-            row.sizeDelta = new Vector2(Continue != null ? 260 : 490, 60);
-            row.anchoredPosition = new Vector2(0, 14);
-            Ui.HRow(row, 20, 0, TextAnchor.MiddleRight, true);
-            if (Continue != null)
-                PopupSurface.Action(Ui.Button(row, "Continue", () => Continue(), 24, "Continue"), true); // Campaign: back to the map
-            else
-            {
-                PopupSurface.Action(Ui.Button(row, "Menu", () => onMenu(), 24, "Game Over Menu"), false);
-                PopupSurface.Action(Ui.Button(row, "Rematch", () => onRematch(), 24, "Rematch"), true);
+                ResultScreen.Answer(row, "Menu", () => onMenu(), "Game Over Menu", false);
+                ResultScreen.Answer(row, "Rematch", () => onRematch(), "Rematch", true);
             }
             Juice.Appear(row.gameObject, 0.92f);
             row.gameObject.SetActive(false);
             MainThread.After(GameOverButtonsDelay, () => { if (row != null) row.gameObject.SetActive(true); });
             Sfx.Play(won ? "spell" : "damage");
-        }
-
-        /// <summary>Every seat's end on the result band's right: name, final life, won or out (seat order).</summary>
-        void ResultStandings(GameOverMessage over)
-        {
-            if (over.seats == null || over.seats.Count == 0) return;
-            var list = Ui.Rect(gameOverPanel, "Result Standings");
-            Ui.Anchor(list, 0.56f, 0.42f, 0.92f, 0.69f);
-            var col = Ui.VCol(list, 4, 0);
-            col.childAlignment = TextAnchor.UpperLeft;
-            col.childForceExpandHeight = false;
-            foreach (var s in over.seats.Take(8))
-            {
-                bool winner = !over.draw && !s.lost;
-                string state = winner ? "<color=#6FDCA8>WON</color>" : s.lost ? "<color=#8C8577>OUT</color>" : "DRAW";
-                var line = Ui.Text(list, "", 20, s.lost ? Theme.TextDim : Theme.Text, TextAlignmentOptions.Left, "Standing");
-                line.richText = true;
-                line.text = state + "   <noparse>" + Short(s.name) + "</noparse>   <color=#8C8577>" + s.life + " life</color>";
-                Ui.Size(line, -1, 28);
-            }
         }
 
         /// <summary>Tokens pile only with tokens in the same combat role against the same defender.</summary>

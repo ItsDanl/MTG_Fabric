@@ -15,6 +15,12 @@ elif k=='slab':
     prism([(-w,-h),(-w,h),(w,h),(w,-h)],-.2,.1,o,bev=.06,seg=3)
     for a,p,c in(((.75,.35,.3),1.1,(1,.92,.8)),((.5,-.6,-.3),.5,(.8,.9,1))):
         l=bpy.data.lights.new('s','SUN'); l.energy=p; l.color=c; l.angle=.6; o=bpy.data.objects.new('s',l); s.collection.objects.link(o); o.rotation_euler=(a[0],a[1],0)
+elif k in('stoneb','ivoryb'): # the large ones, for a choice with a few words on it
+    s=reset(int(700*Q),int(500*Q),64,ortho=7.0,env=.5); m=M(); w,h=3.44,2.44
+    c=dict(stoneb=((.022,.033,.029),(.040,.055,.049)),ivoryb=((.52,.43,.31),(.72,.63,.50)))[k]
+    prism([(-w,-h),(-w,h),(w,h),(w,-h)],-.10,.1,mat('st',*c,.8,.42,bump=.12,bscale=3,coat=.1),bev=.035,seg=4)
+    for a,p,c in(((.75,.35,.3),1.5,(1,.95,.88)),((.5,-.6,-.3),.8,(.85,.93,1))):
+        l=bpy.data.lights.new('s','SUN'); l.energy=p; l.color=c; l.angle=.6; o=bpy.data.objects.new('s',l); s.collection.objects.link(o); o.rotation_euler=(a[0],a[1],0)
 elif k in('stone','stoneh','ivory','field','danger'):
     s=reset(int(600*Q),int(180*Q),64,ortho=3.0,env=.5); m=M(); w,h=1.44,.39
     B=[(-w,-h),(-w,h),(w,h),(w,-h)]
