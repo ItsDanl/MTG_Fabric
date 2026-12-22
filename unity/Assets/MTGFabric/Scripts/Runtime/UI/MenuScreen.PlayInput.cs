@@ -49,7 +49,7 @@ namespace MTGFabric.UI
             foreach (var b in row.GetComponentsInChildren<Button>())
             {
                 if (!b.isActiveAndEnabled || !b.IsInteractable()) continue;
-                if (b.GetComponentInChildren<MenuTrim>() != null) return b;
+                if (b.TryGetComponent<ChosenMark>(out var mark) && mark.On) return b;
                 if (first == null) first = b;
             }
             return first;

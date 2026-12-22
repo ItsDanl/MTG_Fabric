@@ -384,20 +384,14 @@ namespace MTGFabric.UI
         /// </summary>
         public static void Switch(RectTransform list, string label, bool on, Action<bool> set)
         {
-            var row = Ui.Round(Ui.Panel(list, "Option " + label, on ? Theme.PanelActive : Theme.Panel));
+            var row = Ui.Round(Ui.Panel(list, "Option " + label, Theme.Panel));
             Ui.Size(row, -1, 52);
             var t = Ui.Text(row.transform, label, 20, Theme.Text, TextAlignmentOptions.MidlineLeft);
             t.raycastTarget = false;
-            Ui.Stretch(t.rectTransform, 20, 0, 70, 0);
-            var track = Ui.Round(Ui.Panel(row.transform, "Switch", on ? Theme.Accent : Theme.Steel, false));
+            Ui.Stretch(t.rectTransform, 20, 0, 100, 0);
+            var track = Craft.Switch(row.transform, on);
             track.rectTransform.anchorMin = track.rectTransform.anchorMax = track.rectTransform.pivot = new Vector2(1, 0.5f);
-            track.rectTransform.sizeDelta = new Vector2(46, 24);
             track.rectTransform.anchoredPosition = new Vector2(-18, 0);
-            var knob = Ui.Panel(track.transform, "Knob", on ? Theme.Hex("#06120D") : Theme.Text, false);
-            knob.sprite = Theme.Circle;
-            knob.rectTransform.anchorMin = knob.rectTransform.anchorMax = knob.rectTransform.pivot = new Vector2(on ? 1 : 0, 0.5f);
-            knob.rectTransform.sizeDelta = new Vector2(18, 18);
-            knob.rectTransform.anchoredPosition = new Vector2(on ? -3 : 3, 0);
             Ui.Clickable(row.gameObject, () => set(!on));
         }
 

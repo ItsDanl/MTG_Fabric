@@ -8,8 +8,8 @@ namespace MTGFabric.UI
     // names stay so every caller keeps its finish (Ember = the primary action, Gold/Steel = the table's pair).
     internal static class Metalwork
     {
-        public enum Finish { Iron, Jade, Ember, Slate, Gold, Steel }
-        static readonly Sprite[] cache = new Sprite[6];
+        public enum Finish { Iron, Jade, Ember, Slate, Gold, Steel, Danger }
+        static readonly Sprite[] cache = new Sprite[7];
 
         public static Sprite Plate(Finish finish)
         {
@@ -53,40 +53,8 @@ namespace MTGFabric.UI
 
         public static void Apply(Button button, Finish finish)
         {
-            if (finish == Finish.Gold || finish == Finish.Steel) { ApplyTable(button, finish == Finish.Gold); return; }
-            var image = button.GetComponent<Image>();
-            image.sprite = Plate(finish);
-            image.type = Image.Type.Sliced;
-            image.color = Color.white;
-            image.pixelsPerUnitMultiplier = 1f;
-            var states = button.colors;
-            states.colorMultiplier = 1;
-            states.normalColor = new Color(.87f, .87f, .87f);
-            states.highlightedColor = Color.white;
-            states.selectedColor = new Color(1f, .94f, .82f);
-            states.pressedColor = new Color(.62f, .59f, .58f);
-            states.disabledColor = new Color(.48f, .48f, .48f, .68f);
-            states.fadeDuration = .105f;
-            button.colors = states;
-        }
-
-        // Hover brightens, press darkens, disabled goes grey: each state reads at a glance (no bevel needed).
-        static void ApplyTable(Button button, bool gold)
-        {
-            var image = button.GetComponent<Image>();
-            image.sprite = Plate(gold ? Finish.Gold : Finish.Steel);
-            image.type = Image.Type.Sliced;
-            image.color = Color.white;
-            image.pixelsPerUnitMultiplier = 1f;
-            var states = button.colors;
-            states.colorMultiplier = 1.15f;
-            states.normalColor = new Color(.87f, .87f, .87f);
-            states.highlightedColor = gold ? new Color(1f, .98f, .92f) : new Color(.95f, .98f, 1f);
-            states.selectedColor = states.normalColor;
-            states.pressedColor = new Color(.64f, .62f, .6f);
-            states.disabledColor = new Color(.42f, .43f, .46f, .55f);
-            states.fadeDuration = .08f;
-            button.colors = states;
+            Craft.Paint(button, finish == Finish.Ember || finish == Finish.Gold ? Craft.Kind.Main
+                : finish == Finish.Jade ? Craft.Kind.Chosen : finish == Finish.Danger ? Craft.Kind.Danger : Craft.Kind.Quiet);
         }
     }
 }

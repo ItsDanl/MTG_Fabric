@@ -76,9 +76,7 @@ namespace MTGFabric.UI
         /// <summary>A quiet secondary button: dark glass with a hairline edge.</summary>
         public static void Ghost(Button b)
         {
-            Metalwork.Apply(b, Metalwork.Finish.Iron);
-            var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            if (t != null) { t.color = Theme.Text; t.characterSpacing = 2; }
+            Craft.Paint(b, Craft.Kind.Quiet);
         }
 
         static Sprite tableSurface, rounded, soft, circle, seam;
@@ -502,15 +500,7 @@ namespace MTGFabric.UI
         /// <summary>The prominent enamel button style (main action, primary choice in a popup).</summary>
         public static Button Primary(Button b)
         {
-            Metalwork.Apply(b, Metalwork.Finish.Ember);
-            var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            if (t != null)
-            {
-                // Ivory on flat emerald: no underlay (flat type on a flat plate).
-                t.color = Theme.Hex("#F4EFE3");
-                t.fontStyle = FontStyles.Bold;
-                if (Theme.Display != null) t.font = Theme.Display;
-            }
+            Craft.Paint(b, Craft.Kind.Main);
             return b;
         }
 
@@ -521,17 +511,7 @@ namespace MTGFabric.UI
         /// </summary>
         public static Button TableAction(Button b, bool primary)
         {
-            Metalwork.Apply(b, primary ? Metalwork.Finish.Gold : Metalwork.Finish.Steel);
-            var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            if (t != null)
-            {
-                t.color = primary ? Theme.OnGold : Theme.Text;
-                t.fontStyle = primary ? FontStyles.Bold : FontStyles.Normal;
-                if (primary && Theme.Display != null) t.font = Theme.Display;
-                t.characterSpacing = primary ? 3 : 1;
-                // Flat: no engraved underlay; a material that had one (a relabelled button) drops it.
-                t.fontMaterial.DisableKeyword(ShaderUtilities.Keyword_Underlay);
-            }
+            Craft.Paint(b, primary ? Craft.Kind.Main : Craft.Kind.Quiet);
             return b;
         }
 
@@ -666,6 +646,7 @@ namespace MTGFabric.UI
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             scroll.viewport = (RectTransform)viewport.transform;
             scroll.content = content;
+            Craft.Bar(scroll);
             return content;
         }
 

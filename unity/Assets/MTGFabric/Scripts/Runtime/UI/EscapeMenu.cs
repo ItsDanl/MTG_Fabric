@@ -157,16 +157,7 @@ namespace MTGFabric.UI
         static void Style(Button b, Kind kind)
         {
             Ui.Size(b, Width - 48, 58);
-            if (kind == Kind.Primary) Ui.Primary(b);
-            else
-            {
-                Theme.Ghost(b);
-                if (kind == Kind.Danger)
-                {
-                    var label = b.GetComponentInChildren<TextMeshProUGUI>();
-                    if (label != null) label.color = Theme.Danger;
-                }
-            }
+            Craft.Paint(b, kind == Kind.Primary ? Craft.Kind.Main : kind == Kind.Danger ? Craft.Kind.Danger : Craft.Kind.Quiet);
         }
     }
 }

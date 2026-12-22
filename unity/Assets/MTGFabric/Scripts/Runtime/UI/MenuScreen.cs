@@ -967,14 +967,8 @@ namespace MTGFabric.UI
         {
             var b = Ui.Button(row, label, () => onClick(), encounter ? 24 : 18, controlName ?? "Button " + label);
             if (tip != null) Tooltip.Attach(b.GetComponent<Image>(), tip);
-            Metalwork.Apply(b, selected ? Metalwork.Finish.Jade : Metalwork.Finish.Iron);
-            var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            t.color = selected ? Theme.Hex("#96F4DE") : encounter ? Theme.Hex("#E0E8EF") : Theme.TextDim;
-            if (selected)
-            {
-                t.fontStyle = FontStyles.Bold;
-                MenuTrim.Add(b.transform, MenuTrim.Style.Current);
-            }
+            Craft.Chosen(b, selected);
+            Ui.GetOrAdd<ChosenMark>(b.gameObject).On = selected;
         }
 
         static RectTransform Column(RectTransform page, string title, float x0, float x1)
@@ -1003,17 +997,7 @@ namespace MTGFabric.UI
             ph.text = placeholder;
             ph.fontSize = 14;
             ph.alignment = input.textComponent.alignment;
-            // Dark glass field with light text, like the rest of the UI (Unity's default is a white box).
-            var bg = go.GetComponent<Image>();
-            bg.sprite = Metalwork.Plate(Metalwork.Finish.Iron);
-            bg.type = Image.Type.Sliced;
-            bg.pixelsPerUnitMultiplier = 1.5f;
-            bg.color = new Color(0.726f, 0.698f, 0.649f);
-            input.textComponent.color = Theme.Text;
-            ph.color = new Color(Theme.TextDim.r, Theme.TextDim.g, Theme.TextDim.b, 0.7f);
-            ph.fontStyle = FontStyles.Italic;
-            input.caretColor = Theme.Gold;
-            input.customCaretColor = true;
+            Craft.Field(input);
             input.selectionColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
             return input;
         }

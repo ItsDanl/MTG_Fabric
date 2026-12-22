@@ -26,13 +26,8 @@ namespace MTGFabric.UI
 
         internal static void Action(Button button, bool primary)
         {
-            var face = button.GetComponent<Image>();
-            face.color = primary ? Theme.Accent : Theme.PanelActive;
-            CommanderUiMaterial.Apply(face, inset: 5);
+            Craft.Paint(button, primary ? Craft.Kind.Main : Craft.Kind.Quiet);
             var label = button.GetComponentInChildren<TextMeshProUGUI>();
-            label.color = primary ? Theme.OnGold : Theme.Text;
-            label.fontStyle = FontStyles.Bold;
-            label.characterSpacing = 0;
             label.textWrappingMode = TextWrappingModes.Normal;
             label.enableAutoSizing = false;
         }

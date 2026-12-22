@@ -12,9 +12,7 @@ namespace MTGFabric.UI
     /// </summary>
     public static class Flat
     {
-        const float MainCut = 0.18f; // of the button's height
-        const int Cut = 32;
-        static Sprite stone, cut, tick;
+        static Sprite stone, tick;
 
         /// <summary>The faint obsidian texture, for a big panel (never under a list's rows or on a button).</summary>
         public static Image Textured(Image img, Color color)
@@ -56,20 +54,6 @@ namespace MTGFabric.UI
             rt.sizeDelta = new Vector2(width, width * 0.08f);
         }
 
-        // A white square with its four corners cut at 45 degrees; the corners keep their shape at any size.
-        static Sprite CutCorners()
-        {
-            const int size = Cut * 3;
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float fromCorner = Mathf.Min(x, size - 1 - x) + Mathf.Min(y, size - 1 - y) + 1;
-                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01((fromCorner - Cut) * 0.7071f + 0.5f)));
-                }
-            return Draw("Cut corners", size, Cut, pixels, TextureWrapMode.Clamp);
-        }
-
         static Sprite Draw(string name, int size, int border, Color32[] pixels, TextureWrapMode wrap)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = name, wrapMode = wrap };
@@ -77,17 +61,6 @@ namespace MTGFabric.UI
             tex.Apply(false, true);
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100, 0,
                 SpriteMeshType.FullRect, Vector4.one * border);
-        }
-
-        /// <summary>Sizes a main button's cut corners to its height.</summary>
-        sealed class CutToHeight : MonoBehaviour
-        {
-            void OnEnable() => OnRectTransformDimensionsChange();
-            void OnRectTransformDimensionsChange()
-            {
-                float height = ((RectTransform)transform).rect.height;
-                if (height > 0) GetComponent<Image>().pixelsPerUnitMultiplier = Cut / (height * MainCut);
-            }
         }
 
         public static readonly Color PanelColor = Theme.Hex("#141A18"), Side = Theme.Hex("#101513"), Field = Theme.Hex("#202825"),
@@ -103,33 +76,10 @@ namespace MTGFabric.UI
         public static Button Main(Transform parent, string label, UnityAction onClick, string name = null) =>
             Paint(Ui.Button(parent, label, onClick, 34, name), true);
 
-        public static Button Paint(Button b, bool main)
-        {
-            var face = b.GetComponent<Image>();
-            if (main && cut == null) cut = CutCorners();
-            face.sprite = main ? cut : null;
-            face.type = main ? Image.Type.Sliced : Image.Type.Simple;
-            face.color = main ? Jade : Raised;
-            if (main) Ui.GetOrAdd<CutToHeight>(b.gameObject);
-            var colors = b.colors;
-            colors.normalColor = colors.selectedColor = Color.white;
-            colors.highlightedColor = main ? new Color(1.12f, 1.12f, 1.12f) : new Color(1.3f, 1.3f, 1.3f);
-            colors.pressedColor = new Color(0.82f, 0.82f, 0.82f);
-            colors.disabledColor = main ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.55f);
-            b.colors = colors;
-            var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            t.color = main ? OnJade : Ivory;
-            t.fontStyle = FontStyles.Bold;
-            return b;
-        }
+        public static Button Paint(Button b, bool main) => Craft.Paint(b, main ? Craft.Kind.Main : Craft.Kind.Quiet);
 
         /// <summary>A main button that can't be used now keeps its shape and place but loses its colour.</summary>
-        public static void SetUsable(Button main, bool usable)
-        {
-            main.interactable = usable;
-            main.GetComponent<Image>().color = usable ? Jade : Raised;
-            main.GetComponentInChildren<TextMeshProUGUI>().color = usable ? OnJade : Dim;
-        }
+        public static void SetUsable(Button main, bool usable) => Craft.SetUsable(main, usable);
 
         /// <summary>A name or a screen title: the display face.</summary>
         public static TextMeshProUGUI Title(Transform parent, string text, float size, TextAlignmentOptions align = TextAlignmentOptions.TopLeft, string name = "Title")
@@ -184,18 +134,12 @@ namespace MTGFabric.UI
         public static TMP_InputField Input(Transform parent, string placeholder, int limit)
         {
             var input = MenuScreen.Input(parent, placeholder, false);
-            var face = input.GetComponent<Image>();
-            face.sprite = null;
-            face.color = Field;
             input.characterLimit = limit;
             input.richText = false;
             input.textComponent.fontSize = 24;
             input.textComponent.richText = input.textComponent.parseCtrlCharacters = false;
             var hint = (TextMeshProUGUI)input.placeholder;
-            if (Theme.Body != null) input.fontAsset = Theme.Body;
             hint.fontSize = 24;
-            hint.fontStyle = FontStyles.Normal;
-            hint.color = Dim;
             Ui.Stretch(input.textViewport, 18, 6, 18, 6);
             return input;
         }
