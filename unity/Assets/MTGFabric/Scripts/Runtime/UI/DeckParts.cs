@@ -126,17 +126,18 @@ namespace MTGFabric.UI
         public static Texture2D Stone(string name)
         {
             if (!stones.TryGetValue(name, out var tex) || tex == null)
-                stones[name] = tex = Flat.RawTexture("Deck/" + name, name == "stone" ? TextureWrapMode.Mirror : TextureWrapMode.Clamp);
+                stones[name] = tex = Flat.RawTexture("Deck/" + name, TextureWrapMode.Clamp);
             return tex;
         }
 
-        /// <summary>The hall's light stone at its own scale, whatever the size: the ground everything you choose from lies on.</summary>
+        /// <summary>The hall's own marble, one slab at its own scale: the ground everything you choose from lies on.</summary>
         public static RectTransform Wall(Transform parent, string name)
         {
             var stone = Ui.Rect(parent, name).gameObject.AddComponent<RawImage>();
             stone.texture = Stone("stone");
             stone.raycastTarget = false;
             stone.gameObject.AddComponent<StoneScale>();
+            MenuScreen.Marble(stone.transform, 14); // the same moulding as round the panels in the hall
             return stone.rectTransform;
         }
 
@@ -228,7 +229,9 @@ namespace MTGFabric.UI
         void Fit()
         {
             var size = ((RectTransform)transform).rect.size;
-            GetComponent<RawImage>().uvRect = new Rect(0, 1 - size.y / 512, size.x / 1024, size.y / 512);
+            // One slab for the widest page, so nothing repeats; a place that is larger still shows it a little bigger.
+            float fit = Mathf.Max(1, size.x / 2580, size.y / 1080), w = size.x / (2580 * fit), h = size.y / (1080 * fit);
+            GetComponent<RawImage>().uvRect = new Rect(0, 1 - h, w, h);
         }
     }
 

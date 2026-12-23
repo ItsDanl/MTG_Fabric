@@ -86,7 +86,7 @@ namespace MTGFabric.UI
             {
                 var emblems = cards.Select(e => e.Replace("Boss Emblem - ", "")).ToList();
                 BigChoice(parent, level, emblems.Count == 0 ? "No emblems" : string.Join("\n", Pairs(emblems)), difficulty == level,
-                    i * step.x, i * step.y, w, h, () => { difficulty = level; Redraw(); }, "overlord", i + 1);
+                    i * step.x, i * step.y, w, h, () => { difficulty = level; Redraw(); }, "overlord", emblems.Count);
                 i++;
             }
         }
@@ -96,7 +96,7 @@ namespace MTGFabric.UI
             for (int i = 0; i < words.Count; i += 2) yield return string.Join(", ", words.Skip(i).Take(2));
         }
 
-        /// <summary>A level of difficulty: its name, what it means, and one, two or three of the door's signs on the hall's green marble.</summary>
+        /// <summary>A level of difficulty: its name, what it means, and the door's signs on the hall's green marble.</summary>
         static Button BigChoice(RectTransform parent, string title, string detail, bool chosen, float x, float y, float w, float h, Action pick, string sign, int signs)
         {
             var b = Ui.Button(parent, title, () => pick(), 32, "Button " + title);
@@ -124,7 +124,8 @@ namespace MTGFabric.UI
             var name = b.GetComponentInChildren<TextMeshProUGUI>();
             name.alignment = TextAlignmentOptions.BottomLeft;
             int lines = detail.Split('\n').Length;
-            float block = 40 + 6 + lines * 28, top = above ? h - words + (words - block) / 2 : (h - block) / 2;
+            float block = 40 + 6 + lines * 28, top = above ? h - words + 8 : // names on one line, however much is under them
+                (h - block) / 2;
             Ui.Stretch(name.rectTransform, left, h - top - 42, 16, top - 2);
             var t = Ui.Text(b.transform, detail, 21, Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
             t.raycastTarget = false;
@@ -137,24 +138,30 @@ namespace MTGFabric.UI
         }
 
         static Texture2D greenMarble;
-        /// <summary>One in the middle, two side by side, three with one on top where there is room: how many says how hard.</summary>
+        /// <summary>
+        /// As many as the number says: two side by side, three with one on top and four in a square where there is room, else in a row.
+        /// None is one empty place: the sign's shape, sunk in the dark.
+        /// </summary>
         static void Signs(RectTransform wall, Vector2 area, string sign, int count, bool lit)
         {
             var face = Craft.Picture("Menu/sign-" + sign);
             if (face == null) return;
-            float aspect = face.rect.width / face.rect.height, step = count == 1 ? 0 : count == 3 && area.y < area.x * .7f ? area.x * .3f : area.x * .235f;
-            bool rows = count == 3 && area.y >= area.x * .7f;
-            float tall = Mathf.Min(count == 1 ? area.y * .8f : rows ? area.y * .52f : area.y * .7f, area.x * (count == 1 ? .8f : rows || count == 2 ? .5f : .33f) / aspect);
-            for (int i = 0; i < count; i++)
+            float aspect = face.rect.width / face.rect.height;
+            int all = Mathf.Max(1, count);
+            bool rows = all > 2 && area.y >= area.x * .7f;
+            int across = rows ? 2 : all;
+            float tall = Mathf.Min(area.y * (rows ? .52f : all == 1 ? .8f : .7f), area.x * (all == 1 ? .8f : 1.02f / across) / aspect);
+            float step = rows || all == 2 ? area.x * .47f : area.x * .92f / across;
+            for (int i = 0; i < all; i++)
             {
-                var one = Ui.Panel(wall, "Sign", lit ? Color.white : new Color(.72f, .72f, .72f), false);
+                var one = Ui.Panel(wall, "Sign", count == 0 ? new Color(0, .04f, .02f, .5f) : lit ? Color.white : new Color(.72f, .72f, .72f), false);
                 one.sprite = face;
                 var rt = one.rectTransform;
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(.5f, .5f);
                 rt.sizeDelta = new Vector2(tall * aspect, tall);
-                rt.anchoredPosition = count == 1 ? Vector2.zero
-                    : count == 2 ? new Vector2(i == 0 ? -step : step, 0)
-                    : new Vector2(i == 0 ? 0 : i == 1 ? -step : step, rows ? (i == 0 ? 1 : -1) * tall * .42f : 0);
+                bool alone = rows && all == 3 && i == 0;
+                int column = rows ? (all == 3 ? i - 1 : i % 2) : i, row = rows ? (all == 3 ? Mathf.Min(1, i) : i / 2) : 0;
+                rt.anchoredPosition = new Vector2(alone ? 0 : (column - (across - 1) / 2f) * step, rows ? (row == 0 ? 1 : -1) * tall * .42f : 0);
             }
         }
 
@@ -191,11 +198,22 @@ namespace MTGFabric.UI
             var box = Ui.Stretch(Ui.Panel(frame.transform, "Body", Flat.Field, false).rectTransform, edge, edge, edge, edge);
             if (file == null)
             {
-                // Nothing here yet: a dark niche in the stone that says what to do.
+                // Nothing here yet: a dark niche in the stone that says what to do, over a face-down card where there is room for it.
                 Flat.Textured(box.GetComponent<Image>(), Theme.Hex("#0D1210"));
-                Flat.Rule(box, height / 2 + 34, 260);
                 Ui.GetOrAdd<SeatHover>(frame.gameObject).Edge = frame;
-                Ui.Stretch(Flat.Title(box, "Choose a deck", 30, TextAlignmentOptions.Center, "Deck").rectTransform, 0, 40, 0, 0);
+                var back = height > 400 ? CommanderSleeveArt.For(null) : null;
+                float card = back != null ? height - 190 : 0, middle = back != null ? card + 100 : height / 2 - 20;
+                if (back != null)
+                {
+                    var down = Ui.Rect(box, "Face down").gameObject.AddComponent<RoundPicture>();
+                    down.raycastTarget = false;
+                    down.texture = back.texture;
+                    down.color = new Color(.62f, .62f, .62f);
+                    float wide = card / DeckParts.CardHeight(1);
+                    Put(down, (width - wide) / 2, 44, wide, card);
+                }
+                Put(Flat.Title(box, "Choose a deck", 30, TextAlignmentOptions.Center, "Deck"), 0, middle - 24, width, 48);
+                Flat.Rule(box, middle + 34, 260);
                 return frame;
             }
             bool tall = height > 240; // art above the names, or beside them

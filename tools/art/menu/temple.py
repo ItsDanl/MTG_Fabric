@@ -183,7 +183,7 @@ def door(kind, name, cx, w, h, lintel, opened):
         def b2(a0, a1, z0, z1_, y0, y1, mm, bev=.01): return box(min(X(a0), X(a1)), max(X(a0), X(a1)), z0, z1_, y0, y1, mm, bev=bev)
         b2(.0, w - .006, .012, h - .02, 0, .10, m['door'])
         e = .075
-        for q in ((.02, w - .02, .03, .03 + e), (.02, w - .02, h - .04 - e, h - .04)): b2(*q, -.03, .02, m['bronze'])
+        for q in ((.02, w - .02, .03, .03 + e), (.02, w - .02, h - .04 - e, h - .04)): b2(*q, -.026, .02, m['bronze'])  # a little behind the uprights
         for q in ((.02, .02 + e), (w - .02 - e, w - .02)): b2(*q, .03, h - .04, -.03, .02, m['bronze'])
         for z0, z2 in ((.215, h * .36), (h * .36 + .13, h - .20)):
             i0, i1 = .02 + e + .012, w - .02 - e - .012
@@ -253,7 +253,7 @@ hole += [arch(W[0], W[2] + .12, W[1] - .1, W[3])[::-1] for W in win]
 prism([(-16, -1), (26, -1), (26, 9), (-16, 9)], -.004, .32, m['green'], holes=hole)
 edge = -14  # the dado stops at every door
 for a, b in [(cx - w - .16, cx + w + .16) for k, cx, w, h, l in doors] + [(24, 24)]:
-    box(edge, a, -.25, .42, -.09, .1, m['bone'], bev=.02); box(edge, a, .42, .50, -.13, .1, m['bone'], bev=.025); edge = b
+    box(edge, a, -.25, .42, -.09, .1, m['bone'], bev=.02); box(edge, a, .42, .50, -.122, .1, m['bone'], bev=.025); edge = b  # never in one plane with a door's post: that renders black
 # pilasters between the bays carry the cornice
 P = dict(entrance=(-8.6, -5.25, 5.25, 8.65), modes=(-8.6, -5.25, -1.65, 1.65, 5.25, 8.65)).get(view, (-2.25, 2.25, 5.2, 11.2))
 top = 5.42 if not near else 4.86
@@ -297,11 +297,8 @@ if view == 'modes': box(-5.05, 5.05, -.20, -.10, -.95, .3, m['bone'], bev=.02)  
 for z in doors: door(z[0], NAMES[z[0]], *z[1:], lit == z[0])
 for W in win: window(*W)
 for x in P if not near else (-1.68, 1.68): lantern(x, 2.55 if not near else 2.35, -.47 if not near else -.26)
-# close to the eye, in shadow: a great column on the left, so the hall goes on behind you
-fy = -5.0; kf = (D + fy) / D; cx, cr = (-7.0, .62) if not near else (-2.95, .42); cx, cr = cx * kf, cr * kf
-lathe([(cr * (1 + .02 * sin(3 * k)), k * .5 - 1) for k in range(24)], cx, fy, 0, m['back'], n=96)
-for i in range(20): a = 2 * pi * i / 20; tube([(cx + cr * cos(a), fy + cr * sin(a), -1), (cx + cr * cos(a), fy + cr * sin(a), 11)], cr * .10, m['back'], bez=False)
-area((cx - 3.2, fy + 1.5, 5), (cx, fy, 2.4), 1.5, 45, (.75, .88, 1))  # a cool edge on it
+# a cool light from the left, felt on the edges of the stone
+lx = (-7.0 if not near else -2.95) * 2 / 3; area((lx - 3.2, -3.5, 5), (lx, -5, 2.4), 1.5, 45, (.75, .88, 1))
 fl = mat('floor', (.007, .015, .011), (.016, .030, .022), .45, .27, bump=.02, bscale=5, vein=(.05, .065, .05), coat=.15)
 for i in range(-9, 16):  # big polished flags
     for j in range(9): box(i * 1.6 + .004, i * 1.6 + 1.596, -.3, -.2 + 0, -14 + j * 1.6 + 1.0, -14 + j * 1.6 + 2.592, fl, bev=.006)

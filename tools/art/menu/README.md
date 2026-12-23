@@ -30,5 +30,12 @@ flames and sparks are drawn by the game, never put into the pictures.
 `places.py` makes `Menu/seat` (the stone champion of an open seat) and `Menu/waiting` (the jade ring that turns while something loads);
 `UI/Standin.cs` puts them where a picture is on its way or can't be had.
 
+**Evening in the windows.** `dusk()` in pack.py darkens what the windows show, so that the doors stay the brightest thing. Its arches are measured
+in the picture: if you move a window or the camera, measure them again.
+
+**No two faces in one plane.** Where two boxes share a plane, the renderer draws small black squares; set one a little back.
+
+`python marble.py <Resources folder>` makes `Deck/stone`: the one large marble slab behind the deck and profile pages (no Blender needed).
+
 **If you move a door**, copy the numbers temple.py prints (`t-<view>.json`) into `UI/MenuHall.cs`: that is where the game looks for it.
 To use a hand-made picture instead, save it under the same slot name in `Resources/Menu`; the game needs no code change.

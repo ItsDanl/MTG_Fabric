@@ -104,8 +104,9 @@ namespace MTGFabric.UI
 
             // Right: the chat and the one big button (and, above them, what keeps friends out).
             side = Flat.Textured(Ui.Panel(root, "Side", Flat.Side), Flat.Side).rectTransform;
+            MenuScreen.Marble(side);
             warning = Ui.Rect(side, "Host warning");
-            Flat.Across(warning, 48, 76, 48, 48);
+            Flat.Across(warning, 28, 76, 28, 28);
             warningText = Flat.Line(warning, "", 23, Flat.Problem, TextAlignmentOptions.MidlineLeft, "Warning");
             warningText.textWrappingMode = TextWrappingModes.Normal;
             Ui.Stretch(warningText.rectTransform, 0, 0, 150, 0);
@@ -117,7 +118,7 @@ namespace MTGFabric.UI
             chatBox = Ui.Rect(side, "Chat");
             Flat.Across(Flat.Title(chatBox, "Chat", 30), 0, 42, 0, 0);
             var under = Flat.Across(Ui.Rect(chatBox, "Separator"), 52, 20, 0, 0);
-            Flat.Rule(under, 10, 384);
+            Flat.Rule(under, 10, 320);
             chat = Ui.ScrollList(chatBox, "Chat lines", out chatScroll);
             Ui.Stretch((RectTransform)chatScroll.transform, 0, 80, 0, 52);
             var lines = chat.GetComponent<VerticalLayoutGroup>();
@@ -128,7 +129,7 @@ namespace MTGFabric.UI
             say.onSubmit.AddListener(Say);
 
             readyButton = Flat.Main(side, "Ready", () => SetReady(true), "Ready");
-            Flat.AcrossBottom(readyButton, 40, 142, 48, 48);
+            Flat.AcrossBottom(readyButton, 28, 142, 28, 28);
             startButton = Flat.Main(side, "Start now", () =>
             {
                 if (session == null) return;
@@ -136,9 +137,9 @@ namespace MTGFabric.UI
                 startButton.interactable = false; // until the engine answers
                 Sfx.Play("confirm");
             }, "Start game");
-            Flat.AcrossBottom(startButton, 102, 80, 48, 48);
+            Flat.AcrossBottom(startButton, 90, 80, 28, 28);
             notReadyButton = Flat.Quiet(side, "I'm not ready", () => SetReady(false), "Not ready");
-            Flat.AcrossBottom(notReadyButton, 40, 50, 48, 48);
+            Flat.AcrossBottom(notReadyButton, 28, 50, 28, 28);
             root.gameObject.SetActive(false);
         }
 
@@ -193,12 +194,12 @@ namespace MTGFabric.UI
             if (Mathf.Abs(width - shownWidth) < 0.5f) return;
             shownWidth = width;
             shown = null; // the banners' pictures depend on their width
-            float column = Mathf.Clamp(width * 0.25f, 480, 620);
+            float column = Mathf.Clamp(width * 0.24f, 460, 580);
             Ui.Stretch(left, 0, 0, column, 0);
             side.anchorMin = new Vector2(1, 0);
             side.anchorMax = Vector2.one;
-            side.offsetMin = new Vector2(-column, 0);
-            side.offsetMax = Vector2.zero;
+            side.offsetMin = new Vector2(24 - column, 48);
+            side.offsetMax = new Vector2(-48, -48);
         }
 
         // ---- The side column --------------------------------------------------------------------------------------
@@ -212,7 +213,7 @@ namespace MTGFabric.UI
                 sidePlaced = true;
                 warning.gameObject.SetActive(news != null);
                 chatBox.gameObject.SetActive(talk); // a host with an older engine has no chat
-                Ui.Stretch(chatBox, 48, 214, 48, news != null ? 156 : 48);
+                Ui.Stretch(chatBox, 28, 190, 28, news != null ? 120 : 24);
             }
             if (news == null || warningText.text == news.Text) return;
             warningText.text = news.Text;

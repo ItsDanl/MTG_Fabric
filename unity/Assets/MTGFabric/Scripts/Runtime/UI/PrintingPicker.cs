@@ -23,7 +23,6 @@ namespace MTGFabric.UI
             public CardPicture picture;
             public RectTransform box, frame, art;
             public TextMeshProUGUI artist;
-            public readonly List<RawImage> behind = new List<RawImage>();
         }
 
         static PrintingPicker open;
@@ -124,7 +123,7 @@ namespace MTGFabric.UI
             Flat.At(use, backX + 130, 988, Left + LeftWidth - backX - 130, 64);
             Flat.SetUsable(use, false);
 
-            var stone = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallX - 40, 0, 0, 0);
+            var stone = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallX - 26, 0, 0, 0);
             DeckParts.Shade(stone, false);
             wall = DeckParts.PlainScroll(root, "Pictures", out wallScroll);
             Ui.Stretch(wallScroll.viewport, WallX - 24, 0, 12, 0);
@@ -218,21 +217,6 @@ namespace MTGFabric.UI
                 var box = Ui.Rect(wall, "Picture by " + picture.Artist);
                 Flat.At(box, 24 + i % columns * (tileWidth + Gap), Edge + i / columns * rowHeight, tileWidth, artHeight);
                 var tile = new Tile { picture = picture, box = box };
-                // More printings of the same picture lie behind it, like a small pile.
-                for (int k = Mathf.Min(2, picture.Printings.Count - 1); k > 0; k--)
-                {
-                    // The upper edge of the same picture, darker the deeper it lies.
-                    var strip = FadeIn.Add(Ui.Rect(box, "Behind"));
-                    strip.color = k == 2 ? new Color(0.26f, 0.26f, 0.26f) : new Color(0.45f, 0.45f, 0.45f);
-                    strip.uvRect = new Rect(0, 0.96f, 1, 0.04f);
-                    tile.behind.Add(strip);
-                    var under = strip.rectTransform;
-                    Ui.Anchor(under, 0, 1, 1, 1);
-                    under.offsetMin = new Vector2(8 * k, 0);
-                    under.offsetMax = new Vector2(-8 * k, 7 * k);
-                    // The dark gap under each sheet keeps them apart, whatever the art's colour.
-                    Flat.AcrossBottom(Ui.Panel(box, "Gap", Theme.Hex("#0B100E"), false), 0, 2, 8 * k - 8, 8 * k - 8).anchoredPosition += new Vector2(0, artHeight + 7 * k - 7);
-                }
                 var pit = Ui.Stretch(DeckParts.Pit(box, "Niche").rectTransform, -DeckParts.PitRim, -DeckParts.PitRim, -DeckParts.PitRim, -DeckParts.PitRim);
                 pit.SetAsFirstSibling();
                 var face = Ui.Panel(box, "Face", Flat.Field);
@@ -278,15 +262,7 @@ namespace MTGFabric.UI
                 var holder = tile.art = Ui.Stretch(Ui.Rect(tile.box.Find("Face"), "Art"));
                 var picture = FadeIn.Add(Ui.Rect(holder, "Picture"));
                 picture.gameObject.AddComponent<CoverArt>().Focus = 0.5f;
-                Show(tile.picture.Best, picture, Standin.Kind.Art, PrintingThumbnail.Size.Art, () =>
-                {
-                    foreach (var strip in tile.behind)
-                    {
-                        if (strip == null || picture == null) continue;
-                        strip.texture = picture.texture;
-                        strip.enabled = true;
-                    }
-                });
+                Show(tile.picture.Best, picture, Standin.Kind.Art, PrintingThumbnail.Size.Art);
             }
         }
 

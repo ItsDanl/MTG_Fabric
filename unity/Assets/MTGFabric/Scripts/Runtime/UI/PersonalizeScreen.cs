@@ -64,7 +64,7 @@ namespace MTGFabric.UI
             const float side = 440;
             var wall = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallLeft, 0, side + 2 * Margin, Head);
             DeckParts.Shade(wall, true);
-            Flat.Across(Flat.Title(root, "Profile", 56), 34, 80, Margin, 400);
+            Flat.Across(Flat.Title(root, "Profile", 52), 34, 80, Margin, 400);
             typed = root.gameObject.AddComponent<Typed>();
             nav = Ui.Rect(root, "Parts");
             Flat.At(nav, Margin, Top, 230, 400);
@@ -279,7 +279,7 @@ namespace MTGFabric.UI
         void Label(RectTransform tile, string text, bool current)
         {
             var label = Flat.Line(tile, CommanderLobbyStyle.DisplayLabel(text), 20, DeckParts.Ink, TextAlignmentOptions.Center, "Name");
-            Flat.AcrossBottom(label, 4, 34, 4, 4);
+            Flat.AcrossBottom(label, 4, 34, -8, -8); // a long name may use the gap
             if (!current) return;
             label.fontStyle = FontStyles.Bold;
             if (part == Part.Banner) return; // its picture has the frame

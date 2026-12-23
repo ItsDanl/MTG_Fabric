@@ -1,5 +1,5 @@
-"""Draws the deck editor's stone table as lit relief (height map + light), in parts that fit any screen width: the stone
-itself, one carved lane that stretches without distorting its rim, and the engraved numbers and signs above the lanes.
+"""Draws the deck editor's stone table as lit relief (height map + light), in parts that fit any screen width:
+one carved lane that stretches without distorting its rim, and the engraved numbers and signs above the lanes.
 
     python tools/art/deck-table.py        (needs numpy, scipy and pillow; writes into the game's Resources/Deck)
 
@@ -13,14 +13,6 @@ RES=pathlib.Path(__file__).resolve().parents[2]/'unity/Assets/MTGFabric/Resource
 OUT=RES/'Deck'; OUT.mkdir(parents=True,exist_ok=True)
 S=2 # picture pixels per layout unit
 L=np.array([-.42,-.66,.62]); L/=np.linalg.norm(L)
-
-def stone():
-    """A quiet piece of the Eclipse table stone with its broad light and dark patches levelled. Shown mirrored, so it has no seams."""
-    im=Image.open(RES/'Mats/EclipseStone.png').convert('RGB'); W,H=im.size
-    im=im.crop((int(W*.325),int(H*.27),int(W*.67),int(H*.665))).resize((1024,512),Image.LANCZOS)
-    a=np.asarray(im,np.float32)/255; low=np.dstack([G(a[...,i],55,mode='reflect') for i in range(3)])
-    a=np.clip(a.mean((0,1))+(a-low)*1.45,0,1)*np.array([.90,.925,.925],np.float32)
-    Image.fromarray((np.clip(a,0,1)*255).astype('uint8')).save(OUT/'stone.bytes','JPEG',quality=92)
 
 def shade(H,dark,name): # no grain here: the lane's middle is stretched, and the stone below has its own
     """Light on a height map, as white (brighter than flat stone) or black (darker) with the strength in the alpha."""
@@ -54,7 +46,7 @@ def commander(d):
     for sx in (-1,1): d.line([cx+sx*30*S,cy,cx+sx*44*S,cy],fill=255,width=3*S)
 def lands(d): d.line([p*S for p in (8,60,34,18,54,50,68,30,88,60,8,60)],fill=255,width=4*S,joint='curve')
 
-stone(); lane()
+lane()  # the stone itself comes from menu/marble.py
 for n in range(8): sign(str(n),str(n))
 sign('6up','6+'); sign('7up','7+')
 engraving('commander',96,72,commander); engraving('lands',96,72,lands)

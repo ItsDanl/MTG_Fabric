@@ -308,7 +308,8 @@ namespace MTGFabric.UI
             bool red = false;
             string words, tip = null;
             if (checking) words = "Checking";
-            else if (deck.Commanders.Count == 0) words = "No commander";
+            else if (deck.Total == 0) words = ""; // the card beside it already says that there is no commander
+            else if (deck.Commanders.Count == 0) { words = "No commander"; red = true; }
             else if (toFix.Any(p => p.Card != null) || missing >= 0 && toFix.Count > 0 || legal == false && missing == 0)
             {
                 red = true;
