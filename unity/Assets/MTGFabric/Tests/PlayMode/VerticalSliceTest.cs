@@ -932,9 +932,9 @@ namespace MTGFabric.Tests
                     Assert.IsTrue(p.cardId.HasValue && sources.ContainsKey(p.cardId.Value), $"question source {p.cardId} for: {p.message}");
                     StringAssert.Contains(sources[p.cardId.Value], p.message);
                     Assert.IsFalse(asked.Contains(p.cardId.Value), "the same source asked twice");
-                    var about = GameObject.Find("Question")?.transform.Find("About");
-                    Assert.IsNotNull(about, "no card beside the question");
-                    Assert.IsNotNull(about.Find("Card " + p.cardId.Value), $"shows {about.GetChild(0).name}, not {sources[p.cardId.Value]}");
+                    var question = GameObject.Find("Question")?.transform;
+                    Assert.IsNotNull(question, "no question shown");
+                    Assert.IsNotNull(question.Find("Card " + p.cardId.Value), $"shows {question.GetChild(0).name}, not {sources[p.cardId.Value]}");
                     asked.Add(p.cardId.Value);
                     yield return Screenshot("source-question-" + asked.Count);
                     Session.PressOk();

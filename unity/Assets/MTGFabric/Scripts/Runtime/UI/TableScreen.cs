@@ -532,6 +532,7 @@ namespace MTGFabric.UI
             // While a question stands on the middle line, whose turn and which step it is moves here (FadeSeam).
             turnNote = Inlay.On(Ui.Panel(root, "Turn Note", Color.white, false), Inlay.Floor, 5, 3).rectTransform;
             turnNote.sizeDelta = new Vector2(CornerWidth + 56, 38);
+            Stage.Layer(turnNote, 1); // over the lines of combat
             turnNoteText = Ui.Text(turnNote, "", 18, Theme.Text, TextAlignmentOptions.Center);
             turnNoteText.textWrappingMode = TextWrappingModes.NoWrap;
             turnNoteText.overflowMode = TextOverflowModes.Ellipsis;
@@ -1931,7 +1932,7 @@ namespace MTGFabric.UI
 
         // The instruction panel (every prompt): sizes, look and where it was put (PlacePrompt).
         // The plate on the middle line: the card that asks, the question, its answers.
-        const float PromptPad = 16, PromptPadY = 8, PromptArt = 84, QuestionHeight = 112, QuestionWidth = 1040;
+        const float PromptPad = 16, PromptPadY = 12, PromptArt = 84, QuestionHeight = 112, QuestionWidth = 1040;
         const float KeyHeight = 78, MainKey = 204, SecondKey = 152, EqualKey = 214, KeyGap = 10;
         /// <summary>As wide as a long question may get: clear of the corner buttons and of the stack.</summary>
         float QuestionReach => Mathf.Min(1296, 2 * (root.rect.width / 2 - side + Mathf.Max(CornerWidth + 72, RailWidth + 16)));
@@ -2346,7 +2347,7 @@ namespace MTGFabric.UI
             promptFullSize = new Vector2(width, height);
         }
 
-        float PromptInset => promptShowArt ? PromptPad + PromptArt + 16 : PromptPad + 8;
+        float PromptInset => promptShowArt ? PromptPad + PromptArt + 16 : PromptPad * 2; // clear of the notched corners
 
         /// <summary>The action, shortened at a word (with "…") until it and <paramref name="tail"/> fit.</summary>
         string FitPrompt(string tail, float room, float maxHeight, out bool clipped)
