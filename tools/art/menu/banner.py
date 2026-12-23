@@ -23,20 +23,21 @@ def cloth(H, W):
     a = np.asarray(leaf, np.float32) / 255; a = np.concatenate([a, a[:, ::-1]], 1); a = np.concatenate([a, np.roll(a, w, 1)], 0)   # the doors' own vines, woven in
     ox = (W - 2 * w) // 2; fig = np.clip((a[np.mod(np.arange(H), a.shape[0])][:, np.mod(np.arange(W) - ox, a.shape[1])] - .42) * 5, 0, 1)
     return weave, satin, warp, fig
-def threads(H, W, gold, ivory):
+def threads(H, W, gold, ivory, high=.80):
     """Colours and heights: silk ground, gold thread that lies on it, ivory thread."""
     weave, satin, warp, fig = cloth(H, W); g, v = gold[..., None], ivory[..., None]
     base = np.float32([.008, .056, .032]) * (.78 + .30 * warp + .16 * weave)[..., None] * (1 + .38 * fig)[..., None]
     col = base * (1 - g) + np.float32([.90, .56, .20]) * (.74 + .26 * satin)[..., None] * g; col = col * (1 - v) + np.float32([.93, .87, .74]) * (.76 + .24 * satin)[..., None] * v
     th = np.maximum(gold, ivory); near = soft(th, K * .016)
     col *= (1 - .55 * np.clip(near - th, 0, 1))[..., None]                    # where the raised thread meets the cloth, little light gets in
-    height = .016 * weave * (1 - th) + .05 * fig * (1 - th) + near * .80 + th * .045 * satin
+    height = .016 * weave * (1 - th) + .05 * fig * (1 - th) + near * high + th * .045 * satin
     return col, height
-def shape(height, mask, strength):
-    """Which way every spot faces, from the heights; full green where there is no cloth."""
+def shape(height, mask, strength, flat=False):
+    """Which way every spot faces, from the heights; full green where there is no cloth.
+    flat: no thread is so high that it throws a shadow on its neighbour (small words stay whole)."""
     dy, dx = np.gradient(height); k = strength * K / 100
     n = np.stack([-dx * k, dy * k, np.ones_like(dx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    return np.stack([n[..., 0] * .5 + .5, np.where(mask > .5, .40 - height * .012, 1), n[..., 1] * .5 + .5], -1)
+    return np.stack([n[..., 0] * .5 + .5, np.where(mask > .5, .40 - (0 if flat else height * .012), 1), n[..., 1] * .5 + .5], -1)
 srgb = lambda a: np.clip(a, 0, 1) ** (1 / 2.2)
 def sheet(w, h): i = Image.new('L', (round(w * K), round(h * K))); return i, ImageDraw.Draw(i)
 def array(i): return np.asarray(i, np.float32) / 255
@@ -46,10 +47,10 @@ def sized(height): return ImageFont.truetype(FONT, int(height * K / cap(F1000) *
 
 def words():
     for t in ('Play', 'Decks', 'Settings'):
-        f = sized(.335); x0, y0, x1, y1 = f.getbbox(t, anchor='ls'); w, h = 2.1, .72
+        f = sized(.290); x0, y0, x1, y1 = f.getbbox(t, anchor='ls'); w, h = 2.1, .72
         i, d = sheet(w, h); d.text((i.width / 2 - (x0 + x1) / 2, .50 * K), t, font=f, fill=255, anchor='ls'); a = array(i)
-        col, height = threads(i.height, i.width, np.zeros_like(a), a); out = np.maximum(soft(a, K * .010) * 3, 0) > .35
-        write('banner-' + t.lower(), srgb(col), shape(height, out, 9))
+        col, height = threads(i.height, i.width, np.zeros_like(a), a, .45); out = np.maximum(soft(a, K * .010) * 3, 0) > .35
+        write('banner-' + t.lower(), srgb(col), shape(height, out, 9, True)) # low threads: a small word has no room for dark flanks
     i, d = sheet(.36, .72); c = (.18 * K, .36 * K); d.polygon([(c[0], c[1] - .15 * K), (c[0] + .09 * K, c[1]), (c[0], c[1] + .15 * K), (c[0] - .09 * K, c[1])], fill=255); a = array(i)
     col, height = threads(i.height, i.width, a, np.zeros_like(a)); write('banner-mark', srgb(col), shape(height, soft(a, K * .010) > .12, 9))
 

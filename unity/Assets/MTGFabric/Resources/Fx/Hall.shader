@@ -179,6 +179,8 @@ Shader "MTGFabric/UI/Hall"
                 float down = pic.y - 536.0, path = (pic.x - 1254.0 + down * 0.10) / (16.0 + max(down, 0.0) * 0.34);
                 c += float3(1.0, 0.60, 0.22) * exp(-path * path) * smoothstep(0.0, 14.0, down) * exp(-down / 190.0) * (0.25 + 0.55 * rays + 0.15 * beat) * (0.5 + place.r); // and down them
 
+                c += float3(1.0, 0.50, 0.20) * exp(-off * 2.4) * smoothstep(0.9, 1.05, r) * 0.16;                 // so bright that it spills over what is before it
+
                 // The crystal hangs in the air: 5 pixels up and down on a 720 screen, and a little sideways. Light runs through it.
                 float2 gem = pic - float2(1253.5 + 2.7 * sin(time * 0.698), 371.0 + 8.9 * sin(time * 0.982)), g = gem / float2(157, 334) + 0.5;
                 if (g.x > 0.0 && g.x < 1.0 && g.y > 0.0 && g.y < 1.0) {
@@ -192,7 +194,6 @@ Shader "MTGFabric/UI/Hall"
                     body += float3(1.0, 0.72, 0.38) * smoothstep(0.16, 0.0, core) * (0.22 + 0.60 * body.g) * near; // the glow behind catches its edges
                     c = lerp(c, body, cut.a);
                 }
-                c += float3(1.0, 0.50, 0.20) * exp(-off * 2.4) * smoothstep(0.9, 1.05, r) * 0.16;                 // so bright that it spills over what is before it
                 return c * o.w * 0.62;
             }
 
@@ -284,7 +285,7 @@ Shader "MTGFabric/UI/Hall"
                     if (far2 > 26.0) continue;
                     float3 l = d / sqrt(far2 + 0.0001);
                     float power = _Lamp[k].w * _Power.y * fall(d, 0.10) * smoothstep(26.0, 14.0, far2);
-                    float dark = far2 < 16.0 && !ground ? shadow(still + facing * 0.01, turned(l, -leaf.x), min(sqrt(far2), 1.5), jitter, 0.18) : 1.0;
+                    float dark = far2 < 16.0 && !ground && leaf.z < 1.5 ? shadow(still + facing * 0.01, turned(l, -leaf.x), min(sqrt(far2), 1.5), jitter, 0.18) : 1.0;
                     c += one(n, v, l, stuff, metal, rough) * float3(1.0, 0.52, 0.20) * power * dark;
                     c += float3(1.0, 0.50, 0.16) * _Lamp[k].w * smoothstep(0.03, 0.006, dot((p.xz - _Lamp[k].xz) * float2(1.5, 0.8), (p.xz - _Lamp[k].xz) * float2(1.5, 0.8))) * step(depth, -0.3) * stuff.r * 3.0; // the glass itself
                 }
@@ -293,18 +294,18 @@ Shader "MTGFabric/UI/Hall"
                     if (key.z <= 0.0) continue;                                // a beam from high up on the left rests on every door
                     float3 from = float3(key.x - 1.5 + 0.25 * sin(time * 0.21 + float(j)), -4.2, key.y + 0.6);
                     float3 d = from - p, l = normalize(d);
-                    float2 aim = (p.xz - float2(key.x, key.y * 0.44)) / float2(1.75, 2.45);
+                    float2 aim = (p.xz - float2(key.x, key.y * (j < 3 ? 0.37 : 0.44))) / float2(1.75, 2.45);
                     float beam = exp(-pow(dot(aim, aim), 1.4) * 0.9);
                     if (beam < 0.002) continue;
-                    float dark = shadow(still + facing * 0.01, turned(l, -leaf.x), 0.8, jitter, 0.10);
-                    c += one(n, v, l, stuff, metal, rough) * float3(1.0, 0.76, 0.48) * key.z * beam * dark * 1.9;
+                    float dark = leaf.z < 1.5 ? shadow(still + facing * 0.01, turned(l, -leaf.x), 0.8, jitter, 0.10) : 1.0; // threads are too thin to throw one
+                    c += one(n, v, l, stuff, metal, rough) * float3(1.0, 0.76, 0.48) * key.z * beam * dark * (j < 3 ? 2.7 : 1.9);
                 }
                 for (int w = 0; w < 2; w++) {
                     if (_Window[w].z <= 0.0) continue;
                     float2 drift = float2(-0.3 + 0.5 * sin(time * 0.045 + float(w)), 4.6);
                     float3 sun = float3(_Window[w].x + drift.x, 5.2, _Window[w].w + drift.y);
                     float3 l = normalize(sun - p);
-                    c += one(n, v, l, stuff, metal, rough) * float3(1.0, 0.62, 0.30) * throughArch(p, _Window[w], drift, time, float(w) * 9.0) * _Power.z * 4.6;
+                    c += one(n, v, l, stuff, metal, rough) * float3(1.0, 0.62, 0.30) * throughArch(p, _Window[w], drift, time, float(w) * 9.0) * _Power.z * (ground ? 14.0 : 4.6);
                     // The pool of light on the floor shines back up at the wall.
                     float2 pool = float2((p.x - _Window[w].x) / 2.1, max(p.z, 0.0) / 1.5);
                     c += stuff * (1.0 - metal) * float3(1.0, 0.62, 0.32) * exp(-dot(pool, pool)) * (0.65 - 0.35 * n.z) * (ground ? 0.0 : 0.17) * _Power.z;
@@ -322,8 +323,8 @@ Shader "MTGFabric/UI/Hall"
                     c += one(n, v, normalize(d), stuff, metal, rough) * float3(1.0, 0.68, 0.36) * inside * fall(d, 0.6) * 9.0 * _Door[o].w * _Power.w;
                 }
                 if (ground) {
-                    float look = 0.35 + 0.65 * pow(1.0 - saturate(v.z), 5.0);
-                    c = c * 0.32 + mirrored(p, v, jitter, time) * look * (0.75 + 0.5 * noise(p.xy * 1.3));
+                    float look = 0.62 + 0.38 * pow(1.0 - saturate(v.z), 5.0);
+                    c = c * 0.75 + mirrored(p, v, jitter, time) * look * (0.75 + 0.5 * noise(p.xy * 1.3));
                 }
                 return float4(lerp(c, far, open) * leaf.w, leaf.z > 1.5 ? 1.0 - smoothstep(0.88, 0.97, form.g) : 1.0);
             }

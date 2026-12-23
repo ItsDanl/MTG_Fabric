@@ -185,7 +185,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class BannerWord : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler, IPointerDownHandler, IPointerUpHandler
     {
-        static readonly Color Rest = new Color(.90f, .88f, .84f), Lit = new Color(1.0f, .98f, .93f), Gold = new Color(1.0f, .82f, .52f);
+        static readonly Color Rest = new Color(.90f, .88f, .84f), Lit = new Color(1.0f, .98f, .93f), Gold = new Color(1.0f, .77f, .38f);
         WovenBanner banner;
         WovenPiece word, one, two;
         Vector2 middle;
@@ -235,7 +235,7 @@ namespace MTGFabric.UI
                 press = Mathf.Lerp(press, down ? 1 : 0, 1 - Mathf.Exp(-26 * dt));
             }
             one.Size = two.Size = mark;
-            word.Size = 1 - .035f * press + (Anim.Reduced ? 0 : .02f * Mathf.Clamp01(mark) * (On ? 0 : 1));
+            word.Size = 1 - .035f * press + .025f * gold + (Anim.Reduced ? 0 : .02f * Mathf.Clamp01(mark) * (1 - gold));
             word.color = Color.Lerp(over || focused ? Lit : Rest, Gold, gold);
         }
     }
