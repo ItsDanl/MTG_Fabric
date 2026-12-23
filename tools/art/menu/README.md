@@ -16,7 +16,7 @@ python levels.py pieces                (difficulty signs, their green marble, th
 
 `temple.py` is one building. Views: `entrance` (Singleplayer, Multiplayer), `modes` (Commander, Overlord, Campaign)
 and `empty` (behind Settings). `lit` is `idle` or the door that stands open.
-For a quick look use a scale of 0.4. The world behind the windows and doors is EclipseHome.png.
+For a quick look use a scale of 0.4. The renders leave the world outside open; the game fills it in.
 The door panels, gold emblems, frieze and green marble are painted: `pieces/` holds a colour picture and, where it stands out of the wall, a
 height picture for each. `relief()` in temple.py turns the pair into real carving.
 
@@ -24,9 +24,9 @@ height picture for each. `relief()` in temple.py turns the pair into real carvin
 colours, the direction every surface faces, how far it stands out of the wall, and a soft shade in its corners. `pack_shape.py <file.npz>
 <Resources/Menu/slot>` saves them as two pictures: `<slot>` (colour and soft shade) and `<slot>-form` (direction and depth). The shader
 `Resources/Fx/Hall.shader` lights them while you play: lanterns, the eclipse through the windows, light out of open doors, shadows, the mirror in
-the floor, the glint on gold. `UI/HallLight.cs` holds the lamps and draws beams, dust, flames and sparks. The only painted light is the world
-outside: it is a far-away view, and the shader moves its clouds, crystal and corona. `python world.py <EclipseHome.png> <Resources folder>` makes it
-(`Menu/world`: the painting, plus a mask that says where open sky is, so that only clouds drift).
+the floor, the glint on gold. `UI/HallLight.cs` holds the lamps and draws beams, dust, flames and sparks. The world outside comes in
+layers in neutral light (place, two layers of clouds, crystal, eclipse; painted by Astra): `python world.py <folder with window-*.png>
+<Resources folder>` packs them as `Menu/world`, `world-clouds` and `world-gems`, and the shader's `outside()` moves and lights them.
 
 `python preview.py out.jpg 1920 name=value ...` draws the same shader without Unity in about a second, to try a number.
 

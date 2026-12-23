@@ -24,7 +24,7 @@ def shader():
 #define saturate(x) clamp(x, 0.0, 1.0)
 #define tex2D texture
 vec4 lod4(sampler2D s, vec4 p) { return textureLod(s, p.xy, p.w); }
-uniform sampler2D _MainTex, _Form, _World; uniform vec4 _View, _Eye, _Part, _Power, _Lamp[6], _Door[3], _Key[3], _Rest, _Window[2], _Outside[5];
+uniform sampler2D _MainTex, _Form, _World, _Clouds, _Gems; uniform vec4 _View, _Eye, _Part, _Power, _Lamp[6], _Door[3], _Key[3], _Rest, _Window[2], _Outside[5];
 in vec2 at; out vec4 result;
 ''' + code + 'void main() { result = vec4(shine_(hall(at, at, vec4(0, 0, 0, 1), gl_FragCoord.xy).rgb), 1); }'
 
@@ -36,14 +36,14 @@ class Hall:
         self.c = moderngl.create_context(standalone=True, backend='egl')
         self.p = self.c.program(vertex_shader='#version 430\nin vec2 q; out vec2 at; uniform vec4 crop; void main() { at = crop.xy + q * crop.zw; gl_Position = vec4(q * 2 - 1, 0, 1); }', fragment_shader=shader())
         self.v = self.c.vertex_array(self.p, [(self.c.buffer(np.float32([0, 0, 1, 0, 0, 1, 1, 1]).tobytes()), '2f', 'q')])
-        self.t = {}; self.texture(2, open_picture(os.path.join(RES, 'Menu/world.bytes')))
+        self.t = {}; [self.texture(2 + i, open_picture(os.path.join(RES, f'Menu/{n}.bytes'))) for i, n in enumerate(('world', 'world-clouds', 'world-gems'))]
     def texture(self, slot, a):
         t = self.c.texture((a.shape[1], a.shape[0]), a.shape[2], a.tobytes(), alignment=1); t.build_mipmaps(); t.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR); t.repeat_x = t.repeat_y = False; t.use(slot); self.t[slot] = t
     def set(self, k, v):
         if k in self.p: self.p[k].value = v
     def draw(self, w, h, view, time=3., eye=(0, 0), opened=(0, 0, 0), part=(0, 0, 1, 1), crop=(0, 0, 1, 1), power=(1, 1, 1, 1), flick=1., hover=(0, 0, 0)):
         s = VIEWS[view]; S = self.set
-        for i, k in enumerate(('_MainTex', '_Form', '_World')): S(k, i)
+        for i, k in enumerate(('_MainTex', '_Form', '_World', '_Clouds', '_Gems')): S(k, i)
         S('crop', crop); S('_View', s['view']); S('_Eye', (*eye, time, 10)); S('_Part', part); S('_Power', power)
         S('_Lamp', pad([(*l, flick) for l in s['lamps']], 6)); S('_Window', pad(s['windows'], 2)); S('_Outside', pad(s['out'], 5))
         S('_Door', pad([(*d, o) for d, o in zip(s['doors'], opened)], 3)); S('_Key', pad([(d[0], s['key'], 1 + .5 * o + .35 * g, s['key']) for d, o, g in zip(s['doors'], opened, hover)], 3))

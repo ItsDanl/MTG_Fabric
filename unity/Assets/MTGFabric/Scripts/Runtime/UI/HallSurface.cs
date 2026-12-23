@@ -16,7 +16,7 @@ namespace MTGFabric.UI
         protected Rect part = new Rect(0, 0, 1, 1); // which part of the hall's view the picture shows
         Texture picture, form;
         Material lit;
-        static Texture2D world;
+        static Texture2D world, clouds, gems;
 
         public static HallSurface Create(Transform parent, string name, HallLamps lamps, Rect part)
         {
@@ -63,7 +63,10 @@ namespace MTGFabric.UI
             looked = true;
             shader = Resources.Load<Shader>("Fx/Hall");
             if (shader != null && !shader.isSupported) shader = null;
-            if (shader != null) world = Flat.RawTexture("Menu/world", TextureWrapMode.Clamp);
+            if (shader == null) return null;
+            world = Flat.RawTexture("Menu/world", TextureWrapMode.Clamp);
+            clouds = Flat.RawTexture("Menu/world-clouds", TextureWrapMode.Clamp);
+            gems = Flat.RawTexture("Menu/world-gems", TextureWrapMode.Clamp);
             return shader;
         }
 
@@ -82,7 +85,7 @@ namespace MTGFabric.UI
 
         void LateUpdate() => Light();
 
-        static readonly int Form_ = UnityEngine.Shader.PropertyToID("_Form"), World = UnityEngine.Shader.PropertyToID("_World"), View = UnityEngine.Shader.PropertyToID("_View"),
+        static readonly int Form_ = UnityEngine.Shader.PropertyToID("_Form"), World = UnityEngine.Shader.PropertyToID("_World"), Clouds = UnityEngine.Shader.PropertyToID("_Clouds"), Gems = UnityEngine.Shader.PropertyToID("_Gems"), View = UnityEngine.Shader.PropertyToID("_View"),
             EyeAt = UnityEngine.Shader.PropertyToID("_Eye"), Part_ = UnityEngine.Shader.PropertyToID("_Part"), Power = UnityEngine.Shader.PropertyToID("_Power"),
             Lamp = UnityEngine.Shader.PropertyToID("_Lamp"), Door = UnityEngine.Shader.PropertyToID("_Door"), Key = UnityEngine.Shader.PropertyToID("_Key"),
             Window = UnityEngine.Shader.PropertyToID("_Window"), Outside = UnityEngine.Shader.PropertyToID("_Outside"), Rest = UnityEngine.Shader.PropertyToID("_Rest");
@@ -93,6 +96,8 @@ namespace MTGFabric.UI
             lamps.Refresh();
             lit.SetTexture(Form_, form);
             lit.SetTexture(World, world);
+            lit.SetTexture(Clouds, clouds);
+            lit.SetTexture(Gems, gems);
             lit.SetVector(View, lamps.View);
             lit.SetVector(EyeAt, lamps.EyeNow);
             lit.SetVector(Part_, new Vector4(part.x, part.y, part.width, part.height));

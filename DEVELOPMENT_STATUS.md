@@ -42,6 +42,7 @@ AI allies tested; friend join over the network not yet tested).**
   `Juice.Uncover`, `MenuHall.LetGo`). `UI/PageAir.cs` = dust and depth on the plainer pages. The lobby's side column is as tall as its chat.
   Behind the first two doors you see the next room itself, so walking through never swaps a picture. `MenuHall` moves one way at a time
   (`walk`, `step`, `aside`), and every move can be turned round halfway. The victory emblem's glow is live too (`ResultScreen.Corona`).
+  The view outside is Astra's separate pieces (`tools/art/menu/world.py`), moved and lit in the shader: no painted light is left in the hall.
   To check on a real graphics card: the shader itself (made with Windows' own compiler, seen only through Wine) and its speed on an ultrawide screen.
 
 ## Deck screens (branch `claude/project-thread-fyyln9`, 2026-12-22, contains the menu overhaul, not released)
