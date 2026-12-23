@@ -40,7 +40,9 @@ namespace MTGFabric.UI
         // The selected chip is input-safe: submitting it again only reaffirms the current value.
         Button CurrentSetupChoice(string name)
         {
-            var row = setupBody.Find(name);
+            // A redrawn page keeps its old rows, switched off, until the end of the frame: only a visible one counts.
+            Transform row = null;
+            foreach (Transform t in setupBody) if (t.name == name && t.gameObject.activeSelf) row = t;
             if (row == null) return null;
             Button first = null;
             foreach (var b in row.GetComponentsInChildren<Button>())

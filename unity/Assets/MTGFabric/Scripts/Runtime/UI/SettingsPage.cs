@@ -271,7 +271,7 @@ namespace MTGFabric.UI
                 var h = Flat.Line(row, hint, 19, Flat.Dim, TextAlignmentOptions.MidlineLeft, "Hint");
                 Ui.Stretch(h.rectTransform, Mathf.Ceil(t.GetPreferredValues(label).x) + 22, 0, 90, 0);
             }
-            Index(row.gameObject, label + " " + aliases);
+            Index(row.gameObject, label + " " + hint + " " + aliases); // whatever you can read, you can search for
             return row;
         }
 

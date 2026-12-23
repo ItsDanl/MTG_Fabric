@@ -96,6 +96,9 @@ namespace MTGFabric.Tests
 
                 Submit(layer, navigate, "Mode Commander");
                 ChooseHostCount(layer, navigate, "Online friend seats", 3);
+                Assert.IsFalse(layer.GetComponentsInChildren<RectTransform>().Any(t => t.name == "Online computer seats"),
+                    "three friends fill the table: no seat is left for a computer");
+                ChooseHostCount(layer, navigate, "Online friend seats", 2);
                 ChooseHostCount(layer, navigate, "Online computer seats", 0);
                 Submit(layer, navigate, "Back to modes");
                 Submit(layer, navigate, "Mode Eldrazi Overlord");
@@ -103,7 +106,7 @@ namespace MTGFabric.Tests
                 ChooseHostCount(layer, navigate, "Online computer seats", 1);
                 Submit(layer, navigate, "Back to modes");
                 Submit(layer, navigate, "Mode Commander");
-                AssertHostCount(layer, "Online friend seats", 3);
+                AssertHostCount(layer, "Online friend seats", 2);
                 AssertHostCount(layer, "Online computer seats", 0);
                 Submit(layer, navigate, "Back to modes");
                 Submit(layer, navigate, "Mode Eldrazi Overlord");
