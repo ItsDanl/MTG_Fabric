@@ -24,6 +24,7 @@ namespace MTGFabric.Tests
     {
         static IEnumerable<string> PageNames => UiTour.Menus.Keys;
         MenuStage stage;
+        bool? motion; // what the setting was before a film or the speed check turned it off
 
         [UnityTest, Explicit, Timeout(180000)]
         public IEnumerator Menu([Values(1920, 1280)] int width, [ValueSource(nameof(PageNames))] string page)
@@ -73,6 +74,7 @@ namespace MTGFabric.Tests
             Assert.IsTrue(FabricApp.Instance != null && FabricApp.Instance.IsReady, "FabricApp did not start");
             UiTour.IgnoreMouse();
             Assert.AreEqual(30, Time.captureFramerate, "start it with tools/ui-tour.ps1 -Film");
+            motion = Preferences.ReducedMotion;
             Preferences.ReducedMotion = false;
             FabricApp.Instance.ShowMenu();
             var steps = UiTour.Films[film];
@@ -108,6 +110,7 @@ namespace MTGFabric.Tests
 #endif
             for (float t = 0; t < 10 && (FabricApp.Instance == null || !FabricApp.Instance.IsReady); t += Time.unscaledDeltaTime) yield return null;
             UiTour.IgnoreMouse();
+            motion = Preferences.ReducedMotion;
             Preferences.ReducedMotion = false;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
@@ -284,7 +287,8 @@ namespace MTGFabric.Tests
             if (FabricApp.Instance == null) return;
             stage?.Dispose();
             stage = null;
-            Preferences.ReducedMotion = true; // a film turned it off
+            if (motion != null) Preferences.ReducedMotion = motion.Value;
+            motion = null;
             FabricApp.Instance.ShowMenu();
         }
     }
