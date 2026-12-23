@@ -56,6 +56,8 @@ namespace MTGFabric.UI
 
         void TickPlayNavigation()
         {
+            if (UnityEngine.Input.anyKeyDown) wantFocus = null; // you have gone on yourself
+            GiveFocus();
             var es = EventSystem.current;
             var current = es == null ? null : es.currentSelectedGameObject;
             bool wasTyping = playTypingPreviousFrame;

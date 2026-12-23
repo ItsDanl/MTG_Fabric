@@ -116,7 +116,7 @@ namespace MTGFabric.UI
 
         void ArrangeFinderInTray(float left)
         {
-            float y = laidHeight - TrayHeight + 16, x = left + (Wide ? 36 : 28), right = laidWidth - (Wide ? 36 : 24), gap = Wide ? 14 : 8;
+            float y = laidHeight - TrayHeight + 16, x = left + (Wide ? 36 : 28), right = laidWidth - Flat.ScreenEdge, gap = Wide ? 14 : 8;
             float view = Wide ? 120 : 84, filters = Wide ? 120 : 92, type = Wide ? 130 : 106;
             Flat.At(viewButton, right - view, y, view, 52);
             Flat.At(filtersButton, right - view - gap - filters, y, filters, 52);
@@ -135,14 +135,14 @@ namespace MTGFabric.UI
         void ArrangeFinderAsGrid(float left, float width)
         {
             const float filters = 120, gap = 10;
-            Flat.At(searchInput, left, 32, width - filters - gap, 52);
-            Flat.At(filtersButton, left + width - filters, 32, filters, 52);
+            Flat.At(searchInput, left, Flat.ScreenEdge, width - filters - gap, 52);
+            Flat.At(filtersButton, left + width - filters, Flat.ScreenEdge, filters, 52);
             float x = left - 6;
-            foreach (var (_, b) in colourButtons) { Flat.At(b, x, 100, 50, 52); x += 50; }
+            foreach (var (_, b) in colourButtons) { Flat.At(b, x, 116, 50, 52); x += 50; }
             x += 20;
             float type = Mathf.Min(150, (left + width - x - 3 * gap) / MainTypes.Length);
-            foreach (var (_, b) in typeButtons) { Flat.At(b, x, 100, type, 52); x += type + gap; }
-            Flat.At(finder.View, left - 6, 172, width + 16, laidHeight - 172);
+            foreach (var (_, b) in typeButtons) { Flat.At(b, x, 116, type, 52); x += type + gap; }
+            Flat.At(finder.View, left - 6, FinderTop, width + 16, laidHeight - FinderTop);
             finder.AsGrid(Wide ? 4 : 3, 20);
             Flat.At(nothingFound, left, 300, width, 180);
         }

@@ -14,7 +14,7 @@ namespace MTGFabric.UI
     public sealed partial class MenuScreen
     {
         /// <summary>Where a page may start, right of the rail.</summary>
-        const float RailWidth = 300, SlabLeft = 900, SlabWidth = 960, SlabHeight = 940, Pad = 48;
+        const float RailWidth = 388, SlabLeft = 900, SlabWidth = 960, SlabHeight = 940, Pad = 48;
 
         readonly PlayMenuSelection mode = new PlayMenuSelection();
         readonly Dictionary<PlayKind, Button> modeCards = new Dictionary<PlayKind, Button>();
@@ -121,6 +121,7 @@ namespace MTGFabric.UI
         // ---- The rail ----
 
         RectTransform profileBlock;
+        WovenBanner banner;
         Button updateReady;
         PersonalizeScreen personalize;
         bool personalizeWasTyping;
@@ -131,46 +132,45 @@ namespace MTGFabric.UI
             Ui.Anchor(rail, 0, 0, 0, 1);
             rail.offsetMax = new Vector2(RailWidth, 0);
 
-            // The name in carved ivory, on two lines: one picture (Menu/title), cut after its first word.
-            var title = Craft.Picture("Menu/title");
-            if (title != null)
-            {
-                const float width = 214, first = width * 347 / 546;
-                RawImage Word(string name, float from, float to, float y, float w)
-                {
-                    var img = Ui.Rect(rail, name).gameObject.AddComponent<RawImage>();
-                    img.raycastTarget = false;
-                    img.texture = title.texture;
-                    img.uvRect = new Rect(from, 0, to - from, 1);
-                    Put(img, 40, y, w, w * title.texture.height / (title.texture.width * (to - from)));
-                    return img;
-                }
-                Word("MTG", 0, 349f / 948, 40, first);
-                Word("Fabric", 402f / 948, 1, 94, width);
-            }
-            else Head(rail, "MTG Fabric", 34, 40, 50, 240, 60, "Title");
-
-            NavTab("Play", 230, () => ShowPage(startPage));
-            NavTab("Decks", 300, () => ShowPage(decksPage));
-            NavTab("Settings", 370, () => ShowPage(settingsPage));
+            banner = WovenBanner.Create(rail);
+            if (!banner.Ready) Head(rail, "MTG Fabric", 34, WovenBanner.Left, 50, 240, 60, "Title");
+            NavTab("Play", 3.80f, .62f, () => ShowPage(startPage));
+            NavTab("Decks", 4.46f, .74f, () => ShowPage(decksPage));
+            NavTab("Settings", 5.12f, .92f, () => ShowPage(settingsPage));
 
             updateReady = Flat.Quiet(rail, "Update ready", () => { ShowPage(settingsPage); settings.OpenTab(SettingsPage.System); }, "Update ready");
             updateReady.GetComponentInChildren<TextMeshProUGUI>().fontSize = 21;
-            Put(updateReady, 40, 460, 200, 52);
+            Put(updateReady, WovenBanner.Left + 47, WovenBanner.Top + 580, 180, 48);
+            banner.Hang((RectTransform)updateReady.transform, new Vector2(WovenBanner.Wide / 2, 6.0f));
             updateReady.gameObject.SetActive(false);
 
             profileBlock = Ui.Rect(rail, "Your profile");
-            Ui.Anchor(profileBlock, 0, 0, 1, 0);
-            profileBlock.offsetMin = new Vector2(24, 56);
-            profileBlock.offsetMax = new Vector2(0, 156);
+            Put(profileBlock, WovenBanner.Left + 24, WovenBanner.Top + 638, 226, 212);
+            banner.Hang(profileBlock, new Vector2(WovenBanner.Wide / 2, 7.2f));
             FpsCounter.SetMenuRail(rail);
         }
 
-        void NavTab(string label, float y, Action open)
+        /// <param name="y">Where the word's middle lies on the banner, in its units.</param>
+        /// <param name="half">Half the room the word takes; its marks stand beyond it.</param>
+        void NavTab(string label, float y, float half, Action open)
         {
             var b = Craft.Tab(rail, label, 30, open, "Nav " + label);
-            Put(b, 40, y, 220, 60);
+            Put(b, WovenBanner.Left + 26, WovenBanner.Top + y * WovenBanner.Unit - 32, WovenBanner.Wide * WovenBanner.Unit - 52, 64);
+            var word = BannerWord.Create(banner, b.gameObject, label, y, half);
+            if (word.Ready)
+            {
+                // The word is in the cloth: the button only listens.
+                b.GetComponentInChildren<TextMeshProUGUI>().alpha = 0;
+                UnityEngine.Object.Destroy(b.GetComponent<TabLook>());
+                if (b.TryGetComponent<ButtonJuice>(out var juice)) UnityEngine.Object.Destroy(juice);
+            }
             navButtons[label] = b;
+        }
+
+        static void SetTab(Button tab, bool on)
+        {
+            if (tab.TryGetComponent<BannerWord>(out var word) && word.Ready) word.On = on;
+            else Craft.SetTab(tab, on);
         }
 
         /// <summary>Your picture and name; click to change how others see you.</summary>
@@ -183,16 +183,19 @@ namespace MTGFabric.UI
             Juice.HoverGrow(hit.gameObject, 1.03f);
             var profile = MyProfile.Load();
             var face = Ui.Rect(hit.transform, "Face");
-            Ui.Anchor(face, 0, 0, 0, 1);
-            face.offsetMax = new Vector2(100, 0);
+            Ui.Anchor(face, 0, 1, 1, 1);
+            face.offsetMin = new Vector2(0, -160);
             string card = profile.picture?.card;
-            PlayerBanner.Portrait(face, string.IsNullOrEmpty(card) ? CommanderOf(myDeck) : card, profile.border, 62, new Vector2(0, -50));
+            PlayerBanner.Portrait(face, string.IsNullOrEmpty(card) ? CommanderOf(myDeck) : card, profile.border, 106, new Vector2(0, -80));
             string name = MyProfile.Name;
-            var who = Flat.Line(hit.transform, name.Length > 0 ? name : "Your name", 25, name.Length > 0 ? Flat.Ivory : Flat.Dim, TextAlignmentOptions.MidlineLeft, "Name");
+            var who = Flat.Line(hit.transform, name.Length > 0 ? name : "Your name", 27, name.Length > 0 ? Flat.Ivory : Flat.Dim, TextAlignmentOptions.Center, "Name");
+            if (Theme.Woven != null) who.font = Theme.Woven;
             who.enableAutoSizing = true;
             who.fontSizeMin = 18;
-            who.fontSizeMax = 25;
-            Ui.Stretch(who.rectTransform, 108, 0, 6, 0);
+            who.fontSizeMax = 27;
+            Ui.Anchor(who.rectTransform, 0, 0, 1, 0);
+            who.rectTransform.offsetMin = new Vector2(4, 6);
+            who.rectTransform.offsetMax = new Vector2(-4, 48);
         }
 
         string CommanderOf(string deck)
@@ -352,7 +355,7 @@ namespace MTGFabric.UI
             }
             if (extras.Count == 0) x -= 4;
             hallFoot.sizeDelta = new Vector2(x, 84);
-            hallFoot.anchoredPosition = new Vector2(0, 20);
+            hallFoot.anchoredPosition = new Vector2(0, Flat.ScreenEdge);
             hall.KeepUnderMiddle(hallFoot);
             hall.ShowOnArrival(hallFoot);
             JoinProblem("");
@@ -386,10 +389,19 @@ namespace MTGFabric.UI
             return es == null || es.currentSelectedGameObject == null ? null : es.currentSelectedGameObject.name;
         }
 
-        static void FocusModeControl(Button b)
+        Button wantFocus; // couldn't take the focus yet: it gets it as soon as it can
+
+        void FocusModeControl(Button b)
         {
-            if (EventSystem.current != null && b != null && b.isActiveAndEnabled && b.IsInteractable())
-                EventSystem.current.SetSelectedGameObject(b.gameObject);
+            wantFocus = b;
+            GiveFocus();
+        }
+
+        void GiveFocus()
+        {
+            if (wantFocus == null || EventSystem.current == null || !wantFocus.isActiveAndEnabled || !wantFocus.IsInteractable()) return;
+            EventSystem.current.SetSelectedGameObject(wantFocus.gameObject);
+            wantFocus = null;
         }
 
         void OpenMode(PlayKind key)
@@ -437,7 +449,7 @@ namespace MTGFabric.UI
             rejoinBox = frame.rectTransform;
             rejoinBox.anchorMin = rejoinBox.anchorMax = new Vector2(.5f, 1);
             rejoinBox.pivot = new Vector2(.5f, 1);
-            rejoinBox.anchoredPosition = new Vector2((RailWidth - 40) / 2, -28);
+            rejoinBox.anchoredPosition = new Vector2((RailWidth - 40) / 2, -Flat.ScreenEdge);
             rejoinBox.sizeDelta = new Vector2(860, 84);
             hall.KeepUnderMiddle(rejoinBox);
             var body = Flat.Textured(Ui.Panel(rejoinBox, "Stone", Color.white, false), Flat.PanelColor);
@@ -483,9 +495,11 @@ namespace MTGFabric.UI
         {
             CloseOverlays();
             hall.Settle();
+            wantFocus = null;
             if (page == hallPage || page == startPage)
                 foreach (var p in new[] { playPage, campaignPage, standardPage })
-                    if (p != null) hall.LetGo((RectTransform)p.Find("Slab"));
+                    if (p != null) hall.LetGo((RectTransform)p.Find("Slab"), new Vector2(150, 0));
+            if (page != hallPage && hallFoot != null) hall.LetGo(hallFoot, new Vector2(0, -70));
             bool play = page == startPage || page == hallPage || page == playPage || page == campaignPage || page == standardPage;
             foreach (var p in new[] { startPage, hallPage, playPage, decksPage, settingsPage, campaignPage, standardPage })
                 if (p != null) p.gameObject.SetActive(p == page);
@@ -499,7 +513,7 @@ namespace MTGFabric.UI
             foreach (var slab in new[] { setupSlab, campaignSlab })
                 slab.Find("Audience chosen").GetComponent<TextMeshProUGUI>().text = AudienceName(mode.WithFriends);
             foreach (var kv in navButtons)
-                Craft.SetTab(kv.Value, kv.Key == "Play" ? play : kv.Key == "Decks" ? page == decksPage : page == settingsPage);
+                SetTab(kv.Value, kv.Key == "Play" ? play : kv.Key == "Decks" ? page == decksPage : page == settingsPage);
             DrawProfile();
             if (page == decksPage) RedrawTiles();
             if (page == settingsPage) settings.Redraw();

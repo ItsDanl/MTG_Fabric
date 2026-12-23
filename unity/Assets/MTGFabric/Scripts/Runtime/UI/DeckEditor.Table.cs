@@ -11,7 +11,7 @@ namespace MTGFabric.UI
     /// <summary>The table view: a stone plate with one carved lane per mana value, the commander's first, the lands' last.</summary>
     public sealed partial class DeckEditor
     {
-        const float LaneTop = 88, LaneGap = 10, LanePad = 12;
+        const float LaneTop = 112, LaneGap = 10, LanePad = 12;
 
         /// <summary>Which lane a card lies in. Pure, so that it can be tested.</summary>
         public readonly struct LanePlan
@@ -83,8 +83,8 @@ namespace MTGFabric.UI
             bool zero = deck != null && deck.Main.Any(e => !IsLand(e) && Mathf.RoundToInt(CardData.Instance.Cached(e.Name)?.cmc ?? 1) == 0)
                 || ghost != null && ghost.MainType() != "Land" && Mathf.RoundToInt(ghost.cmc) == 0;
             plan = new LanePlan(zero, Wide ? 7 : 6);
-            float edge = Wide ? 31 : 20;
-            lanePitch = (size.x - 2 * edge + LaneGap) / plan.Count;
+            float edge = 31;
+            lanePitch = (size.x - edge - Flat.ScreenEdge + LaneGap) / plan.Count;
             cardWidth = lanePitch - LaneGap - 16;
             Ui.Clear(laneRoot);
             laneCounts.Clear();
@@ -96,9 +96,9 @@ namespace MTGFabric.UI
                 var sign = Ui.Rect(laneRoot, "Sign").gameObject.AddComponent<RawImage>();
                 sign.texture = DeckParts.Stone(plan.Sign(i));
                 sign.raycastTarget = false;
-                Flat.At(sign, x + 2, 8, 96, 72);
+                Flat.At(sign, x + 2, LaneTop - 80, 96, 72);
                 var count = DeckParts.Engraved(laneRoot, 28, TextAlignmentOptions.BottomRight, "Cards in lane");
-                Flat.At(count, x + w - 86, 24, 80, 46);
+                Flat.At(count, x + w - 86, LaneTop - 64, 80, 46);
                 laneCounts.Add(count);
             }
         }

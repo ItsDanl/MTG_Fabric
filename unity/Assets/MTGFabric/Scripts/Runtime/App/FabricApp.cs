@@ -1228,7 +1228,7 @@ namespace MTGFabric.App
 
         /// <summary>
         /// Gives the saved game up: a game this PC runs is stopped (the others see it end), a friend's game just keeps
-        /// your seat away until its host concedes it. Called by "Forget it" and before any new game starts.
+        /// your seat away until its host concedes it. Called by "Abandon" and before any new game starts.
         /// </summary>
         public void ForgetLeftGame()
         {
@@ -1256,7 +1256,7 @@ namespace MTGFabric.App
             }
             status.Problem("Couldn't reach the game", "It may have ended, or the host's PC can't be reached right now. Your seat stays saved.");
             status.Action("Menu", ShowMenu, false);
-            status.Action("Forget it", () => { ForgetLeftGame(); ShowMenu(); }, false);
+            status.Action("Abandon", () => { ForgetLeftGame(); ShowMenu(); }, false);
             status.Action("Try again", RejoinSavedGame, true);
         }
 

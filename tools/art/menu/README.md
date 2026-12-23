@@ -5,33 +5,39 @@ The hall with its doors, the result emblems, the title, the panel frame and the 
 ```
 pip install bpy scikit-image
 set MENU_ART=<a work folder that holds EclipseHome.png and an empty r folder>
-python temple.py <view> <lit> 1 20     (one picture, about 10 minutes at full size)
+SHAPE=1 python temple.py <view> <lit> 1 24     (one picture, two to five minutes)
 python frame.py                        (the marble frame round panels)
 python ui.py <name> 1                  (title, victory, defeat, switches, slider knob)
-python pack.py <MENU_ART>/r ../../../unity/Assets/MTGFabric/Resources
+python pack_shape.py <MENU_ART>/shape/t-<view>-<lit>.npz ../../../unity/Assets/MTGFabric/Resources/Menu/<slot>
+python pack.py <MENU_ART>/r ../../../unity/Assets/MTGFabric/Resources   (title, victory, defeat, switches and frame only)
 python controls.py ../../../unity/Assets/MTGFabric/Resources   (buttons and fields, no Blender needed)
 python levels.py pieces                (difficulty signs, their green marble, the owl and the Astral mat, no Blender needed)
 ```
 
-`temple.py` is one building. Views: `entrance` (Singleplayer, Multiplayer), `modes` (Commander, Overlord, Campaign), a close-up of
-one door (`commander`, `overlord`, `campaign`), and `empty` (behind Settings). `lit` is `idle` or the door that stands open.
-The game needs eleven pictures: `entrance` idle, single, multi; `modes` idle, commander, overlord, campaign; the three close-ups
-with their own door lit; `empty` idle. For a quick look use a scale of 0.4. The world behind the windows and doors is EclipseHome.png.
+`temple.py` is one building. Views: `entrance` (Singleplayer, Multiplayer), `modes` (Commander, Overlord, Campaign)
+and `empty` (behind Settings). `lit` is `idle` or the door that stands open.
+For a quick look use a scale of 0.4. The world behind the windows and doors is EclipseHome.png.
 The door panels, gold emblems, frieze and green marble are painted: `pieces/` holds a colour picture and, where it stands out of the wall, a
-height picture for each. `relief()` in temple.py turns the pair into real carving. `bash render-all.sh 1 16` makes all eleven (about an hour).
+height picture for each. `relief()` in temple.py turns the pair into real carving.
 
-**Light is live.** One run writes two pictures, `-low` and `-high`: the same view with every lamp and window low, and high. `pack.py` saves
-them as `<slot>` and `<slot>-lit`, and `UI/HallLight.cs` blends between them lamp by lamp, so a flicker changes the stone itself. Beams, dust,
-flames and sparks are drawn by the game, never put into the pictures.
+**Light is never in the pictures.** `SHAPE=1` makes `temple.py` render what things are made of instead of how they are lit: `shape.py` reads the plain
+colours, the direction every surface faces, how far it stands out of the wall, and a soft shade in its corners. `pack_shape.py <file.npz>
+<Resources/Menu/slot>` saves them as two pictures: `<slot>` (colour and soft shade) and `<slot>-form` (direction and depth). The shader
+`Resources/Fx/Hall.shader` lights them while you play: lanterns, the eclipse through the windows, light out of open doors, shadows, the mirror in
+the floor, the glint on gold. `UI/HallLight.cs` holds the lamps and draws beams, dust, flames and sparks. The only painted light is the world
+outside: it is a far-away view, and the shader moves its clouds, crystal and corona. `python world.py <EclipseHome.png> <Resources folder>` makes it
+(`Menu/world`: the painting, plus a mask that says where open sky is, so that only clouds drift).
 
-**Doors swing.** A picture with an open door also writes `-way-low` and `-way-high`: the same opening without its leaves. `pack.py` saves it as
-`<slot>-way`; the game turns the closed leaves in front of it, then blends into the open picture.
+`python preview.py out.jpg 1920 name=value ...` draws the same shader without Unity in about a second, to try a number.
+
+**Slots.** `entrance-idle`, `modes-idle` (both reach further than the screen, see `MORE` and `PAST`), `modes-<door>-way` (the opening without its
+leaves; behind the first two doors you see the next room itself), and `gate-empty`, the quiet wall behind Settings and Decks. A door's turning leaves are cut from the closed door's picture.
+
+**The banner.** `banner.py <Resources folder>` weaves the cloth and stitches the name and the menu's words (Almendra Bold); `rod.py` makes its rod.
+`UI/WovenBanner.cs` hangs it up and lets it sway.
 
 `places.py` makes `Menu/seat` (the stone champion of an open seat) and `Menu/waiting` (the jade ring that turns while something loads);
 `UI/Standin.cs` puts them where a picture is on its way or can't be had.
-
-**Evening in the windows.** `dusk()` in pack.py darkens what the windows show, so that the doors stay the brightest thing. Its arches are measured
-in the picture: if you move a window or the camera, measure them again.
 
 **No two faces in one plane.** Where two boxes share a plane, the renderer draws small black squares; set one a little back.
 

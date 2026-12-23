@@ -46,6 +46,12 @@ namespace MTGFabric.UI
             rise.Turn = won;
             if (won)
             {
+                var shine = Ui.Rect(group, "Corona");
+                shine.SetSiblingIndex(e.GetSiblingIndex());
+                shine.anchorMin = shine.anchorMax = e.anchorMin;
+                shine.anchoredPosition = e.anchoredPosition;
+                shine.sizeDelta = e.sizeDelta;
+                shine.gameObject.AddComponent<Corona>().raycastTarget = false;
                 var dust = Ui.Rect(group, "Motes");
                 Ui.Anchor(dust, 0, 0, .46f, 1);
                 var motes = dust.gameObject.AddComponent<Motes>();
@@ -110,6 +116,48 @@ namespace MTGFabric.UI
             {
                 float room = ((RectTransform)transform.parent).rect.width;
                 transform.localScale = Vector3.one * Mathf.Min(1, room / Wanted);
+            }
+        }
+
+        /// <summary>The light behind a victory's sun: it flares up as the emblem lands, and then its tongues lick and wander.</summary>
+        [RequireComponent(typeof(CanvasRenderer))]
+        sealed class Corona : MaskableGraphic
+        {
+            const int Around = 120, Rings = 10;
+            const float Inner = .24f, Outer = .60f; // in widths of the emblem: from under its ring to past its rays
+            float age;
+
+            void Update()
+            {
+                if (Anim.Reduced && age > 1) return;
+                age += Anim.Reduced ? 2 : Anim.Dt;
+                SetVerticesDirty();
+            }
+
+            protected override void OnPopulateMesh(VertexHelper mesh)
+            {
+                mesh.Clear();
+                float time = Anim.Reduced ? 0 : age, size = rectTransform.rect.width;
+                float up = Mathf.Clamp01((age - .15f) / .5f), flare = up * (1 + .5f * Mathf.Exp(-3 * Mathf.Max(0, age - .65f)));
+                for (int i = 0; i < Around; i++)
+                {
+                    float a = i * 2 * Mathf.PI / Around, x = Mathf.Cos(a), y = Mathf.Sin(a);
+                    float broad = Mathf.PerlinNoise(20 + x * 1.6f + time * .10f, 20 + y * 1.6f - time * .07f);
+                    float fine = Mathf.PerlinNoise(50 + x * 6 - time * .22f, 50 + y * 6 + time * .16f);
+                    float tongue = Mathf.Clamp01(broad * .7f + fine * .6f - .2f), reach = Mathf.Lerp(.40f, Outer, tongue);
+                    for (int k = 0; k <= Rings; k++)
+                    {
+                        float s = k / (float)Rings, r = Mathf.Lerp(Inner, reach, s) * size;
+                        var v = UIVertex.simpleVert;
+                        v.position = new Vector3(x * r, y * r);
+                        v.color = new Color(1, Mathf.Lerp(.80f, .46f, s), Mathf.Lerp(.46f, .14f, s), Mathf.Clamp01((.45f + .4f * tongue) * flare * (1 - s) * (1 - s)));
+                        mesh.AddVert(v);
+                        if (k == 0) continue;
+                        int n = i * (Rings + 1) + k, next = (i + 1) % Around * (Rings + 1) + k;
+                        mesh.AddTriangle(n - 1, n, next);
+                        mesh.AddTriangle(n - 1, next, next - 1);
+                    }
+                }
             }
         }
 

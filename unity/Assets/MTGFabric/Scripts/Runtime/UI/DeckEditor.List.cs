@@ -11,7 +11,7 @@ namespace MTGFabric.UI
     /// <summary>The list view: the whole deck as rows under its commander's picture, beside a large card finder.</summary>
     public sealed partial class DeckEditor
     {
-        const float FullPitch = 29, HeadHeight = 44, BannerHeight = 216;
+        const float FullPitch = 29, HeadHeight = 44, BannerHeight = 224, FinderTop = 188;
         float rowPitch = FullPitch; // a little tighter when that shows the whole deck at once
         float RowHeight => rowPitch - 2;
 
@@ -38,34 +38,35 @@ namespace MTGFabric.UI
 
         void ArrangeList()
         {
-            float h = laidHeight, deckWidth = Wide ? 980 : 700, deckX = laidWidth - deckWidth;
-            float readerWidth = Wide ? 344 : 280, readerX = deckX - (Wide ? 24 : 20) - readerWidth, left = Wide ? 56 : 28;
+            float h = laidHeight, deckWidth = Wide ? 1004 : 724, deckX = laidWidth - deckWidth;
+            float readerWidth = Wide ? 344 : 280, readerX = deckX - (Wide ? 24 : 20) - readerWidth, left = Flat.ScreenEdge;
             Flat.At(side, 0, 0, deckX, h);
             Flat.At(deckSheet, deckX, 0, deckWidth, h);
             Flat.At(banner, 0, 0, deckWidth, BannerHeight);
-            Flat.At(nameInput, deckX + 28, 26, deckWidth * 0.5f, 62);
+            Flat.At(nameInput, deckX + 28, 38, deckWidth * 0.5f, 62);
             nameInput.textComponent.enableAutoSizing = true;
             nameInput.textComponent.fontSizeMin = 24;
             nameInput.textComponent.fontSizeMax = Wide ? 46 : 38;
-            Flat.At(commanderText, deckX + 28, 92, deckWidth * 0.5f, 32);
-            PlaceCount(deckX + 28, 146, deckWidth * 0.5f - 20);
-            Ui.Stretch(bannerArt, 0, 0, Wide ? 336 : 272, 0); // the art runs out into the stone before the curve
-            Flat.At(curve, deckWidth - (Wide ? 336 : 272), 0, Wide ? 336 : 272, BannerHeight - 3);
-            Ui.Stretch(rowScroll.viewport, 20, 100, 8, BannerHeight + 12);
+            Flat.At(commanderText, deckX + 28, 102, deckWidth * 0.5f, 32);
+            PlaceCount(deckX + 28, 154, deckWidth * 0.5f - 20);
+            float curveWidth = Wide ? 336 : 272, curveRight = Flat.ScreenEdge - 12; // the bars stand 12 inside their box
+            Ui.Stretch(bannerArt, 0, 0, curveWidth + curveRight, 0); // the art runs out into the stone before the curve
+            Flat.At(curve, deckWidth - curveWidth - curveRight, 8, curveWidth, BannerHeight - 11);
+            Ui.Stretch(rowScroll.viewport, 20, Flat.ScreenEdge + 80, Flat.ScreenEdge - 14, BannerHeight + 12);
 
             Welcome(deckSheet, 620, 250);
             float small = Wide ? 122 : 100, x = deckX + 24;
-            foreach (var b in new[] { editorBack, importButton, exportButton, personalEntry }) { Flat.At(b, x, h - 84, small, 64); x += small + 12; }
-            Flat.At(saveButton, x + 12, h - 84, laidWidth - 24 - x - 12, 64);
+            foreach (var b in new[] { editorBack, importButton, exportButton, personalEntry }) { Flat.At(b, x, h - Flat.ScreenEdge - 64, small, 64); x += small + 12; }
+            Flat.At(saveButton, x + 12, h - Flat.ScreenEdge - 64, laidWidth - Flat.ScreenEdge - x - 12, 64);
 
-            Flat.At(viewButton, readerX, 32, readerWidth, 52);
+            Flat.At(viewButton, readerX, Flat.ScreenEdge, readerWidth, 52);
             float card = DeckParts.CardHeight(readerWidth);
-            Flat.At(readerPlace, readerX, 108, readerWidth, card);
-            Flat.At(readerArt, readerX, 124 + card, readerWidth, 52);
-            Flat.At(readerRule, readerX, 200 + card, readerWidth, 28);
+            Flat.At(readerPlace, readerX, 124, readerWidth, card);
+            Flat.At(readerArt, readerX, 140 + card, readerWidth, 52);
+            Flat.At(readerRule, readerX, 212 + card, readerWidth, 28);
             for (int i = 0; i < Roles.Length; i++)
-                Flat.At(roleButtons[Roles[i].role].button, readerX, 252 + card + i * 42, readerWidth, 36);
-            Flat.At(finderWall, 0, 172, readerX - (Wide ? 24 : 18), h - 172);
+                Flat.At(roleButtons[Roles[i].role].button, readerX, 258 + card + i * 42, readerWidth, 36);
+            Flat.At(finderWall, 0, FinderTop, readerX - (Wide ? 24 : 18), h - FinderTop);
             ArrangeFinderAsGrid(left, readerX - (Wide ? 32 : 24) - left);
             toastAt = new Vector2(left + (readerX - left) / 2, h - 24);
         }

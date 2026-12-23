@@ -143,7 +143,6 @@ namespace MTGFabric.UI
             if (standardPage == null)
             {
                 standardPage = Ui.Stretch(Ui.Rect(root, "Standard Play page"));
-                Juice.Appear(standardPage.gameObject, 0.985f);
                 var slab = GateSlab(standardPage, "Standard", out standardBack);
                 var content = Ui.Stretch(Ui.Rect(slab, "Standard setup"));
                 standardBack.transform.SetAsLastSibling();
@@ -182,16 +181,16 @@ namespace MTGFabric.UI
 
             // Decks page: tiles + import + new, and the editor
             decksPage = Ui.Rect(root, "Decks page");
-            Juice.Appear(decksPage.gameObject, 0.985f);
-            Ui.Stretch(decksPage, 281, 0, 0, 0);
+            Ui.Stretch(decksPage, RailWidth + 24, 0, 0, 0);
+            Juice.Page(decksPage.gameObject);
             deckLibrary = new DeckLibraryPage(decksPage, Model, file => editor.Open(file), OpenImport,
                 file => file.StartsWith(DeckLibrary.UserFolder), DeleteDeck, file => DeckLegality.IsDevDeck(file, repoRoot));
             editor = new DeckEditor(root, () => ForgeServerSettings.CreateDefault(Application.dataPath), () => { Reload(); ShowPage(decksPage); RedrawTiles(editor.OpenedFile); });
 
             // Settings page: sound, opponent speed, passing, window.
             settingsPage = Ui.Rect(root, "Settings page");
-            Juice.Appear(settingsPage.gameObject, 0.985f);
             Ui.Stretch(settingsPage);
+            Juice.Page(settingsPage.gameObject);
             var sheet = Slab(settingsPage, "Sheet");
             sheet.anchorMin = sheet.anchorMax = sheet.pivot = new Vector2(.5f, .5f);
             sheet.anchoredPosition = new Vector2(RailWidth / 2, 0);

@@ -22,7 +22,6 @@ namespace MTGFabric.UI
         void BuildSetup()
         {
             playPage = Ui.Stretch(Ui.Rect(root, "Play page"));
-            Juice.Appear(playPage.gameObject, 0.985f);
             setupSlab = GateSlab(playPage, "", out setupBack);
             setupTitle = setupSlab.Find("Mode title").GetComponent<TextMeshProUGUI>();
             setupBody = Ui.Stretch(Ui.Rect(setupSlab, "Setup"));

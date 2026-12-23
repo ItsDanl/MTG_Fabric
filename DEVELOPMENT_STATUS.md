@@ -36,6 +36,13 @@ AI allies tested; friend join over the network not yet tested).**
 - Third critic round (2026-12-23): deck, profile and art pages lie on one unrepeated slab of the hall's marble inside its moulding (`DeckParts.Wall`,
   `tools/art/menu/marble.py`); the lobby's chat is a framed panel; the hall's windows show evening light; the dark pillar on wide screens, the black
   squares at the columns and the doubled door leaves are gone. Not run on this version yet: PlayMode and the screenshot tour.
+- Round 4 (2026-12-23): no light in the hall's pictures any more. `Fx/Hall.shader` (drawn by `UI/HallSurface.cs`) lights colour + shape pictures live:
+  lanterns, eclipse, open doors, shadows, floor mirror; clouds, crystal and corona move; the view shifts slightly with the mouse. The left side is
+  a woven banner (`UI/WovenBanner.cs`, font Almendra Bold). Doors are damped springs. Pages never fade through each other (`Juice.Page`,
+  `Juice.Uncover`, `MenuHall.LetGo`). `UI/PageAir.cs` = dust and depth on the plainer pages. The lobby's side column is as tall as its chat.
+  Behind the first two doors you see the next room itself, so walking through never swaps a picture. `MenuHall` moves one way at a time
+  (`walk`, `step`, `aside`), and every move can be turned round halfway. The victory emblem's glow is live too (`ResultScreen.Corona`).
+  To check on a real graphics card: the shader itself (made with Windows' own compiler, seen only through Wine) and its speed on an ultrawide screen.
 
 ## Deck screens (branch `claude/project-thread-fyyln9`, 2026-12-22, contains the menu overhaul, not released)
 - Library `UI/DeckLibraryPage.cs` (wall of commander art, the chosen deck beside it; double click edits), import box `UI/DeckImportBox.cs`.

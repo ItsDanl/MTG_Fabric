@@ -181,25 +181,25 @@ namespace MTGFabric.UI
 
         void ArrangeTable()
         {
-            float w = Wide ? 430 : 360, m = Wide ? 32 : 24, inner = w - 2 * m, h = laidHeight;
+            float w = Wide ? 446 : 384, m = Flat.ScreenEdge, inner = w - m - 24, h = laidHeight;
             Flat.At(side, 0, 0, w, h);
-            Flat.At(nameInput, m, 22, inner, 54);
+            Flat.At(nameInput, m, 40, inner, 54);
             nameInput.textComponent.enableAutoSizing = true;
             nameInput.textComponent.fontSizeMin = 22;
             nameInput.textComponent.fontSizeMax = Wide ? 36 : 32;
-            float card = DeckParts.CardHeight(inner), y = 88 + card;
-            Flat.At(readerPlace, m, 88, inner, card);
+            float card = DeckParts.CardHeight(inner), y = 106 + card;
+            Flat.At(readerPlace, m, 106, inner, card);
             Flat.At(readerRule, m, y + 14, inner, inner * 0.08f);
             y += 52;
             PlaceCount(m, y, inner);
             for (int i = 0; i < Roles.Length; i++)
                 Flat.At(roleButtons[Roles[i].role].button, m + i % 2 * (inner / 2 + 11), y + 80 + i / 2 * 38, inner / 2 - 11, 34);
             float third = (inner - 24) / 3;
-            Flat.At(importButton, m, h - 190, third, 52);
-            Flat.At(exportButton, m + third + 12, h - 190, third, 52);
-            Flat.At(personalEntry, m + 2 * (third + 12), h - 190, third, 52);
-            Flat.At(editorBack, m, h - 118, third, 72);
-            Flat.At(saveButton, m + third + 12, h - 118, inner - third - 12, 72);
+            Flat.At(importButton, m, h - 184, third, 52);
+            Flat.At(exportButton, m + third + 12, h - 184, third, 52);
+            Flat.At(personalEntry, m + 2 * (third + 12), h - 184, third, 52);
+            Flat.At(editorBack, m, h - Flat.ScreenEdge - 72, third, 72);
+            Flat.At(saveButton, m + third + 12, h - Flat.ScreenEdge - 72, inner - third - 12, 72);
             Flat.At(table, w, 0, laidWidth - w, h);
             Flat.At(plate, 0, 0, laidWidth - w, h - TrayHeight);
             Flat.At(tray, 0, h - TrayHeight, laidWidth - w, TrayHeight);
