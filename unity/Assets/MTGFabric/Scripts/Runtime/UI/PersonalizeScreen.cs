@@ -60,13 +60,15 @@ namespace MTGFabric.UI
             // Start from the commander your banner already shows.
             if (draft.picture == null && !string.IsNullOrEmpty(commander)) draft.picture = new PlayerProfile.CardArt { card = commander };
 
-            root = Ui.Stretch(Flat.Textured(Ui.Panel(parent, "Personalize", Flat.Side), Flat.Side).rectTransform);
+            root = Ui.Stretch(Flat.Textured(Ui.Panel(parent, "Personalize", Flat.PanelColor), Flat.PanelColor).rectTransform);
+            const float side = 440;
+            var wall = Ui.Stretch(DeckParts.Wall(root, "Wall"), Margin + 246, 0, side + 2 * Margin, 0);
+            DeckParts.Shade(wall, false);
             Flat.Across(Flat.Title(root, "Profile", 56), 34, 80, Margin, 400);
             typed = root.gameObject.AddComponent<Typed>();
             nav = Ui.Rect(root, "Parts");
             Flat.At(nav, Margin, Top, 230, 400);
 
-            const float side = 440;
             middle = Ui.Stretch(Ui.Rect(root, "Choices"), Margin + 290, Foot, side + Margin + 56, Top);
 
             // The preview keeps its size on every screen, so the choices get the extra width.
@@ -270,13 +272,13 @@ namespace MTGFabric.UI
 
         void Label(RectTransform tile, string text, bool current)
         {
-            var label = Flat.Line(tile, CommanderLobbyStyle.DisplayLabel(text), 20, current ? Flat.Ivory : Flat.Dim, TextAlignmentOptions.Center, "Name");
+            var label = Flat.Line(tile, CommanderLobbyStyle.DisplayLabel(text), 20, DeckParts.Ink, TextAlignmentOptions.Center, "Name");
             Flat.AcrossBottom(label, 4, 34, 4, 4);
             if (!current) return;
             label.fontStyle = FontStyles.Bold;
             if (part == Part.Banner) return; // its picture has the frame
             float wide = Mathf.Min(label.GetPreferredValues(label.text).x, ((GridLayoutGroup)results.GetComponent<LayoutGroup>()).cellSize.x - 8);
-            var mark = Ui.Panel(tile, "Chosen", Flat.Ivory, false).rectTransform;
+            var mark = Ui.Panel(tile, "Chosen", DeckParts.Ink, false).rectTransform;
             mark.anchorMin = mark.anchorMax = new Vector2(.5f, 0);
             mark.sizeDelta = new Vector2(wide, 3);
             mark.anchoredPosition = new Vector2(0, 3);

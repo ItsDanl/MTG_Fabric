@@ -130,6 +130,55 @@ namespace MTGFabric.UI
             return tex;
         }
 
+        /// <summary>The hall's light stone at its own scale, whatever the size: the ground everything you choose from lies on.</summary>
+        public static RectTransform Wall(Transform parent, string name)
+        {
+            var stone = Ui.Rect(parent, name).gameObject.AddComponent<RawImage>();
+            stone.texture = Stone("stone");
+            stone.raycastTarget = false;
+            stone.gameObject.AddComponent<StoneScale>();
+            return stone.rectTransform;
+        }
+
+        /// <summary>The shadow a dark slab throws on the light stone beside or below it. Starts at the slab's edge.</summary>
+        public static RectTransform Shade(Transform wall, bool fromAbove)
+        {
+            var shade = Ui.Panel(wall, "Shade", new Color(.05f, .04f, .03f, .55f), false);
+            shade.sprite = fromAbove ? Theme.FadeDown : Theme.FadeRight;
+            var rt = shade.rectTransform;
+            rt.anchorMin = new Vector2(0, fromAbove ? 1 : 0);
+            rt.anchorMax = new Vector2(fromAbove ? 1 : 0, 1);
+            rt.pivot = new Vector2(0, 1);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = fromAbove ? new Vector2(0, 26) : new Vector2(26, 0);
+            return rt;
+        }
+
+        /// <summary>How far a niche's carved rim reaches past what lies in it.</summary>
+        public const float PitRim = 14;
+        static Sprite pit;
+        /// <summary>A place carved into the light stone.</summary>
+        public static Image Pit(Transform parent, string name)
+        {
+            var tex = Stone("lane");
+            if (pit == null && tex != null)
+                pit = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), Vector2.one / 2, 200, 0, SpriteMeshType.FullRect, Vector4.one * 96);
+            var img = Ui.Panel(parent, name, Color.white, false);
+            img.sprite = pit;
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = 1;
+            return img;
+        }
+
+        /// <summary>Marks what you chose on the light stone, where ivory alone would be lost: ivory in a rim of dark jade.</summary>
+        public static RectTransform ChosenOnStone(Transform box)
+        {
+            var mark = Ui.Stretch(Ui.Rect(box, "Chosen"));
+            Frame(mark, 9, Theme.Hex("#1F6B4B"), "Rim");
+            Frame(mark, 4, Flat.Ivory);
+            return mark;
+        }
+
         /// <summary>Text cut into light stone: dark, with the light catching its lower edge.</summary>
         public static TextMeshProUGUI Engraved(Transform parent, float size, TextAlignmentOptions align, string name)
         {
@@ -167,6 +216,19 @@ namespace MTGFabric.UI
             t.overflowMode = TextOverflowModes.Ellipsis;
             if (bold) t.fontStyle = FontStyles.Bold;
             return t;
+        }
+    }
+
+    /// <summary>Keeps the stone's grain the same size on every piece of it.</summary>
+    [RequireComponent(typeof(RawImage))]
+    sealed class StoneScale : MonoBehaviour
+    {
+        void OnEnable() => Fit();
+        void OnRectTransformDimensionsChange() => Fit();
+        void Fit()
+        {
+            var size = ((RectTransform)transform).rect.size;
+            GetComponent<RawImage>().uvRect = new Rect(0, 1 - size.y / 512, size.x / 1024, size.y / 512);
         }
     }
 

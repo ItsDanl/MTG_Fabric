@@ -49,9 +49,7 @@ namespace MTGFabric.UI
         {
             table = Ui.Rect(root, "Table");
             plate = Ui.Rect(table, "Stone");
-            var stone = Ui.Stretch(Ui.Rect(plate, "Texture")).gameObject.AddComponent<RawImage>();
-            stone.texture = DeckParts.Stone("stone");
-            stone.raycastTarget = false;
+            Ui.Stretch(DeckParts.Wall(plate, "Texture"));
             laneRoot = Ui.Stretch(Ui.Rect(plate, "Lanes"));
             cardRoot = Ui.Stretch(Ui.Rect(plate, "Cards"));
             tray = Flat.Textured(Ui.Panel(table, "Tray", Flat.PanelColor), Flat.PanelColor).rectTransform;
@@ -82,7 +80,6 @@ namespace MTGFabric.UI
         void LayLanes()
         {
             var size = plate.sizeDelta;
-            plate.Find("Texture").GetComponent<RawImage>().uvRect = new Rect(0, 0, size.x / 1024, size.y / 512);
             bool zero = deck != null && deck.Main.Any(e => !IsLand(e) && Mathf.RoundToInt(CardData.Instance.Cached(e.Name)?.cmc ?? 1) == 0)
                 || ghost != null && ghost.MainType() != "Land" && Mathf.RoundToInt(ghost.cmc) == 0;
             plan = new LanePlan(zero, Wide ? 7 : 6);
@@ -94,7 +91,7 @@ namespace MTGFabric.UI
             for (int i = 0; i < plan.Count; i++)
             {
                 float x = edge + i * lanePitch, w = lanePitch - LaneGap;
-                var pit = NineSlice(laneRoot, "Lane");
+                var pit = DeckParts.Pit(laneRoot, "Lane");
                 Flat.At(pit, x - LanePad, LaneTop - LanePad, w + 2 * LanePad, size.y - LaneTop - 12 + 2 * LanePad);
                 var sign = Ui.Rect(laneRoot, "Sign").gameObject.AddComponent<RawImage>();
                 sign.texture = DeckParts.Stone(plan.Sign(i));
@@ -104,19 +101,6 @@ namespace MTGFabric.UI
                 Flat.At(count, x + w - 86, 24, 80, 46);
                 laneCounts.Add(count);
             }
-        }
-
-        static Sprite laneSprite;
-        static Image NineSlice(Transform parent, string name)
-        {
-            var tex = DeckParts.Stone("lane");
-            if (laneSprite == null && tex != null)
-                laneSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), Vector2.one / 2, 200, 0, SpriteMeshType.FullRect, Vector4.one * 96);
-            var img = Ui.Panel(parent, name, Color.white, false);
-            img.sprite = laneSprite;
-            img.type = Image.Type.Sliced;
-            img.pixelsPerUnitMultiplier = 1;
-            return img;
         }
 
         void DrawLanes()
