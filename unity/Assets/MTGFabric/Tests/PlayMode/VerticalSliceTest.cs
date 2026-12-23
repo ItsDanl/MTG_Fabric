@@ -1502,7 +1502,6 @@ namespace MTGFabric.Tests
                 if (widget.transform.parent.name == "Cards") Assert.That(widget.CardHeight / 1.4f, Is.AtLeast(71.99f));
             var seat = GameObject.Find("Opponent " + crowded.id).transform.Find("Board");
             var buttons = seat.GetComponentsInChildren<Button>().Where(b => b.name == "More cards").ToList();
-            Assert.That(buttons.Count, Is.Positive);
             var seen = new System.Collections.Generic.HashSet<int>();
             foreach (Transform band in seat)
             {
@@ -1516,7 +1515,9 @@ namespace MTGFabric.Tests
                     {
                         Assert.That(card.CardHeight / 1.4f, Is.AtLeast(55.99f));
                         Vector2 centre = viewport.InverseTransformPoint(card.transform.position);
-                        bool visible = viewport.rect.Contains(centre);
+                        // Cards lie over each other in a full row, so the next page's first one starts inside this one.
+                        float right = ((RectTransform)card.transform).rect.width / 2 - 20;
+                        bool visible = viewport.rect.Contains(centre) && viewport.rect.Contains(centre + new Vector2(right, 0));
                         var group = card.GetComponent<CanvasGroup>();
                         Assert.AreEqual(visible, !group || group.blocksRaycasts);
                         Assert.AreEqual(visible, !group || group.alpha > 0);

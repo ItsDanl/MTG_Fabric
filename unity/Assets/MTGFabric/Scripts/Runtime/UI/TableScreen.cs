@@ -802,6 +802,11 @@ namespace MTGFabric.UI
                 label.rectTransform.sizeDelta = new Vector2(PipWidth, 20);
                 label.rectTransform.anchoredPosition = new Vector2(0, -19);
                 pips.Add((pip, icon, label));
+                int place = pips.Count - 1;
+                var area = cell.gameObject.AddComponent<Image>(); // the whole cell, so naming a step can't move it off the pointer
+                area.color = Color.clear;
+                Hover.Attach(cell.gameObject, () => { pointedStep = place; RefreshTopBar(session.State); },
+                    () => { if (pointedStep == place) pointedStep = -1; RefreshTopBar(session.State); });
                 var steps = group.steps.Where(st => System.Array.IndexOf(GameSession.StopPhases, st) >= 0).ToArray();
                 if (steps.Length == 0) continue;
                 stopMarkers[(false, group.label)] = StopMarker(pip.rectTransform, true, group.label, () => ToggleGroupStop(false, steps));
@@ -878,7 +883,7 @@ namespace MTGFabric.UI
 
         sealed class BoardBand
         {
-            const float Gap = 2, ButtonWidth = 42;
+            const float Gap = 2, ButtonWidth = 42, FanWidth = 100;
             const float BadgeRoom = 0.26f; // combat marks stand on the card's edge
             public readonly RectTransform Area, Content;
             readonly RectTransform viewport;
@@ -887,9 +892,11 @@ namespace MTGFabric.UI
             readonly Button previous, next;
             readonly System.Action redraw;
             int first, columns, visible, rows;
-            float stride;
+            float stride, gap;
             List<List<CardState>> piles;
             GameSession session;
+            /// <summary>The cards lie over each other like a hand: only their left edge shows, except the last one's.</summary>
+            public bool Fanned { get; private set; }
             bool stacked; // both page buttons at the right end: a narrow mat has no room for one at each
             bool paging, focusCommander, attachmentHostInteractive;
             Dictionary<int, (int legal, bool marked)> attachmentCues;
@@ -902,7 +909,6 @@ namespace MTGFabric.UI
                 mask = viewport.gameObject.AddComponent<RectMask2D>();
                 Content = Ui.Rect(viewport, "Cards");
                 grid = Content.gameObject.AddComponent<BattleGrid>();
-                grid.spacing = Vector2.one * Gap;
                 previous = MakeButton(0, "Earlier cards", -1);
                 next = MakeButton(1, "More cards", 1);
             }
@@ -920,6 +926,18 @@ namespace MTGFabric.UI
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(edge, 0.5f);
                 rt.anchoredPosition = Vector2.zero;
                 rt.sizeDelta = new Vector2(ButtonWidth, 66);
+                // What waits there is cards: a small pile of them.
+                button.GetComponent<Image>().color = Color.clear;
+                Image top = null;
+                for (int i = 2; i >= 0; i--)
+                {
+                    var rim = Ui.CardShape(Ui.Panel(button.transform, "Pile edge", Theme.Hex("#A9967A"), false));
+                    Ui.Stretch(rim.rectTransform, 2 + i * 3, 2 + (2 - i) * 3, 8 - i * 3, 2 + i * 3);
+                    top = Ui.CardShape(Ui.Panel(rim.transform, "Pile card", Theme.Hex("#101815"), false));
+                    Ui.Stretch(top.rectTransform, 1.5f, 1.5f, 1.5f, 1.5f);
+                    rim.transform.SetSiblingIndex(2 - i);
+                }
+                button.targetGraphic = top;
                 return button;
             }
 
@@ -939,8 +957,14 @@ namespace MTGFabric.UI
                 float scale = Mathf.Max(min, Mathf.Min(max, height / CardWidget.BaseHeight));
                 // Close rows (the opponents' narrow mats): an upright card takes its own width, only a tapped one its height.
                 stacked = close;
-                const float Upright = CardWidget.BaseWidth / CardWidget.BaseHeight * 1.1f; // room for keyword marks at its side
+                const float Upright = CardWidget.BaseWidth / CardWidget.BaseHeight * 1.03f;
                 grid.Widths.Clear();
+                grid.Overlap = 0;
+                gap = Gap;
+                Fanned = false;
+                // Rather than shrink below this, they lie over each other; each keeps a strip with its name and strength.
+                float leaf = groups.Any(g => g[0].IsCreature) ? 40 : 26; // a creature's strip also holds its strength
+                float comfort = close ? Mathf.Clamp(FanWidth / (CardWidget.BaseWidth * BoardCardInset), min, scale) : min;
                 while (true)
                 {
                     float cell = CardWidget.BaseHeight * scale;
@@ -954,28 +978,42 @@ namespace MTGFabric.UI
                         if (packed) grid.Widths.AddRange(groups.Select(g => cell * (g[0].tapped ? 1 : Upright)));
                         break;
                     }
-                    if (scale <= min) break;
-                    scale = Mathf.Max(min, scale - 0.025f);
+                    if (packed && scale <= comfort)
+                    {
+                        float over = (need - width) / (groups.Count - 1);
+                        if (cell * Upright + Gap - over >= leaf)
+                        {
+                            grid.Widths.AddRange(groups.Select(g => cell * (g[0].tapped ? 1 : Upright)));
+                            grid.Overlap = over;
+                            Fanned = true;
+                        }
+                        break;
+                    }
+                    if (scale <= comfort) break;
+                    scale = Mathf.Max(comfort, scale - 0.025f);
                 }
                 bool fits = grid.Widths.Count > 0;
                 float shape = close && !fits && groups.All(g => !g[0].tapped) ? Upright : 1;
                 if (stacked && !fits && rows == 1 && columns > 1)
                 {
-                    // As many as fit at the smallest size, then as large as that many can be.
-                    float room = width - ButtonWidth - 6 + Gap;
-                    int n = Mathf.Max(1, Mathf.FloorToInt(room / (CardWidget.BaseHeight * scale * shape + Gap)));
-                    scale = Mathf.Min(max, height / CardWidget.BaseHeight, (room / n - Gap) / (CardWidget.BaseHeight * shape) - 0.001f);
+                    // Too many even for that: a fan of as many as fit, the rest a page away.
+                    float cell = CardWidget.BaseHeight * scale * shape, room = width - ButtonWidth - 6 - cell;
+                    float strip = shape == 1 ? leaf + cell * 0.13f : leaf; // a tapped card reaches further to the left
+                    int behind = Mathf.Max(1, Mathf.FloorToInt(room / strip));
+                    gap = Mathf.Min(Gap, room / behind - cell - 0.01f);
+                    Fanned = gap < 0;
                 }
                 float across = CardWidget.BaseHeight * scale * shape;
-                stride = across + Gap;
+                stride = across + gap;
+                grid.spacing = new Vector2(gap, Gap);
                 grid.cellSize = new Vector2(across, CardWidget.BaseHeight * scale);
                 // The mask hides other pages (left and right). Attackers step out of the row up or down: leave them room.
                 float step = CardWidget.BaseHeight * scale * (AttackStep + BadgeRoom);
                 mask.padding = new Vector4(0, -step, 0, -step);
-                paging = !fits && columns * stride - Gap > width && columns > 1;
+                paging = !fits && columns * stride - gap > width && columns > 1;
                 previous.gameObject.SetActive(paging);
                 next.gameObject.SetActive(paging);
-                grid.constraint = paging ? GridLayoutGroup.Constraint.FixedRowCount : GridLayoutGroup.Constraint.Flexible;
+                grid.constraint = paging || fits ? GridLayoutGroup.Constraint.FixedRowCount : GridLayoutGroup.Constraint.Flexible;
                 grid.constraintCount = rows;
                 grid.startAxis = paging ? GridLayoutGroup.Axis.Vertical : GridLayoutGroup.Axis.Horizontal;
                 bool right = !paging && (alignment == TextAnchor.LowerRight || alignment == TextAnchor.UpperRight);
@@ -988,8 +1026,8 @@ namespace MTGFabric.UI
                 if (paging)
                 {
                     float buttons = stacked ? ButtonWidth + 6 : ButtonWidth * 2;
-                    visible = Mathf.Max(1, Mathf.FloorToInt((width - buttons + Gap) / stride));
-                    viewport.sizeDelta = new Vector2(visible * stride - Gap - width, 0);
+                    visible = Mathf.Max(1, Mathf.FloorToInt((width - buttons + gap) / stride));
+                    viewport.sizeDelta = new Vector2(visible * stride - gap - width, 0);
                     viewport.anchoredPosition = new Vector2(stacked ? -buttons / 2 : 0, 0);
                     var back = (RectTransform)previous.transform;
                     var on = (RectTransform)next.transform;
@@ -1027,7 +1065,7 @@ namespace MTGFabric.UI
                         Half = cell * (p[0].tapped ? 0.5f : 0.39f), Holds = x.HasValue
                     };
                 }).ToList();
-                var line = rows == 1 && places.Any(p => p.Holds) ? BattleLine.Solve(places, area.xMin, area.xMax) : null;
+                var line = rows == 1 && !Fanned && places.Any(p => p.Holds) ? BattleLine.Solve(places, area.xMin, area.xMax) : null;
                 grid.Shift(piles.Select((p, i) =>
                 {
                     float x = line != null ? line[i] - home[i].x : 0;
@@ -1104,7 +1142,7 @@ namespace MTGFabric.UI
                 if (label.rectTransform.offsetMin.x != caption.inset)
                     Ui.Stretch(label.rectTransform, caption.inset, 2, caption.inset, 2);
                 // Choices on that page: lit like the cards that can be picked, with how many of the hidden cards they are.
-                label.text = legal > 0 ? $"{arrow}\n<b>{legal}</b>\n<size=75%>of {count}</size>" : caption.text;
+                label.text = stacked && legal == 0 && !marked ? "<b>+" + count + "</b>" : legal > 0 ? $"{arrow}\n<b>{legal}</b>\n<size=75%>of {count}</size>" : caption.text;
                 label.color = legal > 0 ? Color.white : caption.dim ? Theme.TextDim : Theme.Text;
                 var lit = button.transform.Find("Choices")?.GetComponent<Image>();
                 if (lit == null && legal > 0)
@@ -1647,7 +1685,7 @@ namespace MTGFabric.UI
 
         string phaseOverride;
         StateMessage phaseOverrideFor;
-        int lastTurnCue = -1;
+        int lastTurnCue = -1, pointedStep = -1;
 
         static string TurnCaption(StateMessage s, bool mine, bool focus, string activeName)
         {
@@ -1659,13 +1697,21 @@ namespace MTGFabric.UI
             return sky + (owner.Length > 0 ? "<b>" + owner + "</b>   " : "") + cycle;
         }
 
+        /// <summary>Whose turn it is in large letters, the round small beneath.</summary>
+        static string TurnPlate(StateMessage s, bool mine, string activeName)
+        {
+            string sky = s.dayTime == "day" ? " · Day" : s.dayTime == "night" ? " · Night" : "";
+            return "<b>" + (mine ? "YOUR TURN" : Short(activeName ?? "")) + "</b>\n<size=62%><color=#BDB7A8>" +
+                (s.round > 0 ? "Round " + s.round : "Turn " + s.turn) + sky + "</color></size>";
+        }
+
         void RefreshTopBar(StateMessage s)
         {
             if (s == null) { turnText.text = ""; return; }
             var active = session.FindPlayer(s.activePlayerId);
             bool mine = active != null && session.MyPlayerIds.Contains(active.id);
             bool quiet = QuietCommanderActions;
-            turnText.text = TurnCaption(s, mine, quiet, active?.name);
+            turnText.text = eclipse ? TurnPlate(s, mine, active?.name) : TurnCaption(s, mine, quiet, active?.name);
             if (quietPhasePaint != quiet)
             {
                 quietPhasePaint = quiet;
@@ -1681,7 +1727,9 @@ namespace MTGFabric.UI
                     phaseStrip.sizeDelta = new Vector2(phaseStrip.sizeDelta.x, 56);
                     turnBadge.rectTransform.sizeDelta = new Vector2(TurnWidth - 6, 56);
                     Ui.Stretch((RectTransform)pipRow.transform, 12, 0, 12, -5); // the names clear the lip
-                    Ui.Stretch(turnText.rectTransform, 14, 4, 14, 4);
+                    Ui.Stretch(turnText.rectTransform, 10, 3, 10, 3);
+                    turnText.fontSizeMax = 27;
+                    turnText.lineSpacing = -22;
                 }
                 turnText.characterSpacing = quiet ? 0 : 1;
                 foreach (var (_, _, label) in pips) label.characterSpacing = quiet ? 0 : 2;
@@ -1690,7 +1738,7 @@ namespace MTGFabric.UI
             }
             PaintMyMatRim(mine && eclipse && session.GameOver == null);
             turnBadge.color = eclipse ? (mine ? Theme.Hex("#8A6527") : Inlay.Floor) : quiet ? Theme.Panel : mine ? Tokens.Main(UiState.ActiveTurn) : Theme.PanelLight;
-            turnText.color = quiet || eclipse ? (mine ? Theme.Text : Theme.TextDim) : mine ? Theme.OnGold : Theme.Gold;
+            turnText.color = eclipse ? (mine ? Theme.Hex("#FFDF8D") : Theme.Text) : quiet ? (mine ? Theme.Text : Theme.TextDim) : mine ? Theme.OnGold : Theme.Gold;
             // "YOUR TURN" arrives with a small punch, once per turn, so the start of your turn is noticed.
             if (mine && lastTurnCue != s.turn && turnText.gameObject.activeInHierarchy) Juice.Punch(turnBadge.rectTransform, 0.2f);
             lastTurnCue = mine ? s.turn : -1;
@@ -1698,6 +1746,10 @@ namespace MTGFabric.UI
             // The blows of combat play before Forge's damage-step state arrives: the strip says DAMAGE as they land.
             if (!ReferenceEquals(s, phaseOverrideFor)) phaseOverride = null;
             string phase = phaseOverride ?? s.phase;
+            // Named: the step we are in, the next one that waits for you, and the one you point at.
+            int now = System.Array.FindIndex(PhaseGroups, g => System.Array.IndexOf(g.steps, phase) >= 0);
+            var stops = mine ? session.MyTurnStops : session.OpponentTurnStops;
+            int next = now < 0 || session.FullControl ? -1 : System.Array.FindIndex(PhaseGroups, now + 1, g => g.steps.Any(stops.Contains));
             for (int i = 0; i < PhaseGroups.Length; i++)
             {
                 var g = PhaseGroups[i];
@@ -1707,11 +1759,12 @@ namespace MTGFabric.UI
                 Color currentInk = mine ? Tokens.Main(UiState.ActiveTurn) : Color.white;
                 pip.color = current ? (quiet ? Theme.PanelActive : currentInk) : PhaseIdle;
                 icon.color = current ? (quiet ? currentInk : Theme.Hex("#06120D")) : Theme.TextDim;
-                label.color = current ? currentInk : QuietPhaseLabel;
+                label.color = current ? currentInk : i == pointedStep ? Theme.Text : QuietPhaseLabel;
                 label.fontStyle = current ? FontStyles.Bold : FontStyles.Normal;
-                label.enabled = current;
-                pip.rectTransform.anchoredPosition = new Vector2(0, current ? 9 : 0);
-                pip.rectTransform.localScale = Vector3.one * (current ? 1.1f : 1.3f);
+                bool named = current || i == next || i == pointedStep;
+                label.enabled = named;
+                pip.rectTransform.anchoredPosition = new Vector2(0, named ? 9 : 0);
+                pip.rectTransform.localScale = Vector3.one * (named ? 1.1f : 1.3f);
             }
             foreach (var kv in stopMarkers)
             {
@@ -2957,7 +3010,7 @@ namespace MTGFabric.UI
                     view == BoardView.Focus && CommanderSeats, !p.lost, supportAlignment, close);
                 foreach (var group in groups)
                 {
-                    PlacePile(band.Content, group, scale, mine, frontOnTop);
+                    PlacePile(band.Content, group, scale, mine, frontOnTop, band.Fanned);
                 }
                 // CardPool.Get has now put every live pile first, ahead of departing slots.
                 band.UpdateVisibility();
@@ -2999,7 +3052,7 @@ namespace MTGFabric.UI
         }
 
         /// <summary>One pile (a card, or identical cards as ×N) on the battlefield.</summary>
-        CardWidget PlacePile(RectTransform row, List<CardState> group, float scale, bool mine, bool frontOnTop)
+        CardWidget PlacePile(RectTransform row, List<CardState> group, float scale, bool mine, bool frontOnTop, bool fanned)
         {
             var w = pool.Get(group[0].id, row);
             HandCard.Detach(w);
@@ -3018,6 +3071,7 @@ namespace MTGFabric.UI
             bool held = mine && id == pendingBlocker;
             if (mark != CombatMark.None && Declaring) lit = held ? CardHighlight.Playable : CardHighlight.None;
             w.FacesUp = frontOnTop;
+            w.Fanned = fanned;
             w.Bind(group[0], lit, scale * BoardCardInset, group.Count, mark,
                 battlefield: true, commanderSeats: CommanderSeats);
             w.Lean = held ? new Vector2(0, w.CardHeight * 0.12f) : Vector2.zero;

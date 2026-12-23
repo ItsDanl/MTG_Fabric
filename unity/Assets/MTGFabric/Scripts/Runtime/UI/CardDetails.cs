@@ -52,11 +52,14 @@ namespace MTGFabric.UI
 
             // The sheet itself swallows clicks (only a click outside closes).
             var s = MenuScreen.Slab(root, "Sheet");
-            Ui.Anchor(s, 0.16f, 0.1f, 0.84f, 0.9f);
+            // As wide as a card and a readable column of words, whatever the screen's shape.
+            Ui.Anchor(s, 0.5f, 0.1f, 0.5f, 0.9f);
+            s.offsetMin = new Vector2(-590, s.offsetMin.y);
+            s.offsetMax = new Vector2(590, s.offsetMax.y);
 
             // The card, large, on the left.
             var picture = Ui.Rect(s, "Picture");
-            Ui.Anchor(picture, 0.03f, 0.05f, 0.46f, 0.95f); // the card is what you came for
+            Ui.Anchor(picture, 0.03f, 0.05f, 0.5f, 0.95f); // the card is what you came for
             var frame = Ui.Panel(picture, "Frame", new Color(0.055f, 0.063f, 0.059f, 1), false);
             var fit = frame.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
@@ -71,7 +74,7 @@ namespace MTGFabric.UI
             // Words on the right: name, type, text, live state, then rulings (scrolls).
             var list = Ui.ScrollList(s, "Words", out var scroll);
             var view = (RectTransform)list.parent;
-            Ui.Anchor(view, 0.49f, 0.14f, 0.97f, 0.95f);
+            Ui.Anchor(view, 0.53f, 0.14f, 0.97f, 0.95f);
             view.GetComponent<Image>().color = Color.clear;
             scroll.scrollSensitivity = Ui.ScrollSpeed;
             if (list.GetComponent<VerticalLayoutGroup>() is VerticalLayoutGroup column) column.spacing = 12;
@@ -102,7 +105,7 @@ namespace MTGFabric.UI
 
             // Bottom bar: open on Scryfall, close.
             var bar = Ui.Rect(s, "Bar");
-            Ui.Anchor(bar, 0.49f, 0.04f, 0.97f, 0.11f);
+            Ui.Anchor(bar, 0.53f, 0.04f, 0.97f, 0.11f);
             Ui.HRow(bar, 10, 0, TextAnchor.MiddleRight, true);
             MenuScreen.Choice(bar, "Open on Scryfall", false, () =>
                 Application.OpenURL("https://scryfall.com/search?q=" + UnityEngine.Networking.UnityWebRequest.EscapeURL("!\"" + name + "\"")));

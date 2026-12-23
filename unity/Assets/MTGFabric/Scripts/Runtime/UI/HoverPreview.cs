@@ -14,7 +14,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class HoverPreview : MonoBehaviour
     {
-        const float Delay = 0f, HeightOfScreen = 0.5f, SideWidth = 330, Gap = 14;
+        const float Delay = 0f, HeightOfScreen = 0.5f, SideWidth = 330, Gap = 14, NoteGap = 3; // the note belongs to its card
         /// <summary>Smaller over the hand, so the neighbouring hand cards stay visible below it.</summary>
         const float HandHeightOfScreen = 0.36f;
         /// <summary>Height of the other side's picture in the text column.</summary>
@@ -427,7 +427,7 @@ namespace MTGFabric.UI
             float top = centre.y + h / 2;
             // Over the hand the note stands at the card's foot, clear of the turn's steps.
             float clamped = Mathf.Clamp(inHand ? centre.y - h / 2 + side.rect.height * scale : top, window.yMin + side.rect.height * scale, window.yMax);
-            side.anchoredPosition = new Vector2(right ? Gap : -Gap, clamped - top);
+            side.anchoredPosition = new Vector2(right ? NoteGap : -NoteGap, clamped - top);
         }
     }
 }
