@@ -33,6 +33,8 @@ namespace MTGFabric.Tests
         [TearDown]
         public void ForgetLeftGame()
         {
+            // A picture that fails skips a test's own cleanup: PromptLook then left every later test without a screen.
+            FabricApp.Instance?.transform.Find("Canvas")?.gameObject.SetActive(true);
             FabricApp.Instance?.ShowMenu();
             FabricApp.Instance?.ForgetLeftGame();
         }
@@ -1609,7 +1611,7 @@ namespace MTGFabric.Tests
             connection.ConnectAsync("127.0.0.1", ((System.Net.IPEndPoint)listener.LocalEndpoint).Port, 5);
             var server = listener.AcceptTcpClient();
             var toClient = new StreamWriter(server.GetStream(), new System.Text.UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-            var go = new GameObject("Prompt Look", typeof(RectTransform));
+            var go = new GameObject("Canvas", typeof(RectTransform)); // the name the hidden run photographs
             TableScreen table = null;
             // The app's own screen steps aside: popups and questions are drawn on sorting layers over the table, so
             // another canvas on top would hide them.

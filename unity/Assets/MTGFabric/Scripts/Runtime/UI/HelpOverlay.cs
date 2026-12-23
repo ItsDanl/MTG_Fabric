@@ -59,7 +59,7 @@ namespace MTGFabric.UI
             var block = Tile(5, "Blocker first, then attacker", "A shield marks who can block. Both marks turn gold when they meet; an attacker still orange is not blocked.");
             Card(block, -46, -22, 0, Icons.Game(Icons.Shield), CardHighlight.None, 0.8f, CombatMark.Blocking);
             Card(block, 46, 22, 0, Icons.Game(Icons.Sword), CardHighlight.None, 0.8f, CombatMark.Blocked, true);
-            var stop = Tile(6, "Dot above: stop on their turn, below: on yours", "The signs in the middle are the steps of a turn. Click the top half of one to stop there on opponents' turns, the bottom half for your own. The next step that stops for you shows its name.");
+            var stop = Tile(6, "Dot above: stop on their turn, below: on yours", "The signs in the middle are the steps of a turn. Click the top half of one to stop there on opponents' turns, the bottom half for your own.");
             Pip(stop, -62, Icons.Cards, -1);
             Pip(stop, 0, Icons.CrossedSwords, 0);
             Pip(stop, 62, Icons.MoonSun, 1);

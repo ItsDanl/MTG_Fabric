@@ -354,13 +354,13 @@ namespace MTGFabric.UI
             myInfoBar = Ui.Rect(hand, "Hero");
             myInfoBar.anchorMin = myInfoBar.anchorMax = myInfoBar.pivot = new Vector2(0, 0.5f);
             myInfoBar.sizeDelta = new Vector2(HeroWidth, HeroHeight);
-            myInfoBar.anchoredPosition = new Vector2(24, 4);
+            myInfoBar.anchoredPosition = new Vector2(24, 8);
             myInfoBar.localScale = Vector3.one * MyHeroScale;
             myHero = myInfoBar;
             // Your library (a stack you can see the thickness of) and graveyard, between the badge and the hand.
             myPiles = Ui.Rect(hand, "Piles");
             myPiles.anchorMin = myPiles.anchorMax = myPiles.pivot = new Vector2(0, 0.5f);
-            myPiles.anchoredPosition = new Vector2(24 + HeroWidth * MyHeroScale + 12, 4);
+            myPiles.anchoredPosition = new Vector2(24 + HeroWidth * MyHeroScale + 12, 8);
             // The command zone: your commander right of the hand, with a gap. It sits as low as the hand cards and acts
             // like one (hover lifts it, drag it up to cast it). Only an empty dock keeps the pedestal light.
             var cz = Ui.Rect(hand, "Command Zone");
@@ -372,9 +372,9 @@ namespace MTGFabric.UI
             Ui.Stretch(emptyDock);
             var czGlow = Ui.Panel(emptyDock, "Glow", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), false);
             EdgeLight.On(czGlow, 6, 16);
-            Ui.Anchor(czGlow.rectTransform, 0.12f, HandHidden - 0.05f, 0.88f, 1.06f);
+            Ui.Anchor(czGlow.rectTransform, 0.12f, -0.09f, 0.88f, 1.06f);
             var crown = Ui.Text(emptyDock, Icons.Game(Icons.Crown), 34, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), TextAlignmentOptions.Center, "Crown");
-            Ui.Anchor(crown.rectTransform, 0, HandHidden, 1, 1);
+            Ui.Anchor(crown.rectTransform, 0, 0, 1, 1);
             commandZone = Ui.Rect(cz, "Cards");
             Ui.Stretch(commandZone);
             Ui.HRow(commandZone, -HandCell * 0.5f, 0, TextAnchor.MiddleCenter);
@@ -393,7 +393,7 @@ namespace MTGFabric.UI
             var actions = Ui.Rect(root, "Actions");
             actions.anchorMin = actions.anchorMax = actions.pivot = new Vector2(1, 0);
             actions.sizeDelta = new Vector2(ActionWidth, ActionHeight);
-            actions.anchoredPosition = new Vector2(-24, 26);
+            actions.anchoredPosition = new Vector2(-24, DockLift);
             actions.localScale = Vector3.one * ActionScale;
             actionDock = actions;
             dockColumn = Ui.VCol(actions, 8, 0);
@@ -663,11 +663,11 @@ namespace MTGFabric.UI
         }
 
         // Layout fractions of the screen height: the hand below HandTop, the middle line (steps, questions) round SeamY.
-        const float HandTop = 0.176f, SeamY = 0.56f, SeamHalf = 0.0575f, HeroWidth = 236, HeroHeight = 118, CombatLane = 34;
+        const float HandTop = 0.19f, SeamY = 0.56f, SeamHalf = 0.0575f, HeroWidth = 236, HeroHeight = 118, CombatLane = 34;
         /// <summary>Room the stack takes at the right (288) plus its gutter (24).</summary>
         const float StackRail = 312;
         const float ActionWidth = 284, ActionHeight = 210, ActionScale = 0.82f;
-        const float YieldBottom = 26 + ActionHeight * ActionScale + 10;
+        const float DockLift = 34, YieldBottom = DockLift + ActionHeight * ActionScale + 10;
         // Only reserve rows the player can see. A Forge request supplies its own answers.
         float FeedBottom => yieldPill.gameObject.activeSelf ? YieldBottom + 44 : root.rect.height * HandTop + 8;
         /// <summary>
@@ -677,7 +677,7 @@ namespace MTGFabric.UI
         const float TableScale = 0.7f;
         /// <summary>A hand card's cell (square: fits a card upright or tapped) and the share of it below the screen's edge
         /// (negative = raised that share above the edge).</summary>
-        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = -0.04f;
+        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = -0.12f;
         /// <summary>Library and graveyard piles: card size, and the gap between them.</summary>
         const float PileScale = 0.6f, OpponentPileScale = 0.45f, PileGap = 18, PileLip = 4;
         /// <summary>The hand starts after your badge and piles; your commander ends it, left of the main button.</summary>
@@ -708,15 +708,15 @@ namespace MTGFabric.UI
             ("Main 2", Icons.Cards, new[] { "MAIN2" }),
             ("End", Icons.MoonSun, new[] { "END_OF_TURN", "CLEANUP" }),
         };
-        const float TurnWidth = 206, PipWidth = 82, PipDiameter = 30, StopDiameter = 7;
+        const float TurnWidth = 206, TurnGap = 6, PipWidth = 60, PipDiameter = 30, StopDiameter = 7;
         static readonly Color PhaseBase = new Color(0.036f, 0.042f, 0.039f, 0.92f);
         // Compact idle labels still clear 4.5:1 over the quiet strip.
-        static readonly Color QuietPhaseLabel = new Color32(142, 152, 144, 255), PhaseIdle = new Color32(31, 42, 38, 255);
+        static readonly Color PhaseIdle = new Color32(31, 42, 38, 255);
         Image phaseFace, phaseShadow;
         Outline phaseRim;
         bool? quietPhasePaint = false; bool goldActionPaint = true;
         bool QuietCommanderActions => CommanderSeats && view == BoardView.Focus;
-        readonly List<(Image pip, TextMeshProUGUI icon, TextMeshProUGUI label)> pips = new List<(Image, TextMeshProUGUI, TextMeshProUGUI)>();
+        readonly List<(Image pip, TextMeshProUGUI icon)> pips = new List<(Image, TextMeshProUGUI)>();
 
         /// <summary>
         /// The turn as a ladder of pips on the seam, one per step, the current one gold. The upper half of a pip toggles stopping there on opponents' turns, the lower half on yours.
@@ -732,7 +732,7 @@ namespace MTGFabric.UI
             strip.anchorMin = strip.anchorMax = strip.pivot = new Vector2(0.5f, SeamY);
             strip.pivot = new Vector2(0.5f, 0.5f);
             strip.sizeDelta = new Vector2(width, height);
-            strip.anchoredPosition = new Vector2(TurnWidth / 2, 0);
+            strip.anchoredPosition = new Vector2((TurnWidth + TurnGap) / 2, 0);
             phaseRim = phaseFace.gameObject.AddComponent<Outline>();
             phaseRim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
             phaseRim.effectDistance = new Vector2(1, -1);
@@ -756,7 +756,7 @@ namespace MTGFabric.UI
             badge.pivot = new Vector2(1, 0.5f);
             badgeGroup = badge.gameObject.AddComponent<CanvasGroup>();
             badge.sizeDelta = new Vector2(TurnWidth, height);
-            badge.anchoredPosition = new Vector2(-width / 2 + TurnWidth / 2, 0);
+            badge.anchoredPosition = new Vector2(-(width - TurnWidth + TurnGap) / 2, 0);
             turnText = Ui.Text(badge, "", 19, Theme.Text, TextAlignmentOptions.Center, "Turn");
             if (Theme.Display != null) turnText.font = Theme.Display;
             turnText.characterSpacing = 1;
@@ -780,31 +780,19 @@ namespace MTGFabric.UI
             {
                 var cell = Ui.Rect(row, "Phase " + group.label);
                 Ui.Size(cell, PipWidth, height);
-                // Large signs; only the step we are in stands with its name under it (RefreshTopBar). Pointing names the others.
+                // Signs only (Dan), all the same size on one line; the step we are in is lit (RefreshTopBar).
                 var pip = Ui.Panel(cell, "Pip", Theme.Steel);
                 pip.sprite = Theme.Circle;
                 pip.rectTransform.anchorMin = pip.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
                 pip.rectTransform.pivot = new Vector2(0.5f, 0.5f);
                 pip.rectTransform.sizeDelta = new Vector2(PipDiameter, PipDiameter);
-                pip.rectTransform.anchoredPosition = new Vector2(0, 8);
+                pip.rectTransform.anchoredPosition = Vector2.zero;
+                pip.rectTransform.localScale = Vector3.one * 1.3f;
                 var icon = Ui.Text(pip.transform, Icons.Game(group.icon), 16, Theme.TextDim, TextAlignmentOptions.Center);
                 Ui.Stretch(icon.rectTransform);
                 icon.overflowMode = TextOverflowModes.Overflow;
                 icon.raycastTarget = false;
-                var label = Ui.Text(cell, group.label.ToUpperInvariant(), 17, Theme.TextDim, TextAlignmentOptions.Center);
-                label.characterSpacing = 2;
-                label.textWrappingMode = TextWrappingModes.NoWrap;
-                label.overflowMode = TextOverflowModes.Overflow;
-                label.raycastTarget = false;
-                label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                label.rectTransform.sizeDelta = new Vector2(PipWidth, 20);
-                label.rectTransform.anchoredPosition = new Vector2(0, -19);
-                pips.Add((pip, icon, label));
-                int place = pips.Count - 1;
-                var area = cell.gameObject.AddComponent<Image>(); // the whole cell, so naming a step can't move it off the pointer
-                area.color = Color.clear;
-                Hover.Attach(cell.gameObject, () => { pointedStep = place; RefreshTopBar(session.State); },
-                    () => { if (pointedStep == place) pointedStep = -1; RefreshTopBar(session.State); });
+                pips.Add((pip, icon));
                 var steps = group.steps.Where(st => System.Array.IndexOf(GameSession.StopPhases, st) >= 0).ToArray();
                 if (steps.Length == 0) continue;
                 stopMarkers[(false, group.label)] = StopMarker(pip.rectTransform, true, group.label, () => ToggleGroupStop(false, steps));
@@ -822,7 +810,7 @@ namespace MTGFabric.UI
         }
 
         // Opponent above, local below. Tuck each Focus dot into the outer corner of its own
-        // clickable half; the legacy centred lower dot crosses the phase name's text box.
+        // clickable half.
         static Vector2 StopMarkerOffset(bool focus, bool top)
         {
             float side = top ? 1 : -1;
@@ -1456,7 +1444,7 @@ namespace MTGFabric.UI
         void FitWide(float width)
         {
             bool focus = view == BoardView.Focus;
-            float want = focus ? Mathf.Lerp(44, 150, (width - 1920) / 660) : 24;
+            float want = focus ? Mathf.Lerp(56, 150, (width - 1920) / 660) : 24;
             if (Mathf.Abs(want - side) < 1) return;
             side = want;
             centreArea.offsetMin = new Vector2(focus ? side : 0, 0);
@@ -1490,7 +1478,7 @@ namespace MTGFabric.UI
             gearMenu.anchoredPosition = focus ? new Vector2(side, -34) : new Vector2(-20, -72);
             Ui.Anchor(historyPanel, 0, focus ? SeamY + SeamHalf : 0.3f, 0, 1);
             historyPanel.offsetMin = new Vector2(focus ? side : 12, focus ? 4 : 0);
-            historyPanel.offsetMax = new Vector2(focus ? side + 420 : 332, focus ? -14 : -64);
+            historyPanel.offsetMax = new Vector2(focus ? side + 420 : 332, focus ? -26 : -64);
         }
 
         /// <summary>The playmat matches the Focus view's layout (your side below the seam, theirs above); redrawn when the
@@ -1704,7 +1692,7 @@ namespace MTGFabric.UI
 
         string phaseOverride;
         StateMessage phaseOverrideFor;
-        int lastTurnCue = -1, pointedStep = -1;
+        int lastTurnCue = -1;
 
         static string TurnCaption(StateMessage s, bool mine, bool focus, string activeName)
         {
@@ -1744,14 +1732,12 @@ namespace MTGFabric.UI
                     Inlay.On(phaseFace, Inlay.Floor, 8, 4);
                     Inlay.On(turnBadge, Inlay.Floor, 8, 4);
                     phaseStrip.sizeDelta = new Vector2(phaseStrip.sizeDelta.x, 56);
-                    turnBadge.rectTransform.sizeDelta = new Vector2(TurnWidth - 6, 56);
-                    Ui.Stretch((RectTransform)pipRow.transform, 12, 0, 12, -5); // the names clear the lip
+                    turnBadge.rectTransform.sizeDelta = new Vector2(TurnWidth, 56);
                     Ui.Stretch(turnText.rectTransform, 10, 3, 10, 3);
                     turnText.fontSizeMax = 27;
                     turnText.lineSpacing = -22;
                 }
                 turnText.characterSpacing = quiet ? 0 : 1;
-                foreach (var (_, _, label) in pips) label.characterSpacing = quiet ? 0 : 2;
                 foreach (var kv in stopMarkers)
                     kv.Value.rectTransform.anchoredPosition = StopMarkerOffset(true, !kv.Key.myTurn);
             }
@@ -1765,27 +1751,18 @@ namespace MTGFabric.UI
             // The blows of combat play before Forge's damage-step state arrives: the strip says DAMAGE as they land.
             if (!ReferenceEquals(s, phaseOverrideFor)) phaseOverride = null;
             string phase = phaseOverride ?? s.phase;
-            // Named: the step we are in, the next one that waits for you, and the one you point at.
             int now = System.Array.FindIndex(PhaseGroups, g => System.Array.IndexOf(g.steps, phase) >= 0);
             turnNoteText.text = "<color=" + (mine ? "#FFDF8D" : "#F2EBDD") + ">" + (mine ? "Your turn" : Short(active?.name ?? "")) + "</color>" +
-                (now < 0 ? "" : "  \u00b7  " + PhaseGroups[now].label);
-            var stops = mine ? session.MyTurnStops : session.OpponentTurnStops;
-            int next = now < 0 || session.FullControl ? -1 : System.Array.FindIndex(PhaseGroups, now + 1, g => g.steps.Any(stops.Contains));
+                (now < 0 ? "" : "   " + Icons.Game(PhaseGroups[now].icon));
             for (int i = 0; i < PhaseGroups.Length; i++)
             {
                 var g = PhaseGroups[i];
                 int step = System.Array.IndexOf(g.steps, phase);
                 bool current = step >= 0;
-                var (pip, icon, label) = pips[i];
+                var (pip, icon) = pips[i];
                 Color currentInk = mine ? Tokens.Main(UiState.ActiveTurn) : Color.white;
                 pip.color = current ? (quiet ? Theme.PanelActive : currentInk) : PhaseIdle;
                 icon.color = current ? (quiet ? currentInk : Theme.Hex("#06120D")) : Theme.TextDim;
-                label.color = current ? currentInk : i == pointedStep ? Theme.Text : QuietPhaseLabel;
-                label.fontStyle = current ? FontStyles.Bold : FontStyles.Normal;
-                bool named = current || i == next || i == pointedStep;
-                label.enabled = named;
-                pip.rectTransform.anchoredPosition = new Vector2(0, named ? 9 : 0);
-                pip.rectTransform.localScale = Vector3.one * (named ? 1.1f : 1.3f);
             }
             foreach (var kv in stopMarkers)
             {
@@ -1954,7 +1931,7 @@ namespace MTGFabric.UI
         const float PromptPad = 16, PromptPadY = 8, PromptArt = 84, QuestionHeight = 112, QuestionWidth = 1040;
         const float KeyHeight = 78, MainKey = 204, SecondKey = 152, EqualKey = 214, KeyGap = 10;
         /// <summary>As wide as a long question may get: clear of the corner buttons and of the stack.</summary>
-        float QuestionReach => Mathf.Min(1296, 2 * (root.rect.width / 2 - Mathf.Max(side + CornerWidth + 72, StackRail)));
+        float QuestionReach => Mathf.Min(1296, 2 * (root.rect.width / 2 - side + Mathf.Max(CornerWidth + 72, RailWidth + 16)));
         string promptMain = "", promptSub = "", promptMana = "", promptHover = "", promptFull = "";
         Vector2 promptFullSize;
         float promptType;
@@ -2301,7 +2278,7 @@ namespace MTGFabric.UI
                 actionDock.localScale = Vector3.one * ActionScale;
                 actionDock.sizeDelta = new Vector2(ActionWidth, 68 + 8 + TurnButtonHeight +
                     (resolveAllButton.gameObject.activeSelf ? 44 : 0) + (pay ? 48 : 0));
-                actionDock.anchoredPosition = new Vector2(-side, 26);
+                actionDock.anchoredPosition = new Vector2(-side, DockLift);
                 return;
             }
             actionDock.SetSiblingIndex((dockedQuestion != null ? decision : promptBanner).GetSiblingIndex() + 1);
@@ -2674,7 +2651,7 @@ namespace MTGFabric.UI
                     Ui.Anchor(seats[i], i / 3f, SeamY + SeamHalf, (i + 1) / 3f, 1, 0);
                     // Equal widths: each gives up two thirds of a gap, split so every gap is the same.
                     seats[i].offsetMin = new Vector2(i * EclipseGap / 3, 0);
-                    seats[i].offsetMax = new Vector2(-(2 - i) * EclipseGap / 3, -14);
+                    seats[i].offsetMax = new Vector2(-(2 - i) * EclipseGap / 3, -26);
                 }
                 Ui.Anchor(myBoard, 0, HandTop, 1, SeamY - SeamHalf, 2);
                 opponentsArea.gameObject.SetActive(false);
@@ -2946,7 +2923,7 @@ namespace MTGFabric.UI
             float end = 1;
             if (mine && view == BoardView.Focus && width > 0 && (session.State.stack.Count > 0 || casting != null))
             {
-                float under = StackRail - side;
+                const float under = RailWidth + 20;
                 bool Reaches(float row) => row + 2 * under > width;
                 if (walkers.Count > 0 || Reaches(front.Count * (CardWidget.BaseHeight * max + 2)) || Reaches(back * full + 40))
                     end = 1 - under / width;
@@ -5466,7 +5443,7 @@ namespace MTGFabric.UI
             PlaceSpotlight();
             float top = StackTop + (spotlight.gameObject.activeSelf ? spotHeight + 8 : 0);
             stackBox.anchorMin = stackBox.anchorMax = stackBox.pivot = Vector2.one;
-            stackBox.anchoredPosition = new Vector2(-12, -top);
+            stackBox.anchoredPosition = new Vector2(-StackEdge, -top);
             lastRailHeight = root.rect.height;
             lastFeedCount = 0;
             float available = root.rect.height - top - FeedBottom - 8;
@@ -5805,9 +5782,12 @@ namespace MTGFabric.UI
             }
         }
 
+        /// <summary>The stack keeps to the mats' right edge.</summary>
+        float StackEdge => view == BoardView.Focus ? side : 12;
+
         void PlaceSpotlight()
         {
-            spotlightHolder.anchoredPosition = new Vector2(-12, -StackTop);
+            spotlightHolder.anchoredPosition = new Vector2(-StackEdge, -StackTop);
             var home = root.Find("Stack Spotlight Home") as RectTransform;
             if (home == null) return;
             home.sizeDelta = spotlightHolder.sizeDelta;
@@ -7393,7 +7373,7 @@ namespace MTGFabric.UI
             castingHolder.sizeDelta = new Vector2(high, high);
             castingHolder.anchorMin = castingHolder.anchorMax = Vector2.one;
             float line = root.rect.height * (1 - SeamY - SeamHalf) + 8;
-            castingHolder.anchoredPosition = new Vector2(free ? -12 - RailWidth / 2 : -StackRail - high / 2, -line - SpotCardTop - high / 2);
+            castingHolder.anchoredPosition = new Vector2(-StackEdge - (free ? RailWidth / 2 : RailWidth + 16 + high / 2), -line - SpotCardTop - high / 2);
             var w = CardWidget.Create(castingHolder, casting, CardHighlight.None, scale, _ => { }, _ => { });
             var rt = (RectTransform)w.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
