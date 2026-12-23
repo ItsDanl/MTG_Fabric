@@ -1,6 +1,6 @@
 # MTG Fabric — development status
 
-_Last updated: 2026-12-22. Newest work first in `docs/CODEX_HANDOFF.md`. The live game is `game-2026.12.22.193435` (source 00493be: lobby, invites, Personalize, combat look)._
+_Last updated: 2026-12-22. Newest work first in `docs/CODEX_HANDOFF.md`. The live game is `game-2026.12.23.062909` (source 4ae229f: new menus, deck screens, match table)._
 
 ## Current phase
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
