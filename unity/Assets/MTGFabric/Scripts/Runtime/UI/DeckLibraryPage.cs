@@ -15,7 +15,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class DeckLibraryPage
     {
-        const float Foot = 66, Gap = 24, Left = 40, Top = 132, Frame = 5;
+        const float Foot = 66, Gap = 44, Left = 40, Head = 116, Edge = 40;
 
         static readonly Color Slab = Theme.Hex("#26302C");
 
@@ -27,7 +27,7 @@ namespace MTGFabric.UI
             public GameObject frame;
         }
 
-        readonly RectTransform page, panel, tileRoot, newDeck, separator, cardPlace;
+        readonly RectTransform page, panel, tileRoot, pits, newDeck, separator, cardPlace, wall;
         readonly Func<string, DeckModel> model;
         readonly Action<string> edit, delete;
         readonly Func<string, bool> canDelete, isTest;
@@ -52,7 +52,9 @@ namespace MTGFabric.UI
             this.delete = delete;
             this.isTest = isTest;
 
-            Ui.Stretch(Flat.Textured(Ui.Panel(page, "Wall", Flat.Side), Flat.Side).rectTransform);
+            Ui.Stretch(Flat.Textured(Ui.Panel(page, "Head", Flat.PanelColor), Flat.PanelColor).rectTransform);
+            wall = DeckParts.Wall(page, "Wall");
+            DeckParts.Shade(wall, true);
             title = Flat.Title(page, "Decks", 52, TextAlignmentOptions.Left);
             title.overflowMode = TextOverflowModes.Overflow;
             search = Flat.Input(page, "Search decks and cards", 256);
@@ -63,7 +65,8 @@ namespace MTGFabric.UI
 
             tileRoot = DeckParts.PlainScroll(page, "Tiles", out scroll);
             scroll.viewport.GetComponent<Image>().color = Color.clear;
-            ((RectTransform)scroll.verticalScrollbar.transform).offsetMax = new Vector2(0, -16); // level with the first row
+            ((RectTransform)scroll.verticalScrollbar.transform).offsetMax = new Vector2(0, -Edge); // level with the first row
+            pits = Ui.Stretch(Ui.Rect(tileRoot, "Niches"));
             var plus = Ui.Clickable(Flat.Textured(Ui.Panel(tileRoot, "Button New deck", Slab), Theme.Hex("#0D1210")).gameObject, () => edit(null));
             newDeck = (RectTransform)plus.transform;
             Light(plus);
@@ -75,7 +78,7 @@ namespace MTGFabric.UI
             Flat.Across(Ui.Panel(newDeck, "Light edge", new Color(1, 1, 1, 0.16f), false), 0, 2);
             var words = DeckParts.Words(newDeck, "New deck", 24, Flat.Ivory, TextAlignmentOptions.Center, true);
             Flat.AcrossBottom(words, 22, 34);
-            nothing = DeckParts.Words(page, "No deck has that name or card", 24, Flat.Dim, TextAlignmentOptions.Center, name: "Empty deck library");
+            nothing = DeckParts.Words(page, "No deck has that name or card", 24, DeckParts.Ink, TextAlignmentOptions.Center, true, "Empty deck library");
 
             panel = Flat.Textured(Ui.Panel(page, "Chosen deck", Flat.PanelColor), Flat.PanelColor).rectTransform;
             card = DeckParts.CardFace(panel, "Commander", 440);
@@ -155,7 +158,7 @@ namespace MTGFabric.UI
                 rt.sizeDelta = new Vector2(30, 30);
                 Tooltip.Attach(mark, string.Join("\n", DeckLegality.Problems(file)));
             }
-            var frame = DeckParts.Frame(box, Frame, Flat.Ivory).gameObject;
+            var frame = DeckParts.ChosenOnStone(box).gameObject;
             var tile = new Tile { file = file, box = box, names = new DeckLibrarySearch(deck), frame = frame };
             Light(Ui.Clickable(plate.gameObject, () => Choose(file)));
             plate.gameObject.AddComponent<DoubleClick>().Clicked = () => edit(file);
@@ -191,7 +194,8 @@ namespace MTGFabric.UI
             Flat.At(import, right - 158, 40, 158, 52);
             Flat.At(search, Left + 232, 40, Mathf.Min(700, right - 158 - 24 - Left - 232), 52);
             Flat.At(clear, ((RectTransform)search.transform).anchoredPosition.x + ((RectTransform)search.transform).sizeDelta.x - 96, 44, 92, 44);
-            Flat.At(scroll.viewport, 0, Top - 16, list - 6, h - Top + 16);
+            Flat.At(wall, 0, Head, list, h - Head);
+            Flat.At(scroll.viewport, 0, Head, list - 6, h - Head);
             Flat.At(nothing, Left, h * 0.45f, right - Left, 40);
 
             Flat.At(panel, list, 0, side, h);
@@ -220,13 +224,21 @@ namespace MTGFabric.UI
             float room = laidWidth - (laidWidth > 2000 ? 580 : 420) - Left - 32;
             int columns = Mathf.Max(2, Mathf.RoundToInt((room + Gap) / (290 + Gap)));
             float width = (room - Gap * (columns - 1)) / columns, height = width / 1.37f + Foot;
+            // Whole rows down to the foot of the wall, by making every place a little taller or shorter.
+            float tall = laidHeight - Head - Edge + Gap - DeckParts.PitRim - 12;
+            height = Mathf.Clamp(tall / Mathf.Max(1, Mathf.RoundToInt(tall / (height + Gap))) - Gap, height * .85f, height * 1.15f);
             int place = 0;
+            Ui.Clear(pits);
             void Put(RectTransform box)
             {
-                Flat.At(box, Left, 16, width, height);
-                box.pivot = new Vector2(0.5f, 0.5f); // grows from its middle
-                box.anchoredPosition = new Vector2(Left + place % columns * (width + Gap) + width / 2, -16 - place / columns * (height + Gap) - height / 2);
+                var pit = DeckParts.Pit(pits, "Niche").rectTransform;
+                float x = Left + place % columns * (width + Gap), y = Edge + place / columns * (height + Gap);
+                Flat.At(pit, x - DeckParts.PitRim, y - DeckParts.PitRim, width + 2 * DeckParts.PitRim, height + 2 * DeckParts.PitRim);
                 place++;
+                if (box == null) return;
+                Flat.At(box, Left, Edge, width, height);
+                box.pivot = new Vector2(0.5f, 0.5f); // grows from its middle
+                box.anchoredPosition = new Vector2(x + width / 2, -y - height / 2);
             }
             newDeck.gameObject.SetActive(!searching);
             if (!searching) Put(newDeck);
@@ -239,7 +251,10 @@ namespace MTGFabric.UI
                 found++;
                 Put(t.box);
             }
-            tileRoot.sizeDelta = new Vector2(tileRoot.sizeDelta.x, 16 + (place + columns - 1) / columns * (height + Gap) + 8);
+            tileRoot.sizeDelta = new Vector2(tileRoot.sizeDelta.x, Edge + (place + columns - 1) / columns * (height + Gap));
+            // The wall is carved for more decks than you have.
+            int seen = Mathf.FloorToInt(tall / (height + Gap) + .01f) * columns;
+            while (place < seen && !(searching && found == 0)) Put(null);
             nothing.gameObject.SetActive(searching && found == 0);
             clear.gameObject.SetActive(search.text.Length > 0);
         }

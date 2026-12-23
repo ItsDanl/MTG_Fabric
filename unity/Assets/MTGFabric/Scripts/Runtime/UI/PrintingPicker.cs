@@ -15,7 +15,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class PrintingPicker : MonoBehaviour
     {
-        const float Left = 64, LeftWidth = 820, WallX = 940, Gap = 26, Label = 66, Edge = 44;
+        const float Left = 64, LeftWidth = 820, WallX = 940, Gap = 46, Label = 84, Edge = 44;
         const float ReaderWidth = 400, ReaderY = 112, SmallWidth = 104, SmallStep = 122;
 
         sealed class Tile
@@ -124,6 +124,8 @@ namespace MTGFabric.UI
             Flat.At(use, backX + 130, 988, Left + LeftWidth - backX - 130, 64);
             Flat.SetUsable(use, false);
 
+            var stone = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallX - 40, 0, 0, 0);
+            DeckParts.Shade(stone, false);
             wall = DeckParts.PlainScroll(root, "Pictures", out wallScroll);
             Ui.Stretch(wallScroll.viewport, WallX - 24, 0, 12, 0);
         }
@@ -176,6 +178,7 @@ namespace MTGFabric.UI
         {
             waiting = Ui.Stretch(Ui.Rect(root, "Waiting"), WallX, 0, 0, 0);
             var none = Flat.Title(waiting, "No other art found", 32, TextAlignmentOptions.Center);
+            none.color = DeckParts.Ink;
             Ui.Anchor(none.rectTransform, 0, 0.5f, 1, 0.5f);
             none.rectTransform.sizeDelta = new Vector2(0, 48);
             var again = Flat.Quiet(waiting, "Try again", Load, "Try again");
@@ -230,21 +233,23 @@ namespace MTGFabric.UI
                     // The dark gap under each sheet keeps them apart, whatever the art's colour.
                     Flat.AcrossBottom(Ui.Panel(box, "Gap", Theme.Hex("#0B100E"), false), 0, 2, 8 * k - 8, 8 * k - 8).anchoredPosition += new Vector2(0, artHeight + 7 * k - 7);
                 }
+                var pit = Ui.Stretch(DeckParts.Pit(box, "Niche").rectTransform, -DeckParts.PitRim, -DeckParts.PitRim, -DeckParts.PitRim, -DeckParts.PitRim);
+                pit.SetAsFirstSibling();
                 var face = Ui.Panel(box, "Face", Flat.Field);
                 Ui.Stretch(face.rectTransform);
-                tile.frame = DeckParts.Frame(box, 5, Flat.Ivory);
-                tile.artist = DeckParts.Words(box, picture.Artist ?? "", 21, Flat.Dim, name: "Artist");
-                Flat.At(tile.artist, 0, artHeight + 10, tileWidth - (picture.Printings.Count > 1 ? 138 : 0), 28);
+                tile.frame = DeckParts.ChosenOnStone(box);
+                tile.artist = DeckParts.Words(box, picture.Artist ?? "", 21, DeckParts.Ink, name: "Artist");
+                Flat.At(tile.artist, 0, artHeight + 20, tileWidth - (picture.Printings.Count > 1 ? 138 : 0), 28);
                 if (picture.Printings.Count > 1)
-                    Flat.At(DeckParts.Words(box, picture.Printings.Count + " printings", 21, Flat.Dim, TextAlignmentOptions.TopRight, name: "Printings"),
-                        tileWidth - 130, artHeight + 10, 130, 28);
+                    Flat.At(DeckParts.Words(box, picture.Printings.Count + " printings", 21, DeckParts.Ink, TextAlignmentOptions.TopRight, name: "Printings"),
+                        tileWidth - 130, artHeight + 20, 130, 28);
                 if (picture.Find(inUse) != null)
                 {
                     var mark = Flat.At(Ui.Panel(box, "In use", DeckParts.Well, false), 0, 0, 98, 38);
                     Ui.Stretch(DeckParts.Words(mark, "Current", 22, Flat.Ivory, TextAlignmentOptions.Center, true, "Words").rectTransform);
                 }
                 Ui.Clickable(face.gameObject, () => Choose(picture, picture.Find(inUse) ?? picture.Best));
-                Hover.Attach(face.gameObject, () => tile.artist.color = Flat.Ivory, () => PaintTile(tile));
+                Hover.Attach(face.gameObject, () => tile.artist.fontStyle = FontStyles.Bold, () => PaintTile(tile));
                 PaintTile(tile);
                 tiles.Add(tile);
             }
@@ -256,7 +261,7 @@ namespace MTGFabric.UI
         {
             bool on = chosen != null && tile.picture.Printings.Contains(chosen);
             tile.frame.gameObject.SetActive(on && !CardPictures.Same(chosen, inUse)); // the frame is for a new choice
-            tile.artist.color = on || tile.picture.Find(inUse) != null ? Flat.Ivory : Flat.Dim;
+            tile.artist.fontStyle = on || tile.picture.Find(inUse) != null ? FontStyles.Bold : FontStyles.Normal;
         }
 
         /// <summary>Only the pictures on (or next to) the screen are loaded and kept: a basic land has hundreds.</summary>
@@ -347,8 +352,7 @@ namespace MTGFabric.UI
                 Show(p, face, Standin.Kind.Card, PrintingThumbnail.Size.Small);
                 if (p == chosen)
                 {
-                    var on = Flat.At(Ui.Panel(row, "On", Flat.Ivory, false), 6 + i * SmallStep, 157, SmallWidth, 4);
-                    on.SetAsLastSibling();
+                    DeckParts.Frame(box, 4, Flat.Ivory);
                 }
                 Ui.Clickable(box.gameObject, () => Choose(picture, p));
             }

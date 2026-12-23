@@ -103,7 +103,7 @@ namespace MTGFabric.UI
 
             var side = Flat.Textured(Ui.Panel(personalPage, "Looks column", Flat.PanelColor), Flat.PanelColor).rectTransform;
             Flat.At(side, 0, 0, w, h);
-            Flat.At(Flat.Title(side, "Sleeve", 40), m, 28, inner, 56);
+            Flat.At(Flat.Title(side, "Deck look", 40), m, 28, inner, 56);
             float y = 112;
             void Row(string words, string kind, float tileHeight, params (string id, string name, Texture art)[] options)
             {
@@ -142,13 +142,22 @@ namespace MTGFabric.UI
                             pin.rectTransform.sizeDelta = new Vector2(size - 16, size - 16);
                         }
                     }
+                    else if (id == CommanderBackdropChoice.Astral && art != null)
+                    {
+                        // Whole, its moons would be specks: the sample shows the piece with them.
+                        var sky = Ui.Stretch(Ui.Rect(box, "Art")).gameObject.AddComponent<RawImage>();
+                        sky.texture = art;
+                        sky.raycastTarget = false;
+                        float tall = .42f, across = tall * width / size * art.height / art.width;
+                        sky.uvRect = new Rect(.5f - across / 2, 1 - tall, across, tall);
+                    }
                     else
                     {
                         var view = CoverArt.Create(box, "Art", 0.5f);
                         view.texture = art;
                         view.enabled = art != null;
                     }
-                    var frame = DeckParts.Frame(box, 4, Flat.Ivory).gameObject;
+                    var frame = DeckParts.ChosenOnStone(box).gameObject;
                     var label = DeckParts.Words(tile.transform, name, 20, Flat.Dim, TextAlignmentOptions.Center, name: "Label");
                     Flat.AcrossBottom(label, 0, 30, -8, -8);
                     lookTiles.Add((kind, id, frame));
@@ -161,7 +170,7 @@ namespace MTGFabric.UI
             }
             var sleeves = Sleeves.Select(id => (id, CommanderSleeveChoice.Label(id), (Texture)CommanderSleeveArt.For(id)?.texture)).ToArray();
             Row("Sleeve", "Sleeve", 0, sleeves);
-            Row("Mat", "Playmat", 120, (CommanderBackdropChoice.Stone, "Stone", CommanderTableSurface.Stone?.texture),
+            Row("Mat", "Mat", 120, (CommanderBackdropChoice.Stone, "Stone", CommanderTableSurface.Stone?.texture),
                 (CommanderBackdropChoice.Astral, "Astral", CommanderTableSurface.Astral?.texture));
             Row("Badge on your seat", "Badge", 84, (CommanderHeroIconChoice.Plain, "None", null), (CommanderHeroIconChoice.Owl, "Owl", null));
 

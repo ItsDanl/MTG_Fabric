@@ -400,6 +400,7 @@ namespace MTGFabric.App
         {
             var lines = (waitingText ?? "Connecting").Split(new[] { '\n' }, 2);
             status.Wait(lines[0].TrimEnd('.', ' '), lines.Length > 1 ? lines[1].Trim() : "");
+            status.Action("Leave", ShowMenu, false);
             if (inviteCode == null) return;
             if (firewallBlocked && settings != null) status.Action("Allow through firewall", AllowThroughFirewall, false, 280);
             Button copy = null;
@@ -443,7 +444,7 @@ namespace MTGFabric.App
                 {
                     case ServerStatus.FailedToStart:
                         if (statusScreen.gameObject.activeSelf && !status.IsProblem)
-                            ShowError("The rules engine couldn't start", "Try once more. If it keeps happening, send the logs to whoever helps you.", server.FailureReason + "\n\n" + server.Tail);
+                            ShowError("The game couldn't start", "Try again. If it keeps happening, install the game again.", server.FailureReason + "\n\n" + server.Tail);
                         return;
                     case ServerStatus.Starting:
                         if (launchSleeve != null && Time.realtimeSinceStartup >= launchSleeveUntil)
@@ -455,7 +456,7 @@ namespace MTGFabric.App
                         break;
                     // A started session drains its paced queue (including gameOver) before handling EOF.
                     case ServerStatus.Exited when session == null:
-                        ShowError("The rules engine stopped", "Try once more. If it keeps happening, send the logs to whoever helps you.", "Exit code " + server.ExitCode + "\n\n" + server.Tail);
+                        ShowError("The game stopped", "Try again. If it keeps happening, install the game again.", "Exit code " + server.ExitCode + "\n\n" + server.Tail);
                         server = null;
                         return;
                 }
@@ -796,7 +797,7 @@ namespace MTGFabric.App
             Debug.LogError("[MTG Fabric] " + title + ": " + about + "\n" + log);
             status.Problem(title, about, log);
             if (server?.LogFilePath != null || Directory.Exists(logDirectory))
-                status.Action("Open logs", () => Application.OpenURL("file:///" + logDirectory.Replace('\\', '/')), false);
+                status.InDetails("Open logs", () => Application.OpenURL("file:///" + logDirectory.Replace('\\', '/')));
             status.Action("Menu", ShowMenu, false);
             if (rejoin && RejoinTicket.Load(RejoinPath) != null) status.Action("Rejoin", RejoinSavedGame, true);
             else status.Action("Try again", () => StartGame(lastSetup), true);

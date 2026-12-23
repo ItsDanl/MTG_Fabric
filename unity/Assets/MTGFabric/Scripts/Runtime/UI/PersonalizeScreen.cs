@@ -18,7 +18,7 @@ namespace MTGFabric.UI
     public sealed class PersonalizeScreen
     {
         enum Part { Picture, Border, Banner, Title }
-        const float Margin = 64, Top = 176, Foot = 48;
+        const float Margin = 64, Top = 176, Foot = 48, Head = 132, WallLeft = 330;
         const int MaxFound = 40;
 
         // Shown before you search: commanders people know, and places that look good wide.
@@ -60,14 +60,16 @@ namespace MTGFabric.UI
             // Start from the commander your banner already shows.
             if (draft.picture == null && !string.IsNullOrEmpty(commander)) draft.picture = new PlayerProfile.CardArt { card = commander };
 
-            root = Ui.Stretch(Flat.Textured(Ui.Panel(parent, "Personalize", Flat.Side), Flat.Side).rectTransform);
+            root = Ui.Stretch(Flat.Textured(Ui.Panel(parent, "Personalize", Flat.PanelColor), Flat.PanelColor).rectTransform);
+            const float side = 440;
+            var wall = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallLeft, 0, side + 2 * Margin, Head);
+            DeckParts.Shade(wall, true);
             Flat.Across(Flat.Title(root, "Profile", 56), 34, 80, Margin, 400);
             typed = root.gameObject.AddComponent<Typed>();
             nav = Ui.Rect(root, "Parts");
             Flat.At(nav, Margin, Top, 230, 400);
 
-            const float side = 440;
-            middle = Ui.Stretch(Ui.Rect(root, "Choices"), Margin + 290, Foot, side + Margin + 56, Top);
+            middle = Ui.Stretch(Ui.Rect(root, "Choices"), WallLeft + 24, 0, side + 2 * Margin, Head);
 
             // The preview keeps its size on every screen, so the choices get the extra width.
             var right = Ui.Rect(root, "Preview column");
@@ -150,18 +152,24 @@ namespace MTGFabric.UI
             if (cards)
             {
                 var field = Flat.Input(middle, part == Part.Picture ? "Search a card, like Krenko" : "Search a card, like Command Tower", 60);
-                Flat.Across(field, 0, 60);
+                Flat.Across(field, 38 - Head, 56, -24, 0); // up beside the title
                 field.onValueChanged.AddListener(t => { search = t.Trim(); typed.StopAllCoroutines(); typed.StartCoroutine(SearchSoon()); });
             }
             results = Ui.ScrollList(middle, "Results", out var scroll);
-            Ui.Stretch((RectTransform)scroll.transform, -8, 0, 0, cards ? 80 : 0);
+            Ui.Stretch((RectTransform)scroll.transform, -8, 0, 0, 0);
             Craft.FadeEnd(scroll, 60);
             UnityEngine.Object.DestroyImmediate(results.GetComponent<VerticalLayoutGroup>());
             var grid = results.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = part == Part.Picture ? new Vector2(190, 218) : part == Part.Border ? new Vector2(236, 290)
                 : part == Part.Banner ? new Vector2(318, 240) : new Vector2(484, 76);
             grid.spacing = part == Part.Title ? new Vector2(16, 12) : new Vector2(part == Part.Picture ? 8 : 16, 16);
-            grid.padding = new RectOffset(8, 8, 8, 16);
+            // As many columns as come closest to that width; together they fill the wall.
+            float room = middle.rect.width - 8 - 24, step = grid.cellSize.x + grid.spacing.x;
+            int columns = Mathf.Max(1, Mathf.RoundToInt((room + grid.spacing.x) / step));
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = columns;
+            grid.cellSize = new Vector2(Mathf.Floor((room + grid.spacing.x) / columns - grid.spacing.x), grid.cellSize.y);
+            grid.padding = new RectOffset(8, 8, 32, 64);
             Results();
         }
 
@@ -270,13 +278,13 @@ namespace MTGFabric.UI
 
         void Label(RectTransform tile, string text, bool current)
         {
-            var label = Flat.Line(tile, CommanderLobbyStyle.DisplayLabel(text), 20, current ? Flat.Ivory : Flat.Dim, TextAlignmentOptions.Center, "Name");
+            var label = Flat.Line(tile, CommanderLobbyStyle.DisplayLabel(text), 20, DeckParts.Ink, TextAlignmentOptions.Center, "Name");
             Flat.AcrossBottom(label, 4, 34, 4, 4);
             if (!current) return;
             label.fontStyle = FontStyles.Bold;
             if (part == Part.Banner) return; // its picture has the frame
             float wide = Mathf.Min(label.GetPreferredValues(label.text).x, ((GridLayoutGroup)results.GetComponent<LayoutGroup>()).cellSize.x - 8);
-            var mark = Ui.Panel(tile, "Chosen", Flat.Ivory, false).rectTransform;
+            var mark = Ui.Panel(tile, "Chosen", DeckParts.Ink, false).rectTransform;
             mark.anchorMin = mark.anchorMax = new Vector2(.5f, 0);
             mark.sizeDelta = new Vector2(wide, 3);
             mark.anchoredPosition = new Vector2(0, 3);

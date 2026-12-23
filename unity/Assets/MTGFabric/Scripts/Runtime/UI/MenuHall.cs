@@ -64,7 +64,7 @@ namespace MTGFabric.UI
 
         const float LitMargin = .06f; // how much wall the picture of an open door shows on both sides (temple.py)
         const float Shape = 3440f / 1440;
-        const float WalkTime = .85f, BackTime = .5f, StepTime = .55f, SwingTime = .38f, DipTime = .14f;
+        const float WalkTime = .5f, BackTime = .5f, StepTime = .55f, SwingTime = .38f, DipTime = .14f;
         const float Ajar = 58;             // how far a door stands open in its picture, in degrees
         const float Away = 15, Wide = 17.44f; // where temple.py put the camera, and how much wall it sees from there
 
@@ -298,6 +298,14 @@ namespace MTGFabric.UI
         /// <summary>Reads the big close-ups while nothing moves, so that stepping up to a door doesn't have to wait for them.</summary>
         IEnumerator ReadAhead()
         {
+            // A font draws each one the first time it is asked for, and a new page asks for many at once.
+            foreach (var font in new[] { Theme.Display, Theme.Body, Theme.Body == null ? null : Theme.Body.fontWeightTable[7].regularTypeface })
+                for (int c = 32; font != null && c < 127; c += 12)
+                {
+                    do yield return null;
+                    while (Moving);
+                    font.TryAddCharacters(string.Concat(Enumerable.Range(c, 12).Where(i => i < 127).Select(i => (char)i)));
+                }
             foreach (string where in new[] { "empty", "commander", "overlord", "campaign" })
                 for (int half = 0; half < 2; half++)
                 {
@@ -317,6 +325,7 @@ namespace MTGFabric.UI
             nearPicture.texture = null;
             nearPicture.enabled = false;
             pointed = standing = null;
+            Settle();
             step = dip = 0;
             StopAllCoroutines();
         }
@@ -371,6 +380,12 @@ namespace MTGFabric.UI
             {
                 if (nearGlow.Picture == null) nearGlow.Picture = closeLit.TryGetValue(standing, out var read) ? read : CloseLit(standing);
                 else nearLight = Mathf.MoveTowards(nearLight, 1, dt * 4);
+            }
+            if (leaving != null)
+            {
+                leavingFor += dt / .18f;
+                leaving.GetComponent<CanvasGroup>().alpha = 1 - Smooth(Mathf.Clamp01(leavingFor));
+                if (leavingFor >= 1) Settle();
             }
             Walk(Smooth(walk));
             StepCloser(Smooth(step));
@@ -465,14 +480,15 @@ namespace MTGFabric.UI
             nearEdge.softness = new Vector2Int(Mathf.RoundToInt(Mathf.Max(leaving ? 120 : 0, 420 * Mathf.Min(1, 3 - 3 * t))), 0); // on the way its left edge is in sight
             foreach (var slab in slabs) // it comes to rest beside the door as you do
             {
-                if (slab.rect == null) continue;
+                if (slab.rect == null || slab.rect == leaving) continue;
                 float there = standing == null ? 1 : Smooth(Mathf.Clamp01(t * 2 - 1));
                 Ui.GetOrAdd<CanvasGroup>(slab.rect.gameObject).alpha = there;
                 slab.rect.anchoredPosition = new Vector2(slab.x + beside + (Anim.Reduced ? 0 : 60 * (1 - there)), slab.rect.anchoredPosition.y);
             }
             if (t <= 0) { nearShown = 0; return; }
             // Coming, the close-up takes over on the way. Going back it is the first thing to leave.
-            float show = standing != null ? Mathf.Clamp01(t * 1.6f - .3f) : Mathf.Clamp01(1 - (1 - step) * 4);
+            float show = standing != null ? Mathf.Clamp01((t - .4f) * 5) : // quickly: two pictures of one door are not seen through each other
+                 Mathf.Clamp01(1 - (1 - step) * 4);
             nearShown = Anim.Reduced ? show : Mathf.MoveTowards(nearShown, show, Anim.Dt * 9);
             nearPicture.color = nearAir.color = new Color(1, 1, 1, nearShown);
             nearGlow.color = new Color(1, 1, 1, nearShown * nearLight);
@@ -502,6 +518,34 @@ namespace MTGFabric.UI
         }
         string stood;
         Vector2 nearSize, nearHome;
+
+        RectTransform leaving, leavingFrom;
+        float leavingFor;
+        /// <summary>A slab whose page is closed goes out softly: it stands over the hall, untouchable, until it is gone.</summary>
+        public void LetGo(RectTransform slab)
+        {
+            // Only what you really stood in front of: while the menu is being built, every page is on for a moment.
+            if (Anim.Reduced || standing == null || slab == null || !slab.gameObject.activeInHierarchy) return;
+            Settle();
+            leaving = slab;
+            leavingFrom = (RectTransform)slab.parent;
+            leavingFor = 0;
+            slab.SetParent(transform.parent, false);
+            var group = Ui.GetOrAdd<CanvasGroup>(slab.gameObject);
+            group.blocksRaycasts = group.interactable = false;
+        }
+
+        /// <summary>Puts the slab back on its page, ready for the next time.</summary>
+        public void Settle()
+        {
+            if (leaving == null) return;
+            var group = leaving.GetComponent<CanvasGroup>();
+            group.blocksRaycasts = group.interactable = true;
+            group.alpha = 1;
+            leaving.SetParent(leavingFrom, false);
+            leaving.SetAsFirstSibling();
+            leaving = null;
+        }
 
         CanvasGroup arrival;
         /// <summary>Appears when you have walked in.</summary>

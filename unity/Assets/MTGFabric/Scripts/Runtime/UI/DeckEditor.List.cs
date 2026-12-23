@@ -15,7 +15,7 @@ namespace MTGFabric.UI
         float rowPitch = FullPitch; // a little tighter when that shows the whole deck at once
         float RowHeight => rowPitch - 2;
 
-        RectTransform deckSheet, banner, bannerArt, curve, rowRoot;
+        RectTransform finderWall, deckSheet, banner, bannerArt, curve, rowRoot;
         ScrollRect rowScroll;
         string bannerShows;
         readonly Dictionary<DeckModel.Entry, RowView> rows = new Dictionary<DeckModel.Entry, RowView>();
@@ -65,6 +65,7 @@ namespace MTGFabric.UI
             Flat.At(readerRule, readerX, 200 + card, readerWidth, 28);
             for (int i = 0; i < Roles.Length; i++)
                 Flat.At(roleButtons[Roles[i].role].button, readerX, 252 + card + i * 42, readerWidth, 36);
+            Flat.At(finderWall, 0, 172, readerX - (Wide ? 24 : 18), h - 172);
             ArrangeFinderAsGrid(left, readerX - (Wide ? 32 : 24) - left);
             toastAt = new Vector2(left + (readerX - left) / 2, h - 24);
         }

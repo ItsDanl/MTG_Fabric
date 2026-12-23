@@ -212,8 +212,7 @@ namespace MTGFabric.UI
             box = Flat.Textured(Ui.Panel(overlay, "Box", Flat.PanelColor), Flat.PanelColor).rectTransform;
             DeckPopupFrame.Fit(box, new Vector2(width, height));
             Ui.VCol(box, 16, 32);
-            var rim = DeckParts.Frame(box, 2, Theme.Hex("#59635E"), "Rim");
-            rim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            MenuScreen.Marble(box);
             var t = Flat.Title(box, title, 40, TextAlignmentOptions.Left);
             t.overflowMode = TextOverflowModes.Overflow;
             Ui.Size(t, -1, 52, -1, 0);

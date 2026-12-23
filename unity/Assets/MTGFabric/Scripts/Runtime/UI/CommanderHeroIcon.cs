@@ -90,6 +90,8 @@ namespace MTGFabric.UI
         {
             if (owlAttempted) return owl;
             owlAttempted = true;
+            owl = Craft.Picture("Profile/owl"); // the carved badge; drawn from code if its picture is missing
+            if (owl != null) return owl;
             Texture2D texture = null;
             try
             {

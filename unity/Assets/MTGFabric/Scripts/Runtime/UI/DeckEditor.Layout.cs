@@ -45,6 +45,8 @@ namespace MTGFabric.UI
             BuildTable();
             BuildList();
             side = Flat.Textured(Ui.Panel(root, "Deck column", Flat.PanelColor), Flat.PanelColor).rectTransform;
+            finderWall = DeckParts.Wall(root, "Finder wall"); // over the dark column, under the cards
+            DeckParts.Shade(finderWall, true);
             BuildFinder();
 
             nameInput = Flat.Input(root, "Deck name", 60);
@@ -99,7 +101,7 @@ namespace MTGFabric.UI
 
             importButton = Small(Flat.Quiet(root, "Import", () => { if (!EditorModalOpen) OpenImport(); }, "Import into deck"));
             exportButton = Small(Flat.Quiet(root, "Export", () => { if (!EditorModalOpen) OpenExport(); }, "Export deck"));
-            personalEntry = Small(Flat.Quiet(root, "Sleeve", TogglePersonalPage, "Personalize deck"));
+            personalEntry = Small(Flat.Quiet(root, "Look", TogglePersonalPage, "Personalize deck"));
             editorBack = Small(Flat.Quiet(root, "Back", () => { if (!EditorModalOpen) TryClose(); }, "Button Back"));
             saveButton = Flat.Main(root, "Save", () => { if (!EditorModalOpen) SaveAndCheck(); }, "Button Save");
 
@@ -165,8 +167,10 @@ namespace MTGFabric.UI
             if (laidWidth <= 0) return;
             table.gameObject.SetActive(!listView);
             deckSheet.gameObject.SetActive(listView);
+            finderWall.gameObject.SetActive(listView);
             commanderText.gameObject.SetActive(listView);
             readerArt.gameObject.SetActive(listView && readerEntry != null);
+            nothingText.color = listView ? DeckParts.Ink : Flat.Ivory;
             CloseFilters();
             Ui.SetLabel(viewButton, listView ? "Table" : "List");
             if (listView) ArrangeList(); else ArrangeTable();

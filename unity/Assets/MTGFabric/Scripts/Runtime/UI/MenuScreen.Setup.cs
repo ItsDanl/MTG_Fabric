@@ -74,41 +74,88 @@ namespace MTGFabric.UI
             Say(setupBody, "The boss starts with", 24, Flat.Dim, RightColumn, 152, Half, 44);
             var levels = Ui.Rect(setupBody, "Overlord difficulty");
             Put(levels, RightColumn, BodyTop, Half, BodyHeight);
-            var all = GameSetup.OverlordDifficulties.ToList();
-            float height = (BodyHeight - 16 * (all.Count - 1)) / all.Count;
-            for (int i = 0; i < all.Count; i++)
-            {
-                string level = all[i].Key;
-                var emblems = all[i].Value.Select(e => e.Replace("Boss Emblem - ", "")).ToList();
-                BigChoice(levels, level, emblems.Count == 0 ? "No emblems" : string.Join("\n", Pairs(emblems)), difficulty == level,
-                    0, i * (height + 16), Half, height, () => { difficulty = level; Redraw(); }, framed: true);
-            }
+            float height = (BodyHeight - 2 * 16) / 3;
+            DrawBossLevels(levels, Half, height, new Vector2(0, height + 16));
             SlabMain(setupBody, "Start match", Start, "Start Overlord");
+        }
+
+        void DrawBossLevels(RectTransform parent, float w, float h, Vector2 step)
+        {
+            int i = 0;
+            foreach (var (level, cards) in GameSetup.OverlordDifficulties)
+            {
+                var emblems = cards.Select(e => e.Replace("Boss Emblem - ", "")).ToList();
+                BigChoice(parent, level, emblems.Count == 0 ? "No emblems" : string.Join("\n", Pairs(emblems)), difficulty == level,
+                    i * step.x, i * step.y, w, h, () => { difficulty = level; Redraw(); }, "overlord", i + 1);
+                i++;
+            }
         }
 
         static IEnumerable<string> Pairs(List<string> words)
         {
-            for (int i = 0; i < words.Count; i += 2) yield return string.Join("  ·  ", words.Skip(i).Take(2));
+            for (int i = 0; i < words.Count; i += 2) yield return string.Join(", ", words.Skip(i).Take(2));
         }
 
-        /// <summary>A large choice: its name, and what it means under it.</summary>
-        static Button BigChoice(RectTransform parent, string title, string detail, bool chosen, float x, float y, float w, float h, Action pick, bool framed = false)
+        /// <summary>A level of difficulty: its name, what it means, and one, two or three of the door's signs on the hall's green marble.</summary>
+        static Button BigChoice(RectTransform parent, string title, string detail, bool chosen, float x, float y, float w, float h, Action pick, string sign, int signs)
         {
             var b = Ui.Button(parent, title, () => pick(), 32, "Button " + title);
             Put(b, x, y, w, h);
-            // A big one is framed in ivory like a chosen deck: filled, it would outshine the main button.
-            Craft.Chosen(b, chosen && !framed);
-            if (chosen && framed) Craft.Frame(b.transform, 4);
+            Craft.Paint(b, Craft.Kind.Quiet);
+            if (b.TryGetComponent<ButtonJuice>(out var juice)) juice.Grow = 1; // it stands in the wall: the light answers the pointer
+            bool above = h > 220, beside = !above && h > 120; // where the signs are; a low choice has only its words
+            const float words = 116, side = 168;
+            float left = beside ? side + 22 : 28;
+            if (above || beside)
+            {
+                var wall = Ui.Rect(b.transform, "Marble").gameObject.AddComponent<RawImage>();
+                wall.raycastTarget = false;
+                if (greenMarble == null) greenMarble = Flat.RawTexture("Menu/green-marble", TextureWrapMode.Repeat);
+                wall.texture = greenMarble;
+                wall.color = wall.texture == null ? Flat.Field : chosen ? Color.white : new Color(.62f, .62f, .62f);
+                var area = new Vector2(above ? w - 4 : side, above ? h - words - 2 : h - 4);
+                Put(wall, 2, 2, area.x, area.y);
+                wall.uvRect = new Rect(signs * .31f, signs * .17f, area.x / 640, area.y / 640); // each a different piece of the wall
+                Signs(wall.rectTransform, area, sign, signs, chosen);
+            }
+            // Framed in ivory like a chosen deck: filled, it would outshine the main button.
+            if (chosen) Craft.Frame(b.transform, 4);
             Ui.GetOrAdd<ChosenMark>(b.gameObject).On = chosen;
             var name = b.GetComponentInChildren<TextMeshProUGUI>();
             name.alignment = TextAlignmentOptions.BottomLeft;
             int lines = detail.Split('\n').Length;
-            float block = 40 + 6 + lines * 28, top = (h - block) / 2;
-            Ui.Stretch(name.rectTransform, 28, h - top - 42, 16, top - 2);
-            var t = Ui.Text(b.transform, detail, 21, chosen && !framed ? Theme.Hex("#201C15") : Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
+            float block = 40 + 6 + lines * 28, top = above ? h - words + (words - block) / 2 : (h - block) / 2;
+            Ui.Stretch(name.rectTransform, left, h - top - 42, 16, top - 2);
+            var t = Ui.Text(b.transform, detail, 21, Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
             t.raycastTarget = false;
-            Ui.Stretch(t.rectTransform, 28, 0, 16, top + 46);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.enableAutoSizing = true; // two emblems stay on one line
+            t.fontSizeMin = 17;
+            t.fontSizeMax = 21;
+            Ui.Stretch(t.rectTransform, left, 0, 12, top + 46);
             return b;
+        }
+
+        static Texture2D greenMarble;
+        /// <summary>One in the middle, two side by side, three with one on top where there is room: how many says how hard.</summary>
+        static void Signs(RectTransform wall, Vector2 area, string sign, int count, bool lit)
+        {
+            var face = Craft.Picture("Menu/sign-" + sign);
+            if (face == null) return;
+            float aspect = face.rect.width / face.rect.height, step = count == 1 ? 0 : count == 3 && area.y < area.x * .7f ? area.x * .3f : area.x * .235f;
+            bool rows = count == 3 && area.y >= area.x * .7f;
+            float tall = Mathf.Min(count == 1 ? area.y * .8f : rows ? area.y * .52f : area.y * .7f, area.x * (count == 1 ? .8f : rows || count == 2 ? .5f : .33f) / aspect);
+            for (int i = 0; i < count; i++)
+            {
+                var one = Ui.Panel(wall, "Sign", lit ? Color.white : new Color(.72f, .72f, .72f), false);
+                one.sprite = face;
+                var rt = one.rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(.5f, .5f);
+                rt.sizeDelta = new Vector2(tall * aspect, tall);
+                rt.anchoredPosition = count == 1 ? Vector2.zero
+                    : count == 2 ? new Vector2(i == 0 ? -step : step, 0)
+                    : new Vector2(i == 0 ? 0 : i == 1 ? -step : step, rows ? (i == 0 ? 1 : -1) * tall * .42f : 0);
+            }
         }
 
         /// <summary>Splits a column evenly between a few things.</summary>
@@ -230,13 +277,12 @@ namespace MTGFabric.UI
             float top = row + 48;
             if (overlord)
             {
-                Say(setupBody, "Boss", 24, Flat.Dim, Pad, row + 60, 110, 48);
-                var levels = GameSetup.OverlordDifficulties.Keys.ToList();
-                Tray(setupBody, "Overlord difficulty", Pad + 114, row + 60, 480, 48, levels, levels.IndexOf(difficulty),
-                    i => { difficulty = levels[i]; Redraw(); }, tips: levels.Select(TipDifficulty).ToList());
-                var emblems = GameSetup.OverlordDifficulties[difficulty].Select(e => e.Replace("Boss Emblem - ", "")).ToList();
-                Say(setupBody, emblems.Count == 0 ? "The boss starts with no emblems" : "The boss starts with " + string.Join(", ", emblems), 20, Flat.Dim, Pad + 114, row + 112, SlabWidth - 2 * Pad - 114, 30, name: "Boss start");
-                top = row + 142;
+                Say(setupBody, "The boss starts with", 24, Flat.Dim, Pad, row + 58, 400, 48);
+                const float gap = 14, high = 250;
+                var levels = Ui.Rect(setupBody, "Overlord difficulty");
+                Put(levels, Pad, row + 108, SlabWidth - 2 * Pad, high);
+                DrawBossLevels(levels, (SlabWidth - 2 * Pad - 2 * gap) / 3, high, new Vector2((SlabWidth - 2 * Pad + gap) / 3, 0));
+                top = row + 108 + high;
             }
 
             // The table as it will be: you, an empty ring for each friend, the computers. In the middle of what is left.

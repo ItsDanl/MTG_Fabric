@@ -100,7 +100,7 @@ namespace MTGFabric.UI
             Head(campaignBody, "New campaign", 32, Pad, top, 460, 56);
             newRun = Flat.Quiet(campaignBody, "Start", () => { if (newRun.interactable) CampaignHost?.Invoke(null); }, "New run");
             newRun.interactable = usable;
-            DrawDifficulties(top + 64, any ? 92 : mode.WithFriends ? 240 : 330);
+            DrawDifficulties(top + 64, any ? 92 : Mathf.Min(470, bottom - top - 64));
             PaintCampaignMain();
         }
 
@@ -131,7 +131,7 @@ namespace MTGFabric.UI
             {
                 string level = levels[i];
                 int lives = Campaign.CampaignRules.Lives(level);
-                var b = BigChoice(row, level, Icons.Game(Icons.Heart) + " " + Campaign.CampaignRules.StartingHp(level) + " health   " + Icons.Game(Icons.Shield) + " " + lives + (lives == 1 ? " life" : " lives"),
+                BigChoice(row, level, Icons.Game(Icons.Heart) + " " + Campaign.CampaignRules.StartingHp(level) + " health   " + Icons.Game(Icons.Shield) + " " + lives + (lives == 1 ? " life" : " lives"),
                     current == level, i * (width + 14), 0, width, height, () =>
                     {
                         PlayerPrefs.SetString("CampaignDifficulty", level);
@@ -140,8 +140,7 @@ namespace MTGFabric.UI
                         DrawDifficulties(y, height);
                         foreach (var again in campaignBody.Find("Campaign difficulty") == null ? new Button[0] : campaignBody.GetComponentsInChildren<Button>())
                             if (again.name == "Button " + level) FocusModeControl(again);
-                    }, framed: true);
-                Tooltip.Attach(b.GetComponent<Image>(), Tip(level, $"Heroes start with {Campaign.CampaignRules.StartingHp(level)} health. The team can lose {lives} {(lives == 1 ? "fight" : "fights")}."));
+                    }, "campaign", i + 1);
             }
         }
 

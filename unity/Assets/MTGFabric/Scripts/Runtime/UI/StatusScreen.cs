@@ -17,7 +17,7 @@ namespace MTGFabric.UI
         readonly TextMeshProUGUI title, message, details;
         readonly GameObject busy, tips;
         readonly ScrollRect detailScroll;
-        Button more;
+        Button more, inDetails;
 
         public RectTransform Root { get; }
         public bool Visible => Root.gameObject.activeSelf;
@@ -26,7 +26,7 @@ namespace MTGFabric.UI
 
         public StatusScreen(Transform canvas)
         {
-            Root = Ui.Stretch(Ui.Panel(canvas, "Status", Theme.Hex("#0B0C0B")).rectTransform);
+            Root = Stage.Layer(Ui.Stretch(Ui.Panel(canvas, "Status", Theme.Hex("#0B0C0B")).rectTransform), 84); // nothing of the table shows over it
             Root.gameObject.AddComponent<HallBehind>().Add(Root);
 
             slab = MenuScreen.Slab(Root, "Message");
@@ -96,16 +96,30 @@ namespace MTGFabric.UI
             detailBox.gameObject.SetActive(false);
             Ui.Clear(buttons);
             if (more != null) UnityEngine.Object.Destroy(more.gameObject);
-            more = null;
+            if (inDetails != null) UnityEngine.Object.Destroy(inDetails.gameObject);
+            more = inDetails = null;
             Arrange();
             if (details.text.Length > 0) more = Action("Details", ToggleDetails, false, 160);
             if (more == null) return;
-            // Looking into it is at the left, the ways on at the right.
-            more.transform.SetParent(slab, false);
-            var rt = (RectTransform)more.transform;
+            AtLeft(more, 0, 160);
+        }
+
+        /// <summary>Looking into it is at the left, the ways on at the right.</summary>
+        void AtLeft(Button b, float x, float width)
+        {
+            b.transform.SetParent(slab, false);
+            var rt = (RectTransform)b.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = Vector2.zero;
-            rt.anchoredPosition = new Vector2(Pad, 42);
-            rt.sizeDelta = new Vector2(160, 60);
+            rt.anchoredPosition = new Vector2(Pad + x, 42);
+            rt.sizeDelta = new Vector2(width, 60);
+        }
+
+        /// <summary>One more thing for whoever opens the details; without details it stands there at once.</summary>
+        public void InDetails(string label, Action click)
+        {
+            inDetails = Action(label, click, false, 160);
+            AtLeft(inDetails, more != null ? 176 : 0, 150);
+            inDetails.gameObject.SetActive(more == null);
         }
 
         /// <summary>The end of a log says what happened; "Open logs" has all of it.</summary>
@@ -119,6 +133,7 @@ namespace MTGFabric.UI
         {
             detailBox.gameObject.SetActive(!detailBox.gameObject.activeSelf);
             Ui.SetLabel(more, detailBox.gameObject.activeSelf ? "Hide details" : "Details");
+            if (inDetails != null) inDetails.gameObject.SetActive(detailBox.gameObject.activeSelf);
             Arrange();
             if (!detailBox.gameObject.activeSelf) return;
             LayoutRebuilder.ForceRebuildLayoutImmediate(detailScroll.content); // it has no height before its first layout

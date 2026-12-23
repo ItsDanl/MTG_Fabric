@@ -41,10 +41,11 @@ namespace MTGFabric.UI
             this.busy = busy;
             this.help = help;
             root = Stage.Layer(Ui.Stretch(Ui.Panel(canvas, "Invitation", new Color(0.02f, 0.025f, 0.022f, 0.86f)).rectTransform), 93);
-            var frame = Flat.Panel(root, "Frame", Flat.Ivory, raycast: true); // it waits for your answer
+            var frame = Flat.Panel(root, "Frame", Flat.Raised, raycast: true);
             frame.anchorMin = frame.anchorMax = frame.pivot = new Vector2(0.5f, 0.5f);
             frame.sizeDelta = new Vector2(Width, Height);
             card = Ui.Stretch(Flat.Panel(frame, "Card", Flat.PanelColor), 3, 3, 3, 3);
+            MenuScreen.Marble(frame);
             Juice.Appear(frame.gameObject);
             root.gameObject.SetActive(false);
         }
@@ -130,7 +131,7 @@ namespace MTGFabric.UI
                 Sfx.Play("confirm");
                 join(to, invite.Port, invite.JoinCode, MyProfile.Name.Length > 0 ? MyProfile.Name : "Friend");
             }, "Accept invite");
-            Flat.AcrossBottom(go, 72, 92, 40, 40);
+            Flat.AcrossBottom(go, 72, 80, 40, 40);
             Flat.SetUsable(go, !full);
             Foot(full ? "Close" : "Not now");
         }
