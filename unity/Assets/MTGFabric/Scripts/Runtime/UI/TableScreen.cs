@@ -1468,7 +1468,7 @@ namespace MTGFabric.UI
                 var rt = cornerButtons[i];
                 rt.anchorMin = rt.anchorMax = rt.pivot = focus ? new Vector2(0, SeamY) : i == 0 ? Vector2.up : Vector2.one;
                 if (focus) rt.pivot = new Vector2(0, 0.5f);
-                rt.anchoredPosition = focus ? new Vector2(side + i * 50, QuestionOpen ? 24 : 0) : new Vector2(i == 0 ? 12 : i == 1 ? -12 : -64, -10);
+                rt.anchoredPosition = focus ? new Vector2(side + i * 50, NoteShown ? 24 : 0) : new Vector2(i == 0 ? 12 : i == 1 ? -12 : -64, -10);
             }
             turnNote.anchorMin = turnNote.anchorMax = new Vector2(0, SeamY);
             turnNote.pivot = new Vector2(0, 0.5f);
@@ -1478,7 +1478,7 @@ namespace MTGFabric.UI
             gearMenu.anchoredPosition = focus ? new Vector2(side, -34) : new Vector2(-20, -72);
             Ui.Anchor(historyPanel, 0, focus ? SeamY + SeamHalf : 0.3f, 0, 1);
             historyPanel.offsetMin = new Vector2(focus ? side : 12, focus ? 4 : 0);
-            historyPanel.offsetMax = new Vector2(focus ? side + 420 : 332, focus ? -26 : -64);
+            historyPanel.offsetMax = new Vector2(focus ? side + 420 : 332, focus ? -TopGap : -64);
         }
 
         /// <summary>The playmat matches the Focus view's layout (your side below the seam, theirs above); redrawn when the
@@ -1665,10 +1665,13 @@ namespace MTGFabric.UI
         CanvasGroup badgeGroup;
         bool seamChoosing, seamLines;
 
+        /// <summary>The middle line holds a question or the lines of combat: a small plate says whose turn it is instead.</summary>
+        bool NoteShown => view == BoardView.Focus && (QuestionOpen || seamLines);
+
         /// <summary>The bar on the seam steps aside while fighters are being joined across it: open stone, clear lines.</summary>
         void FadeSeam()
         {
-            bool asks = QuestionOpen && view == BoardView.Focus;
+            bool asks = NoteShown;
             var note = turnNote.GetComponent<CanvasGroup>();
             if (note.alpha != (asks ? 1 : 0)) { note.alpha = asks ? 1 : 0; PlaceCorners(); }
             bool open = asks || seamChoosing || seamLines || Anim.Now < swingingUntil; // blows are struck across it
@@ -1708,7 +1711,7 @@ namespace MTGFabric.UI
         static string TurnPlate(StateMessage s, bool mine, string activeName)
         {
             string sky = s.dayTime == "day" ? " · Day" : s.dayTime == "night" ? " · Night" : "";
-            return "<b>" + (mine ? "YOUR TURN" : Short(activeName ?? "")) + "</b>\n<size=62%><color=#BDB7A8>" +
+            return "<b>" + (mine ? "YOUR TURN" : Short(activeName ?? "")) + "</b>\n<size=62%><color=" + (mine ? "#F6E7C4" : "#BDB7A8") + ">" +
                 (s.round > 0 ? "Round " + s.round : "Turn " + s.turn) + sky + "</color></size>";
         }
 
@@ -2270,7 +2273,7 @@ namespace MTGFabric.UI
             var plate = dockedQuestion != null ? dockedQuestion : QuestionOpen ? promptBanner : null;
             bool pay = payLifeButton.gameObject.activeSelf;
             dockColumn.enabled = plate == null;
-            var canvas = actionDock.GetComponent<Canvas>() ?? Stage.Layer(actionDock).GetComponent<Canvas>();
+            if (!actionDock.TryGetComponent<Canvas>(out var canvas)) canvas = Stage.Layer(actionDock).GetComponent<Canvas>();
             canvas.overrideSorting = dockedQuestion != null; // that one lies on the decision's own layer
             if (plate == null)
             {
@@ -2651,7 +2654,7 @@ namespace MTGFabric.UI
                     Ui.Anchor(seats[i], i / 3f, SeamY + SeamHalf, (i + 1) / 3f, 1, 0);
                     // Equal widths: each gives up two thirds of a gap, split so every gap is the same.
                     seats[i].offsetMin = new Vector2(i * EclipseGap / 3, 0);
-                    seats[i].offsetMax = new Vector2(-(2 - i) * EclipseGap / 3, -26);
+                    seats[i].offsetMax = new Vector2(-(2 - i) * EclipseGap / 3, -TopGap);
                 }
                 Ui.Anchor(myBoard, 0, HandTop, 1, SeamY - SeamHalf, 2);
                 opponentsArea.gameObject.SetActive(false);
@@ -2661,6 +2664,8 @@ namespace MTGFabric.UI
             foreach (var kv in panels.OrderBy(kv => kv.Key))
                 if (!allyIds.Contains(kv.Key)) kv.Value.Root.rectTransform.SetParent(opponentsArea, false);
             opponentsArea.gameObject.SetActive(panels.Keys.Any(id => !allyIds.Contains(id)) || allyIds.Count == 0);
+            opponentsArea.offsetMin = Vector2.zero;
+            opponentsArea.offsetMax = new Vector2(0, -TopGap);
 
             var allies = panels.Where(kv => allyIds.Contains(kv.Key)).OrderBy(kv => kv.Key).Select(kv => kv.Value.Root.rectTransform).ToList();
             float bottom = HandTop, top = SeamY - SeamHalf;
@@ -2691,7 +2696,7 @@ namespace MTGFabric.UI
         }
 
         // ECLIPSE (docs/ui_review/eclipse): four-player Commander in the Focus view. Every seat keeps a visible mat.
-        const float EclipseGap = 22, EclipseHeader = 104; // between the three opponent mats; their row of portrait and piles
+        const float TopGap = 26, EclipseGap = 22, EclipseHeader = 104; // between the three opponent mats; their row of portrait and piles
         RectTransform seatsLeft; // the mat at the screen's corner (null: not three mats in a row)
         static readonly Color EclipseEmerald = new Color(0.2f, 0.82f, 0.48f), EclipseInk = new Color(0.025f, 0.03f, 0.03f, 0.97f),
             EclipseIvory = new Color(0.97f, 0.94f, 0.86f);
