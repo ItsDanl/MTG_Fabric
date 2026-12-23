@@ -39,14 +39,18 @@ namespace MTGFabric.UI
         {
             Ui.Clear(root);
             var o = session.Yields;
-            var col = Stage.Column(root, null);
-            Stage.Title(col, "Auto-pass", "When you pass the turn or resolve the whole stack, stop passing for me if:");
+            const float width = 800, height = 700, pad = 40;
+            var col = MenuScreen.Slab(root, "Column");
+            col.anchorMin = col.anchorMax = col.pivot = new Vector2(0.5f, 0.5f);
+            col.sizeDelta = new Vector2(width, height);
+            var title = Ui.Text(col, "Auto-pass", 40, Flat.Ivory, TextAlignmentOptions.MidlineLeft, "Title");
+            if (Theme.Display != null) title.font = Theme.Display;
+            Flat.At(title, pad, 24, width - 2 * pad, 56);
+            Flat.At(Ui.Text(col, "Stop passing for me when", 22, Flat.Dim, TextAlignmentOptions.MidlineLeft, "Message"), pad, 80, width - 2 * pad, 36);
             var list = Ui.Rect(col, "Options");
-            int side = (int)(root.rect.width * 0.24f);
+            Flat.At(list, pad, 126, width - 2 * pad, 450);
             var v = Ui.VCol(list, 8, 0);
-            v.padding = new RectOffset(side, side, 6, 6);
             v.childForceExpandHeight = false;
-            Ui.Size(list, -1, -1, -1, 1);
 
             Stage.Switch(list, "An opponent casts a spell", o.opponentSpell, x => { o.opponentSpell = x; session.SetYieldOptions(o); Build(); });
             Stage.Switch(list, "Creatures attack you", o.attackers, x => { o.attackers = x; session.SetYieldOptions(o); Build(); });
@@ -57,7 +61,9 @@ namespace MTGFabric.UI
             Ui.Size(Ui.Rect(list, "Gap"), -1, 14);
             Stage.Switch(list, "Ignore my Always pass / Always yes / Always no", o.disableAutoYields, x => { o.disableAutoYields = x; session.SetYieldOptions(o); Build(); });
 
-            var footer = Stage.Footer(col);
+            var footer = Ui.Rect(col, "Footer");
+            Flat.At(footer, pad, height - 100, width - 2 * pad, 68);
+            Ui.HRow(footer, 16, 0, TextAnchor.MiddleRight);
             Stage.Secondary(footer, "Forget all Always…", () => { session.SetYieldOptions(o, clearAutoYields: true); Build(); });
             Stage.Primary(footer, "Done", Close);
         }

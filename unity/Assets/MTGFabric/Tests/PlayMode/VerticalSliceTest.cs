@@ -1034,6 +1034,24 @@ namespace MTGFabric.Tests
             Assert.IsFalse(Session.State.players.SelectMany(p => p.battlefield).Any(c => c.IsCreature && c.tapped));
         }
 
+        /// <summary>While paying, Forge marks what Pay would tap and what else could pay; both are lit on the table.</summary>
+        [UnityTest]
+        public IEnumerator PayingLightsTheLandsThatCanPay()
+        {
+            yield return LoadScenario("13-replacement-effects");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            ClickCardWidget(Me.hand.First(c => c.name == "Murder").id);
+            yield return WaitUntil(() => Session.Selection.selectableCardIds.Count > 0, 5, "Targets");
+            ClickCardWidget(Session.State.players.First(p => p.id != Me.id).battlefield.First(c => c.name == "Kitchen Finks").id);
+            yield return WaitUntil(() => Session.Prompt?.payingMana == true, 5, "Payment");
+            yield return new WaitForSecondsRealtime(0.6f);
+            var lit = Me.battlefield.Where(c => Session.HighlightFor(c.id) != CardHighlight.None).ToList();
+            Debug.Log("[slice] can pay: " + string.Join(", ", lit.Select(c => c.name + " " + Session.HighlightFor(c.id))));
+            Assert.IsTrue(lit.Any(c => Session.HighlightFor(c.id) == CardHighlight.AutoTap), "nothing marked as what Pay would tap");
+            yield return Screenshot("paying-lands");
+            Session.PressCancel();
+        }
+
         [UnityTest]
         public IEnumerator FloatingManaChoiceStaysWithThePlayer()
         {
@@ -1504,8 +1522,10 @@ namespace MTGFabric.Tests
                         Assert.AreEqual(visible, !group || group.alpha > 0);
                         if (!visible) continue;
                         float half = card.CardHeight / 2 - 0.1f;
-                        Assert.That(viewport.rect.Contains(centre + Vector2.one * half) &&
-                            viewport.rect.Contains(centre - Vector2.one * half), Is.True, "Clipped " + card.CardId);
+                        // An upright card takes only its own width of the slot.
+                        var reach = new Vector2(card.Card.tapped ? half : half * CardWidget.BaseWidth / CardWidget.BaseHeight, half);
+                        Assert.That(viewport.rect.Contains(centre + reach) &&
+                            viewport.rect.Contains(centre - reach), Is.True, "Clipped " + card.CardId);
                         seen.UnionWith(card.PileIds);
                     }
                     if (more == null || !more.interactable) break;
@@ -1701,7 +1721,7 @@ namespace MTGFabric.Tests
                 {
                     // The docked question is answered by the dock, which carries Forge's answers.
                     string Label(string name) => go.GetComponentsInChildren<Button>().First(b => b.name == name).GetComponentInChildren<TMPro.TextMeshProUGUI>().text;
-                    Assert.AreEqual("Top", Label("OK"));
+                    Assert.AreEqual("Top of library", Label("OK"));
                     Assert.AreEqual("Graveyard", Label("Cancel"));
                 }
             }

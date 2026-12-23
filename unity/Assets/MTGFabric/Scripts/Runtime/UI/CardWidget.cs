@@ -669,7 +669,8 @@ namespace MTGFabric.UI
                 var corner = token ? new Vector2(0, 1) : new Vector2(1, 1);
                 rt.anchorMin = rt.anchorMax = rt.pivot = corner;
                 rt.anchoredPosition = new Vector2(token ? 4 : -4, -4 - plate);
-                quantityText = Ui.Text(rt, "", Mathf.Max(9, 12 * scale), Color.white, TextAlignmentOptions.Center);
+                quantityText = Ui.Text(rt, "", Mathf.Max(17, 15 * scale), Color.white, TextAlignmentOptions.Center);
+                quantityText.fontStyle = FontStyles.Bold;
                 quantityText.raycastTarget = false;
                 quantityText.textWrappingMode = TextWrappingModes.NoWrap;
                 Ui.Stretch(quantityText.rectTransform);
@@ -681,7 +682,7 @@ namespace MTGFabric.UI
             }
             string label = "×" + count;
             quantityText.text = label;
-            rt.sizeDelta = new Vector2(quantityText.GetPreferredValues(label).x + 10 * scale + 6, 18 * scale + 4);
+            rt.sizeDelta = new Vector2(quantityText.GetPreferredValues(label).x + 10, quantityText.fontSize * 1.35f);
         }
 
         void Build(CardState card, CardHighlight highlight, float scale, int stackCount, CombatMark mark,
@@ -1123,14 +1124,15 @@ namespace MTGFabric.UI
                 var plate = Ui.Round(Ui.Panel(badges, "PT", new Color(0.04f, 0.04f, 0.05f, 0.94f), false));
                 ptPlate = plate.rectTransform;
                 plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = plate.rectTransform.pivot = new Vector2(1, 0);
-                plate.rectTransform.sizeDelta = new Vector2(w * 0.36f, h * 0.11f);
+                float ink = Mathf.Max(16, h * 0.085f); // the number a fight is decided by: readable on the smallest card
+                plate.rectTransform.sizeDelta = new Vector2(Mathf.Max(w * 0.36f, ink * 2.5f), Mathf.Max(h * 0.11f, ink * 1.25f));
                 plate.rectTransform.anchoredPosition = new Vector2(-w * 0.03f, h * 0.025f);
                 var o = plate.gameObject.AddComponent<Outline>();
                 o.effectColor = new Color(1, 1, 1, 0.25f);
                 string toughness = card.damage > 0 && card.toughness.HasValue
                     ? "<color=#F87171>" + (card.toughness.Value - card.damage) + "</color>"
                     : Changed(card.toughness, card.baseToughness);
-                var pt = Ui.Text(plate.transform, Changed(card.power, card.basePower) + "/" + toughness, Mathf.Max(11, h * 0.08f), Color.white, TextAlignmentOptions.Center);
+                var pt = Ui.Text(plate.transform, Changed(card.power, card.basePower) + "/" + toughness, ink, Color.white, TextAlignmentOptions.Center);
                 Ui.Stretch(pt.rectTransform);
                 pt.fontStyle = FontStyles.Bold;
                 pt.textWrappingMode = TextWrappingModes.NoWrap;
@@ -1192,12 +1194,20 @@ namespace MTGFabric.UI
             if (shade != null) shade.color = new Color(0.01f, 0.02f, 0.02f, quiet ? 0.62f : onBoard ? TappedShade * a : 0);
             if (edgeMark != null)
             {
-                var m = edgeMark.rectTransform;
-                m.sizeDelta = new Vector2(MarkHeight / EdgeMark.Aspect, MarkHeight);
-                m.anchoredPosition = new Vector2(0, (FacesUp ? 1 : -1) * (shownHeight / 2 + MarkHeight * (0.5f - MarkRoot)));
-                m.localRotation = Quaternion.Euler(0, 0, FacesUp ? 0 : 180);
+                PlaceMark(edgeMark.rectTransform, MarkHeight, shownHeight, !FacesUp);
             }
             if (pickMedal != null) pickMedal.anchoredPosition = new Vector2(0, -shownHeight / 2 + 2);
         }
+
+        /// <summary>A combat mark rises over the front edge of its card.</summary>
+        static void PlaceMark(RectTransform mark, float height, float cardHeight, bool facesDown)
+        {
+            mark.sizeDelta = new Vector2(height / EdgeMark.Aspect, height);
+            mark.anchoredPosition = new Vector2(0, (facesDown ? -1 : 1) * (cardHeight / 2 + height * (0.5f - MarkRoot)));
+            mark.localRotation = Quaternion.Euler(0, 0, facesDown ? 180 : 0);
+        }
+
+        public static void PlaceMark(RectTransform mark, float cardHeight, bool facesDown) =>
+            PlaceMark(mark, cardHeight * MarkShare, cardHeight, facesDown);
     }
 }
