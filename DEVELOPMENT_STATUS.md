@@ -29,6 +29,11 @@ AI allies tested; friend join over the network not yet tested).**
 - Cropped card art keeps the face in view: `UI/CardFaces.cs` lists where it is for 40 commanders; other cards are cropped round their middle.
 - Left: drawn mats and badges, boss emblem pictures, and one set of difficulty names for Overlord and Campaign.
 
+- Second critic round (2026-12-23): deck library, deck list, art picker and profile stand on the same stone wall (`DeckParts.Wall`, `Pit`,
+  `ChosenOnStone`); difficulty choices are pictures (`MenuScreen.BigChoice`, art from `tools/art/menu/levels.py`); one marble frame round every
+  message box (`MenuScreen.Marble`); menu pictures and letters are prepared while the menu opens, so the first door does not stutter
+  (**not measured on a real PC yet**). Checked in the released game under Wine; Unity's PlayMode suite was not run on it.
+
 ## Deck screens (branch `claude/project-thread-fyyln9`, 2026-12-22, contains the menu overhaul, not released)
 - Library `UI/DeckLibraryPage.cs` (wall of commander art, the chosen deck beside it; double click edits), import box `UI/DeckImportBox.cs`.
 - Editor `UI/DeckEditor.*`: `.Table` (stone table, a lane per mana value, card finder in the tray), `.List` (whole deck as rows, big finder),

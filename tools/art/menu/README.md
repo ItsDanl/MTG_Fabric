@@ -10,6 +10,7 @@ python frame.py                        (the marble frame round panels)
 python ui.py <name> 1                  (title, victory, defeat, switches, slider knob)
 python pack.py <MENU_ART>/r ../../../unity/Assets/MTGFabric/Resources
 python controls.py ../../../unity/Assets/MTGFabric/Resources   (buttons and fields, no Blender needed)
+python levels.py pieces                (difficulty signs, their green marble, the owl and the Astral mat, no Blender needed)
 ```
 
 `temple.py` is one building. Views: `entrance` (Singleplayer, Multiplayer), `modes` (Commander, Overlord, Campaign), a close-up of
