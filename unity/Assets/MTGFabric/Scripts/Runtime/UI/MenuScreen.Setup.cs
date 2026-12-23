@@ -97,6 +97,7 @@ namespace MTGFabric.UI
             var b = Ui.Button(parent, title, () => pick(), 32, "Button " + title);
             Put(b, x, y, w, h);
             Craft.Paint(b, Craft.Kind.Quiet);
+            if (b.TryGetComponent<ButtonJuice>(out var juice)) juice.Grow = 1; // it stands in the wall: the light answers the pointer
             bool above = h > 220, beside = !above && h > 120; // where the signs are; a low choice has only its words
             const float words = 116, side = 168;
             float left = beside ? side + 22 : 28;
@@ -104,7 +105,8 @@ namespace MTGFabric.UI
             {
                 var wall = Ui.Rect(b.transform, "Marble").gameObject.AddComponent<RawImage>();
                 wall.raycastTarget = false;
-                wall.texture = Craft.Picture("Menu/green-marble")?.texture;
+                if (greenMarble == null) greenMarble = Flat.RawTexture("Menu/green-marble", TextureWrapMode.Repeat);
+                wall.texture = greenMarble;
                 wall.color = wall.texture == null ? Flat.Field : chosen ? Color.white : new Color(.62f, .62f, .62f);
                 var area = new Vector2(above ? w - 4 : side, above ? h - words - 2 : h - 4);
                 Put(wall, 2, 2, area.x, area.y);
@@ -125,6 +127,7 @@ namespace MTGFabric.UI
             return b;
         }
 
+        static Texture2D greenMarble;
         /// <summary>One in the middle, two side by side, three with one on top: how many says how hard.</summary>
         static void Signs(RectTransform wall, Vector2 area, string sign, int count, bool lit)
         {

@@ -39,7 +39,19 @@ namespace MTGFabric.UI
             var bytes = Resources.Load<TextAsset>(path);
             if (bytes == null) return null;
             var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = path, wrapMode = wrap, filterMode = FilterMode.Trilinear };
-            return tex.LoadImage(bytes.bytes, true) ? tex : null;
+            if (!tex.LoadImage(bytes.bytes, true)) return null;
+            Warm(tex);
+            return tex;
+        }
+
+        static RenderTexture warm;
+        /// <summary>Draws a picture once, unseen: the graphics card takes it in now, not in the frame that first shows it.</summary>
+        static void Warm(Texture tex)
+        {
+            if (warm == null) warm = new RenderTexture(4, 4, 0) { name = "Warm", hideFlags = HideFlags.HideAndDontSave };
+            var before = RenderTexture.active;
+            Graphics.Blit(tex, warm);
+            RenderTexture.active = before;
         }
 
         /// <summary>The separator: fills a gap where words would say nothing. <paramref name="y"/> is its middle, from the parent's top.</summary>

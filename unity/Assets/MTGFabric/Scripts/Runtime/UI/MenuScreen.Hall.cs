@@ -481,6 +481,10 @@ namespace MTGFabric.UI
         void ShowPage(RectTransform page)
         {
             CloseOverlays();
+            hall.Settle();
+            if (page == hallPage || page == startPage)
+                foreach (var p in new[] { playPage, campaignPage, standardPage })
+                    if (p != null) hall.LetGo((RectTransform)p.Find("Slab"));
             bool play = page == startPage || page == hallPage || page == playPage || page == campaignPage || page == standardPage;
             foreach (var p in new[] { startPage, hallPage, playPage, decksPage, settingsPage, campaignPage, standardPage })
                 if (p != null) p.gameObject.SetActive(p == page);

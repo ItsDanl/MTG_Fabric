@@ -131,7 +131,7 @@ namespace MTGFabric.UI
             {
                 string level = levels[i];
                 int lives = Campaign.CampaignRules.Lives(level);
-                var b = BigChoice(row, level, Icons.Game(Icons.Heart) + " " + Campaign.CampaignRules.StartingHp(level) + " health   " + Icons.Game(Icons.Shield) + " " + lives + (lives == 1 ? " life" : " lives"),
+                BigChoice(row, level, Icons.Game(Icons.Heart) + " " + Campaign.CampaignRules.StartingHp(level) + " health   " + Icons.Game(Icons.Shield) + " " + lives + (lives == 1 ? " life" : " lives"),
                     current == level, i * (width + 14), 0, width, height, () =>
                     {
                         PlayerPrefs.SetString("CampaignDifficulty", level);
@@ -141,7 +141,6 @@ namespace MTGFabric.UI
                         foreach (var again in campaignBody.Find("Campaign difficulty") == null ? new Button[0] : campaignBody.GetComponentsInChildren<Button>())
                             if (again.name == "Button " + level) FocusModeControl(again);
                     }, "campaign", i + 1);
-                Tooltip.Attach(b.GetComponent<Image>(), Tip(level, $"Heroes start with {Campaign.CampaignRules.StartingHp(level)} health. The team can lose {lives} {(lives == 1 ? "fight" : "fights")}."));
             }
         }
 
