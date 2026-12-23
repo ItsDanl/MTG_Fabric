@@ -29,8 +29,10 @@ namespace MTGFabric.UI
                 if (texture != null)
                 {
                     stone = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.one * .5f);
-                    if (backdrop != null)
-                        astral = Sprite.Create(backdrop, new Rect(0, 0, backdrop.width, backdrop.height), Vector2.one * .5f);
+                    // The moons on dark stone; the older stars if that picture is missing.
+                    var night = Flat.RawTexture("Mats/Astral", TextureWrapMode.Clamp) ?? backdrop;
+                    if (night != null)
+                        astral = Sprite.Create(night, new Rect(0, 0, night.width, night.height), Vector2.one * .5f);
                 }
                 return stone;
             }

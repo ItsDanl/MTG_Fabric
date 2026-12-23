@@ -62,10 +62,7 @@ namespace MTGFabric.UI
             panel.pivot = new Vector2(1, 0.5f);
             panel.sizeDelta = new Vector2(Width, 0);
             panel.anchoredPosition = Vector2.zero;
-            var edge = Ui.Panel(panel, "Edge", Theme.Hex("#46524D"), false).rectTransform;
-            Ui.Anchor(edge, 0, 0, 0, 1);
-            edge.sizeDelta = new Vector2(2, 0);
-            edge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            MenuScreen.Marble(panel); // docked, it shows only its left side
             var col = Ui.VCol(panel, 12, 36);
             col.childAlignment = TextAnchor.UpperLeft;
             col.childForceExpandHeight = false;

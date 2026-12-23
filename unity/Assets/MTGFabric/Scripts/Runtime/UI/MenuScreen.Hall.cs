@@ -57,18 +57,22 @@ namespace MTGFabric.UI
             shadow.raycastTarget = false;
             var body = Flat.Textured(Ui.Panel(edge.transform, "Stone", Color.white, false), Flat.PanelColor);
             Ui.Stretch(body.rectTransform, 1, 1, 1, 1);
-            var marble = framed ? Craft.Picture("Menu/frame", .031f) : null;
-            if (marble != null)
-            {
-                const float rim = 16;
-                var frame = Ui.Panel(edge.transform, "Marble", Color.white, false);
-                frame.sprite = marble;
-                frame.type = Image.Type.Sliced;
-                frame.fillCenter = false;
-                frame.pixelsPerUnitMultiplier = marble.border.x / rim;
-                Ui.Stretch(frame.rectTransform, 1 - rim, 1 - rim, 1 - rim, 1 - rim); // around the slab, not over it
-            }
+            if (framed) Marble(edge.transform);
             return edge.rectTransform;
+        }
+
+        /// <summary>The hall's marble round a panel. Every box that opens over the game has it.</summary>
+        internal static void Marble(Transform panel, float rim = 16)
+        {
+            var marble = Craft.Picture("Menu/frame", .031f);
+            if (marble == null) return;
+            var frame = Ui.Panel(panel, "Marble", Color.white, false);
+            frame.sprite = marble;
+            frame.type = Image.Type.Sliced;
+            frame.fillCenter = false;
+            frame.pixelsPerUnitMultiplier = marble.border.x / rim;
+            frame.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Ui.Stretch(frame.rectTransform, 1 - rim, 1 - rim, 1 - rim, 1 - rim); // around the panel, not over it
         }
 
         /// <summary>A slab beside the close-up gate, at the same place for every way to play.</summary>
@@ -299,6 +303,7 @@ namespace MTGFabric.UI
             joinStatus = null;
 
             hallFoot = Slab(hallPage, "Ways to play", framed: false);
+            Marble(hallFoot, 11);
             hallFoot.anchorMin = hallFoot.anchorMax = hallFoot.pivot = new Vector2(.5f, 0);
             float x = 14;
             RectTransform Next(Component c, float width, float gap = 14)

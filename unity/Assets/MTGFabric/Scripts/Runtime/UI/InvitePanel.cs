@@ -46,6 +46,7 @@ namespace MTGFabric.UI
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0);
             rt.sizeDelta = new Vector2(270, 58);
             rt.anchoredPosition = new Vector2(-48, 34);
+            MenuScreen.Marble(frame);
             Juice.Appear(frame.gameObject);
             Tick();
         }

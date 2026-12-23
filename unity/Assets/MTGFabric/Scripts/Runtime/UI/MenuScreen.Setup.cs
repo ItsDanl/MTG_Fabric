@@ -81,7 +81,7 @@ namespace MTGFabric.UI
                 string level = all[i].Key;
                 var emblems = all[i].Value.Select(e => e.Replace("Boss Emblem - ", "")).ToList();
                 BigChoice(levels, level, emblems.Count == 0 ? "No emblems" : string.Join("\n", Pairs(emblems)), difficulty == level,
-                    0, i * (height + 16), Half, height, () => { difficulty = level; Redraw(); }, framed: true);
+                    0, i * (height + 16), Half, height, () => { difficulty = level; Redraw(); }, "overlord", i + 1);
             }
             SlabMain(setupBody, "Start match", Start, "Start Overlord");
         }
@@ -91,24 +91,59 @@ namespace MTGFabric.UI
             for (int i = 0; i < words.Count; i += 2) yield return string.Join("  ·  ", words.Skip(i).Take(2));
         }
 
-        /// <summary>A large choice: its name, and what it means under it.</summary>
-        static Button BigChoice(RectTransform parent, string title, string detail, bool chosen, float x, float y, float w, float h, Action pick, bool framed = false)
+        /// <summary>A level of difficulty: its name, what it means, and one, two or three of the door's signs on the hall's green marble.</summary>
+        static Button BigChoice(RectTransform parent, string title, string detail, bool chosen, float x, float y, float w, float h, Action pick, string sign, int signs)
         {
             var b = Ui.Button(parent, title, () => pick(), 32, "Button " + title);
             Put(b, x, y, w, h);
-            // A big one is framed in ivory like a chosen deck: filled, it would outshine the main button.
-            Craft.Chosen(b, chosen && !framed);
-            if (chosen && framed) Craft.Frame(b.transform, 4);
+            Craft.Paint(b, Craft.Kind.Quiet);
+            bool above = h > 220, beside = !above && h > 120; // where the signs are; a low choice has only its words
+            const float words = 116, side = 168;
+            float left = beside ? side + 22 : 28;
+            if (above || beside)
+            {
+                var wall = Ui.Rect(b.transform, "Marble").gameObject.AddComponent<RawImage>();
+                wall.raycastTarget = false;
+                wall.texture = Craft.Picture("Menu/green-marble")?.texture;
+                wall.color = wall.texture == null ? Flat.Field : chosen ? Color.white : new Color(.62f, .62f, .62f);
+                var area = new Vector2(above ? w - 4 : side, above ? h - words - 2 : h - 4);
+                Put(wall, 2, 2, area.x, area.y);
+                wall.uvRect = new Rect(signs * .31f, signs * .17f, area.x / 640, area.y / 640); // each a different piece of the wall
+                Signs(wall.rectTransform, area, sign, signs, chosen);
+            }
+            // Framed in ivory like a chosen deck: filled, it would outshine the main button.
+            if (chosen) Craft.Frame(b.transform, 4);
             Ui.GetOrAdd<ChosenMark>(b.gameObject).On = chosen;
             var name = b.GetComponentInChildren<TextMeshProUGUI>();
             name.alignment = TextAlignmentOptions.BottomLeft;
             int lines = detail.Split('\n').Length;
-            float block = 40 + 6 + lines * 28, top = (h - block) / 2;
-            Ui.Stretch(name.rectTransform, 28, h - top - 42, 16, top - 2);
-            var t = Ui.Text(b.transform, detail, 21, chosen && !framed ? Theme.Hex("#201C15") : Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
+            float block = 40 + 6 + lines * 28, top = above ? h - words + (words - block) / 2 : (h - block) / 2;
+            Ui.Stretch(name.rectTransform, left, h - top - 42, 16, top - 2);
+            var t = Ui.Text(b.transform, detail, 21, Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
             t.raycastTarget = false;
-            Ui.Stretch(t.rectTransform, 28, 0, 16, top + 46);
+            Ui.Stretch(t.rectTransform, left, 0, 12, top + 46);
             return b;
+        }
+
+        /// <summary>One in the middle, two side by side, three with one on top: how many says how hard.</summary>
+        static void Signs(RectTransform wall, Vector2 area, string sign, int count, bool lit)
+        {
+            var face = Craft.Picture("Menu/sign-" + sign);
+            if (face == null) return;
+            float aspect = face.rect.width / face.rect.height, step = count == 1 ? 0 : area.x * .235f;
+            bool rows = count == 3 && area.y > 140;
+            float tall = Mathf.Min(count == 1 ? area.y * .8f : rows ? area.y * .52f : area.y * .7f, (count == 1 ? area.x * .8f : area.x * .5f) / aspect);
+            for (int i = 0; i < count; i++)
+            {
+                var one = Ui.Panel(wall, "Sign", lit ? Color.white : new Color(.72f, .72f, .72f), false);
+                one.sprite = face;
+                var rt = one.rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(.5f, .5f);
+                rt.sizeDelta = new Vector2(tall * aspect, tall);
+                rt.anchoredPosition = count == 1 ? Vector2.zero
+                    : count == 2 ? new Vector2(i == 0 ? -step : step, 0)
+                    : new Vector2(i == 0 ? 0 : i == 1 ? -step : step, (i == 0 ? 1 : -1) * tall * .42f);
+            }
         }
 
         /// <summary>Splits a column evenly between a few things.</summary>

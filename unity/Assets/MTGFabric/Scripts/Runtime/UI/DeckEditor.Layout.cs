@@ -101,7 +101,7 @@ namespace MTGFabric.UI
 
             importButton = Small(Flat.Quiet(root, "Import", () => { if (!EditorModalOpen) OpenImport(); }, "Import into deck"));
             exportButton = Small(Flat.Quiet(root, "Export", () => { if (!EditorModalOpen) OpenExport(); }, "Export deck"));
-            personalEntry = Small(Flat.Quiet(root, "Sleeve", TogglePersonalPage, "Personalize deck"));
+            personalEntry = Small(Flat.Quiet(root, "Look", TogglePersonalPage, "Personalize deck"));
             editorBack = Small(Flat.Quiet(root, "Back", () => { if (!EditorModalOpen) TryClose(); }, "Button Back"));
             saveButton = Flat.Main(root, "Save", () => { if (!EditorModalOpen) SaveAndCheck(); }, "Button Save");
 

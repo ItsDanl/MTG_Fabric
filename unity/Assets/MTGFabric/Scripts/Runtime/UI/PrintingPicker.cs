@@ -352,8 +352,7 @@ namespace MTGFabric.UI
                 Show(p, face, Standin.Kind.Card, PrintingThumbnail.Size.Small);
                 if (p == chosen)
                 {
-                    var on = Flat.At(Ui.Panel(row, "On", Flat.Ivory, false), 6 + i * SmallStep, 157, SmallWidth, 4);
-                    on.SetAsLastSibling();
+                    DeckParts.Frame(box, 4, Flat.Ivory);
                 }
                 Ui.Clickable(box.gameObject, () => Choose(picture, p));
             }

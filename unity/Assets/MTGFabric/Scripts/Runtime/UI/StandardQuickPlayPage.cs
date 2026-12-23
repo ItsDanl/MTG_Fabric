@@ -181,14 +181,17 @@ namespace MTGFabric.UI
         readonly StandardQuickPlaySelection selection = new StandardQuickPlaySelection();
         readonly TextMeshProUGUI status;
         readonly Button play;
+        readonly Action import;
         Button human, ai;
 
         public RectTransform Root { get; }
         internal Button InitialFocus => human;
 
         public StandardQuickPlayPage(Transform parent, Func<IEnumerable<Deck>> decks,
-            Func<string, string, (bool accepted, string notice)> launch, Func<bool> canRefresh, PlateOf plate, Chooser choose)
+            Func<string, string, (bool accepted, string notice)> launch, Func<bool> canRefresh, PlateOf plate, Chooser choose,
+            Action import = null)
         {
+            this.import = import;
             this.decks = decks ?? throw new ArgumentNullException(nameof(decks));
             this.launch = launch ?? throw new ArgumentNullException(nameof(launch));
             this.canRefresh = canRefresh;
@@ -242,7 +245,7 @@ namespace MTGFabric.UI
             try
             {
                 selection.Refresh(decks());
-                status.text = selection.Decks.Count == 0 ? "Save a Standard deck under Decks first." : "";
+                status.text = selection.Decks.Count == 0 ? "You have no Standard deck yet" : "";
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException)
             {
@@ -256,7 +259,9 @@ namespace MTGFabric.UI
         {
             human = Seated(human, Seat.Human, selection.HumanPath, Pad, "Select your Standard deck");
             ai = Seated(ai, Seat.Ai, selection.AiPath, RightColumn, "Select the AI Standard deck");
-            Craft.SetUsable(play, selection.CanLaunch);
+            // Without a deck the way on is to get one.
+            Ui.SetLabel(play, NeedsDeck ? "Import a deck" : "Start match");
+            Craft.SetUsable(play, NeedsDeck || selection.CanLaunch);
         }
 
         /// <summary>Draws a seat again. The keyboard's place stays on it.</summary>
@@ -277,8 +282,11 @@ namespace MTGFabric.UI
             return b;
         }
 
+        bool NeedsDeck => import != null && selection.Decks.Count == 0;
+
         void Play()
         {
+            if (NeedsDeck) { import(); return; }
             if (!selection.CanLaunch) return;
             string notice = null;
             bool accepted = selection.TryLaunch((human, ai) =>

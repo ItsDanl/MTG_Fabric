@@ -154,7 +154,8 @@ namespace MTGFabric.UI
                         : (false, "The local Standard engine is not available."),
                     RecheckStandardBeforeRefresh,
                     (parent, path, w, h, click) => DeckPlate(parent, "Deck", path, w, h, "Change deck", false, click).GetComponent<Button>(),
-                    (title, paths, now, picked) => DeckPicker(title, now, null, picked, paths));
+                    (title, paths, now, picked) => DeckPicker(title, now, null, picked, paths),
+                    () => { ShowPage(decksPage); OpenImport(); });
             }
             ShowPage(standardPage);
             standardQuickPlay.Show();

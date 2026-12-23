@@ -20,9 +20,23 @@ save(lip(draw(W, H, [(0, (112, 118, 107)), (3, (31, 40, 36))]), 4, 4, W - 5, (49
 save(lip(draw(W, H, [(0, (250, 243, 228)), (3, (226, 216, 196))]), 4, 4, W - 5, (240, 232, 214)), 'chosen')
 save(lip(draw(W, H, [(0, (176, 92, 82)), (3, (78, 26, 24))]), 4, 4, W - 5, (104, 40, 36)), 'danger')
 save(draw(W, H, [(0, (92, 99, 91)), (3, (11, 15, 13))]), 'field')
-def main(rim, seam, body, light):
+def veins(w, h):
+    """The hall's marble as light and dark around 1: its veins, without its colour."""
+    im = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pieces', 'green-marble.jpg')).convert('L')
+    im = im.crop((0, 0, im.width, im.width * h // w)).resize((w, h), Image.LANCZOS)
+    a = np.asarray(im, np.float32)
+    return np.clip((a - a.mean()) / a.std(), -1.4, 2.2)
+def main(rim, seam, body, light, grain=0, foot=None):
     w, h, cut = 800, 240, 44
     im = draw(w, h, [(0, rim), (7, seam), (11, light), (15, body)], cut)
+    if grain:  # polished jade: veins in the stone, and an edge that is lit above and in shade below
+        flat = np.asarray(draw(w, h, [(15, (255, 255, 255))], cut).getchannel('A'), np.float32)[..., None] / 255
+        a = np.asarray(im, np.float32).copy()
+        a[..., :3] = np.clip(a[..., :3] * (1 + flat * grain * veins(w, h)[..., None]), 0, 255)
+        edge = np.asarray(draw(w, h, [(11, (255, 255, 255))], cut).getchannel('A'), np.float32) / 255 - flat[..., 0]
+        edge[:h - 52] = 0
+        a[..., :3] += (np.array(foot, np.float32) - a[..., :3]) * np.clip(edge, 0, 1)[..., None]
+        im = Image.fromarray(a.astype('uint8'), 'RGBA')
     return im
-save(main((236, 226, 204), (10, 30, 21), (74, 190, 129), (122, 222, 168)), 'main')
+save(main((236, 226, 204), (10, 30, 21), (70, 182, 123), (150, 236, 190), .07, (34, 118, 78)), 'main')
 save(main((108, 112, 102), (16, 21, 19), (46, 56, 51), (62, 73, 67)), 'main-off')

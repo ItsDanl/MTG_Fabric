@@ -64,7 +64,7 @@ namespace MTGFabric.UI
 
         const float LitMargin = .06f; // how much wall the picture of an open door shows on both sides (temple.py)
         const float Shape = 3440f / 1440;
-        const float WalkTime = .85f, BackTime = .5f, StepTime = .55f, SwingTime = .38f, DipTime = .14f;
+        const float WalkTime = .5f, BackTime = .5f, StepTime = .55f, SwingTime = .38f, DipTime = .14f;
         const float Ajar = 58;             // how far a door stands open in its picture, in degrees
         const float Away = 15, Wide = 17.44f; // where temple.py put the camera, and how much wall it sees from there
 
@@ -472,7 +472,8 @@ namespace MTGFabric.UI
             }
             if (t <= 0) { nearShown = 0; return; }
             // Coming, the close-up takes over on the way. Going back it is the first thing to leave.
-            float show = standing != null ? Mathf.Clamp01(t * 1.6f - .3f) : Mathf.Clamp01(1 - (1 - step) * 4);
+            float show = standing != null ? Mathf.Clamp01((t - .4f) * 5) : // quickly: two pictures of one door are not seen through each other
+                 Mathf.Clamp01(1 - (1 - step) * 4);
             nearShown = Anim.Reduced ? show : Mathf.MoveTowards(nearShown, show, Anim.Dt * 9);
             nearPicture.color = nearAir.color = new Color(1, 1, 1, nearShown);
             nearGlow.color = new Color(1, 1, 1, nearShown * nearLight);

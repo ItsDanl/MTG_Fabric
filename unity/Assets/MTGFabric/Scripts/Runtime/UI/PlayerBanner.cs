@@ -31,16 +31,19 @@ namespace MTGFabric.UI
             Art(art, Place(profile, commander), Standin.Kind.Place);
             Scoop.Add(banner, "Panel", null, middle, scale);
             Scoop.Add(banner, "Metal edge", ProfileLook.EdgeStrip(border), middle, scale);
-            Portrait(banner, Or(profile?.picture?.card, commander), border, size, new Vector2(0, -middle));
+            // Without a picture of your own the ring would only show the banner again: then the champion stands in it.
+            string face = Or(profile?.picture?.card, commander);
+            if (string.IsNullOrEmpty(profile?.picture?.card) && face == Place(profile, commander)) face = null;
+            Portrait(banner, face, border, size, new Vector2(0, -middle));
 
             var who = Flat.Title(banner, name, 44, TextAlignmentOptions.Center, "Player name");
             who.enableAutoSizing = true;
             who.fontSizeMin = 24;
             who.fontSizeMax = 44;
             string words = Or(ProfileLook.Title(profile?.title), line);
-            Flat.Across(who, words.Length > 0 ? 408 : 442, 56, 16, 16); // alone it stands in the middle of the stone
+            Flat.Across(who, 408, 56, 16, 16); // at the same height on every banner
             if (words.Length > 0) Flat.Across(Flat.Line(banner, words, 23, Flat.Dim, TextAlignmentOptions.Center, "Title"), 464, 34, 16, 16);
-            if (words.Length > 0) Flat.Rule(banner, 520, Mathf.Min(300, width - 60), Or(border, "ivory"));
+            Flat.Rule(banner, words.Length > 0 ? 520 : 492, Mathf.Min(300, width - 60), Or(border, "ivory"));
         }
 
         /// <summary>The place on a player's banner: the one they picked, else their commander's home.</summary>
@@ -87,17 +90,9 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Nobody here: a champion in the dark inside a ring of dots; for a closed seat only the ring, faint.</summary>
-        public static void EmptyMark(Transform parent, Vector2 at, bool open, bool plus = false)
+        public static void EmptyMark(Transform parent, Vector2 at, bool open)
         {
             if (open) Standin.Figure(Disc(parent, "Nobody", Theme.Hex("#0D1210"), 178, at, true), false);
-            if (plus)
-            {
-                foreach (var arm in new[] { new Vector2(92, 7), new Vector2(7, 92) })
-                {
-                    var line = Ui.Panel(parent, "Plus", Theme.Hex("#8B958F"), false).rectTransform;
-                    Middle(line, 0, at).sizeDelta = arm;
-                }
-            }
             const int dots = 48;
             for (int i = 0; i < dots; i++)
             {

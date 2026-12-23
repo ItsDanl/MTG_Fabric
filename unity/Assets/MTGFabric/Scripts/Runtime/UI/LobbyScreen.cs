@@ -344,7 +344,7 @@ namespace MTGFabric.UI
             startButton.gameObject.SetActive(start);
             startButton.interactable = true;
             notReadyButton.gameObject.SetActive(ready);
-            Flat.AcrossBottom(notReadyButton, 40, start ? 50 : 142, 48, 48);
+            Flat.AcrossBottom(notReadyButton, 40, start ? 50 : 64, 48, 48);
         }
 
         void ShowMyDeck()
@@ -481,8 +481,7 @@ namespace MTGFabric.UI
             bool open = state == "open";
             int seat = s.seat;
             bool mine = host && session.LobbyV2 && !s.boss; // the host's to fill
-            bool invites = mine && open;
-            PlayerBanner.EmptyMark(banner, new Vector2(0, -230), open, plus: invites);
+            PlayerBanner.EmptyMark(banner, new Vector2(0, -230), open);
             Flat.Across(Flat.Title(banner, open ? "Open seat" : "Closed", 34, TextAlignmentOptions.Center), 392, 50, 12, 12);
             Flat.Rule(banner, 472, 260);
             if (!mine) return;
