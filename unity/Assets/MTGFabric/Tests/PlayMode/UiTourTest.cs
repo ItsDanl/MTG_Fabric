@@ -66,7 +66,7 @@ namespace MTGFabric.Tests
         [UnityTest, Explicit, Timeout(120000)]
         public IEnumerator Film([ValueSource(nameof(FilmNames))] string film)
         {
-            int Frames = film.StartsWith("rest-") ? 240 : 60; // a hall at rest moves slowly
+            int Frames = film.Contains("rest-") ? 240 : 60; // a hall at rest moves slowly
 #if UNITY_EDITOR
             UnityEditor.PlayModeWindow.SetCustomRenderingResolution(1280, 720, "MTG Fabric test");
 #endif
@@ -75,7 +75,7 @@ namespace MTGFabric.Tests
             UiTour.IgnoreMouse();
             Assert.AreEqual(30, Time.captureFramerate, "start it with tools/ui-tour.ps1 -Film");
             motion = Preferences.ReducedMotion;
-            Preferences.ReducedMotion = false;
+            Preferences.ReducedMotion = film.StartsWith("calm-"); // the same with Reduced motion on
             FabricApp.Instance.ShowMenu();
             var steps = UiTour.Films[film];
             for (int i = 0; i < steps.Length; i++)
@@ -134,11 +134,9 @@ namespace MTGFabric.Tests
             yield return Measure("back to the doors", "Back to modes", 1.5f);
             yield return Measure("up to the Commander door again", "Mode Commander", 1.5f);
             yield return Measure("back again", "Back to modes", 1.5f);
-            foreach (var (room, doors) in new[] { ("entrance", new[] { "single", "multi" }), ("modes", new[] { "commander", "overlord", "campaign" }) })
-            {
-                foreach (string end in new[] { "idle", "idle-lit" }.Concat(doors.SelectMany(d => new[] { d, d + "-lit", d + "-way" }))) Loads(room + "-" + end);
-                if (room == "modes") foreach (string d in doors.Append("empty")) { Loads("gate-" + d); Loads("gate-" + d + "-lit"); }
-            }
+            foreach (string name in new[] { "entrance-idle", "modes-idle", "modes-commander-way", "modes-overlord-way", "modes-campaign-way", "gate-empty",
+                "banner", "banner-play", "banner-decks", "banner-settings", "banner-mark", "banner-rod" }) { Loads(name); Loads(name + "-form"); }
+            foreach (string name in new[] { "world", "world-clouds", "world-gems" }) Loads(name);
         }
 
         static void Loads(string name)

@@ -16,3 +16,6 @@ turn-hover,Leaving a door halfway and coming back,Nav Play,~Audience Single Play
 sweep-doors,The mouse sweeping over the doors and back,Nav Play > Audience Single Player,~Mode Commander,4:!Mode Commander > 4:~Mode Eldrazi Overlord > 8:!Mode Eldrazi Overlord > 8:~Mode Campaign > 12:!Mode Campaign > 12:~Mode Eldrazi Overlord > 16:!Mode Eldrazi Overlord > 16:~Mode Commander
 back-while-stepping,Back while still stepping up to Commander,Nav Play > Audience Single Player,Mode Commander,7:Back to modes
 back-while-walking,Back while still walking through Singleplayer,Nav Play,Audience Single Player,7:Back to start > 20:Audience Multiplayer
+calm-rest-hall,The first screen with Reduced motion on,Nav Play,Nav Play,
+calm-door-singleplayer,Through the Singleplayer door with Reduced motion on,Nav Play,Audience Single Player,
+calm-door-commander,Through the Commander door with Reduced motion on,Nav Play > Audience Single Player,Mode Commander,
