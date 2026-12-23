@@ -224,6 +224,9 @@ namespace MTGFabric.UI
             float room = laidWidth - (laidWidth > 2000 ? 580 : 420) - Left - 32;
             int columns = Mathf.Max(2, Mathf.RoundToInt((room + Gap) / (290 + Gap)));
             float width = (room - Gap * (columns - 1)) / columns, height = width / 1.37f + Foot;
+            // Whole rows down to the foot of the wall, by making every place a little taller or shorter.
+            float tall = laidHeight - Head - Edge + Gap - DeckParts.PitRim - 12;
+            height = Mathf.Clamp(tall / Mathf.Max(1, Mathf.RoundToInt(tall / (height + Gap))) - Gap, height * .85f, height * 1.15f);
             int place = 0;
             Ui.Clear(pits);
             void Put(RectTransform box)
@@ -250,7 +253,7 @@ namespace MTGFabric.UI
             }
             tileRoot.sizeDelta = new Vector2(tileRoot.sizeDelta.x, Edge + (place + columns - 1) / columns * (height + Gap));
             // The wall is carved for more decks than you have.
-            int seen = Mathf.FloorToInt((laidHeight - Head - Edge + Gap - DeckParts.PitRim) / (height + Gap)) * columns;
+            int seen = Mathf.FloorToInt(tall / (height + Gap) + .01f) * columns;
             while (place < seen && !(searching && found == 0)) Put(null);
             nothing.gameObject.SetActive(searching && found == 0);
             clear.gameObject.SetActive(search.text.Length > 0);
