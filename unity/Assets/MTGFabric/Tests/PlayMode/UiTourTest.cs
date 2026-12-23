@@ -62,11 +62,11 @@ namespace MTGFabric.Tests
 
         static IEnumerable<string> FilmNames => UiTour.Films.Keys;
 
-        /// <summary>Films (ui-tour.ps1 -Film): one click with normal motion, then every frame for two seconds at 30 a second.</summary>
+        /// <summary>Films (ui-tour.ps1 -Film): one click with normal motion, then every frame for two seconds at 30 a second (eight for "rest-").</summary>
         [UnityTest, Explicit, Timeout(120000)]
         public IEnumerator Film([ValueSource(nameof(FilmNames))] string film)
         {
-            const int Frames = 60;
+            int Frames = film.StartsWith("rest-") ? 240 : 60; // a hall at rest moves slowly
 #if UNITY_EDITOR
             UnityEditor.PlayModeWindow.SetCustomRenderingResolution(1280, 720, "MTG Fabric test");
 #endif
@@ -511,7 +511,7 @@ namespace MTGFabric.Tests
             string dir = Path.Combine(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS"), film);
             Directory.CreateDirectory(dir);
             var tex = ScreenCapture.CaptureScreenshotAsTexture();
-            File.WriteAllBytes(Path.Combine(dir, $"f{frame:00}.jpg"), tex.EncodeToJPG(90));
+            File.WriteAllBytes(Path.Combine(dir, $"f{frame:000}.jpg"), tex.EncodeToJPG(90));
             UnityEngine.Object.Destroy(tex);
         }
 

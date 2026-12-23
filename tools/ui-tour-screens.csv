@@ -30,7 +30,7 @@ menu-waiting-friends,Waiting for friends to join your game,@waiting friends,Wait
 menu-lobby,"Lobby as a guest, one seat open, decks being checked",@lobby,Leave lobby,,
 menu-lobby-full,"Lobby as a guest, full, very long name",@lobby full,Leave lobby,,
 menu-lobby-host,"Lobby as the host, one seat open",@lobby host,Invite to seat 4,,
-menu-lobby-host-full,"Lobby as the host, every seat taken",@lobby host full,Start now,,
+menu-lobby-host-full,"Lobby as the host, every seat taken",@lobby host full,Leave lobby,,
 menu-lobby-closed,The host closed the lobby,@lobby closed,The lobby closed,,
 menu-invite,A friend invites you,@invite,Accept invite,,
 menu-invite-unreachable,An invite to a table that can't be reached,@invite unreachable,Ask again,,

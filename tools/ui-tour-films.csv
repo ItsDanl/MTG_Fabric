@@ -1,4 +1,8 @@
 Name,What,Steps,Click
+rest-hall,The first screen with nobody touching it,Nav Play,Nav Play
+point-singleplayer,Pointing at the Singleplayer door,Nav Play,~Audience Single Player
+point-commander,Pointing at the Commander door,Nav Play > Audience Single Player,~Mode Commander
+back-start,Back from the three doors to the first screen,Nav Play > Audience Single Player,Back to start
 door-singleplayer,Through the Singleplayer door,Nav Play,Audience Single Player
 door-multiplayer,Through the Multiplayer door,Nav Play,Audience Multiplayer
 door-commander,Through the Commander door,Nav Play > Audience Single Player,Mode Commander
