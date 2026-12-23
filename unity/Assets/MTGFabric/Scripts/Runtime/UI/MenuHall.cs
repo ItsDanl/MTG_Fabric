@@ -53,9 +53,9 @@ namespace MTGFabric.UI
             LampsAt = new[] { new Vector3(-5.25f, -.63f, 2.57f), new Vector3(5.25f, -.63f, 2.57f), new Vector3(-8.6f, -.63f, 2.57f), new Vector3(8.65f, -.63f, 2.57f) },
             DoorsAt = new[] { new Vector3(-2.95f, 1.14f, 2.85f), new Vector3(2.95f, 1.14f, 2.85f) },
             DoorTop = 4.61f,
-            Rest = new Vector4(0, 5.6f, .42f, 0),
+            Rest = new Vector4(0, 5.6f, .22f, 0), // the doors come first
             WindowNow = { [0] = new Vector4(0, 1.05f, .98f, 3.75f), [1] = new Vector4(6.95f, 1.05f, .98f, 3.75f) },
-            Outside = { [0] = new Vector4(1253, 196.5f, 1, 1), [1] = new Vector4(745, 314, 1, .9f), [2] = new Vector4(1010, 600, 1, 1.3f), [3] = new Vector4(790, 500, 1, 1.3f) },
+            Outside = { [0] = new Vector4(1253, 196.5f, 1, 1), [1] = new Vector4(745, 314, 1, .9f), [2] = new Vector4(1055, 600, 1, 1.3f), [3] = new Vector4(790, 500, 1, 1.3f) },
         };
         static readonly HallLamps ModeLamps = new HallLamps
         {
@@ -67,7 +67,7 @@ namespace MTGFabric.UI
             DoorTop = 4.25f,
             WindowNow = { [0] = new Vector4(6.95f, 1.05f, .98f, 3.75f) },
             Rest = new Vector4(11, 5.6f, .5f, 0), // the wall past the window, seen on the way to and from the last door
-            Outside = { [0] = new Vector4(745, 314, 1, .9f), [2] = new Vector4(1010, 600, 1, 1.3f), [3] = new Vector4(1480, 560, 1, 1.3f), [4] = new Vector4(790, 500, -1, 1.3f) },
+            Outside = { [0] = new Vector4(745, 314, 1, .9f), [2] = new Vector4(1055, 600, 1, 1.3f), [3] = new Vector4(1480, 560, 1, 1.3f), [4] = new Vector4(790, 500, -1, 1.3f) },
         };
         internal static readonly HallLamps NearLamps = new HallLamps
         {
