@@ -120,6 +120,8 @@ namespace MTGFabric.Tests
             if (waitFirst > 0) yield return new WaitForSecondsRealtime(2);
             yield return Measure("up to the Commander door", "Mode Commander", 1.5f);
             yield return Measure("back to the doors", "Back to modes", 1.5f);
+            yield return Measure("up to the Commander door again", "Mode Commander", 1.5f);
+            yield return Measure("back again", "Back to modes", 1.5f);
             foreach (var (room, doors) in new[] { ("entrance", new[] { "single", "multi" }), ("modes", new[] { "commander", "overlord", "campaign" }) })
             {
                 foreach (string end in new[] { "idle", "idle-lit" }.Concat(doors.SelectMany(d => new[] { d, d + "-lit", d + "-way" }))) Loads(room + "-" + end);
@@ -138,17 +140,20 @@ namespace MTGFabric.Tests
         static IEnumerator Measure(string what, string click, float seconds)
         {
             string problem = null;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             for (float end = Time.realtimeSinceStartup + 10; click != null && (problem = UiTour.Do(click)) != null && Time.realtimeSinceStartup < end;) yield return null;
             Assert.IsNull(problem, click);
+            float clicked = clock.ElapsedMilliseconds;
             var ms = new List<float>();
             for (float end = Time.realtimeSinceStartup + seconds; Time.realtimeSinceStartup < end;)
             {
                 yield return null;
                 ms.Add(Time.unscaledDeltaTime * 1000);
             }
+            int worst = ms.IndexOf(ms.Max());
             ms.Sort();
             ms.RemoveAll(x => x <= 0);
-            Debug.Log($"HALL SPEED {Screen.width}x{Screen.height} {what}: {ms.Count} frames, middle {ms[ms.Count / 2]:0.0} ms, slowest 1% {ms[Mathf.Min(ms.Count - 1, ms.Count * 99 / 100)]:0.0} ms, worst {ms[ms.Count - 1]:0.0} ms, over 16.7 ms: {ms.Count(x => x > 16.7f)}");
+            Debug.Log($"HALL SPEED {Screen.width}x{Screen.height} {what}: {ms.Count} frames, middle {ms[ms.Count / 2]:0.0} ms, slowest 1% {ms[Mathf.Min(ms.Count - 1, ms.Count * 99 / 100)]:0.0} ms, worst {ms[ms.Count - 1]:0.0} ms, over 16.7 ms: {ms.Count(x => x > 16.7f)}, worst is frame {worst}, the click itself took {clicked} ms");
         }
 
         /// <summary>What opens over a running game: menus, help, piles, card details, hover card and tooltips.</summary>
