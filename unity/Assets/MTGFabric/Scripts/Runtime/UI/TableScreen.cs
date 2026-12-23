@@ -86,6 +86,7 @@ namespace MTGFabric.UI
         Outline bannerEdge;
         RawImage promptArt;
         RectTransform handArea, actionDock;
+        GameObject historyCorner; // stands over questions (look back while you decide), not over pages and the result
         readonly List<RectTransform> cornerButtons = new List<RectTransform>();
         Image promptStripe;
         string promptArtKey;
@@ -534,6 +535,7 @@ namespace MTGFabric.UI
             Theme.Ghost(historyButton);
             cornerButtons.Add(hb);
             Stage.Layer(hb, Stage.ViewLayer + 3);
+            historyCorner = hb.gameObject;
 
             // Settings corner: board views and leaving the game behind one gear.
             var gear = Ui.Button(root, Icons.Game(Icons.Cog), ToggleGearMenu, 22, "Settings");
@@ -553,7 +555,7 @@ namespace MTGFabric.UI
             gearMenu = Flat.Textured(Ui.Panel(root, "Settings Menu", Theme.Glass), Flat.PanelColor).rectTransform;
             MenuScreen.Marble(gearMenu, 10);
             gearMenu.anchorMin = gearMenu.anchorMax = gearMenu.pivot = new Vector2(1, 1);
-            gearMenu.sizeDelta = new Vector2(RailWidth - 8, 9 * 44 + 3 * 36 + 20);
+            gearMenu.sizeDelta = new Vector2(RailWidth - 8, 8 * 44 + 3 * 36 + 24);
             gearMenu.anchoredPosition = new Vector2(-20, -72);
             Ui.VCol(gearMenu, 4, 12);
             void Section(string label, Color ink)
@@ -888,6 +890,7 @@ namespace MTGFabric.UI
             float stride;
             List<List<CardState>> piles;
             GameSession session;
+            bool stacked; // both page buttons at the right end: a narrow mat has no room for one at each
             bool paging, focusCommander, attachmentHostInteractive;
             Dictionary<int, (int legal, bool marked)> attachmentCues;
 
@@ -935,6 +938,7 @@ namespace MTGFabric.UI
                 if (focusCommander && height > 0) min = Mathf.Min(min, height / CardWidget.BaseHeight);
                 float scale = Mathf.Max(min, Mathf.Min(max, height / CardWidget.BaseHeight));
                 // Close rows (the opponents' narrow mats): an upright card takes its own width, only a tapped one its height.
+                stacked = close;
                 const float Upright = CardWidget.BaseWidth / CardWidget.BaseHeight * 1.1f; // room for keyword marks at its side
                 grid.Widths.Clear();
                 while (true)
@@ -954,8 +958,15 @@ namespace MTGFabric.UI
                     scale = Mathf.Max(min, scale - 0.025f);
                 }
                 bool fits = grid.Widths.Count > 0;
-                float across = CardWidget.BaseHeight * scale;
-                if (close && !fits && groups.All(g => !g[0].tapped)) across *= Upright;
+                float shape = close && !fits && groups.All(g => !g[0].tapped) ? Upright : 1;
+                if (stacked && !fits && rows == 1 && columns > 1)
+                {
+                    // As many as fit at the smallest size, then as large as that many can be.
+                    float room = width - ButtonWidth - 6 + Gap;
+                    int n = Mathf.Max(1, Mathf.FloorToInt(room / (CardWidget.BaseHeight * scale * shape + Gap)));
+                    scale = Mathf.Min(max, height / CardWidget.BaseHeight, (room / n - Gap) / (CardWidget.BaseHeight * shape) - 0.001f);
+                }
+                float across = CardWidget.BaseHeight * scale * shape;
                 stride = across + Gap;
                 grid.cellSize = new Vector2(across, CardWidget.BaseHeight * scale);
                 // The mask hides other pages (left and right). Attackers step out of the row up or down: leave them room.
@@ -976,8 +987,15 @@ namespace MTGFabric.UI
                 Ui.Anchor(Content, 0, 0, 1, 1);
                 if (paging)
                 {
-                    visible = Mathf.Max(1, Mathf.FloorToInt((width - ButtonWidth * 2 + Gap) / stride));
+                    float buttons = stacked ? ButtonWidth + 6 : ButtonWidth * 2;
+                    visible = Mathf.Max(1, Mathf.FloorToInt((width - buttons + Gap) / stride));
                     viewport.sizeDelta = new Vector2(visible * stride - Gap - width, 0);
+                    viewport.anchoredPosition = new Vector2(stacked ? -buttons / 2 : 0, 0);
+                    var back = (RectTransform)previous.transform;
+                    var on = (RectTransform)next.transform;
+                    back.anchorMin = back.anchorMax = back.pivot = new Vector2(stacked ? 1 : 0, stacked ? 1 : 0.5f);
+                    on.anchorMin = on.anchorMax = on.pivot = new Vector2(1, stacked ? 0 : 0.5f);
+                    back.sizeDelta = on.sizeDelta = new Vector2(ButtonWidth, stacked ? Mathf.Min(66, height / 2 - 2) : 66);
                     Move(first);
                     // Focus labels wait for the actual tucked cards to be placed under their host slots.
                     if (!focusCommander) RefreshPageLabels();
@@ -1214,6 +1232,7 @@ namespace MTGFabric.UI
 
         public void Tick()
         {
+            historyCorner.SetActive(gameOverPanel == null && help?.IsOpen != true && !PageOpen);
             flash.enabled = Time.time < flashUntil;
             ShowPtPops();
             AnimateYourMove();
@@ -6899,31 +6918,46 @@ namespace MTGFabric.UI
             fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             box.sizeDelta = new Vector2(RailWidth, 0);
 
-            var head = Ui.Text(box, "YOUR DECISION", 15, Theme.Accent, TextAlignmentOptions.Left, "Kind");
-            head.characterSpacing = 5;
-            head.fontStyle = FontStyles.Bold;
-            // The card it is about (the one Forge names): a small card and its name on one row; hover to read it big.
-            if (about != null && !about.faceDown)
+            // Like every instruction: the picture of the card that asks, then what to decide. Point at it to read the card.
+            RectTransform words = box;
+            string asking = about == null ? q.Subject : about.faceDown ? null : about.name;
+            if (!string.IsNullOrEmpty(asking))
             {
                 var row = Ui.Rect(box, "About");
-                const float scale = 0.42f;
-                Ui.Size(row, -1, CardWidget.BaseHeight * scale);
-                var w = CardWidget.Create(row, about.Face(), CardHighlight.None, scale, c => Inspect(c), _ => { });
-                var wr = (RectTransform)w.transform;
-                wr.anchorMin = wr.anchorMax = wr.pivot = new Vector2(0, 0.5f);
-                // Outside a layout group the widget's preferred size alone leaves a 100-unit cell.
-                wr.sizeDelta = Vector2.one * (CardWidget.BaseHeight * scale);
-                wr.anchoredPosition = Vector2.zero;
-                var named = Ui.Text(row, about.name, 16, Theme.Text, TextAlignmentOptions.MidlineLeft, "Name");
-                Ui.Stretch(named.rectTransform, wr.sizeDelta.x + 8, 0, 0, 0);
-                named.textWrappingMode = TextWrappingModes.NoWrap;
-                named.overflowMode = TextOverflowModes.Ellipsis;
+                var beside = Ui.HRow(row, 12, 0, TextAnchor.MiddleLeft, false);
+                beside.childControlHeight = beside.childControlWidth = true;
+                beside.childForceExpandHeight = beside.childForceExpandWidth = false;
+                var art = Ui.Rect(row, about != null ? "Card " + about.id : "Named card").gameObject.AddComponent<RawImage>();
+                art.enabled = false;
+                var size = Ui.GetOrAdd<LayoutElement>(art.gameObject);
+                size.minWidth = size.preferredWidth = 64;
+                size.minHeight = size.preferredHeight = 64;
+                CardImages.Instance.Get(asking, about?.Printing, tex =>
+                {
+                    if (art == null || tex == null) return;
+                    art.texture = tex;
+                    float wide = (float)tex.width / tex.height; // its middle, square
+                    art.uvRect = wide > 1 ? new Rect((1 - 1 / wide) / 2, 0, 1 / wide, 1) : new Rect(0, (1 - wide) / 2, 1, wide);
+                    art.enabled = true;
+                }, art: true);
+                if (about != null)
+                {
+                    Hover.Attach(art.gameObject, () => preview.ShowBeside(about, art.rectTransform, LiveInfo(about)), () => preview.HideSoon());
+                    Ui.Clickable(art.gameObject, () => Inspect(about));
+                }
+                words = Ui.Rect(row, "Words");
+                Ui.GetOrAdd<LayoutElement>(words.gameObject).flexibleWidth = 1;
+                var lines = Ui.VCol(words, 2, 0);
+                lines.childControlHeight = true;
+                lines.childForceExpandHeight = false;
+                if (q.Title.IndexOf(asking, System.StringComparison.OrdinalIgnoreCase) < 0)
+                    Ui.Text(words, asking, 18, Theme.TextDim, TextAlignmentOptions.Left, "Name");
             }
-            var title = Ui.Text(box, Icons.Symbols(q.Title), 22, Theme.Text, TextAlignmentOptions.Left, "Title");
+            var title = Ui.Text(words, Icons.Symbols(q.Title), 22, Theme.Text, TextAlignmentOptions.Left, "Title");
             title.fontStyle = FontStyles.Bold;
             if (!string.IsNullOrEmpty(q.Detail))
             {
-                var detail = Ui.Text(box, Icons.Symbols(q.Detail), 16, Theme.TextDim, TextAlignmentOptions.Left, "Detail");
+                var detail = Ui.Text(box, Icons.Symbols(q.Detail), 18, Theme.TextDim, TextAlignmentOptions.Left, "Detail");
                 detail.maxVisibleLines = 5;
                 detail.overflowMode = TextOverflowModes.Ellipsis;
             }

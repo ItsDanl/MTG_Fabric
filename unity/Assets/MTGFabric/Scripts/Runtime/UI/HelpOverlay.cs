@@ -1,3 +1,4 @@
+using MTGFabric.Game;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,7 +11,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class HelpOverlay
     {
-        const float Width = 1240, Height = 800, Pad = 48;
+        const float Width = 1240, Height = 764, Pad = 48;
         readonly RectTransform root;
 
         public HelpOverlay(Transform parent)
@@ -53,11 +54,11 @@ namespace MTGFabric.UI
             Card(read, 30, 0, 0, Icons.Game(Icons.Book), CardHighlight.None, 1.1f);
 
             var attack = Tile(4, "Blade: it can attack", "Click it, or press All attack, and its blade turns orange. Drag it onto a player or planeswalker to choose whom it attacks.");
-            Card(attack, 0, -22, 0, Icons.Game(Icons.Sword), CardHighlight.None, 0.9f, CombatMark.CanAttack);
-            var block = Tile(5, "Click your blocker, then the attacker", "A shield marks who can block. Both marks turn gold when they meet; an attacker still orange is not blocked.");
+            Card(attack, 0, -22, 0, Icons.Game(Icons.Sword), CardHighlight.None, 0.9f, CombatMark.Attacking);
+            var block = Tile(5, "Blocker first, then attacker", "A shield marks who can block. Both marks turn gold when they meet; an attacker still orange is not blocked.");
             Card(block, -46, -22, 0, Icons.Game(Icons.Shield), CardHighlight.None, 0.8f, CombatMark.Blocking);
             Card(block, 46, 22, 0, Icons.Game(Icons.Sword), CardHighlight.None, 0.8f, CombatMark.Blocked, true);
-            var stop = Tile(6, "Dot: the game waits for you here", "The signs in the middle are the steps of a turn. Click the top half of one to stop there on opponents' turns, the bottom half for your own.");
+            var stop = Tile(6, "Dot: stops here for you", "The signs in the middle are the steps of a turn. Click the top half of one to stop there on opponents' turns, the bottom half for your own.");
             Pip(stop, -62, Icons.Cards, false);
             Pip(stop, 0, Icons.CrossedSwords, true);
             Pip(stop, 62, Icons.MoonSun, false);
@@ -79,7 +80,7 @@ namespace MTGFabric.UI
             {
                 var (key, does, more) = keys[i];
                 var hit = Ui.Panel(slab, "Key " + key, Color.clear);
-                Put(hit.rectTransform, Pad + i * each, Height - 178, each, 130);
+                Put(hit.rectTransform, Pad + i * each, Height - 160, each, 130);
                 Tooltip.Attach(hit, "<b>" + key + "</b>\n<color=#D6CEBF>" + more + "</color>");
                 var cap = Inlay.On(Ui.Panel(hit.transform, "Cap", Color.white, false), Inlay.Key, 7, 3);
                 float wide = key.Length > 1 ? 104 : 58;
@@ -124,11 +125,12 @@ namespace MTGFabric.UI
             rim.sprite = Theme.CardRounded;
             rim.type = Image.Type.Sliced;
             rim.rectTransform.sizeDelta = new Vector2(w, h);
-            var face = Flat.Textured(Ui.Panel(rim.transform, "Face", Color.white, false), Theme.Hex("#CFC5B1"));
+            if (sign.Length == 0) return; // lower in a pile: only its edge shows
+            var face = Ui.Panel(rim.transform, "Face", Theme.Hex("#CFC5B1"), false);
             Ui.Anchor(face.rectTransform, 0.07f, 0.05f, 0.93f, 0.95f);
             var art = Ui.Panel(face.transform, "Art", Theme.Hex("#26352F"), false);
             Ui.Anchor(art.rectTransform, 0.07f, 0.42f, 0.93f, 0.86f);
-            if (sign.Length > 0) Ui.Stretch(Ui.Text(art.transform, sign, 38 * size, Flat.Ivory, TextAlignmentOptions.Center).rectTransform);
+            Ui.Stretch(Ui.Text(art.transform, sign, 38 * size, Flat.Ivory, TextAlignmentOptions.Center).rectTransform);
             for (int i = 0; i < 3; i++) // its name and rules, as lines
             {
                 var line = Ui.Panel(face.transform, "Line", new Color(0.1f, 0.12f, 0.11f, 0.55f), false);

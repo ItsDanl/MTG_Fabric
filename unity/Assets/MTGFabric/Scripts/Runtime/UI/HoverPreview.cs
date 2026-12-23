@@ -348,7 +348,7 @@ namespace MTGFabric.UI
             panel.pivot = new Vector2(0.5f, 0.5f);
             panel.sizeDelta = new Vector2(w, h);
             frame.enabled = image.enabled; // no picture yet, or a face we draw ourselves
-            if (roundedFor != w) Ui.RoundCorners(frame, roundedFor = w);
+            if (roundedFor != w) Ui.RoundCorners(frame, (roundedFor = w) * 1.3f); // a little rounder than the scan, or a speck of its white corner stays
             image.rectTransform.anchorMin = Vector2.zero;
             image.rectTransform.anchorMax = Vector2.one;
             image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
@@ -425,7 +425,8 @@ namespace MTGFabric.UI
             side.sizeDelta = new Vector2(sideWidth, side.sizeDelta.y);
             side.localScale = Vector3.one * scale;
             float top = centre.y + h / 2;
-            float clamped = Mathf.Clamp(top, window.yMin + side.rect.height * scale, window.yMax);
+            // Over the hand the note stands at the card's foot, clear of the turn's steps.
+            float clamped = Mathf.Clamp(inHand ? centre.y - h / 2 + side.rect.height * scale : top, window.yMin + side.rect.height * scale, window.yMax);
             side.anchoredPosition = new Vector2(right ? Gap : -Gap, clamped - top);
         }
     }

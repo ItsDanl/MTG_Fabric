@@ -33,6 +33,8 @@ namespace MTGFabric.Game
             public string Detail = "";
             /// <summary>Already-disclosed identity used only for commander decision typography.</summary>
             public string CommanderSubject;
+            /// <summary>The card the question itself names, when Forge sends no card with it.</summary>
+            public string Subject;
             /// <summary>Label of Forge's first button (OK = yes).</summary>
             public string Yes = "Yes";
             /// <summary>Label of Forge's second button (Cancel = no).</summary>
@@ -163,6 +165,22 @@ namespace MTGFabric.Game
             {
                 q.Title = "Top or bottom?";
                 q.Detail = "Put <b>" + m.Groups[1].Value + "</b> on the top or the bottom of your library.";
+                if (q.Yes == "Top") q.Yes = "Top of library";
+                if (q.No == "Bottom") q.No = "Bottom of library";
+                return q;
+            }
+
+            // --- "Sol Ring - Would you like to put this card on the top of its owner's library rather than in the graveyard?"
+            if ((m = Regex.Match(first, @"^(.{2,60}?) - (Would you like .+)$")).Success)
+            {
+                q.Subject = m.Groups[1].Value;
+                q.Title = m.Groups[2].Value;
+                q.Detail = rest;
+                if (q.Yes == "Top" && Regex.IsMatch(q.Title, @"^Would you like to put this card on the top of its owner's library rather than in the graveyard\?$"))
+                {
+                    q.Title = "Where does it go?";
+                    q.Yes = "Top of library";
+                }
                 return q;
             }
 

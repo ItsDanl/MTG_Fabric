@@ -72,6 +72,9 @@ Based on the live source (`game-2026.12.22.193435`). One stone, one light: every
   waits shows as slices of card art; Details opens the full list.
 - Choosing cards (`Stage.Column(open: true)`): no panel, big cards on the darkened table, numbered picks, "View table". The opening hand
   and scry use the same look.
+- Second critic round: opponents' cards fill their mats (`BoardBand.Fit` with `close`, page buttons together at the right), only the
+  current turn step is named, How to play is a page of pictures (`UI/HelpOverlay.cs`), card details, auto-pass and the gear menu stand
+  in the marble frame (`MenuScreen.Marble`), blue is the one sign for "you can choose this", questions show the asking card's picture.
 - Next: secondary buttons take the material from the menu work (`UI/Craft.cs`), victory crest, coin toss, X / divide / kicker with
   their source card, creature death and spell effects (show the user first).
 

@@ -184,8 +184,8 @@ namespace MTGFabric.Tests
             Assert.IsTrue(box.gameObject.activeInHierarchy, "no question shown");
             var about = box.Find("About");
             if (about == null) return -1;
-            var card = about.GetComponentsInChildren<Transform>(true).First(c => c.name.StartsWith("Card "));
-            return int.Parse(card.name.Substring(5));
+            var card = about.GetComponentsInChildren<Transform>(true).FirstOrDefault(c => c.name.StartsWith("Card "));
+            return card == null ? -1 : int.Parse(card.name.Substring(5)); // the picture of the card the text names
         }
 
         /// <summary>
