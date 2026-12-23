@@ -47,7 +47,7 @@ def sized(height): return ImageFont.truetype(FONT, int(height * K / cap(F1000) *
 
 def words():
     for t in ('Play', 'Decks', 'Settings'):
-        f = sized(.335); x0, y0, x1, y1 = f.getbbox(t, anchor='ls'); w, h = 2.1, .72
+        f = sized(.290); x0, y0, x1, y1 = f.getbbox(t, anchor='ls'); w, h = 2.1, .72
         i, d = sheet(w, h); d.text((i.width / 2 - (x0 + x1) / 2, .50 * K), t, font=f, fill=255, anchor='ls'); a = array(i)
         col, height = threads(i.height, i.width, np.zeros_like(a), a, .45); out = np.maximum(soft(a, K * .010) * 3, 0) > .35
         write('banner-' + t.lower(), srgb(col), shape(height, out, 9, True)) # low threads: a small word has no room for dark flanks

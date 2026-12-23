@@ -134,9 +134,9 @@ namespace MTGFabric.UI
 
             banner = WovenBanner.Create(rail);
             if (!banner.Ready) Head(rail, "MTG Fabric", 34, WovenBanner.Left, 50, 240, 60, "Title");
-            NavTab("Play", 3.80f, .62f, () => ShowPage(startPage));
-            NavTab("Decks", 4.46f, .74f, () => ShowPage(decksPage));
-            NavTab("Settings", 5.12f, .92f, () => ShowPage(settingsPage));
+            NavTab("Play", 3.80f, .44f, () => ShowPage(startPage));
+            NavTab("Decks", 4.46f, .56f, () => ShowPage(decksPage));
+            NavTab("Settings", 5.12f, .76f, () => ShowPage(settingsPage));
 
             updateReady = Flat.Quiet(rail, "Update ready", () => { ShowPage(settingsPage); settings.OpenTab(SettingsPage.System); }, "Update ready");
             updateReady.GetComponentInChildren<TextMeshProUGUI>().fontSize = 21;
