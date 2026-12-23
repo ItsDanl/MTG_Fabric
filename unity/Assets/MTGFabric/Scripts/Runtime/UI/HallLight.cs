@@ -30,6 +30,8 @@ namespace MTGFabric.UI
 
         /// <summary>How far each door stands open, and how much it is pointed at (0 to 1).</summary>
         public readonly float[] Open = new float[3], Pointed = new float[3];
+        /// <summary>A quieter light on what would else be left in the dark: x, height it reaches, brightness.</summary>
+        public Vector4 Rest;
         /// <summary>Own strength of each lamp (0 = as in the hall).</summary>
         internal readonly float[] LampPower = new float[6];
         /// <summary>Own light from above in place of a door's: height it aims at, strength.</summary>
@@ -110,7 +112,7 @@ namespace MTGFabric.UI
 
         static Texture2D dot;
         /// <summary>One soft round grain. Its middle is solid, which is where flames and beams take their colour from.</summary>
-        static Texture2D Dot()
+        internal static Texture2D Dot()
         {
             if (dot != null) return dot;
             const int n = 32;
@@ -178,13 +180,14 @@ namespace MTGFabric.UI
             float b = Mathf.PerlinNoise(across * 9.5f - time * .06f + 30, time * .11f + 9 * which);
             float ray = Mathf.Clamp01((a * .65f + b * .5f - .36f) * 2.1f);
             float edge = 1 - across * across;
-            return ray * edge * edge * Mathf.SmoothStep(0, 1, (down - .34f) * 2.6f) * Mathf.Clamp01((1 - down) * 4);
+            // It is born in the opening, thickest just inside it, and thins on its way down to the floor.
+            return ray * edge * edge * Mathf.SmoothStep(0, 1, (down - .30f) * 3.4f) * Mathf.Lerp(1, .5f, Mathf.SmoothStep(0, 1, (down - .60f) * 3)) * Mathf.Clamp01((1 - down) * 4);
         }
 
         void Beam(Rect w, float time, int which)
         {
             const int across = 56, down = 12;
-            float strength = which == 0 ? .80f : .52f;
+            float strength = which == 0 ? .50f : .36f;
             int first = mesh.currentVertCount;
             for (int i = 0; i <= across; i++)
                 for (int j = 0; j <= down; j++)

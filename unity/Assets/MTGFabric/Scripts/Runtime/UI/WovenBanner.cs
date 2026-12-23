@@ -12,7 +12,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class WovenBanner : MonoBehaviour
     {
-        public const float Left = 62, Top = 62, Wide = 2.74f, Long = 9.4f, Unit = 100;
+        public const float Left = 84, Top = 62, Wide = 2.74f, Long = 9.4f, Unit = 100;
         const float Metre = .676f; // a unit in the hall's scene
 
         /// <summary>The air in the hall. A door that swings pushes it.</summary>
@@ -21,6 +21,7 @@ namespace MTGFabric.UI
         readonly List<WovenPiece> pieces = new List<WovenPiece>();
         readonly List<(RectTransform rect, Vector2 at, Vector2 home)> hung = new List<(RectTransform, Vector2, Vector2)>();
         HallLamps lamps;
+        UnityEngine.UI.Image shade;
         float gust, wind;
         /// <summary>Where a light of its own warms the word you point at.</summary>
         Vector2 warm = new Vector2(Wide / 2, 4.4f), warmWanted;
@@ -44,6 +45,10 @@ namespace MTGFabric.UI
                 LampsAt = new[] { new Vector3(1.55f, -1.15f, 2.75f), Vector3.zero },
                 DoorsAt = new[] { new Vector3(-.2f, 0, 0), new Vector3(-.2f, 0, 0) },
             };
+            var shade = banner.shade = Ui.Panel(root, "Shadow", new Color(0, 0, 0, .8f), false); // it hangs before the wall
+            shade.sprite = Theme.Soft;
+            shade.type = UnityEngine.UI.Image.Type.Sliced;
+            Ui.Stretch(shade.rectTransform, -44, 70, -44, -30);
             // The rod hangs still; the cloth's shadow under it is the cloth's own.
             var cloth = banner.Piece("banner", new Rect(0, 0, Wide, Long), 14, 48);
             var rod = banner.Piece("banner-rod", new Rect(Wide / 2 - 1.8f, -.35f - .09f, 3.6f, .7f), 1, 1);
@@ -83,7 +88,7 @@ namespace MTGFabric.UI
             const float Pi2 = Mathf.PI * 2;
             float loose = .30f + .70f * v; // the rings hold it at the top
             float a1 = u * Pi2 * 1.55f + .7f + v * .9f + .35f * Mathf.Sin(t * .43f), a2 = u * Pi2 * 2.9f + 2.1f - v * 1.6f - t * .31f, a3 = v * 7.5f - t * 1.25f + u * 1.8f;
-            float deep1 = .10f * loose, deep2 = .045f * loose, deep3 = (.035f + .10f * wind) * v;
+            float deep1 = .17f * loose, deep2 = .070f * loose, deep3 = (.035f + .10f * wind) * v;
             stands = deep1 * Mathf.Sin(a1) + deep2 * Mathf.Sin(a2) + deep3 * Mathf.Sin(a3);
             float slope = (deep1 * Mathf.Cos(a1) * Pi2 * 1.55f + deep2 * Mathf.Cos(a2) * Pi2 * 2.9f + deep3 * Mathf.Cos(a3) * 1.8f) / Wide;
             turn = Mathf.Atan(slope);
@@ -110,8 +115,11 @@ namespace MTGFabric.UI
             lamps.LampsAt[1] = new Vector3(at.x - .25f, -1.05f, at.y + .10f);
             lamps.LampPower[1] = .30f * warmth;
             lamps.LampPower[0] = .85f;
-            lamps.KeyAt[0] = new Vector3(World(Wide / 2, 2.0f).y / .44f, 1.25f, 0);
-            lamps.KeyAt[1] = new Vector3(World(Wide / 2, 5.6f).y / .44f, 1.0f, 0);
+            lamps.KeyAt[0] = new Vector3(World(Wide / 2, 2.0f).y / .44f, .95f, 0);
+            lamps.KeyAt[1] = new Vector3(World(Wide / 2, 5.6f).y / .44f, .80f, 0);
+            // The lantern on its right throws its shadow to the left, a little further whenever the flame ducks.
+            float flame = HallLamps.Flame(0, Anim.Now % 3600);
+            shade.rectTransform.anchoredPosition = new Vector2(-16 + 10 * flame + 60 * gust, 0);
             foreach (var p in pieces) if (!p.Still) p.SetVerticesDirty();
             foreach (var (rect, spot, home) in hung)
             {
@@ -161,7 +169,7 @@ namespace MTGFabric.UI
                     v.position = new Vector3(r.xMin + at.x * WovenBanner.Unit, r.yMax - at.y * WovenBanner.Unit);
                     var world = WovenBanner.World(at.x, at.y);
                     v.uv0 = new Vector4(a, 1 - b, world.x, world.y);
-                    v.uv1 = new Vector4(turn, WovenBanner.Depth(stands), 2, Bright);
+                    v.uv1 = new Vector4(turn, WovenBanner.Depth(stands), 2, Bright * (Still ? 1 : 1 + 1.5f * Mathf.Clamp(stands, -.22f, .12f))); // less light reaches into a fold
                     vh.AddVert(v);
                     if (i == 0 || j == 0) continue;
                     int n = i * (down + 1) + j;

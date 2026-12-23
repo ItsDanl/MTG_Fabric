@@ -85,7 +85,7 @@ namespace MTGFabric.UI
         static readonly int Form_ = UnityEngine.Shader.PropertyToID("_Form"), World = UnityEngine.Shader.PropertyToID("_World"), View = UnityEngine.Shader.PropertyToID("_View"),
             EyeAt = UnityEngine.Shader.PropertyToID("_Eye"), Part_ = UnityEngine.Shader.PropertyToID("_Part"), Power = UnityEngine.Shader.PropertyToID("_Power"),
             Lamp = UnityEngine.Shader.PropertyToID("_Lamp"), Door = UnityEngine.Shader.PropertyToID("_Door"), Key = UnityEngine.Shader.PropertyToID("_Key"),
-            Window = UnityEngine.Shader.PropertyToID("_Window"), Outside = UnityEngine.Shader.PropertyToID("_Outside");
+            Window = UnityEngine.Shader.PropertyToID("_Window"), Outside = UnityEngine.Shader.PropertyToID("_Outside"), Rest = UnityEngine.Shader.PropertyToID("_Rest");
 
         void Light()
         {
@@ -102,6 +102,7 @@ namespace MTGFabric.UI
             lit.SetVectorArray(Key, lamps.KeyNow);
             lit.SetVectorArray(Window, lamps.WindowNow);
             lit.SetVectorArray(Outside, lamps.Outside);
+            lit.SetVector(Rest, lamps.Rest);
         }
 
         protected override void OnPopulateMesh(VertexHelper mesh)

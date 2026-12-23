@@ -10,12 +10,12 @@ from bpy_extras.object_utils import world_to_camera_view as w2c
 
 near = view not in ('entrance', 'modes')
 RW, RH, UH, D = 3440, 1440, 5.9 if near else 7.3, 15.0
-MORE = 400 if os.environ.get('SHAPE') and not near and lit == 'idle' else 0; RW += MORE  # more wall to the left, behind the menu's banner
+MORE = 400 if os.environ.get('SHAPE') and not near and lit == 'idle' else 0; PAST = 1000 if MORE and view == 'modes' else 0; RW += MORE + PAST  # more wall: to the left behind the menu's banner, to the right for the walk up to the last door
 UW = UH * RW / RH; zc = 2.30 if near else 2.72
 s = reset(int(RW * Q), int(RH * Q), smp, cam=(0, -D, 1.75), look=(0, 0, 1.75), lens=36 * D / UW, env=.03, exp=.35)
 s.camera.data.shift_y = (zc - 1.75) / UW
 if near: s.camera.data.shift_x = .5 - 610 / 2580
-if MORE: s.camera.data.shift_x = -MORE / 2 / RW
+if MORE: s.camera.data.shift_x = (PAST - MORE) / 2 / RW
 s.render.film_transparent = False
 
 vl = s.view_layers[0]

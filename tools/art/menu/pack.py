@@ -38,19 +38,6 @@ def finish(img):
     for r, k in ((h / 700, .22), (h / 140, .20)):
         b = np.asarray(small.filter(ImageFilter.GaussianBlur(r)).resize((w, h), Image.BICUBIC)).astype(np.float32) / 255; a = 1 - (1 - a) * (1 - b * k)
     return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
-def dusk(img, left, view):
-    """What the hall's windows show, some way darker and deeper: the doors beside them are what you came for.
-    left: where this picture starts in the full 3440 x 1440 view."""
-    import numpy as np
-    a = np.asarray(img.convert('RGB')).astype(np.float32) / 255; h, w = a.shape[:2]; y, x = np.mgrid[:h, :w].astype(np.float32); x += left - 1720
-    arch = lambda cx, half, spring, sill=1043: np.maximum(np.abs(x - cx) - half, np.where(y < spring, np.hypot(x - cx, y - spring) - half, y - sill))
-    # the one far right is seen at an angle, through its front and its back edge
-    shown = np.maximum(arch(1167, 265, 497, 1028), arch(1297, 282, 473, 1028)) if view == 'gate' else np.maximum(arch(1294, 183, 540), arch(1376, 195, 513))
-    if view == 'entrance': shown = np.minimum(shown, arch(0, 183, 540))
-    inside = np.clip(.5 - shown / 14, 0, 1)[..., None]
-    power, most = ((1.15, 1.25, 1.4), (1, .94, .86)) if view == 'gate' else ((1.5, 1.75, 2.0), (.90, .85, .80))  # a golden evening instead of noon
-    deep = a ** np.float32(power) * np.float32(most)
-    return Image.fromarray(np.uint8((a * (1 - inside) + deep * inside) * 255 + .5))
 def halo(img):
     """The victory sun shines: a warm corona behind it, strongest at the ring."""
     import numpy as np
@@ -73,20 +60,5 @@ def cut(name, slot, height):
     if name == 'win': a = halo(a)
     save(a, slot); print(slot, a.size)
 for n, s, h in (('on', 'switch-on', 96), ('off', 'switch-off', 96), ('knob', 'knob', 96), ('mark', 'mark', 48)): cut(n, 'Controls/' + s, h)
-for n, s, h in (('logo', 'title', 160), ('win', 'victory', 900), ('lose', 'defeat', 900)): cut(n, 'Menu/' + s, h)
-pictures = [(f't-{v}-{k}', f'{v}-{k}') for v, doors in (('entrance', ('single', 'multi')), ('modes', ('commander', 'overlord', 'campaign'))) for k in ('idle',) + doors]
-pictures += [(f't-{k}-{"idle" if k == "empty" else k}', f'gate-{k}') for k in ('commander', 'overlord', 'campaign', 'empty')]
-for name, slot in pictures:  # each twice: its lamps low, and high (-lit)
-    for kind, end in (('low', ''), ('high', '-lit')):
-        p = f'{src}/{name}-{kind}{os.environ.get("TAIL", "")}.png'
-        if not os.path.exists(p): continue
-        img = Image.open(p); view, door = slot.split('-'); left = 0
-        if view != 'gate' and door != 'idle' and img.width > img.height * 2:  # only the open door and the wall beside it
-            d = json.load(open(f'{src}/t-{view}.json'))[door]; left = round(max(0, d['left'] - .06) * img.width); img = img.crop((round(max(0, d['left'] - .06) * img.width), 0, round(min(1, d['right'] + .06) * img.width), img.height))
-        elif door != 'idle' and view != 'gate': left = round(json.load(open(f'{src}/t-{view}-{door}.json'))[0] * 3440)  # rendered as that part
-        img = dusk(img, left, view)
-        save(finish(img), 'Menu/' + slot + end, 90); print(slot + end, img.size)
-for v, door in (('entrance', 'single'), ('entrance', 'multi'), ('modes', 'commander'), ('modes', 'overlord'), ('modes', 'campaign')):  # behind the turning leaves
-    half = [f'{src}/t-{v}-{door}-way-{k}{os.environ.get("TAIL", "")}.png' for k in ('low', 'high')]
-    if all(map(os.path.exists, half)): a, b = (Image.open(p).convert('RGB') for p in half); save(finish(Image.blend(a, b, .62)), f'Menu/{v}-{door}-way', 90); print(v, door, 'way', a.size)
+for n, s, h in (('win', 'victory', 900), ('lose', 'defeat', 900)): cut(n, 'Menu/' + s, h)
 if os.path.exists(f'{src}/frame.png'): save(Image.open(f'{src}/frame.png').crop((1, 1, 1023, 1023)), 'Menu/frame')

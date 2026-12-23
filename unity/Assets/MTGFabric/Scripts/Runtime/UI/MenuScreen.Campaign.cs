@@ -27,7 +27,6 @@ namespace MTGFabric.UI
         void BuildCampaign()
         {
             campaignPage = Ui.Stretch(Ui.Rect(root, "Campaign page"));
-            Juice.Appear(campaignPage.gameObject, 0.985f);
             campaignSlab = GateSlab(campaignPage, "Campaign", out campaignBack);
             campaignBody = Ui.Stretch(Ui.Rect(campaignSlab, "Adventures"));
             campaignBody.SetSiblingIndex(campaignBack.transform.GetSiblingIndex());
@@ -100,7 +99,7 @@ namespace MTGFabric.UI
             Head(campaignBody, "New campaign", 32, Pad, top, 460, 56);
             newRun = Flat.Quiet(campaignBody, "Start", () => { if (newRun.interactable) CampaignHost?.Invoke(null); }, "New run");
             newRun.interactable = usable;
-            DrawDifficulties(top + 64, any ? 92 : Mathf.Min(470, bottom - top - 64));
+            DrawDifficulties(top + 64, any ? 92 : bottom - top - 64);
             PaintCampaignMain();
         }
 

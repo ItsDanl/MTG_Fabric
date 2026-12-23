@@ -52,7 +52,9 @@ namespace MTGFabric.UI
             this.delete = delete;
             this.isTest = isTest;
 
-            Ui.Stretch(Flat.Textured(Ui.Panel(page, "Head", Flat.PanelColor), Flat.PanelColor).rectTransform);
+            // The ground goes on to the left, behind the menu's banner.
+            Ui.Stretch(Flat.Textured(Ui.Panel(page, "Head", Flat.PanelColor), Flat.PanelColor).rectTransform, -page.offsetMin.x);
+            Ui.Stretch((RectTransform)PageAir.On(page).transform, -page.offsetMin.x);
             wall = DeckParts.Wall(page, "Wall");
             DeckParts.Shade(wall, true);
             title = Flat.Title(page, "Decks", 52, TextAlignmentOptions.Left);
@@ -81,7 +83,7 @@ namespace MTGFabric.UI
             nothing = DeckParts.Words(page, "No deck has that name or card", 24, DeckParts.Ink, TextAlignmentOptions.Center, true, "Empty deck library");
 
             panel = Flat.Textured(Ui.Panel(page, "Chosen deck", Flat.PanelColor), Flat.PanelColor).rectTransform;
-            panel.SetSiblingIndex(1); // under the marble, whose moulding lies over its edge
+            panel.SetSiblingIndex(2); // under the marble, whose moulding lies over its edge
             card = DeckParts.CardFace(panel, "Commander", 440);
             cardPlace = (RectTransform)card.transform.parent;
             Ui.Clickable(cardPlace.gameObject, () => { if (chosen != null) edit(chosen); }).transition = Selectable.Transition.None;

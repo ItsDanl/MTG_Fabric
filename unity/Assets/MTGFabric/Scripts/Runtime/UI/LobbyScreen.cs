@@ -34,6 +34,8 @@ namespace MTGFabric.UI
         readonly RawImage deckCard;
         readonly TMP_InputField say;
         readonly ScrollRect chatScroll;
+        readonly TextMeshProUGUI noTalk;
+        bool wasOff;
         readonly Button readyButton, notReadyButton, startButton, warningFix, changeDeck, personalize;
         readonly string repoRoot;
         readonly Func<string> invite;   // the host's invite code ("" while it's being made); null for players who joined
@@ -75,6 +77,7 @@ namespace MTGFabric.UI
             hall.texture = Resources.Load<Texture2D>("UI/EclipseHome");
             hall.enabled = hall.texture != null;
             hall.color = new Color(0.24f, 0.24f, 0.24f); // quiet: the banners lead
+            PageAir.On(root, hall.rectTransform);
 
             // Left: what table this is, the seats, your deck and what everyone is waiting for.
             left = Ui.Rect(root, "Table");
@@ -124,6 +127,8 @@ namespace MTGFabric.UI
             var lines = chat.GetComponent<VerticalLayoutGroup>();
             lines.spacing = 0;
             lines.padding = new RectOffset(0, 0, 0, 8);
+            noTalk = Flat.Line(chatBox, "No messages yet", 22, Flat.Dim, TextAlignmentOptions.TopLeft, "No messages");
+            Ui.Stretch(noTalk.rectTransform, 0, 80, 0, 82);
             say = Flat.Input(chatBox, "Say something", MaxChat);
             Flat.AcrossBottom(say, 0, 60, 0, 0);
             say.onSubmit.AddListener(Say);
@@ -180,6 +185,7 @@ namespace MTGFabric.UI
             ShowWarning();
             inviting?.Tick();
             ShowTalk();
+            FitSide();
             var check = s.LobbyDeckCheck(s.Lobby.you);
             if (ReferenceEquals(s.Lobby, shown) && check == shownCheck) return;
             shown = s.Lobby;
@@ -198,8 +204,23 @@ namespace MTGFabric.UI
             Ui.Stretch(left, 0, 0, column, 0);
             side.anchorMin = new Vector2(1, 0);
             side.anchorMax = Vector2.one;
+            sideShown = 0;
             side.offsetMin = new Vector2(16 - column, Flat.ScreenEdge + 15);
             side.offsetMax = new Vector2(-Flat.ScreenEdge - 15, -Flat.ScreenEdge - 15);
+        }
+
+        float sideShown;
+        /// <summary>The column stands at the bottom and is only as tall as the talk in it: an empty chat takes no room from the players.</summary>
+        void FitSide()
+        {
+            float most = root.rect.height - 2 * (Flat.ScreenEdge + 15);
+            float around = 190 + 80 + 52 + (warning.gameObject.activeSelf ? 120 : 24);
+            float want = !chatBox.gameObject.activeSelf ? around - 80 : Mathf.Min(most, around + Mathf.Max(110, chat.rect.height + 12));
+            sideShown = sideShown == 0 || Anim.Reduced ? want : Mathf.Lerp(sideShown, want, Anim.Smooth(14));
+            if (Mathf.Abs(sideShown - want) < .5f) sideShown = want;
+            float top = sideShown - most - Flat.ScreenEdge - 15;
+            if (Mathf.Abs(side.offsetMax.y - top) > .1f) side.offsetMax = new Vector2(side.offsetMax.x, top);
+            noTalk.enabled = chatShown == 0;
         }
 
         // ---- The side column --------------------------------------------------------------------------------------
@@ -332,6 +353,11 @@ namespace MTGFabric.UI
             ShowMyDeck();
             status.text = CommanderLobbyStyle.StatusLine(lobby, host, myDeck != null,
                 shownCheck != null && !shownCheck.ok ? shownCheck.problems.FirstOrDefault() : null);
+            bool off = lobby.canStart && lobby.seats.All(s => CommanderLobbyStyle.StateOf(s) != "open"); // the game is about to begin
+            status.fontSize = off ? 34 : 24;
+            status.fontStyle = off ? FontStyles.Bold : FontStyles.Normal;
+            if (off && !wasOff) Juice.Punch(status.transform);
+            wasOff = off;
             status.color = mine?.deckState == "problem" || myDeck == null ? Flat.Problem : Flat.Ivory;
 
             // One main button: Ready, then (for the host, when the table can go) Start now.

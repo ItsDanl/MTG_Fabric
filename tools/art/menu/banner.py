@@ -26,11 +26,11 @@ def cloth(H, W):
 def threads(H, W, gold, ivory):
     """Colours and heights: silk ground, gold thread that lies on it, ivory thread."""
     weave, satin, warp, fig = cloth(H, W); g, v = gold[..., None], ivory[..., None]
-    base = np.float32([.016, .105, .058]) * (.78 + .30 * warp + .16 * weave)[..., None] * (1 + .38 * fig)[..., None]
+    base = np.float32([.008, .056, .032]) * (.78 + .30 * warp + .16 * weave)[..., None] * (1 + .38 * fig)[..., None]
     col = base * (1 - g) + np.float32([.90, .56, .20]) * (.74 + .26 * satin)[..., None] * g; col = col * (1 - v) + np.float32([.93, .87, .74]) * (.76 + .24 * satin)[..., None] * v
     th = np.maximum(gold, ivory); near = soft(th, K * .016)
     col *= (1 - .55 * np.clip(near - th, 0, 1))[..., None]                    # where the raised thread meets the cloth, little light gets in
-    height = .055 * weave * (1 - th) + .05 * fig * (1 - th) + near * .80 + th * .16 * satin
+    height = .016 * weave * (1 - th) + .05 * fig * (1 - th) + near * .80 + th * .045 * satin
     return col, height
 def shape(height, mask, strength):
     """Which way every spot faces, from the heights; full green where there is no cloth."""

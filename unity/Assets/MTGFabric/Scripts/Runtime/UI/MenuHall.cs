@@ -43,7 +43,7 @@ namespace MTGFabric.UI
             ["overlord"] = new Place(0.4137f, 0.5863f, 0.0991f, 0.7726f, 0.443f, 0.129f, 0.557f, 0.5032f),
             ["campaign"] = new Place(0.6036f, 0.7762f, 0.0991f, 0.7726f, 0.631f, 0.129f, 0.7449f, 0.5032f),
         };
-        static readonly Place CloseUpDoor = new Place(0.1297f, 0.3432f, 0.0747f, 0.9089f, 0.166f, 0.1117f, 0.3069f, 0.5752f); // every close-up is taken from the same spot
+        static readonly Place CloseUpDoor = new Place(0.1297f, 0.3432f, 0.0747f, 0.9089f, 0.166f, 0.1117f, 0.3069f, 0.5752f); // where a door stands on the screen when you have stepped up to it, in shares of the near view
 
         static readonly HallLamps RoomLamps = new HallLamps
         {
@@ -53,6 +53,7 @@ namespace MTGFabric.UI
             LampsAt = new[] { new Vector3(-5.25f, -.63f, 2.57f), new Vector3(5.25f, -.63f, 2.57f), new Vector3(-8.6f, -.63f, 2.57f), new Vector3(8.65f, -.63f, 2.57f) },
             DoorsAt = new[] { new Vector3(-2.95f, 1.14f, 2.85f), new Vector3(2.95f, 1.14f, 2.85f) },
             DoorTop = 4.61f,
+            Rest = new Vector4(0, 5.6f, .42f, 0),
             WindowNow = { [0] = new Vector4(0, 1.05f, .98f, 3.75f), [1] = new Vector4(6.95f, 1.05f, .98f, 3.75f) },
             Outside = { [0] = new Vector4(1253, 196.5f, 1, 1), [1] = new Vector4(745, 314, 1, .9f), [2] = new Vector4(905, 600, 1, 1.3f), [3] = new Vector4(790, 500, 1, 1.3f) },
         };
@@ -74,20 +75,16 @@ namespace MTGFabric.UI
             Scale = 1.24f,
             View = new Vector4(.26357f * 14.0944f, 14.0944f, 5.9f, 2.30f),
             LampsAt = new[] { new Vector3(-1.68f, -.42f, 2.37f), new Vector3(1.68f, -.42f, 2.37f) },
-            DoorsAt = new[] { new Vector3(0, 1, 2.75f) },
+            DoorsAt = new[] { new Vector3(0, 0, 2.75f) }, // no door here
             DoorTop = 4.25f,
             WindowNow = { [0] = new Vector4(9, 1, 1.15f, 3.3f) },
             Outside = { [0] = new Vector4(745, 269, 1, .9f) },
         };
-        static readonly Dictionary<string, Vector4> NearOutside = new Dictionary<string, Vector4>
-        {
-            ["commander"] = new Vector4(905, 600, 1, 1.3f), ["overlord"] = new Vector4(1545, 560, 1, 1.1f), ["campaign"] = new Vector4(790, 500, -1, 1.3f),
-        };
-
         const float More = 400f / 3440; // how much further to the left the two rooms' pictures reach than the view (temple.py)
-        static readonly Rect Whole = new Rect(-More, 0, 1 + More, 1);
+        const float Past = 1000f / 3440; // and the second room's to the right: you walk up to its last door past it
+        static Rect Whole(string room) => new Rect(-More, 0, 1 + More + (room == "modes" ? Past : 0), 1);
         const float Shape = 3440f / 1440;
-        const float WalkTime = .5f, BackTime = .5f, StepTime = .55f, DipTime = .14f;
+        const float WalkTime = .5f, BackTime = .5f, StepTime = .55f, AsideTime = .2f, DipTime = .14f;
         const float Ajar = 58;             // how far a door stands open in its picture, in degrees
         const float Away = 15, Wide = 17.44f; // where temple.py put the camera, and how much wall it sees from there
 
@@ -137,20 +134,19 @@ namespace MTGFabric.UI
 
         Room entrance, modes;
         RectTransform beyond, near;
-        RectMask2D nearEdge;
         HallSurface nearPicture;
         HallAir nearAir;
         Image veil, light;
         DoorLeaves leaves;
-        readonly Dictionary<string, Texture2D> closeForm = new Dictionary<string, Texture2D>();
-        readonly Dictionary<string, Texture2D> close = new Dictionary<string, Texture2D>();
+        Texture2D quiet, quietForm;
         bool keys, loaded; // keys: the keyboard was used last, not the mouse
         string pointed, bright = Single, through = Single; // through: the door between the two rooms
-        string standing; // at which close-up; null = in the middle of a room
+        string standing; // at which door, or "empty" for the quiet wall; null = in the middle of a room
         bool inside;     // past the first doors
         float walk, step, veiled, veilWanted, middle, beside, nearShown;
         Vector2 size, picture, home; // home: where a room's picture has its middle
         float walkStarted, dip;
+        string were; // where you stood when the hall was last drawn
         HallSurface outside;
 
         public static MenuHall Create(RectTransform parent)
@@ -171,18 +167,16 @@ namespace MTGFabric.UI
             beyond.gameObject.AddComponent<RectMask2D>();
             modes = MakeRoom(beyond, "modes", ModeDoors, ModeLamps);
             // While it is still far away, the opening shows more than the picture holds: its dark top and its floor just run on.
-            Ui.Anchor(modes.Idle.rectTransform, -More, -.5f, 1, 1.5f);
+            Ui.Anchor(modes.Idle.rectTransform, -More, -.5f, 1 + Past, 1.5f);
             modes.Idle.Drawn = new Rect(0, -.5f, 1, 2);
-            var above = Ui.Panel(modes.Root, "Above", Theme.Hex("#0D0B08"), false); // the ceiling lies in the dark
-            Ui.Anchor(above.rectTransform, 0, .995f, 1, 1.5f);
             outside = HallSurface.Create(beyond, "Outside", RoomLamps, new Rect(0, 0, 1, 1)); // what was behind the door while you stood in front of it
             outside.color = Color.clear;
             light = Ui.Panel(beyond, "Light", Color.clear, false);
             Ui.Stretch(light.rectTransform);
             leaves = DoorLeaves.Create(root, "Leaves", RoomLamps);
-            near = Ui.Rect(root, "Close up");
-            nearEdge = near.gameObject.AddComponent<RectMask2D>();
-            nearPicture = HallSurface.Create(near, "Door", NearLamps, new Rect(0, 0, 1, 1));
+            near = Ui.Rect(root, "Quiet wall");
+            near.gameObject.AddComponent<RectMask2D>();
+            nearPicture = HallSurface.Create(near, "Wall", NearLamps, new Rect(0, 0, 1, 1));
             nearAir = HallAir.Create(near, NearLamps, new[] { CloseUpDoor.Opening });
             near.gameObject.SetActive(false);
             veil = Ui.Panel(root, "Veil", Color.clear, false);
@@ -194,8 +188,8 @@ namespace MTGFabric.UI
             var room = new Room { Name = name, Doors = doors, Lamps = lamps, Root = Ui.Rect(parent, name) };
             room.Root.anchorMin = room.Root.anchorMax = new Vector2(.5f, .5f);
             room.Group = room.Root.gameObject.AddComponent<CanvasGroup>();
-            room.Idle = HallSurface.Create(room.Root, "Idle", lamps, Whole);
-            Ui.Anchor(room.Idle.rectTransform, -More, 0, 1, 1);
+            room.Idle = HallSurface.Create(room.Root, "Idle", lamps, Whole(name));
+            Ui.Anchor(room.Idle.rectTransform, Whole(name).xMin, 0, Whole(name).xMax, 1);
             foreach (string door in doors.Keys)
             {
                 var o = doors[door].Opening;
@@ -249,11 +243,12 @@ namespace MTGFabric.UI
         /// </summary>
         void Reach()
         {
+            bool covered = standing == "empty" && step >= 1; // the quiet wall covers the rooms
             bool here = standing == null;
             entrance.Group.interactable = here && !inside;
             modes.Group.interactable = here && inside;
-            entrance.Root.gameObject.SetActive(walk < 1 && step < 1 || here && !inside);
-            beyond.gameObject.SetActive(walk > 0 && step < 1 || here && inside);
+            entrance.Root.gameObject.SetActive(walk < 1 && !covered || here && !inside);
+            beyond.gameObject.SetActive(walk > 0 && !covered || here && inside);
             modes.Group.alpha = walk > 0 ? 1 : 0;
         }
 
@@ -267,6 +262,9 @@ namespace MTGFabric.UI
             Stand(door);
         }
 
+        /// <summary>Between the doors and the quiet wall it gets dark for a moment, 1 in the middle of the way.</summary>
+        float Blink => Anim.Reduced || stood != null ? 0 : Smooth(1 - Mathf.Abs(step - .5f) * 2);
+
         /// <summary>To a quiet stretch of wall: behind the pages that aren't about playing.</summary>
         public void Aside()
         {
@@ -276,34 +274,30 @@ namespace MTGFabric.UI
 
         void Stand(string where)
         {
-            if (Close(where) == null) return;
+            if (where == "empty" && Quiet() == null) return;
             standing = where;
             walk = inside ? 1 : 0;
         }
 
-        Texture2D Close(string where)
+        Texture2D Quiet()
         {
-            if (!close.TryGetValue(where, out var tex) || tex == null) close[where] = tex = Flat.RawTexture("Menu/gate-" + where, TextureWrapMode.Clamp);
-            return tex;
+            if (quiet == null) quiet = Flat.RawTexture("Menu/gate-empty", TextureWrapMode.Clamp);
+            return quiet;
         }
-        Texture2D CloseForm(string where)
+        Texture2D QuietForm()
         {
-            if (!closeForm.TryGetValue(where, out var tex) || tex == null) closeForm[where] = tex = Flat.RawTexture("Menu/gate-" + where + "-form", TextureWrapMode.Clamp);
-            return tex;
+            if (quietForm == null) quietForm = Flat.RawTexture("Menu/gate-empty-form", TextureWrapMode.Clamp);
+            return quietForm;
         }
 
-        void ShowClose()
+        void ShowQuiet()
         {
-            if (standing == null || nearPicture.enabled && nearPicture.Picture == Close(standing)) return;
-            if (NearOutside.TryGetValue(standing, out var world)) NearLamps.Outside[2] = world;
-            NearLamps.DoorsAt[0].y = standing == "empty" ? 0 : 1;
-            nearPicture.Show(Close(standing), CloseForm(standing));
+            if (standing != "empty" || nearPicture.Picture != null) return;
+            nearPicture.Show(Quiet(), QuietForm());
             nearPicture.enabled = true;
-            nearAir.Open(0, standing == "empty" ? 0 : 1);
-            NearLamps.Open[0] = standing == "empty" ? 0 : 1;
         }
 
-        /// <summary>Reads the big close-ups while nothing moves, so that stepping up to a door doesn't have to wait for them.</summary>
+        /// <summary>Reads the rest while nothing moves, so that no page has to wait for it.</summary>
         IEnumerator ReadAhead()
         {
             // A font draws each one the first time it is asked for, and a new page asks for many at once.
@@ -314,21 +308,20 @@ namespace MTGFabric.UI
                     while (Moving);
                     font.TryAddCharacters(string.Concat(Enumerable.Range(c, 12).Where(i => i < 127).Select(i => (char)i)));
                 }
-            foreach (string where in new[] { "empty", "commander", "overlord", "campaign" })
-                for (int half = 0; half < 2; half++)
-                {
-                    do yield return Anim.Wait(.12f);
-                    while (Moving);
-                    if (half == 0) Close(where); else CloseForm(where);
-                }
+            for (int half = 0; half < 2; half++)
+            {
+                do yield return Anim.Wait(.12f);
+                while (Moving);
+                if (half == 0) Quiet(); else QuietForm();
+            }
         }
 
-        /// <summary>The close-ups are big: let go of them while a game is played.</summary>
+        /// <summary>This picture is big: let go of it while a game is played.</summary>
         void OnDisable()
         {
-            foreach (var tex in close.Values.Concat(closeForm.Values)) if (tex != null) Destroy(tex);
-            close.Clear();
-            closeForm.Clear();
+            if (quiet != null) Destroy(quiet);
+            if (quietForm != null) Destroy(quietForm);
+            quiet = quietForm = null;
             nearPicture.Show(null, null);
             nearPicture.enabled = false;
             pointed = standing = null;
@@ -367,45 +360,42 @@ namespace MTGFabric.UI
             if (Anim.Reduced)
             {
                 // Nothing travels: the hall dims, the next place is there, and it comes back up.
-                bool moved = walk != wantWalk || step != wantStep || standing != null && nearPicture.Picture != Close(standing);
+                bool moved = walk != wantWalk || step != wantStep || standing != were;
                 dip = Mathf.MoveTowards(dip, moved ? 1 : 0, dt / DipTime);
-                if (moved && dip >= 1) { walk = wantWalk; step = wantStep; ShowClose(); }
+                if (moved && dip >= 1) { walk = wantWalk; step = wantStep; were = standing; ShowQuiet(); }
             }
             else
             {
                 dip = 0;
                 walk = Mathf.MoveTowards(walk, wantWalk, dt / (inside ? WalkTime : BackTime));
-                step = Mathf.MoveTowards(step, wantStep, dt / StepTime);
-                if (standing != null) ShowClose();
+                step = Mathf.MoveTowards(step, wantStep, dt / (stood == null ? AsideTime : StepTime));
+                ShowQuiet();
+                were = standing;
             }
 
             if (standing != null && modes.Doors.ContainsKey(standing)) stood = standing;
             else if (standing != null) stood = null;
             float near = Smooth(step);
-            opposite = Anim.Reduced ? 0 : standing != null ? Smooth(Mathf.Clamp01(near * 2)) : Smooth(Mathf.Clamp01((step - .15f) / .6f));
             Glimmer(entrance, dt, walk > 0 ? through : null);
             Glimmer(modes, dt, standing != null && modes.Doors.ContainsKey(standing) ? standing : null);
             entrance.Group.blocksRaycasts = standing == null && walk <= 0;
             modes.Group.blocksRaycasts = standing == null && walk >= 1;
             Reach();
-            if (leaving != null)
-            {
-                leavingFor += dt / .18f;
-                leaving.GetComponent<CanvasGroup>().alpha = 1 - Smooth(Mathf.Clamp01(leavingFor));
-                if (leavingFor >= 1) Settle();
-            }
+            SendOff(dt);
             Walk(Smooth(walk));
             StepCloser(near);
 
-            if (arrival != null) arrival.alpha = Mathf.Clamp01((walk - .75f) * 4);
-            veiled = Mathf.MoveTowards(veiled, veilWanted, dt * 3);
-            veil.color = new Color(.03f, .04f, .036f, Mathf.Max(veiled, Smooth(dip)));
+            if (arrival != null && !Leaving(arrivalRect))
+            {
+                bool here = inside && standing == null && walk > .8f && going.Count == 0;
+                arrived = here ? Mathf.MoveTowards(arrived, 1, dt / ComeTime) : 0;
+                arrival.alpha = Mathf.Clamp01(arrived * 3);
+                float left = 1 - arrived;
+                arrivalRect.anchoredPosition = new Vector2(arrivalRect.anchoredPosition.x, arrivalAt - (Anim.Reduced ? 0 : 46 * left * left * left));
+            }
+            veiled = Mathf.MoveTowards(veiled, veilWanted, dt * 6);
+            veil.color = new Color(.03f, .04f, .036f, Mathf.Max(veiled, Smooth(dip), Blink));
         }
-
-        // From the middle of the room a door is seen from the side, in the close-up from straight ahead. On the way its leaves turn from
-        // the one view (0) into the other (1); only then does the close-up come up over them, or go.
-        float opposite;
-        const float NameShift = .0213f; // how far a door's name lies from its opening's middle, for every width that you stand aside
 
         const float LookX = .30f, LookZ = .12f; // how far your eye moves with the mouse, in metres
         Vector2 look;
@@ -440,7 +430,6 @@ namespace MTGFabric.UI
                 else swing.Swing_(want, dt);
                 WovenBanner.Draught = Mathf.Max(WovenBanner.Draught, Mathf.Abs(swing.Speed) * .16f);
                 swing.Pointed = Mathf.MoveTowards(swing.Pointed, want ? 1 : 0, dt * 5);
-                bool stepping = room == modes && door == stood && step > 0 && step < 1;
                 room.Lamps.Open[which] = Mathf.Clamp01(swing.Open);
                 room.Lamps.Pointed[which] = swing.Pointed;
                 room.Air.Open(which++, Mathf.Clamp01(swing.Open));
@@ -452,10 +441,8 @@ namespace MTGFabric.UI
                 // With reduced motion nothing turns: the open door comes up where the closed one was.
                 swing.Behind.color = swing.Leaves.color = new Color(1, 1, 1, Anim.Reduced ? swing.Open : 1);
                 var o = room.Doors[door].Opening;
-                float turned = stepping ? opposite : 0, shift = turned * Aside(o) * NameShift * o.width * picture.x;
-                swing.Behind.rectTransform.anchoredPosition = new Vector2(-shift, 0);
-                Turn(room, door, swing.Leaves, new Vector2((o.center.x - .5f) * picture.x - shift, (o.center.y - .5f) * picture.y),
-                    new Vector2(o.width * picture.x, o.height * picture.y), 1, 1 - turned, Anim.Reduced ? Ajar : swing.Turn);
+                Turn(room, door, swing.Leaves, new Vector2((o.center.x - .5f) * picture.x, (o.center.y - .5f) * picture.y),
+                    new Vector2(o.width * picture.x, o.height * picture.y), 1, 1, Anim.Reduced ? Ajar : swing.Turn);
             }
         }
 
@@ -467,7 +454,7 @@ namespace MTGFabric.UI
         static void Turn(Room room, string door, DoorLeaves leaves, Vector2 at, Vector2 gap, float scale, float beside, float turn)
         {
             var o = room.Doors[door].Opening;
-            leaves.Of(room.Idle, Whole);
+            leaves.Of(room.Idle, Whole(room.Name));
             leaves.Opening = o; leaves.Middle = at; leaves.Gap = gap;
             leaves.Turn = turn * Mathf.Deg2Rad;
             leaves.Eye = Away / (o.width * Wide); leaves.Aside = Aside(o);
@@ -481,7 +468,7 @@ namespace MTGFabric.UI
         {
             bool walking = t > 0 && t < 1;
             leaves.enabled = walking;
-            light.color = walking ? new Color(1, .72f, .38f, .55f * (1 - t) * (1 - t)) : Color.clear;
+            light.color = walking ? new Color(1, .72f, .38f, .16f * (1 - t) * (1 - t)) : Color.clear;
             var opening = entrance.Doors[through].Opening;
             // How far the opening must grow to be past every edge of the screen.
             var gap = new Vector2(opening.width * picture.x, opening.height * picture.y);
@@ -516,23 +503,19 @@ Turn(entrance, through, leaves, at, gap * scale, scale, 1 - t, turn);
         /// <summary>From the middle of a room (0) to one of its doors (1). Both pictures show the same wall, so they move as one.</summary>
         void StepCloser(float t)
         {
-            near.gameObject.SetActive(t > 0);
-            // Going back, only the door itself is still seen close up. The wall beside it is dark, and nothing covers it any more.
-            bool leaving = standing == null && !Anim.Reduced;
-            nearEdge.padding = new Vector4(0, 0, leaving ? (1 - CloseUpDoor.Opening.xMax - .06f) * nearSize.x : 0, 0);
-            nearEdge.softness = new Vector2Int(Mathf.RoundToInt(Mathf.Max(leaving ? 120 : 0, 420 * Mathf.Min(1, 3 - 3 * t))), 0); // on the way its left edge is in sight
             foreach (var slab in slabs) // it comes to rest beside the door as you do
             {
-                if (slab.rect == null || slab.rect == leaving) continue;
-                float there = standing == null ? 1 : Smooth(Mathf.Clamp01(t * 2 - 1));
-                Ui.GetOrAdd<CanvasGroup>(slab.rect.gameObject).alpha = there;
-                slab.rect.anchoredPosition = new Vector2(slab.x + beside + (Anim.Reduced ? 0 : 60 * (1 - there)), slab.rect.anchoredPosition.y);
+                if (slab.rect == null || Leaving(slab.rect)) continue;
+                // It comes as a solid thing that slides in and settles; a page seen through another one is unreadable.
+                float on = standing == null ? 1 : Mathf.Clamp01((step - .6f) / .4f), left = 1 - on;
+                Ui.GetOrAdd<CanvasGroup>(slab.rect.gameObject).alpha = Mathf.Clamp01(on * 6);
+                slab.rect.anchoredPosition = new Vector2(slab.x + beside + (Anim.Reduced ? 0 : 110 * left * left * left), slab.rect.anchoredPosition.y);
             }
-            if (t <= 0) { nearShown = 0; return; }
-            // Coming, the close-up takes over on the way. Going back it is the first thing to leave.
-            float show = standing != null ? Mathf.Min(Mathf.Clamp01((t - .5f) * 5), stood == null ? 1 : Mathf.Clamp01((modes.Swings[stood].Open - .8f) * 6)) : // when the leaves stand as it shows them
-                 Mathf.Clamp01(1 - (1 - step) * 4);
-            nearShown = Anim.Reduced ? show : Mathf.MoveTowards(nearShown, show, Anim.Dt * 9);
+            if (t <= 0) { nearShown = 0; near.gameObject.SetActive(false); return; }
+            // The quiet wall is there from the moment when it is dark (see Blink), never seen through the doors. Doors need no other
+            // picture: you walk up to them.
+            nearShown = stood == null && step >= .5f ? 1 : 0;
+            near.gameObject.SetActive(nearShown > 0);
             nearPicture.color = nearAir.color = new Color(1, 1, 1, nearShown);
             var room = inside ? modes : entrance;
             float scaleFar;
@@ -542,16 +525,10 @@ Turn(entrance, through, leaves, at, gap * scale, scale, 1 - t, turn);
                 scaleFar = there.Opening.width * nearSize.x / (p.Opening.width * picture.x);
                 var a = home + new Vector2((p.Opening.center.x - .5f) * picture.x, (p.Opening.center.y - .5f) * picture.y);
                 var b = nearHome + new Vector2((there.Opening.center.x - .5f) * nearSize.x, (there.Opening.center.y - .5f) * nearSize.y);
-                // From the middle of the room a door is seen a little from the side: its name, which stands out of the wall, lies
-                // beside where the close-up has it. The two pictures meet on the name, or it would be read double.
-                b.x += Aside(p.Opening) * NameShift * there.Opening.width * nearSize.x;
-                float s = Anim.Reduced ? 1 : Mathf.Lerp(1, scaleFar, t);
-                var at = Anim.Reduced ? a : Vector2.Lerp(a, b, t);
+                float s = Mathf.Lerp(1, scaleFar, t);
+                var at = Vector2.Lerp(a, b, t);
                 room.Root.localScale = Vector3.one * s;
                 room.Root.anchoredPosition = at + (home - a) * s;
-                float n = Anim.Reduced ? 1 : s / scaleFar;
-                near.localScale = Vector3.one * n;
-                near.anchoredPosition = Anim.Reduced ? nearHome : at + (nearHome - b) * n;
                 return;
             }
             near.localScale = Vector3.one * (Anim.Reduced ? 1 : Mathf.Lerp(.96f, 1, t));
@@ -560,40 +537,68 @@ Turn(entrance, through, leaves, at, gap * scale, scale, 1 - t, turn);
         string stood;
         Vector2 nearSize, nearHome;
 
-        RectTransform leaving, leavingFrom;
-        float leavingFor;
-        /// <summary>A slab whose page is closed goes out softly: it stands over the hall, untouchable, until it is gone.</summary>
-        public void LetGo(RectTransform slab)
+        /// <summary>Something whose page is already closed, on its way off the screen.</summary>
+        sealed class Going { public RectTransform Rect, From; public Vector2 At, Way; public float For; }
+        readonly List<Going> going = new List<Going>();
+        const float LeaveTime = .13f, ComeTime = .2f;
+
+        /// <summary>A slab or bar whose page is closed slides off quickly: it stands over the hall, untouchable, until it is gone.
+        /// What comes next waits for it, so that two pages are never read through each other.</summary>
+        public void LetGo(RectTransform thing, Vector2 way)
         {
-            // Only what you really stood in front of: while the menu is being built, every page is on for a moment.
-            if (Anim.Reduced || standing == null || slab == null || !slab.gameObject.activeInHierarchy) return;
-            Settle();
-            leaving = slab;
-            leavingFrom = (RectTransform)slab.parent;
-            leavingFor = 0;
-            slab.SetParent(transform.parent, false);
-            var group = Ui.GetOrAdd<CanvasGroup>(slab.gameObject);
+            if (Anim.Reduced || thing == null || !thing.gameObject.activeInHierarchy) return;
+            var group = Ui.GetOrAdd<CanvasGroup>(thing.gameObject);
+            if (group.alpha < .5f) return; // it hadn't arrived itself
+            going.Add(new Going { Rect = thing, From = (RectTransform)thing.parent, At = thing.anchoredPosition, Way = way });
+            thing.SetParent(transform.parent, false);
             group.blocksRaycasts = group.interactable = false;
         }
 
-        /// <summary>Puts the slab back on its page, ready for the next time.</summary>
-        public void Settle()
+        bool Leaving(RectTransform thing) => going.Exists(g => g.Rect == thing);
+
+        void SendOff(float dt)
         {
-            if (leaving == null) return;
-            var group = leaving.GetComponent<CanvasGroup>();
+            for (int i = going.Count - 1; i >= 0; i--)
+            {
+                var g = going[i];
+                g.For += dt / LeaveTime;
+                if (g.Rect == null) { going.RemoveAt(i); continue; }
+                float t = Mathf.Clamp01(g.For);
+                g.Rect.anchoredPosition = g.At + g.Way * (t * t);
+                g.Rect.GetComponent<CanvasGroup>().alpha = 1 - t * t;
+                if (t >= 1) { PutBack(g); going.RemoveAt(i); }
+            }
+        }
+
+        static void PutBack(Going g)
+        {
+            if (g.Rect == null) return;
+            var group = g.Rect.GetComponent<CanvasGroup>();
             group.blocksRaycasts = group.interactable = true;
             group.alpha = 1;
-            leaving.SetParent(leavingFrom, false);
-            leaving.SetAsFirstSibling();
-            leaving = null;
+            g.Rect.anchoredPosition = g.At;
+            if (g.From == null) { Destroy(g.Rect.gameObject); return; }
+            g.Rect.SetParent(g.From, false);
+            g.Rect.SetAsFirstSibling();
+        }
+
+        /// <summary>Puts everything back on its page, ready for the next time.</summary>
+        public void Settle()
+        {
+            foreach (var g in going) PutBack(g);
+            going.Clear();
         }
 
         CanvasGroup arrival;
-        /// <summary>Appears when you have walked in.</summary>
+        RectTransform arrivalRect;
+        float arrived, arrivalAt;
+        /// <summary>Comes up from below when you have walked in.</summary>
         public void ShowOnArrival(RectTransform thing)
         {
             arrival = Ui.GetOrAdd<CanvasGroup>(thing.gameObject);
-            arrival.alpha = walk < 1 ? 0 : 1;
+            arrivalRect = thing;
+            arrivalAt = thing.anchoredPosition.y;
+            arrival.alpha = arrived = 0;
         }
 
         readonly List<RectTransform> centred = new List<RectTransform>();
@@ -624,9 +629,9 @@ Turn(entrance, through, leaves, at, gap * scale, scale, 1 - t, turn);
         void Arrange()
         {
             // The doors stand in the middle of what the menu's words leave free. A wider screen shows more wall.
-            float high = Mathf.Max(size.y, (size.x > size.y * 2.6f ? 0 : size.x - 330) / Shape) + 6; // past the edges, or they'd show as a thin dark line
+            float high = Mathf.Max(size.y, (size.x > size.y * 2.6f ? 0 : size.x - 354) / Shape) + 6; // past the edges, or they'd show as a thin dark line
             picture = new Vector2(high * Shape, high);
-            middle = 168; // half the width of the banner and its margins
+            middle = 180; // half the width of the banner and its margins
             home = new Vector2(middle, 0);
             foreach (var thing in centred) Centre(thing);
 
@@ -646,23 +651,21 @@ Turn(entrance, through, leaves, at, gap * scale, scale, 1 - t, turn);
 
         IEnumerator Load()
         {
-            // One picture a frame, both rooms first, and nothing more while you walk: every reading is felt as a short stop.
+            // Both rooms and their doors at once, before the menu is first seen: later, every reading would be felt as a short stop.
             foreach (var room in new[] { entrance, modes })
             {
                 if (room.Idle.Picture != null) continue;
                 var stuff = Flat.RawTexture("Menu/" + room.Name + "-idle", TextureWrapMode.Clamp);
-                yield return null;
                 room.Idle.Show(stuff, Flat.RawTexture("Menu/" + room.Name + "-idle-form", TextureWrapMode.Clamp));
                 room.Idle.enabled = stuff != null;
-                yield return null;
             }
             foreach (var room in new[] { entrance, modes })
                 foreach (string door in room.Doors.Keys)
                 {
                     var behind = room.Swings[door].Behind;
                     while (Moving) yield return null;
-                    if (behind.Picture == null) behind.Show(Flat.RawTexture("Menu/" + room.Name + "-" + door + "-way", TextureWrapMode.Clamp), Flat.RawTexture("Menu/" + room.Name + "-" + door + "-way-form", TextureWrapMode.Clamp));
-                    yield return null;
+                    if (behind.Picture != null) continue;
+                    behind.Show(Flat.RawTexture("Menu/" + room.Name + "-" + door + "-way", TextureWrapMode.Clamp), Flat.RawTexture("Menu/" + room.Name + "-" + door + "-way-form", TextureWrapMode.Clamp));
                 }
             loaded = true;
             yield return ReadAhead();

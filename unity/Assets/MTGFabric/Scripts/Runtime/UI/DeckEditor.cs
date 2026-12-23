@@ -48,8 +48,9 @@ namespace MTGFabric.UI
             var bg = Ui.Panel(parent, "Deck Editor", Color.white);
             bg.sprite = Theme.TableSurface();
             root = Ui.Stretch(bg.rectTransform);
-            Juice.Appear(root.gameObject, 0.99f);
+            PageAir.On(root);
             Build();
+            Juice.Uncover(root, bg.sprite);
             root.gameObject.SetActive(false);
             // Art picked anywhere (P, the art button): the deck's cards show it at once.
             PreferredPrintings.Changed += RefreshPrinting;

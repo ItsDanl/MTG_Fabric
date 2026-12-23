@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); RES = os.path.join(HERE, '../
 UW, UH = 7.3 * 3440 / 1440, 7.3
 NEAR = 5.9 * 3440 / 1440
 VIEWS = dict(
-    entrance=dict(view=(0, UW, UH, 2.72), lamps=[(x, -.63, 2.57) for x in (-8.6, -5.25, 5.25, 8.65)], doors=[(-2.95, 1.14, 2.85), (2.95, 1.14, 2.85)], key=4.61,
+    entrance=dict(view=(0, UW, UH, 2.72), lamps=[(x, -.63, 2.57) for x in (-8.6, -5.25, 5.25, 8.65)], doors=[(-2.95, 1.14, 2.85), (2.95, 1.14, 2.85)], key=4.61, rest=(0, 5.6, .42, 0),
                   windows=[(0, 1.05, .98, 3.75), (6.95, 1.05, .98, 3.75)], out=[(1253, 200 - .02 * 176, 1, 1), (745, 420 - .6 * 176, 1, .9), (905, 600, 1, 1), (790, 500, 1, 1)]),
     modes=dict(view=(0, UW, UH, 2.72), lamps=[(x, -.63, 2.57) for x in (-8.6, -5.25, -1.65, 1.65, 5.25, 8.65)], doors=[(-3.3, 1, 2.75), (0, 1, 2.75), (3.3, 1, 2.75)], key=4.25,
                windows=[(0, 0, 0, 0), (6.95, 1.05, .98, 3.75)], out=[(0, 0, 1, 1), (745, 420, 1, .9), (905, 600, 1, 1), (1545, 560, 1, .8), (790, 500, -1, 1)]))
@@ -24,7 +24,7 @@ def shader():
 #define saturate(x) clamp(x, 0.0, 1.0)
 #define tex2D texture
 vec4 lod4(sampler2D s, vec4 p) { return textureLod(s, p.xy, p.w); }
-uniform sampler2D _MainTex, _Form, _World; uniform vec4 _View, _Eye, _Part, _Power, _Lamp[6], _Door[3], _Key[3], _Window[2], _Outside[5];
+uniform sampler2D _MainTex, _Form, _World; uniform vec4 _View, _Eye, _Part, _Power, _Lamp[6], _Door[3], _Key[3], _Rest, _Window[2], _Outside[5];
 in vec2 at; out vec4 result;
 ''' + code + 'void main() { result = vec4(shine_(hall(at, at, vec4(0, 0, 0, 1), gl_FragCoord.xy).rgb), 1); }'
 
@@ -47,6 +47,7 @@ class Hall:
         S('crop', crop); S('_View', s['view']); S('_Eye', (*eye, time, 10)); S('_Part', part); S('_Power', power)
         S('_Lamp', pad([(*l, flick) for l in s['lamps']], 6)); S('_Window', pad(s['windows'], 2)); S('_Outside', pad(s['out'], 5))
         S('_Door', pad([(*d, o) for d, o in zip(s['doors'], opened)], 3)); S('_Key', pad([(d[0], s['key'], 1 + .5 * o + .35 * g, s['key']) for d, o, g in zip(s['doors'], opened, hover)], 3))
+        S('_Rest', s.get('rest', (0, 0, 0, 0)))
         f = self.c.simple_framebuffer((w, h), 3); f.use(); self.v.render(moderngl.TRIANGLE_STRIP)
         a = np.frombuffer(f.read(components=3, alignment=1), np.uint8).reshape(h, w, 3)[::-1]; f.release(); return Image.fromarray(a)
 

@@ -22,6 +22,19 @@ namespace MTGFabric.UI
 
         /// <summary>Fades and settles in every time it is shown (pages, popups, overlays).</summary>
         public static void Appear(GameObject go, float from = 0.96f) => Ui.GetOrAdd<AppearOnEnable>(go).FromScale = from;
+
+        /// <summary>A whole page: whenever it is shown it slides in as one solid thing and settles.</summary>
+        public static void Page(GameObject go) => Ui.GetOrAdd<PageOnEnable>(go);
+
+        /// <summary>A page with its own ground: the ground is there at once, and what lies on it comes up out of it. The page before
+        /// can't be read through it.</summary>
+        public static void Uncover(RectTransform page, Sprite ground)
+        {
+            var cover = Ui.Panel(page, "Cover", Color.white, false);
+            cover.sprite = ground;
+            Ui.Stretch(cover.rectTransform);
+            page.gameObject.AddComponent<UncoverOnEnable>().Cover = cover;
+        }
     }
 
     /// <summary>Every button: leans in on hover, squashes on press, clicks.</summary>
@@ -179,6 +192,55 @@ namespace MTGFabric.UI
             group.alpha = e;
             float s = Anim.Reduced ? 1f : Mathf.Lerp(FromScale, 1, e); // Reduced Motion: a fade only, no growing
             transform.localScale = new Vector3(s, s, 1);
+        }
+    }
+
+    /// <summary>See <see cref="Juice.Page"/>.</summary>
+    public sealed class PageOnEnable : MonoBehaviour
+    {
+        const float Pause = .05f, Slide = 70; // the page before is gone first
+        CanvasGroup group;
+        float age, off;
+
+        void OnEnable()
+        {
+            group = Ui.GetOrAdd<CanvasGroup>(gameObject);
+            age = -Pause;
+            group.alpha = 0;
+            Shift(Anim.Reduced ? 0 : Slide);
+        }
+
+        void Shift(float to)
+        {
+            ((RectTransform)transform).anchoredPosition += new Vector2(to - off, 0);
+            off = to;
+        }
+
+        void Update()
+        {
+            if (off == 0 && group.alpha >= 1) return;
+            age += Anim.Dt;
+            float t = Mathf.Max(0, age);
+            group.alpha = Mathf.Clamp01(t / (Anim.Reduced ? .16f : .07f));
+            float left = Slide * (1 + 14 * t) * Mathf.Exp(-14 * t); // a heavy thing coming to rest
+            Shift(Anim.Reduced || left < .3f ? 0 : left);
+        }
+    }
+
+    /// <summary>See <see cref="Juice.Uncover"/>.</summary>
+    public sealed class UncoverOnEnable : MonoBehaviour
+    {
+        public UnityEngine.UI.Image Cover;
+        float age;
+        void OnEnable() { age = 0; }
+        void LateUpdate()
+        {
+            if (age >= 1) return;
+            if (age == 0) Cover.transform.SetAsLastSibling();
+            age = Mathf.Min(1, age + Anim.Dt / .24f);
+            float t = Mathf.Clamp01(age * 1.4f - .4f);
+            Cover.color = new Color(1, 1, 1, 1 - t * t * (3 - 2 * t));
+            Cover.enabled = age < 1;
         }
     }
 }

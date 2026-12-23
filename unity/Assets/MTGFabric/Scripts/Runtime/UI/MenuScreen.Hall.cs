@@ -14,7 +14,7 @@ namespace MTGFabric.UI
     public sealed partial class MenuScreen
     {
         /// <summary>Where a page may start, right of the rail.</summary>
-        const float RailWidth = 366, SlabLeft = 900, SlabWidth = 960, SlabHeight = 940, Pad = 48;
+        const float RailWidth = 388, SlabLeft = 900, SlabWidth = 960, SlabHeight = 940, Pad = 48;
 
         readonly PlayMenuSelection mode = new PlayMenuSelection();
         readonly Dictionary<PlayKind, Button> modeCards = new Dictionary<PlayKind, Button>();
@@ -389,10 +389,19 @@ namespace MTGFabric.UI
             return es == null || es.currentSelectedGameObject == null ? null : es.currentSelectedGameObject.name;
         }
 
-        static void FocusModeControl(Button b)
+        Button wantFocus; // couldn't take the focus yet: it gets it as soon as it can
+
+        void FocusModeControl(Button b)
         {
-            if (EventSystem.current != null && b != null && b.isActiveAndEnabled && b.IsInteractable())
-                EventSystem.current.SetSelectedGameObject(b.gameObject);
+            wantFocus = b;
+            GiveFocus();
+        }
+
+        void GiveFocus()
+        {
+            if (wantFocus == null || EventSystem.current == null || !wantFocus.isActiveAndEnabled || !wantFocus.IsInteractable()) return;
+            EventSystem.current.SetSelectedGameObject(wantFocus.gameObject);
+            wantFocus = null;
         }
 
         void OpenMode(PlayKind key)
@@ -486,9 +495,11 @@ namespace MTGFabric.UI
         {
             CloseOverlays();
             hall.Settle();
+            wantFocus = null;
             if (page == hallPage || page == startPage)
                 foreach (var p in new[] { playPage, campaignPage, standardPage })
-                    if (p != null) hall.LetGo((RectTransform)p.Find("Slab"));
+                    if (p != null) hall.LetGo((RectTransform)p.Find("Slab"), new Vector2(150, 0));
+            if (page != hallPage && hallFoot != null) hall.LetGo(hallFoot, new Vector2(0, -70));
             bool play = page == startPage || page == hallPage || page == playPage || page == campaignPage || page == standardPage;
             foreach (var p in new[] { startPage, hallPage, playPage, decksPage, settingsPage, campaignPage, standardPage })
                 if (p != null) p.gameObject.SetActive(p == page);

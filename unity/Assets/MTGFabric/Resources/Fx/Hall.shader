@@ -36,6 +36,7 @@ Shader "MTGFabric/UI/Hall"
             float4 _Door[3];     // middle x, half width, height, how far it is open
             float4 _Key[3];      // the light on each door: x, z, brightness now, height of the door with its arch
             float4 _Window[2];   // middle x, sill z, half width, z where the arch begins
+            float4 _Rest;        // a quieter light like _Key, on whatever else should be seen: x, z, brightness
             float4 _Outside[5];  // for both windows and three doors: the painting's x and y there, direction, brightness
             float4 _ClipRect;
             float _UIMaskSoftnessX, _UIMaskSoftnessY;
@@ -130,7 +131,15 @@ Shader "MTGFabric/UI/Hall"
             float3 outside(float2 wall, int which, float2 middle, float time) {
                 float4 o = _Outside[which];
                 float2 pic = float2(o.x + o.z * (wall.x - middle.x) * PixelsPerMetre / 1.12, o.y - (wall.y - middle.y) * PixelsPerMetre / 1.12);
-                float3 c = tex2Dlod(_World, float4(pic.x / 1672.0, 1.0 - pic.y / 941.0, 0, 0)).rgb;
+                // It is alive: the crystal hangs in the air and rises and falls, the clouds roll slowly on.
+                float2 gem = (pic - float2(1254, 375)) / float2(62, 190);
+                float held = exp(-pow(dot(gem, gem), 1.5) * 0.8), rise = sin(time * 0.55);
+                float2 from = pic + float2(0, 7.0 * rise) * held;
+                float3 c = tex2Dlod(_World, float4(from.x / 1672.0, 1.0 - from.y / 941.0, 0, 0)).rgb;
+                float2 roll = from + (float2(clouds(pic * 0.011 + float2(-time * 0.060, 3.0)), clouds(pic * 0.013 + float2(time * 0.040, 11.0))) - 0.5) * float2(44, 20);
+                float3 there = tex2Dlod(_World, float4(roll.x / 1672.0, 1.0 - roll.y / 941.0, 0, 0)).rgb;
+                float sky = smoothstep(-0.03, 0.05, c.b - c.r) * smoothstep(-0.03, 0.05, there.b - there.r); // only sky and cloud: stone is warmer than that
+                c = lerp(c, there, sky * (1.0 - held));
                 float grey = dot(c, float3(0.3, 0.59, 0.11));
                 c = lerp(float3(grey, grey, grey), c, 1.15);
                 c = pow(max(c, 0.0), float3(2.6, 3.2, 3.9));
@@ -139,8 +148,15 @@ Shader "MTGFabric/UI/Hall"
                 float r = length(e) / 146.0, turn = atan2(e.y, e.x);
                 float tongues = noise(float2(turn * 5.0 + time * 0.05, r * 3.0 - time * 0.35)) * 0.6 + noise(float2(turn * 13.0 - time * 0.09, r * 5.0 - time * 0.6)) * 0.4;
                 float corona = smoothstep(0.985, 1.03, r) * exp(-(r - 1.0) * 5.0) * (0.35 + 1.5 * tongues);
-                float open = saturate(dot(c, float3(0.4, 0.4, 0.4)) * 3.0);
-                c += float3(1.0, 0.50, 0.18) * corona * open * 1.2;
+                float bare = saturate(dot(c, float3(0.4, 0.4, 0.4)) * 3.0);
+                c += float3(1.0, 0.50, 0.18) * corona * bare * 1.7;
+                // Light runs through the crystal, and glints where it leaves its edges.
+                float2 g = (from - float2(1254, 375)) / float2(45, 165);
+                float inside = smoothstep(1.0, 0.75, abs(g.x) + abs(g.y));
+                float run = frac(g.y * 0.35 + g.x * 0.12 - time * 0.11), beat = 0.5 + 0.5 * sin(time * 0.9);
+                c += float3(0.35, 1.0, 0.55) * inside * (smoothstep(0.0, 0.10, run) * smoothstep(0.30, 0.10, run) * 0.55 + 0.10 * beat);
+                float2 foot = (pic - float2(1254, 536)) / float2(70, 26);
+                c += float3(1.0, 0.72, 0.40) * exp(-dot(foot, foot)) * (0.25 + 0.45 * beat);
                 float haze = clouds(float2(pic.x * 0.006 - time * 0.02, pic.y * 0.012 + 4.0));
                 c *= 0.80 + 0.40 * haze;
                 return c * o.w * float3(0.62, 0.52, 0.47);
@@ -239,15 +255,16 @@ Shader "MTGFabric/UI/Hall"
                     c += one(n, v, l, stuff, metal, rough) * float3(1.0, 0.52, 0.20) * power * dark;
                     c += float3(1.0, 0.50, 0.16) * _Lamp[k].w * smoothstep(0.03, 0.006, dot((p.xz - _Lamp[k].xz) * float2(1.5, 0.8), (p.xz - _Lamp[k].xz) * float2(1.5, 0.8))) * step(depth, -0.3) * stuff.r * 3.0; // the glass itself
                 }
-                for (int j = 0; j < 3; j++) {
-                    if (_Key[j].z <= 0.0) continue;                            // a beam from high up on the left rests on every door
-                    float3 from = float3(_Key[j].x - 1.5 + 0.25 * sin(time * 0.21 + float(j)), -4.2, _Key[j].y + 0.6);
+                for (int j = 0; j < 4; j++) {
+                    float4 key = j < 3 ? _Key[min(j, 2)] : _Rest;
+                    if (key.z <= 0.0) continue;                                // a beam from high up on the left rests on every door
+                    float3 from = float3(key.x - 1.5 + 0.25 * sin(time * 0.21 + float(j)), -4.2, key.y + 0.6);
                     float3 d = from - p, l = normalize(d);
-                    float2 aim = (p.xz - float2(_Key[j].x, _Key[j].y * 0.44)) / float2(1.75, 2.45);
+                    float2 aim = (p.xz - float2(key.x, key.y * 0.44)) / float2(1.75, 2.45);
                     float beam = exp(-pow(dot(aim, aim), 1.4) * 0.9);
                     if (beam < 0.002) continue;
                     float dark = shadow(still + facing * 0.01, turned(l, -leaf.x), 0.8, jitter, 0.10);
-                    c += one(n, v, l, stuff, metal, rough) * float3(1.0, 0.76, 0.48) * _Key[j].z * beam * dark * 1.9;
+                    c += one(n, v, l, stuff, metal, rough) * float3(1.0, 0.76, 0.48) * key.z * beam * dark * 1.9;
                 }
                 for (int w = 0; w < 2; w++) {
                     if (_Window[w].z <= 0.0) continue;
@@ -255,6 +272,9 @@ Shader "MTGFabric/UI/Hall"
                     float3 sun = float3(_Window[w].x + drift.x, 5.2, _Window[w].w + drift.y);
                     float3 l = normalize(sun - p);
                     c += one(n, v, l, stuff, metal, rough) * float3(1.0, 0.62, 0.30) * throughArch(p, _Window[w], drift, time, float(w) * 9.0) * _Power.z * 4.6;
+                    // The pool of light on the floor shines back up at the wall.
+                    float2 pool = float2((p.x - _Window[w].x) / 2.1, max(p.z, 0.0) / 1.5);
+                    c += stuff * (1.0 - metal) * float3(1.0, 0.62, 0.32) * exp(-dot(pool, pool)) * (0.65 - 0.35 * n.z) * (ground ? 0.0 : 0.17) * _Power.z;
                     float3 d = float3(_Window[w].x, 1.0, clamp(p.z, _Window[w].y, _Window[w].w)) - p; // the bright opening lights its own frame
                     float glow = fall(d, 0.25) * (0.75 + 0.35 * clouds(float2(time * 0.09, float(w) * 5.0 + p.z * 0.4)));
                     c += one(n, v, normalize(d), stuff, metal, 0.6) * float3(1.0, 0.66, 0.38) * glow * _Power.z * 0.85;

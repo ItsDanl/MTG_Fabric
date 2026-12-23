@@ -23,7 +23,8 @@ namespace MTGFabric.UI
         /// <summary>How much of it you can see, from its top: the next card in the lane covers the rest.</summary>
         public float Showing;
         public Action Entered, Left, Clicked;
-        RoundPicture plate, edge;
+        RoundPicture plate, edge, back;
+        float born = -1, faced;
         RawImage picture;
         Standin waiting;
         RectTransform tab, tick;
@@ -59,6 +60,10 @@ namespace MTGFabric.UI
             var art = Ui.Panel(card.plate.transform, "Art place", Flat.Field, false).rectTransform;
             Flat.At(art, 9, 38, width - 18, DeckParts.CardHeight(width) * 0.565f - 42);
             card.waiting = Standin.Behind(DeckParts.Picture(art), Standin.Kind.Art);
+            card.back = Ui.Stretch(Ui.Rect(card.plate.transform, "Face down")).gameObject.AddComponent<RoundPicture>();
+            card.back.texture = CommanderSleeveArt.For(null)?.texture;
+            card.back.raycastTarget = false;
+            card.back.enabled = card.back.texture != null;
             card.picture = DeckParts.Picture(card.plate.transform);
             card.Show(printing);
             return card;
@@ -73,8 +78,10 @@ namespace MTGFabric.UI
                 if (this == null || mine != version) return;
                 tex.mipMapBias = -0.7f; // names on small cards need the sharper copy
                 picture.texture = tex;
+                if (!picture.enabled) faced = born < 0 ? 1 : 0; // it was at hand: no turning up
                 picture.enabled = true;
-                if (waiting != null) waiting.gameObject.SetActive(false); // covered from here on
+                Face(0);
+                if (waiting != null) waiting.gameObject.SetActive(false);
             }, missing: () => { if (this != null && mine == version && waiting != null) waiting.Missing(); });
         }
 
@@ -105,6 +112,28 @@ namespace MTGFabric.UI
                 var c = value ? Shaded : Color.white;
                 picture.color = new Color(c.r, c.g, c.b, picture.color.a);
             }
+        }
+
+        const float Patience = .9f;
+        /// <summary>A new card lies face down until its picture is here, and then comes up once. Only after a long wait does it
+        /// show its name and cost instead.</summary>
+        void Face(float dt)
+        {
+            if (picture.enabled && faced < 1)
+            {
+                faced = Mathf.Min(1, faced + dt / .16f);
+                if (faced >= 1) back.enabled = false;
+            }
+            else if (!picture.enabled && back.enabled && Anim.Now - born > Patience)
+            {
+                float a = back.color.a - dt / .2f;
+                back.color = new Color(1, 1, 1, a);
+                back.enabled = a > 0;
+            }
+            if (!picture.enabled) return;
+            var c = picture.color;
+            picture.color = new Color(c.r, c.g, c.b, faced);
+            if (faced >= 1) back.enabled = false;
         }
 
         /// <summary>A small stone tag at the card's right edge.</summary>
@@ -162,6 +191,8 @@ namespace MTGFabric.UI
 
         void LateUpdate()
         {
+            if (born < 0) born = Anim.Now;
+            if (faced < 1) Face(Anim.Dt);
             var at = Rect.anchoredPosition;
             if (at == Place) return;
             at = Vector2.Lerp(at, Place, Anim.Smooth(Glide));

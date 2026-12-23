@@ -62,6 +62,7 @@ namespace MTGFabric.UI
 
             root = Ui.Stretch(Flat.Textured(Ui.Panel(parent, "Personalize", Flat.PanelColor), Flat.PanelColor).rectTransform);
             const float side = 440;
+            PageAir.On(root);
             var wall = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallLeft, Foot, side + 2 * Margin, Head);
             DeckParts.Shade(wall, true);
             Flat.Across(Flat.Title(root, "Profile", 52), 34, 80, Margin, 400);
