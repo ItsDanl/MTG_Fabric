@@ -213,6 +213,7 @@ namespace MTGFabric.Tests
             for (float t = 0; t < 10 && (FabricApp.Instance == null || !FabricApp.Instance.IsReady); t += Time.unscaledDeltaTime) yield return null;
             for (int i = 0; i < 10 && Screen.width != 3440; i++) yield return null;
             Assert.AreEqual(3440, Screen.width, "screen width");
+            stage = new MenuStage(); // no game to rejoin from the match before
             UiTour.IgnoreMouse();
             foreach (var (name, steps) in new[] { ("wide-play", "Nav Play"), ("wide-solo-modes", "Audience Single Player"), ("wide-commander", "Mode Commander"), ("wide-decks", "Nav Decks") })
             {
