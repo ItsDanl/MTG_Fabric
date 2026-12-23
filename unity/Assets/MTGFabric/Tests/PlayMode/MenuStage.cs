@@ -59,10 +59,11 @@ namespace MTGFabric.Tests
                 case "lobby": yield return Join(Hello, Lobby(you: 2, full: false)); break;
                 case "lobby full": yield return Join(Hello, Lobby(you: 2, full: true)); break;
                 case "lobby host":
+                case "lobby host full":
                     yield return Join(Hello);
                     SetField("inviteCode", InviteCode.Encode(new[] { IPAddress.Loopback }, 7777, "TESTER"));
                     SetField("hosting", true);
-                    Send(Lobby(you: 1, full: false));
+                    Send(Lobby(you: 1, full: scene == "lobby host full"));
                     break;
                 case "lobby closed":
                     yield return Join(Hello, Lobby(you: 2, full: false));
