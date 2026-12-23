@@ -107,7 +107,7 @@ namespace MTGFabric.UI
         string pointed, bright = Single, through = Single; // through: the door between the two rooms
         string standing; // at which close-up; null = in the middle of a room
         bool inside;     // past the first doors
-        float walk, step, veiled, veilWanted, middle, beside;
+        float walk, step, veiled, veilWanted, middle, beside, nearShown, nearLight;
         Vector2 size, picture, home; // home: where a room's picture has its middle
         float walkStarted, dip;
         RawImage outside;
@@ -289,7 +289,9 @@ namespace MTGFabric.UI
             if (standing == null || nearPicture.enabled && nearPicture.texture == Close(standing)) return;
             nearPicture.texture = Close(standing);
             nearPicture.enabled = true;
-            nearGlow.Picture = CloseLit(standing);
+            // Reading a close-up takes a moment. If it wasn't read ahead, its light waits until you stand there: one short stop, not two.
+            nearGlow.Picture = closeLit.TryGetValue(standing, out var lit) ? lit : null;
+            nearLight = nearGlow.Picture != null ? 1 : 0;
             nearAir.Open(0, standing == "empty" ? 0 : 1);
         }
 
@@ -300,7 +302,7 @@ namespace MTGFabric.UI
                 for (int half = 0; half < 2; half++)
                 {
                     do yield return Anim.Wait(.12f);
-                    while (walk > 0 && walk < 1 || step > 0 && step < 1 || dip > 0);
+                    while (Moving);
                     if (half == 0) Close(where); else CloseLit(where);
                 }
         }
@@ -326,6 +328,8 @@ namespace MTGFabric.UI
         }
 
         void Start() { if (!loaded) { StopAllCoroutines(); StartCoroutine(Load()); } }
+
+        bool Moving => walk > 0 && walk < 1 || step > 0 && step < 1 || dip > 0;
 
         static float Smooth(float t) => t * t * (3 - 2 * t);
 
@@ -363,6 +367,11 @@ namespace MTGFabric.UI
             entrance.Group.blocksRaycasts = standing == null && walk <= 0;
             modes.Group.blocksRaycasts = standing == null && walk >= 1;
             Reach();
+            if (standing != null && step >= 1 && nearPicture.enabled)
+            {
+                if (nearGlow.Picture == null) nearGlow.Picture = closeLit.TryGetValue(standing, out var read) ? read : CloseLit(standing);
+                else nearLight = Mathf.MoveTowards(nearLight, 1, dt * 4);
+            }
             Walk(Smooth(walk));
             StepCloser(Smooth(step));
 
@@ -450,7 +459,10 @@ namespace MTGFabric.UI
         void StepCloser(float t)
         {
             near.gameObject.SetActive(t > 0);
-            nearEdge.softness = new Vector2Int(Mathf.RoundToInt(420 * Mathf.Min(1, 3 - 3 * t)), 0); // on the way its left edge is in sight
+            // Going back, only the door itself is still seen close up. The wall beside it is dark, and nothing covers it any more.
+            bool leaving = standing == null && !Anim.Reduced;
+            nearEdge.padding = new Vector4(0, 0, leaving ? (1 - CloseUpDoor.Opening.xMax - .06f) * nearSize.x : 0, 0);
+            nearEdge.softness = new Vector2Int(Mathf.RoundToInt(Mathf.Max(leaving ? 120 : 0, 420 * Mathf.Min(1, 3 - 3 * t))), 0); // on the way its left edge is in sight
             foreach (var slab in slabs) // it comes to rest beside the door as you do
             {
                 if (slab.rect == null) continue;
@@ -458,8 +470,12 @@ namespace MTGFabric.UI
                 Ui.GetOrAdd<CanvasGroup>(slab.rect.gameObject).alpha = there;
                 slab.rect.anchoredPosition = new Vector2(slab.x + beside + (Anim.Reduced ? 0 : 60 * (1 - there)), slab.rect.anchoredPosition.y);
             }
-            if (t <= 0) return;
-            nearPicture.color = nearGlow.color = nearAir.color = new Color(1, 1, 1, Mathf.Clamp01(t * 1.6f - .3f));
+            if (t <= 0) { nearShown = 0; return; }
+            // Coming, the close-up takes over on the way. Going back it is the first thing to leave.
+            float show = standing != null ? Mathf.Clamp01(t * 1.6f - .3f) : Mathf.Clamp01(1 - (1 - step) * 4);
+            nearShown = Anim.Reduced ? show : Mathf.MoveTowards(nearShown, show, Anim.Dt * 9);
+            nearPicture.color = nearAir.color = new Color(1, 1, 1, nearShown);
+            nearGlow.color = new Color(1, 1, 1, nearShown * nearLight);
             var room = inside ? modes : entrance;
             float scaleFar;
             if (standing != null) stood = standing;
@@ -554,21 +570,26 @@ namespace MTGFabric.UI
             {
                 if (view.Picture == null) view.Picture = Flat.RawTexture("Menu/" + name, TextureWrapMode.Clamp);
             }
-            foreach (var room in new[] { entrance, modes }) // one picture a frame: reading them all at once would be felt
+            // One picture a frame, both rooms first, and nothing more while you walk: every reading is felt as a short stop.
+            foreach (var room in new[] { entrance, modes })
             {
                 Show(room.Idle, room.Name + "-idle");
+                yield return null;
                 Glow(room.Glow, room.Name + "-idle-lit");
                 yield return null;
+            }
+            foreach (var room in new[] { entrance, modes })
                 foreach (string door in room.Doors.Keys)
                 {
+                    var behind = room.Swings[door].Behind;
+                    while (Moving) yield return null;
+                    if (behind.texture == null) behind.texture = Flat.RawTexture("Menu/" + room.Name + "-" + door + "-way", TextureWrapMode.Clamp);
                     Show(room.Lit[door], room.Name + "-" + door);
+                    yield return null;
+                    while (Moving) yield return null;
                     Glow(room.LitGlow[door], room.Name + "-" + door + "-lit");
                     yield return null;
                 }
-            }
-            foreach (var room in new[] { entrance, modes })
-                foreach (var kv in room.Swings)
-                    if (kv.Value.Behind.texture == null) kv.Value.Behind.texture = Flat.RawTexture("Menu/" + room.Name + "-" + kv.Key + "-way", TextureWrapMode.Clamp);
             loaded = true;
             yield return ReadAhead();
         }

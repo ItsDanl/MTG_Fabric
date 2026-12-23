@@ -101,13 +101,8 @@ namespace MTGFabric.Tests
 
         /// <summary>Every picture of the hall is there and loads. Then: how smoothly the hall runs at 3440x1440 (written to the log).</summary>
         [UnityTest, Explicit, Timeout(180000)]
-        public IEnumerator HallSpeed()
+        public IEnumerator HallSpeed([Values(0, 10)] int waitFirst)
         {
-            foreach (var (room, doors) in new[] { ("entrance", new[] { "single", "multi" }), ("modes", new[] { "commander", "overlord", "campaign" }) })
-            {
-                foreach (string end in new[] { "idle", "idle-lit" }.Concat(doors.SelectMany(d => new[] { d, d + "-lit", d + "-way" }))) Loads(room + "-" + end);
-                if (room == "modes") foreach (string d in doors.Append("empty")) { Loads("gate-" + d); Loads("gate-" + d + "-lit"); }
-            }
 #if UNITY_EDITOR
             UnityEditor.PlayModeWindow.SetCustomRenderingResolution(3440, 1440, "MTG Fabric test");
 #endif
@@ -116,13 +111,20 @@ namespace MTGFabric.Tests
             Preferences.ReducedMotion = false;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
-            FabricApp.Instance.ShowMenu();
-            yield return new WaitForSecondsRealtime(6); // pictures read ahead
-            yield return Measure("standing in the hall", null, 3);
+            if (waitFirst > 0)
+            {
+                yield return new WaitForSecondsRealtime(waitFirst); // pictures read ahead
+                yield return Measure("standing in the hall", null, 3);
+            }
             yield return Measure("through the Singleplayer door", "Audience Single Player", 1.5f);
-            yield return new WaitForSecondsRealtime(2);
+            if (waitFirst > 0) yield return new WaitForSecondsRealtime(2);
             yield return Measure("up to the Commander door", "Mode Commander", 1.5f);
             yield return Measure("back to the doors", "Back to modes", 1.5f);
+            foreach (var (room, doors) in new[] { ("entrance", new[] { "single", "multi" }), ("modes", new[] { "commander", "overlord", "campaign" }) })
+            {
+                foreach (string end in new[] { "idle", "idle-lit" }.Concat(doors.SelectMany(d => new[] { d, d + "-lit", d + "-way" }))) Loads(room + "-" + end);
+                if (room == "modes") foreach (string d in doors.Append("empty")) { Loads("gate-" + d); Loads("gate-" + d + "-lit"); }
+            }
         }
 
         static void Loads(string name)
@@ -135,7 +137,9 @@ namespace MTGFabric.Tests
 
         static IEnumerator Measure(string what, string click, float seconds)
         {
-            if (click != null) Assert.IsNull(UiTour.Do(click), click);
+            string problem = null;
+            for (float end = Time.realtimeSinceStartup + 10; click != null && (problem = UiTour.Do(click)) != null && Time.realtimeSinceStartup < end;) yield return null;
+            Assert.IsNull(problem, click);
             var ms = new List<float>();
             for (float end = Time.realtimeSinceStartup + seconds; Time.realtimeSinceStartup < end;)
             {
@@ -143,6 +147,7 @@ namespace MTGFabric.Tests
                 ms.Add(Time.unscaledDeltaTime * 1000);
             }
             ms.Sort();
+            ms.RemoveAll(x => x <= 0);
             Debug.Log($"HALL SPEED {Screen.width}x{Screen.height} {what}: {ms.Count} frames, middle {ms[ms.Count / 2]:0.0} ms, slowest 1% {ms[Mathf.Min(ms.Count - 1, ms.Count * 99 / 100)]:0.0} ms, worst {ms[ms.Count - 1]:0.0} ms, over 16.7 ms: {ms.Count(x => x > 16.7f)}");
         }
 
