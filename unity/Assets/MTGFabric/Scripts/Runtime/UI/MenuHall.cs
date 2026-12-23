@@ -68,7 +68,7 @@ namespace MTGFabric.UI
             WindowNow = { [0] = new Vector4(6.95f, 1.05f, .98f, 3.75f) },
             Outside = { [0] = new Vector4(745, 314, 1, .9f), [2] = new Vector4(905, 600, 1, 1.3f), [3] = new Vector4(1545, 560, 1, 1.1f), [4] = new Vector4(790, 500, -1, 1.3f) },
         };
-        static readonly HallLamps NearLamps = new HallLamps
+        internal static readonly HallLamps NearLamps = new HallLamps
         {
             Lamps = new[] { new Vector2(.1151f, .5103f), new Vector2(.3577f, .5103f) },
             Windows = new[] { Rect.MinMaxRect(.7825f, .2822f, .9425f, .8554f) },
@@ -78,12 +78,13 @@ namespace MTGFabric.UI
             DoorsAt = new[] { new Vector3(0, 0, 2.75f) }, // no door here
             DoorTop = 4.25f,
             WindowNow = { [0] = new Vector4(9, 1, 1.15f, 3.3f) },
+            Rest = new Vector4(8.6f, 5.0f, .42f, 0),
             Outside = { [0] = new Vector4(745, 269, 1, .9f) },
         };
         const float More = 400f / 3440; // how much further to the left the two rooms' pictures reach than the view (temple.py)
         const float Past = 1000f / 3440; // and the second room's to the right: you walk up to its last door past it
         static Rect Whole(string room) => new Rect(-More, 0, 1 + More + (room == "modes" ? Past : 0), 1);
-        const float Shape = 3440f / 1440;
+        internal const float Shape = 3440f / 1440;
         const float WalkTime = .5f, BackTime = .5f, StepTime = .55f, AsideTime = .2f, DipTime = .14f;
         const float Ajar = 58;             // how far a door stands open in its picture, in degrees
         const float Away = 15, Wide = 17.44f; // where temple.py put the camera, and how much wall it sees from there
@@ -398,12 +399,11 @@ namespace MTGFabric.UI
         }
 
         const float LookX = .30f, LookZ = .12f; // how far your eye moves with the mouse, in metres
-        Vector2 look;
         /// <summary>
         /// The hall follows the mouse very slightly: your eye moves, so what is near shifts against what is far. The wall itself
         /// stays where it is, and with it the doors you want to click. It is never quite still: you breathe.
         /// </summary>
-        void LookAround(float dt)
+        internal static void LookAround(float dt)
         {
             var want = Vector2.zero;
             if (!Anim.Reduced)
@@ -412,8 +412,7 @@ namespace MTGFabric.UI
                 float time = Anim.Now % 3600;
                 want = new Vector2((mouse.x * 2 - 1) * LookX + .045f * HallLamps.Wander(time * .11f, 91), (mouse.y * 2 - 1) * LookZ + .025f * HallLamps.Wander(time * .13f, 95));
             }
-            look = Vector2.Lerp(look, want, 1 - Mathf.Exp(-3.2f * dt));
-            HallLamps.Look = look;
+            HallLamps.Look = Vector2.Lerp(HallLamps.Look, want, 1 - Mathf.Exp(-3.2f * dt));
         }
 
         /// <summary>The door you point at swings open; so does the one you are walking through.</summary>

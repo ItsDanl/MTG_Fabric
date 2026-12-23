@@ -209,29 +209,44 @@ namespace MTGFabric.UI
         /// <summary>The quiet end of the hall, kept in memory only while it is on screen.</summary>
         sealed class HallBehind : MonoBehaviour
         {
-            RawImage view;
+            HallSurface view;
+            HallAir air;
 
             public void Add(RectTransform root)
             {
-                view = CoverArt.Create(root, "Hall", .5f);
-                view.GetComponent<CoverArt>().Face = new Vector2(.5595f, .4f); // the great crystal, so it stands above the slab
-                Ui.Stretch(Ui.Panel(root, "Veil", new Color(.03f, .04f, .036f, .45f), false).rectTransform);
-                Ui.Stretch(Ui.Rect(root, "Motes")).gameObject.AddComponent<Motes>().Tint = new Color(1f, .93f, .8f, .4f);
+                view = HallSurface.Create(root, "Hall", MenuHall.NearLamps, new Rect(0, 0, 1, 1));
+                air = HallAir.Create(view.transform, MenuHall.NearLamps, new[] { new Rect(0, 0, .1f, .1f) });
+                Ui.Stretch(Ui.Panel(root, "Veil", new Color(.03f, .04f, .036f, .30f), false).rectTransform);
+                PageAir.On(root);
             }
 
             void OnEnable()
             {
-                if (view == null || view.texture != null) return;
-                view.texture = Flat.RawTexture("Menu/gate-empty", TextureWrapMode.Clamp);
-                view.enabled = view.texture != null;
+                if (view == null || view.Picture != null) return;
+                view.Show(Flat.RawTexture("Menu/gate-empty", TextureWrapMode.Clamp), Flat.RawTexture("Menu/gate-empty-form", TextureWrapMode.Clamp));
+                view.enabled = air.enabled = view.Picture != null;
+            }
+
+            void LateUpdate()
+            {
+                if (view == null) return;
+                MenuHall.LookAround(Anim.Dt);
+                // It fills the screen and shows its window on the right, above the slab.
+                var room = ((RectTransform)view.transform.parent).rect.size;
+                float high = Mathf.Max(room.y, room.x / MenuHall.Shape), wide = high * MenuHall.Shape;
+                var rt = view.rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, .5f);
+                rt.sizeDelta = new Vector2(wide, high);
+                rt.anchoredPosition = Vector2.zero;
             }
 
             void OnDisable()
             {
-                if (view == null || view.texture == null) return;
-                Destroy(view.texture);
-                view.texture = null;
-                view.enabled = false;
+                if (view == null || view.Picture == null) return;
+                Destroy(view.Picture);
+                if (view.Form != null) Destroy(view.Form);
+                view.Show(null, null);
+                view.enabled = air.enabled = false;
             }
         }
     }

@@ -63,7 +63,7 @@ namespace MTGFabric.UI
             looked = true;
             shader = Resources.Load<Shader>("Fx/Hall");
             if (shader != null && !shader.isSupported) shader = null;
-            if (shader != null) world = Resources.Load<Texture2D>("UI/EclipseHome");
+            if (shader != null) world = Flat.RawTexture("Menu/world", TextureWrapMode.Clamp);
             return shader;
         }
 

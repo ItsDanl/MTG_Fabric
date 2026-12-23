@@ -3,6 +3,7 @@
 import io, os, sys
 import numpy as np
 from PIL import Image
+from scipy import ndimage as nd
 def stuff_and_form(path, floor=True):
     a = np.load(path); g = {k: np.nan_to_num(a[k].astype(np.float32)) for k in a.files}
     alpha = g['alpha'][..., :1]; over = np.maximum(alpha, .02)
@@ -15,6 +16,10 @@ def stuff_and_form(path, floor=True):
     y, z = g['pos'][..., 1], g['pos'][..., 2]; ground = (z < -.17) & (y < -.3) | (y < -1.05); ground &= floor
     code = np.clip((y + 1.1) / 2, .04, 1) * .88; code[ground] = 0; code[alpha[..., 0] < .5] = 1
     form = np.stack([n[..., 0] * .5 + .5, code, n[..., 2] * .5 + .5], -1); form[alpha[..., 0] < .5, 0] = form[alpha[..., 0] < .5, 2] = .5
+    hole = alpha[..., 0] < .5  # behind an opening the frame's own colour goes on, so that its edge has no dark line
+    if hole.any():
+        i, j = nd.distance_transform_edt(hole, return_distances=False, return_indices=True); stuff[hole] = stuff[i, j][hole]
+        for k in (0, 2): form[..., k][hole] = form[..., k][i, j][hole]
     return [Image.fromarray(np.uint8(np.clip(x, 0, 1) * 255 + .5)) for x in (stuff, form)]
 if __name__ == '__main__':
     for img, end, q in zip(stuff_and_form(sys.argv[1], 'nofloor' not in sys.argv), ('', '-form'), (91, 95)):

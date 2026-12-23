@@ -181,16 +181,16 @@ namespace MTGFabric.UI
 
             // Decks page: tiles + import + new, and the editor
             decksPage = Ui.Rect(root, "Decks page");
+            Ui.Stretch(decksPage, RailWidth + 24, 0, 0, 0);
             Juice.Page(decksPage.gameObject);
-            Ui.Stretch(decksPage, RailWidth + 62, 0, 0, 0);
             deckLibrary = new DeckLibraryPage(decksPage, Model, file => editor.Open(file), OpenImport,
                 file => file.StartsWith(DeckLibrary.UserFolder), DeleteDeck, file => DeckLegality.IsDevDeck(file, repoRoot));
             editor = new DeckEditor(root, () => ForgeServerSettings.CreateDefault(Application.dataPath), () => { Reload(); ShowPage(decksPage); RedrawTiles(editor.OpenedFile); });
 
             // Settings page: sound, opponent speed, passing, window.
             settingsPage = Ui.Rect(root, "Settings page");
-            Juice.Page(settingsPage.gameObject);
             Ui.Stretch(settingsPage);
+            Juice.Page(settingsPage.gameObject);
             var sheet = Slab(settingsPage, "Sheet");
             sheet.anchorMin = sheet.anchorMax = sheet.pivot = new Vector2(.5f, .5f);
             sheet.anchoredPosition = new Vector2(RailWidth / 2, 0);

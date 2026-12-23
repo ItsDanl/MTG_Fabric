@@ -81,7 +81,8 @@ namespace MTGFabric.UI
             float top = first; // of the new adventure
             if (any)
             {
-                top = bottom - 156;
+                // As tall as the adventures in it, as long as the new one below keeps its place.
+                top = Mathf.Min(bottom - 156, first + catalog.Checkpoints.Count * 124 - 12 + 44);
                 var list = Ui.ScrollList(campaignBody, "Saved adventures", out var scroll);
                 Put(scroll, Pad, first, SlabWidth - 2 * Pad, top - first - 24);
                 scroll.GetComponent<Image>().color = Color.clear;
@@ -99,7 +100,8 @@ namespace MTGFabric.UI
             Head(campaignBody, "New campaign", 32, Pad, top, 460, 56);
             newRun = Flat.Quiet(campaignBody, "Start", () => { if (newRun.interactable) CampaignHost?.Invoke(null); }, "New run");
             newRun.interactable = usable;
-            DrawDifficulties(top + 64, any ? 92 : bottom - top - 64);
+            float room = bottom - top - 64;
+            DrawDifficulties(top + 64, room < 210 ? 92 : room); // too low for their pictures: only the words
             PaintCampaignMain();
         }
 

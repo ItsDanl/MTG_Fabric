@@ -135,11 +135,9 @@ Shader "MTGFabric/UI/Hall"
                 float2 gem = (pic - float2(1254, 375)) / float2(62, 190);
                 float held = exp(-pow(dot(gem, gem), 1.5) * 0.8), rise = sin(time * 0.55);
                 float2 from = pic + float2(0, 7.0 * rise) * held;
-                float3 c = tex2Dlod(_World, float4(from.x / 1672.0, 1.0 - from.y / 941.0, 0, 0)).rgb;
-                float2 roll = from + (float2(clouds(pic * 0.011 + float2(-time * 0.060, 3.0)), clouds(pic * 0.013 + float2(time * 0.040, 11.0))) - 0.5) * float2(44, 20);
-                float3 there = tex2Dlod(_World, float4(roll.x / 1672.0, 1.0 - roll.y / 941.0, 0, 0)).rgb;
-                float sky = smoothstep(-0.03, 0.05, c.b - c.r) * smoothstep(-0.03, 0.05, there.b - there.r); // only sky and cloud: stone is warmer than that
-                c = lerp(c, there, sky * (1.0 - held));
+                float free = tex2Dlod(_World, float4(from.x / 1672.0, 1.0 - from.y / 941.0, 0, 0)).a * (1.0 - held); // 0 at anything solid
+                float2 roll = from + (float2(clouds(pic * 0.011 + float2(-time * 0.060, 3.0)), clouds(pic * 0.013 + float2(time * 0.040, 11.0))) - 0.5) * float2(44, 20) * free;
+                float3 c = tex2Dlod(_World, float4(roll.x / 1672.0, 1.0 - roll.y / 941.0, 0, 0)).rgb;
                 float grey = dot(c, float3(0.3, 0.59, 0.11));
                 c = lerp(float3(grey, grey, grey), c, 1.15);
                 c = pow(max(c, 0.0), float3(2.6, 3.2, 3.9));
@@ -214,16 +212,17 @@ Shader "MTGFabric/UI/Hall"
                     }
                 }
                 float2 uv = leaf.z > 0.5 ? picture : inPicture(inHall(at));
-                float4 form = tex2Dlod(_Form, float4(uv, 0, 0));
+                float fine = max(0.0, log2(3440.0 * (door ? fwidth(picture.x) * _Part.z : fwidth(view.x)) + 0.0001)); // on a small screen: the smaller copies, or edges fray
+                float4 form = tex2Dlod(_Form, float4(uv, 0, fine));
                 float jitter = hash(floor(screen));
 
-                float open = door ? 0.0 : smoothstep(0.90, 0.97, form.g);      // the world outside, seen through a window or a door
+                float open = door ? 0.0 : smoothstep(0.89, 0.985, form.g);     // the world outside, seen through a window or a door
                 float3 far = float3(0, 0, 0);
                 if (open > 0.0) {
                     int which = 0; float best = 99.0; float2 middle = float2(0, 0);
                     for (int i = 0; i < 2; i++) { float d = abs(at.x - _Window[i].x) / max(_Window[i].z, 0.01); if (_Window[i].z > 0.0 && d < best) { best = d; which = i; middle = float2(_Window[i].x, _Window[i].w); } }
                     for (int j = 0; j < 3; j++) { float d = abs(at.x - _Door[j].x) / max(_Door[j].y, 0.01); if (_Door[j].y > 0.0 && d < best && d < 1.6) { best = d; which = 2 + j; middle = float2(_Door[j].x, _Door[j].z * 0.5); } }
-                    far = outside(at, which, middle, time);
+                    far = outside(wall + _Eye.xy * 9.0 / (Far + 9.0), which, middle, time);
                 }
 
                 float3 stuff = pow(tex2D(_MainTex, uv).rgb, float3(2.2, 2.2, 2.2));

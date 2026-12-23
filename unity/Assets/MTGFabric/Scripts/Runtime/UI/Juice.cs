@@ -23,7 +23,7 @@ namespace MTGFabric.UI
         /// <summary>Fades and settles in every time it is shown (pages, popups, overlays).</summary>
         public static void Appear(GameObject go, float from = 0.96f) => Ui.GetOrAdd<AppearOnEnable>(go).FromScale = from;
 
-        /// <summary>A whole page: whenever it is shown it slides in as one solid thing and settles.</summary>
+        /// <summary>A whole page: whenever it is shown it slides in as one solid thing and settles. Call it once the page is in its place.</summary>
         public static void Page(GameObject go) => Ui.GetOrAdd<PageOnEnable>(go);
 
         /// <summary>A page with its own ground: the ground is there at once, and what lies on it comes up out of it. The page before
@@ -209,6 +209,8 @@ namespace MTGFabric.UI
             group.alpha = 0;
             Shift(Anim.Reduced ? 0 : Slide);
         }
+
+        void OnDisable() => Shift(0);
 
         void Shift(float to)
         {

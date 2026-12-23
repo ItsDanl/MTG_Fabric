@@ -78,7 +78,7 @@ namespace MTGFabric.UI
                 if (this == null || mine != version) return;
                 tex.mipMapBias = -0.7f; // names on small cards need the sharper copy
                 picture.texture = tex;
-                if (!picture.enabled) faced = born < 0 ? 1 : 0; // it was at hand: no turning up
+                if (!picture.enabled) faced = born < 0 || Anim.Now - born < .07f ? 1 : 0; // it was at hand: no turning up
                 picture.enabled = true;
                 Face(0);
                 if (waiting != null) waiting.gameObject.SetActive(false);

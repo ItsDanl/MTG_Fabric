@@ -29,16 +29,16 @@ in vec2 at; out vec4 result;
 ''' + code + 'void main() { result = vec4(shine_(hall(at, at, vec4(0, 0, 0, 1), gl_FragCoord.xy).rgb), 1); }'
 
 def pad(a, n, k=4): a = [tuple(x) + (0,) * (k - len(x)) for x in a]; return a + [(0,) * k] * (n - len(a))
-def open_picture(path): i = Image.open(path).convert('RGB'); return np.asarray(i.transpose(Image.FLIP_TOP_BOTTOM))
+def open_picture(path): i = Image.open(path); i = i if i.mode == 'RGBA' else i.convert('RGB'); return np.asarray(i.transpose(Image.FLIP_TOP_BOTTOM))
 
 class Hall:
     def __init__(self):
         self.c = moderngl.create_context(standalone=True, backend='egl')
         self.p = self.c.program(vertex_shader='#version 430\nin vec2 q; out vec2 at; uniform vec4 crop; void main() { at = crop.xy + q * crop.zw; gl_Position = vec4(q * 2 - 1, 0, 1); }', fragment_shader=shader())
         self.v = self.c.vertex_array(self.p, [(self.c.buffer(np.float32([0, 0, 1, 0, 0, 1, 1, 1]).tobytes()), '2f', 'q')])
-        self.t = {}; self.texture(2, open_picture(os.path.join(RES, 'UI/EclipseHome.png')))
+        self.t = {}; self.texture(2, open_picture(os.path.join(RES, 'Menu/world.bytes')))
     def texture(self, slot, a):
-        t = self.c.texture((a.shape[1], a.shape[0]), 3, a.tobytes(), alignment=1); t.build_mipmaps(); t.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR); t.repeat_x = t.repeat_y = False; t.use(slot); self.t[slot] = t
+        t = self.c.texture((a.shape[1], a.shape[0]), a.shape[2], a.tobytes(), alignment=1); t.build_mipmaps(); t.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR); t.repeat_x = t.repeat_y = False; t.use(slot); self.t[slot] = t
     def set(self, k, v):
         if k in self.p: self.p[k].value = v
     def draw(self, w, h, view, time=3., eye=(0, 0), opened=(0, 0, 0), part=(0, 0, 1, 1), crop=(0, 0, 1, 1), power=(1, 1, 1, 1), flick=1., hover=(0, 0, 0)):

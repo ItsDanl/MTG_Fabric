@@ -14,8 +14,8 @@ python controls.py ../../../unity/Assets/MTGFabric/Resources   (buttons and fiel
 python levels.py pieces                (difficulty signs, their green marble, the owl and the Astral mat, no Blender needed)
 ```
 
-`temple.py` is one building. Views: `entrance` (Singleplayer, Multiplayer), `modes` (Commander, Overlord, Campaign), a close-up of
-one door (`commander`, `overlord`, `campaign`), and `empty` (behind Settings). `lit` is `idle` or the door that stands open.
+`temple.py` is one building. Views: `entrance` (Singleplayer, Multiplayer), `modes` (Commander, Overlord, Campaign)
+and `empty` (behind Settings). `lit` is `idle` or the door that stands open.
 For a quick look use a scale of 0.4. The world behind the windows and doors is EclipseHome.png.
 The door panels, gold emblems, frieze and green marble are painted: `pieces/` holds a colour picture and, where it stands out of the wall, a
 height picture for each. `relief()` in temple.py turns the pair into real carving.
@@ -25,12 +25,13 @@ colours, the direction every surface faces, how far it stands out of the wall, a
 <Resources/Menu/slot>` saves them as two pictures: `<slot>` (colour and soft shade) and `<slot>-form` (direction and depth). The shader
 `Resources/Fx/Hall.shader` lights them while you play: lanterns, the eclipse through the windows, light out of open doors, shadows, the mirror in
 the floor, the glint on gold. `UI/HallLight.cs` holds the lamps and draws beams, dust, flames and sparks. The only painted light is the world
-outside (EclipseHome): it is a far-away view, and the shader moves its clouds, crystal and corona.
+outside: it is a far-away view, and the shader moves its clouds, crystal and corona. `python world.py <EclipseHome.png> <Resources folder>` makes it
+(`Menu/world`: the painting, plus a mask that says where open sky is, so that only clouds drift).
 
 `python preview.py out.jpg 1920 name=value ...` draws the same shader without Unity in about a second, to try a number.
 
 **Slots.** `entrance-idle`, `modes-idle` (both reach further than the screen, see `MORE` and `PAST`), `<room>-<door>-way` (the opening without its
-leaves), and the close-ups `gate-<door>` and `gate-empty`. A door's turning leaves are cut from the closed door's picture.
+leaves), and `gate-empty`, the quiet wall behind Settings and Decks. A door's turning leaves are cut from the closed door's picture.
 
 **The banner.** `banner.py <Resources folder>` weaves the cloth and stitches the name and the menu's words (Almendra Bold); `rod.py` makes its rod.
 `UI/WovenBanner.cs` hangs it up and lets it sway.
