@@ -59,12 +59,12 @@ namespace MTGFabric.UI
             Stage.Switch(list, "Cards are revealed", o.reveal, x => { o.reveal = x; session.SetYieldOptions(o); Build(); });
             Stage.Switch(list, "Any ability triggers", o.triggers, x => { o.triggers = x; session.SetYieldOptions(o); Build(); });
             Ui.Size(Ui.Rect(list, "Gap"), -1, 14);
-            Stage.Switch(list, "Ignore my Always pass / Always yes / Always no", o.disableAutoYields, x => { o.disableAutoYields = x; session.SetYieldOptions(o); Build(); });
+            Stage.Switch(list, "Pause my saved answers", o.disableAutoYields, x => { o.disableAutoYields = x; session.SetYieldOptions(o); Build(); });
 
             var footer = Ui.Rect(col, "Footer");
             Flat.At(footer, pad, height - 100, width - 2 * pad, 68);
             Ui.HRow(footer, 16, 0, TextAnchor.MiddleRight);
-            Stage.Secondary(footer, "Forget all Always…", () => { session.SetYieldOptions(o, clearAutoYields: true); Build(); });
+            Stage.Secondary(footer, "Delete my saved answers", () => { session.SetYieldOptions(o, clearAutoYields: true); Build(); });
             Stage.Primary(footer, "Done", Close);
         }
 

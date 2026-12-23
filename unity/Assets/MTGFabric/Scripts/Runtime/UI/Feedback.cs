@@ -435,7 +435,8 @@ namespace MTGFabric.UI
             rt.anchorMin = Target.anchorMin;
             rt.anchorMax = Target.anchorMax;
             rt.pivot = Target.pivot;
-            rt.anchoredPosition = Target.anchoredPosition + Offset;
+            // The padding is even on every side, wherever the target has its pivot.
+            rt.anchoredPosition = Target.anchoredPosition + Offset + Vector2.Scale(Padding * 2, Target.pivot - Vector2.one / 2);
             rt.sizeDelta = Target.sizeDelta + Padding * 2;
         }
     }

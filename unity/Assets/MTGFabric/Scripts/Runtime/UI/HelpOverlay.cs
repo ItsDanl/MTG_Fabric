@@ -45,8 +45,9 @@ namespace MTGFabric.UI
             var play = Tile(0, "Green: play it", "Click a card in your hand or drag it onto the table. Your commander is played the same way, from its place by the buttons.");
             Card(play, -34, 0, 6, Icons.Game(Icons.Shield), CardHighlight.None);
             Card(play, 30, 6, -6, Icons.Game(Icons.Sword), CardHighlight.Playable);
-            var pick = Tile(1, "Blue: choose it", "Everything you may choose for this question is lit blue: cards and players. Click it again to take it back.");
-            Card(pick, 0, 0, 0, Icons.Game(Icons.Target), CardHighlight.Selectable);
+            var pick = Tile(1, "Blue: choose it, white: chosen", "Everything you may choose for this question is lit blue: cards and players. What you chose is lit white. Click it again to take it back.");
+            Card(pick, 56, 0, 0, Icons.Game(Icons.Target), CardHighlight.Chosen, 0.9f);
+            Card(pick, -56, 0, 0, Icons.Game(Icons.Target), CardHighlight.Selectable);
             var pay = Tile(2, "Orange: pays for it", "Pay taps the lands marked orange. Or click the lands you want to use yourself. Phyrexian mana: Pay 2 life. Esc takes it back.");
             Card(pay, 0, 0, 0, Icons.Mana(Icons.Tap), CardHighlight.AutoTap);
             var read = Tile(3, "Point to read", "Point at any card, line or sign to see it large. Pointing at a counter or a sign names it.");
@@ -58,10 +59,10 @@ namespace MTGFabric.UI
             var block = Tile(5, "Blocker first, then attacker", "A shield marks who can block. Both marks turn gold when they meet; an attacker still orange is not blocked.");
             Card(block, -46, -22, 0, Icons.Game(Icons.Shield), CardHighlight.None, 0.8f, CombatMark.Blocking);
             Card(block, 46, 22, 0, Icons.Game(Icons.Sword), CardHighlight.None, 0.8f, CombatMark.Blocked, true);
-            var stop = Tile(6, "Dot: stops here for you", "The signs in the middle are the steps of a turn. Click the top half of one to stop there on opponents' turns, the bottom half for your own.");
-            Pip(stop, -62, Icons.Cards, false);
-            Pip(stop, 0, Icons.CrossedSwords, true);
-            Pip(stop, 62, Icons.MoonSun, false);
+            var stop = Tile(6, "Dot above: stop on their turn, below: on yours", "The signs in the middle are the steps of a turn. Click the top half of one to stop there on opponents' turns, the bottom half for your own.");
+            Pip(stop, -62, Icons.Cards, -1);
+            Pip(stop, 0, Icons.CrossedSwords, 0);
+            Pip(stop, 62, Icons.MoonSun, 1);
             var pile = Tile(7, "Click a pile to look inside", "Graveyard and exile open as a page; what you can play from there is lit green.");
             for (int i = 0; i < 4; i++) Card(pile, i * 4 - 6, i * 4 - 6, 0, i == 3 ? Icons.Game(Icons.Tombstone) : "", CardHighlight.None);
 
@@ -139,18 +140,18 @@ namespace MTGFabric.UI
             }
         }
 
-        static void Pip(Transform parent, float x, string sign, bool stops)
+        static void Pip(Transform parent, float x, string sign, int stops)
         {
             var pip = Ui.Panel(parent, "Step", Theme.Hex("#1F2A26"), false);
             pip.sprite = Theme.Circle;
             pip.rectTransform.sizeDelta = Vector2.one * 54;
             pip.rectTransform.anchoredPosition = new Vector2(x, 0);
-            Ui.Stretch(Ui.Text(pip.transform, Icons.Game(sign), 28, stops ? Flat.Ivory : Flat.Dim, TextAlignmentOptions.Center).rectTransform);
-            if (!stops) return;
+            Ui.Stretch(Ui.Text(pip.transform, Icons.Game(sign), 28, stops != 0 ? Flat.Ivory : Flat.Dim, TextAlignmentOptions.Center).rectTransform);
+            if (stops == 0) return;
             var dot = Ui.Panel(pip.transform, "Dot", Color.white, false);
             dot.sprite = Theme.Circle;
             dot.rectTransform.sizeDelta = Vector2.one * 14;
-            dot.rectTransform.anchoredPosition = new Vector2(20, 22);
+            dot.rectTransform.anchoredPosition = new Vector2(20, 22 * stops);
         }
 
         public bool IsOpen => root.gameObject.activeSelf;

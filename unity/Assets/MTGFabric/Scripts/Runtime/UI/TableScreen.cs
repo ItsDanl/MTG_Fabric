@@ -83,12 +83,12 @@ namespace MTGFabric.UI
         RectTransform spotlightCardSpot;
         RectTransform spotlight, spotlightHolder, fxLayer, promptBanner, decision, banner, gameOverPanel;
         Image vignette;
-        Outline bannerEdge;
         RawImage promptArt;
-        RectTransform handArea, actionDock;
+        RectTransform handArea, actionDock, turnNote;
+        TextMeshProUGUI turnNoteText;
+        VerticalLayoutGroup dockColumn;
         GameObject historyCorner; // stands over questions (look back while you decide), not over pages and the result
         readonly List<RectTransform> cornerButtons = new List<RectTransform>();
-        Image promptStripe;
         string promptArtKey;
         bool awaitingMe;
         string lastBannerText = "";
@@ -301,8 +301,7 @@ namespace MTGFabric.UI
             vignette.sprite = Theme.Vignette;
             Ui.Stretch(vignette.rectTransform);
 
-            // The battlefields stop short of the right edge: that rail (M2.1) is kept for the stack and the actions, so
-            // a spell or a decision never covers a board. The hand row below still runs the full width.
+            // The boards take the screen's whole width, with the same margin on both sides (FitWide).
             var hand0 = Ui.Rect(root, "Centre");
             Ui.Stretch(hand0, 0, 0, 0, 0);
             var centre = Ui.Rect(hand0, "Battlefield");
@@ -316,11 +315,11 @@ namespace MTGFabric.UI
             seamLine.rectTransform.sizeDelta = new Vector2(0, 14);
 
             opponentsArea = Ui.Rect(centre, "Opponents");
-            Ui.Anchor(opponentsArea, 0, SeamY + 0.025f, 1, 1, 4);
+            Ui.Anchor(opponentsArea, 0, SeamY + SeamHalf, 1, 1, 4);
             Ui.HRow(opponentsArea, 10, 0, TextAnchor.UpperLeft, true);
 
             var me = Ui.Panel(centre, "My Board", Color.clear).rectTransform; // invisible, but catches drops
-            Ui.Anchor(me, 0, HandTop, 1, SeamY - 0.025f, 2);
+            Ui.Anchor(me, 0, HandTop, 1, SeamY - SeamHalf, 2);
             myBoard = me;
             mySeatSurface = MatUnder(me, 0); // your own playmat (each player has one)
             myRows = CreateRows(me);
@@ -355,13 +354,13 @@ namespace MTGFabric.UI
             myInfoBar = Ui.Rect(hand, "Hero");
             myInfoBar.anchorMin = myInfoBar.anchorMax = myInfoBar.pivot = new Vector2(0, 0.5f);
             myInfoBar.sizeDelta = new Vector2(HeroWidth, HeroHeight);
-            myInfoBar.anchoredPosition = new Vector2(24, 4);
+            myInfoBar.anchoredPosition = new Vector2(24, 8);
             myInfoBar.localScale = Vector3.one * MyHeroScale;
             myHero = myInfoBar;
             // Your library (a stack you can see the thickness of) and graveyard, between the badge and the hand.
             myPiles = Ui.Rect(hand, "Piles");
             myPiles.anchorMin = myPiles.anchorMax = myPiles.pivot = new Vector2(0, 0.5f);
-            myPiles.anchoredPosition = new Vector2(24 + HeroWidth * MyHeroScale + 12, 4);
+            myPiles.anchoredPosition = new Vector2(24 + HeroWidth * MyHeroScale + 12, 8);
             // The command zone: your commander right of the hand, with a gap. It sits as low as the hand cards and acts
             // like one (hover lifts it, drag it up to cast it). Only an empty dock keeps the pedestal light.
             var cz = Ui.Rect(hand, "Command Zone");
@@ -373,9 +372,9 @@ namespace MTGFabric.UI
             Ui.Stretch(emptyDock);
             var czGlow = Ui.Panel(emptyDock, "Glow", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), false);
             EdgeLight.On(czGlow, 6, 16);
-            Ui.Anchor(czGlow.rectTransform, 0.12f, HandHidden - 0.05f, 0.88f, 1.06f);
+            Ui.Anchor(czGlow.rectTransform, 0.12f, -0.09f, 0.88f, 1.06f);
             var crown = Ui.Text(emptyDock, Icons.Game(Icons.Crown), 34, new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.3f), TextAlignmentOptions.Center, "Crown");
-            Ui.Anchor(crown.rectTransform, 0, HandHidden, 1, 1);
+            Ui.Anchor(crown.rectTransform, 0, 0, 1, 1);
             commandZone = Ui.Rect(cz, "Cards");
             Ui.Stretch(commandZone);
             Ui.HRow(commandZone, -HandCell * 0.5f, 0, TextAnchor.MiddleCenter);
@@ -386,7 +385,7 @@ namespace MTGFabric.UI
             myHand.anchorMin = Vector2.zero;
             myHand.anchorMax = new Vector2(1, 0);
             myHand.pivot = new Vector2(0.5f, 0);
-            myHand.offsetMin = new Vector2(HandLeft, -HandCell * HandHidden);
+            myHand.offsetMin = new Vector2(CommandRight + HandCell + CommandGap, -HandCell * HandHidden); // centred: as far in as at the right
             myHand.offsetMax = new Vector2(-(CommandRight + HandCell + CommandGap), HandCell * (1 - HandHidden));
             Ui.HRow(myHand, 4, 2, TextAnchor.MiddleCenter);
 
@@ -394,10 +393,11 @@ namespace MTGFabric.UI
             var actions = Ui.Rect(root, "Actions");
             actions.anchorMin = actions.anchorMax = actions.pivot = new Vector2(1, 0);
             actions.sizeDelta = new Vector2(ActionWidth, ActionHeight);
-            actions.anchoredPosition = new Vector2(-24, 26);
+            actions.anchoredPosition = new Vector2(-24, DockLift);
             actions.localScale = Vector3.one * ActionScale;
             actionDock = actions;
-            Ui.VCol(actions, 8, 0).childAlignment = TextAnchor.LowerCenter; // hidden buttons collapse downward
+            dockColumn = Ui.VCol(actions, 8, 0);
+            dockColumn.childAlignment = TextAnchor.LowerCenter; // hidden buttons collapse downward
             // Forge's "yield until the stack resolves": only with priority and 2+ items on the stack.
             resolveAllButton = Ui.Button(actions, "Pass stack", () => session.PassUntilStackEmpty(), 15, "Resolve All");
             Ui.Size(resolveAllButton, -1, 36);
@@ -460,18 +460,10 @@ namespace MTGFabric.UI
             Tooltip.Attach(yieldPill.GetComponent<Image>(), "<b>Stop passing</b>\nClick to take priority back at the next chance.");
             yieldPill.gameObject.SetActive(false);
 
-            // Forge's instructions, every one in the same panel: one compact dark plate placed near the seam where it
-            // covers no phase step, hand, stack, button or legal target (PlacePrompt). It never takes the pointer.
+            // Forge's instructions, every one on the same large plate on the middle line, its answers at its right end
+            // (PlacePrompt). It never takes the pointer.
             promptBanner = Ui.Panel(root, "Prompt Banner", PromptFace, false).rectTransform; // flat: no rounded plate
             promptBanner.anchorMin = promptBanner.anchorMax = promptBanner.pivot = Vector2.zero;
-            bannerEdge = promptBanner.gameObject.AddComponent<Outline>();
-            bannerEdge.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f);
-            bannerEdge.effectDistance = new Vector2(1, -1);
-            // Your decision: an emerald rule across the top and the source's art beside the instruction.
-            promptStripe = Ui.Panel(promptBanner, "Stripe", Theme.Gold, false);
-            Ui.Anchor(promptStripe.rectTransform, 0, 1, 1, 1);
-            promptStripe.rectTransform.offsetMin = new Vector2(0, -2);
-            promptStripe.rectTransform.offsetMax = Vector2.zero;
             var artFrame = Ui.Panel(promptBanner, "Source frame", Theme.Background, false);
             artFrame.rectTransform.anchorMin = artFrame.rectTransform.anchorMax = artFrame.rectTransform.pivot = new Vector2(0, 0.5f);
             artFrame.rectTransform.sizeDelta = new Vector2(PromptArt, PromptArt);
@@ -536,6 +528,16 @@ namespace MTGFabric.UI
             cornerButtons.Add(hb);
             Stage.Layer(hb, Stage.ViewLayer + 3);
             historyCorner = hb.gameObject;
+
+            // While a question stands on the middle line, whose turn and which step it is moves here (FadeSeam).
+            turnNote = Inlay.On(Ui.Panel(root, "Turn Note", Color.white, false), Inlay.Floor, 5, 3).rectTransform;
+            turnNote.sizeDelta = new Vector2(CornerWidth + 56, 38);
+            Stage.Layer(turnNote, 1); // over the lines of combat
+            turnNoteText = Ui.Text(turnNote, "", 18, Theme.Text, TextAlignmentOptions.Center);
+            turnNoteText.textWrappingMode = TextWrappingModes.NoWrap;
+            turnNoteText.overflowMode = TextOverflowModes.Ellipsis;
+            Ui.Stretch(turnNoteText.rectTransform, 10, 0, 10, 0);
+            turnNote.gameObject.AddComponent<CanvasGroup>().alpha = 0;
 
             // Settings corner: board views and leaving the game behind one gear.
             var gear = Ui.Button(root, Icons.Game(Icons.Cog), ToggleGearMenu, 22, "Settings");
@@ -612,13 +614,12 @@ namespace MTGFabric.UI
             fxLayer = Ui.Stretch(Ui.Rect(root, "Card FX"));
             CombatFx.Layer = fxLayer;
             pool = new CardPool(fxLayer, _ => { }, ClickCard); // widgets preview through HoverStarted
-            // DECISION COLUMN (structural redesign): the right rail is one column, top to bottom: what resolves now
-            // (this holder: source, effect, targets, who must answer), what resolves after it (the stack list), your
-            // instruction or question (prompt), then the action dock. Nothing in it floats over the board.
+            // The stack, only while something is on it: what resolves now (this holder: source, effect, targets, who must
+            // answer), then what resolves after it (the list), over the right end of your mat. Your rows step aside.
             spotlightHolder = Ui.Rect(root, "Stack Spotlight Holder");
             spotlightHolder.anchorMin = spotlightHolder.anchorMax = spotlightHolder.pivot = Vector2.one;
             spotlightHolder.sizeDelta = new Vector2(RailWidth, 240);
-            spotlightHolder.anchoredPosition = new Vector2(-12, -RailTop);
+            spotlightHolder.anchoredPosition = new Vector2(-12, -66);
             spotlight = Ui.Stretch(Ui.Rect(spotlightHolder, "Stack Spotlight"));
             // Where the spotlight sits at rest: the area that makes it slide away (it never moves itself).
             var spotlightHome = Ui.Rect(root, "Stack Spotlight Home");
@@ -634,7 +635,7 @@ namespace MTGFabric.UI
             spotlightCardSpot.sizeDelta = new Vector2(SpotCardWidth, SpotCardHeight);
             spotlightCardSpot.SetParent(spotlightHolder, false);
             spotlightCardSpot.anchoredPosition = new Vector2(0, -SpotCardTop);
-            // In the rail it covers no card: it is always solid (inspect the source, pick it when Forge allows).
+            // Your cards step aside for it: always solid (inspect the source, pick it when Forge allows).
             spotlightSeeThrough = spotlightHolder.gameObject.AddComponent<SeeThrough>();
             spotlightSeeThrough.Area = spotlightHome;
             spotlightSeeThrough.Solid = true;
@@ -662,16 +663,14 @@ namespace MTGFabric.UI
             Cards.PreferredPrintings.Changed += ArtChanged;
         }
 
-        // Layout fractions of the screen height: the hand below HandTop, the seam (phase strip) at SeamY.
-        const float HandTop = 0.176f, SeamY = 0.58f, HeroWidth = 236, HeroHeight = 118, CombatLane = 34;
-        /// <summary>Width of the right rail kept free of boards for the stack (288) plus its gutter (24), M2.1.</summary>
+        // Layout fractions of the screen height: the hand below HandTop, the middle line (steps, questions) round SeamY.
+        const float HandTop = 0.19f, SeamY = 0.56f, SeamHalf = 0.0575f, HeroWidth = 236, HeroHeight = 118, CombatLane = 34;
+        /// <summary>Room the stack takes at the right (288) plus its gutter (24).</summary>
         const float StackRail = 312;
         const float ActionWidth = 284, ActionHeight = 210, ActionScale = 0.82f;
-        const float YieldBottom = 26 + ActionHeight * ActionScale + 10;
+        const float DockLift = 34, YieldBottom = DockLift + ActionHeight * ActionScale + 10;
         // Only reserve rows the player can see. A Forge request supplies its own answers.
-        float FeedBottom => requestDialog != null && requestDialog.IsOpen ? Stage.DockBottom :
-            yieldPill.gameObject.activeSelf ? YieldBottom + 44 :
-            Mathf.Max(root.rect.height * HandTop, actionDock.anchoredPosition.y + actionDock.sizeDelta.y * actionDock.localScale.y) + 8;
+        float FeedBottom => yieldPill.gameObject.activeSelf ? YieldBottom + 44 : root.rect.height * HandTop + 8;
         /// <summary>
         /// Size of the table's own things (cards, badges, the main button) against their first design: 0.7 = 30%
         /// smaller, which leaves room for big boards. Popups and menus keep their size.
@@ -679,7 +678,7 @@ namespace MTGFabric.UI
         const float TableScale = 0.7f;
         /// <summary>A hand card's cell (square: fits a card upright or tapped) and the share of it below the screen's edge
         /// (negative = raised that share above the edge).</summary>
-        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = -0.04f;
+        const float HandCell = CardWidget.BaseHeight * HandScale, HandHidden = -0.12f;
         /// <summary>Library and graveyard piles: card size, and the gap between them.</summary>
         const float PileScale = 0.6f, OpponentPileScale = 0.45f, PileGap = 18, PileLip = 4;
         /// <summary>The hand starts after your badge and piles; your commander ends it, left of the main button.</summary>
@@ -710,15 +709,15 @@ namespace MTGFabric.UI
             ("Main 2", Icons.Cards, new[] { "MAIN2" }),
             ("End", Icons.MoonSun, new[] { "END_OF_TURN", "CLEANUP" }),
         };
-        const float TurnWidth = 206, PipWidth = 82, PipDiameter = 30, StopDiameter = 7;
+        const float TurnWidth = 206, TurnGap = 6, PipWidth = 60, PipDiameter = 30, StopDiameter = 7;
         static readonly Color PhaseBase = new Color(0.036f, 0.042f, 0.039f, 0.92f);
         // Compact idle labels still clear 4.5:1 over the quiet strip.
-        static readonly Color QuietPhaseLabel = new Color32(142, 152, 144, 255), PhaseIdle = new Color32(31, 42, 38, 255);
+        static readonly Color PhaseIdle = new Color32(31, 42, 38, 255);
         Image phaseFace, phaseShadow;
         Outline phaseRim;
         bool? quietPhasePaint = false; bool goldActionPaint = true;
         bool QuietCommanderActions => CommanderSeats && view == BoardView.Focus;
-        readonly List<(Image pip, TextMeshProUGUI icon, TextMeshProUGUI label)> pips = new List<(Image, TextMeshProUGUI, TextMeshProUGUI)>();
+        readonly List<(Image pip, TextMeshProUGUI icon)> pips = new List<(Image, TextMeshProUGUI)>();
 
         /// <summary>
         /// The turn as a ladder of pips on the seam, one per step, the current one gold. The upper half of a pip toggles stopping there on opponents' turns, the lower half on yours.
@@ -734,7 +733,7 @@ namespace MTGFabric.UI
             strip.anchorMin = strip.anchorMax = strip.pivot = new Vector2(0.5f, SeamY);
             strip.pivot = new Vector2(0.5f, 0.5f);
             strip.sizeDelta = new Vector2(width, height);
-            strip.anchoredPosition = new Vector2(TurnWidth / 2, 0);
+            strip.anchoredPosition = new Vector2((TurnWidth + TurnGap) / 2, 0);
             phaseRim = phaseFace.gameObject.AddComponent<Outline>();
             phaseRim.effectColor = new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.35f);
             phaseRim.effectDistance = new Vector2(1, -1);
@@ -758,7 +757,7 @@ namespace MTGFabric.UI
             badge.pivot = new Vector2(1, 0.5f);
             badgeGroup = badge.gameObject.AddComponent<CanvasGroup>();
             badge.sizeDelta = new Vector2(TurnWidth, height);
-            badge.anchoredPosition = new Vector2(-width / 2 + TurnWidth / 2, 0);
+            badge.anchoredPosition = new Vector2(-(width - TurnWidth + TurnGap) / 2, 0);
             turnText = Ui.Text(badge, "", 19, Theme.Text, TextAlignmentOptions.Center, "Turn");
             if (Theme.Display != null) turnText.font = Theme.Display;
             turnText.characterSpacing = 1;
@@ -782,26 +781,19 @@ namespace MTGFabric.UI
             {
                 var cell = Ui.Rect(row, "Phase " + group.label);
                 Ui.Size(cell, PipWidth, height);
-                // Large signs; only the step we are in stands with its name under it (RefreshTopBar). Pointing names the others.
+                // Signs only (Dan), all the same size on one line; the step we are in is lit (RefreshTopBar).
                 var pip = Ui.Panel(cell, "Pip", Theme.Steel);
                 pip.sprite = Theme.Circle;
                 pip.rectTransform.anchorMin = pip.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
                 pip.rectTransform.pivot = new Vector2(0.5f, 0.5f);
                 pip.rectTransform.sizeDelta = new Vector2(PipDiameter, PipDiameter);
-                pip.rectTransform.anchoredPosition = new Vector2(0, 8);
+                pip.rectTransform.anchoredPosition = Vector2.zero;
+                pip.rectTransform.localScale = Vector3.one * 1.3f;
                 var icon = Ui.Text(pip.transform, Icons.Game(group.icon), 16, Theme.TextDim, TextAlignmentOptions.Center);
                 Ui.Stretch(icon.rectTransform);
                 icon.overflowMode = TextOverflowModes.Overflow;
                 icon.raycastTarget = false;
-                var label = Ui.Text(cell, group.label.ToUpperInvariant(), 17, Theme.TextDim, TextAlignmentOptions.Center);
-                label.characterSpacing = 2;
-                label.textWrappingMode = TextWrappingModes.NoWrap;
-                label.overflowMode = TextOverflowModes.Overflow;
-                label.raycastTarget = false;
-                label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                label.rectTransform.sizeDelta = new Vector2(PipWidth, 20);
-                label.rectTransform.anchoredPosition = new Vector2(0, -19);
-                pips.Add((pip, icon, label));
+                pips.Add((pip, icon));
                 var steps = group.steps.Where(st => System.Array.IndexOf(GameSession.StopPhases, st) >= 0).ToArray();
                 if (steps.Length == 0) continue;
                 stopMarkers[(false, group.label)] = StopMarker(pip.rectTransform, true, group.label, () => ToggleGroupStop(false, steps));
@@ -819,7 +811,7 @@ namespace MTGFabric.UI
         }
 
         // Opponent above, local below. Tuck each Focus dot into the outer corner of its own
-        // clickable half; the legacy centred lower dot crosses the phase name's text box.
+        // clickable half.
         static Vector2 StopMarkerOffset(bool focus, bool top)
         {
             float side = top ? 1 : -1;
@@ -878,7 +870,7 @@ namespace MTGFabric.UI
 
         sealed class BoardBand
         {
-            const float Gap = 2, ButtonWidth = 42;
+            const float Gap = 2, ButtonWidth = 42, FanWidth = 100;
             const float BadgeRoom = 0.26f; // combat marks stand on the card's edge
             public readonly RectTransform Area, Content;
             readonly RectTransform viewport;
@@ -887,9 +879,11 @@ namespace MTGFabric.UI
             readonly Button previous, next;
             readonly System.Action redraw;
             int first, columns, visible, rows;
-            float stride;
+            float stride, gap;
             List<List<CardState>> piles;
             GameSession session;
+            /// <summary>The cards lie over each other like a hand: only their left edge shows, except the last one's.</summary>
+            public bool Fanned { get; private set; }
             bool stacked; // both page buttons at the right end: a narrow mat has no room for one at each
             bool paging, focusCommander, attachmentHostInteractive;
             Dictionary<int, (int legal, bool marked)> attachmentCues;
@@ -902,7 +896,6 @@ namespace MTGFabric.UI
                 mask = viewport.gameObject.AddComponent<RectMask2D>();
                 Content = Ui.Rect(viewport, "Cards");
                 grid = Content.gameObject.AddComponent<BattleGrid>();
-                grid.spacing = Vector2.one * Gap;
                 previous = MakeButton(0, "Earlier cards", -1);
                 next = MakeButton(1, "More cards", 1);
             }
@@ -920,6 +913,18 @@ namespace MTGFabric.UI
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(edge, 0.5f);
                 rt.anchoredPosition = Vector2.zero;
                 rt.sizeDelta = new Vector2(ButtonWidth, 66);
+                // What waits there is cards: a small pile of them.
+                button.GetComponent<Image>().color = Color.clear;
+                Image top = null;
+                for (int i = 2; i >= 0; i--)
+                {
+                    var rim = Ui.CardShape(Ui.Panel(button.transform, "Pile edge", Theme.Hex("#A9967A"), false));
+                    Ui.Stretch(rim.rectTransform, 2 + i * 3, 2 + (2 - i) * 3, 8 - i * 3, 2 + i * 3);
+                    top = Ui.CardShape(Ui.Panel(rim.transform, "Pile card", Theme.Hex("#101815"), false));
+                    Ui.Stretch(top.rectTransform, 1.5f, 1.5f, 1.5f, 1.5f);
+                    rim.transform.SetSiblingIndex(2 - i);
+                }
+                button.targetGraphic = top;
                 return button;
             }
 
@@ -939,8 +944,14 @@ namespace MTGFabric.UI
                 float scale = Mathf.Max(min, Mathf.Min(max, height / CardWidget.BaseHeight));
                 // Close rows (the opponents' narrow mats): an upright card takes its own width, only a tapped one its height.
                 stacked = close;
-                const float Upright = CardWidget.BaseWidth / CardWidget.BaseHeight * 1.1f; // room for keyword marks at its side
+                const float Upright = CardWidget.BaseWidth / CardWidget.BaseHeight * 1.03f;
                 grid.Widths.Clear();
+                grid.Overlap = 0;
+                gap = Gap;
+                Fanned = false;
+                // Rather than shrink below this, they lie over each other; each keeps a strip with its name and strength.
+                float leaf = groups.Any(g => g[0].IsCreature) ? 40 : 26; // a creature's strip also holds its strength
+                float comfort = close ? Mathf.Clamp(FanWidth / (CardWidget.BaseWidth * BoardCardInset), min, scale) : min;
                 while (true)
                 {
                     float cell = CardWidget.BaseHeight * scale;
@@ -954,28 +965,42 @@ namespace MTGFabric.UI
                         if (packed) grid.Widths.AddRange(groups.Select(g => cell * (g[0].tapped ? 1 : Upright)));
                         break;
                     }
-                    if (scale <= min) break;
-                    scale = Mathf.Max(min, scale - 0.025f);
+                    if (packed && scale <= comfort)
+                    {
+                        float over = (need - width) / (groups.Count - 1);
+                        if (cell * Upright + Gap - over >= leaf)
+                        {
+                            grid.Widths.AddRange(groups.Select(g => cell * (g[0].tapped ? 1 : Upright)));
+                            grid.Overlap = over;
+                            Fanned = true;
+                        }
+                        break;
+                    }
+                    if (scale <= comfort) break;
+                    scale = Mathf.Max(comfort, scale - 0.025f);
                 }
                 bool fits = grid.Widths.Count > 0;
                 float shape = close && !fits && groups.All(g => !g[0].tapped) ? Upright : 1;
                 if (stacked && !fits && rows == 1 && columns > 1)
                 {
-                    // As many as fit at the smallest size, then as large as that many can be.
-                    float room = width - ButtonWidth - 6 + Gap;
-                    int n = Mathf.Max(1, Mathf.FloorToInt(room / (CardWidget.BaseHeight * scale * shape + Gap)));
-                    scale = Mathf.Min(max, height / CardWidget.BaseHeight, (room / n - Gap) / (CardWidget.BaseHeight * shape) - 0.001f);
+                    // Too many even for that: a fan of as many as fit, the rest a page away.
+                    float cell = CardWidget.BaseHeight * scale * shape, room = width - ButtonWidth - 6 - cell;
+                    float strip = shape == 1 ? leaf + cell * 0.13f : leaf; // a tapped card reaches further to the left
+                    int behind = Mathf.Max(1, Mathf.FloorToInt(room / strip));
+                    gap = Mathf.Min(Gap, room / behind - cell - 0.01f);
+                    Fanned = gap < 0;
                 }
                 float across = CardWidget.BaseHeight * scale * shape;
-                stride = across + Gap;
+                stride = across + gap;
+                grid.spacing = new Vector2(gap, Gap);
                 grid.cellSize = new Vector2(across, CardWidget.BaseHeight * scale);
                 // The mask hides other pages (left and right). Attackers step out of the row up or down: leave them room.
                 float step = CardWidget.BaseHeight * scale * (AttackStep + BadgeRoom);
                 mask.padding = new Vector4(0, -step, 0, -step);
-                paging = !fits && columns * stride - Gap > width && columns > 1;
+                paging = !fits && columns * stride - gap > width && columns > 1;
                 previous.gameObject.SetActive(paging);
                 next.gameObject.SetActive(paging);
-                grid.constraint = paging ? GridLayoutGroup.Constraint.FixedRowCount : GridLayoutGroup.Constraint.Flexible;
+                grid.constraint = paging || fits ? GridLayoutGroup.Constraint.FixedRowCount : GridLayoutGroup.Constraint.Flexible;
                 grid.constraintCount = rows;
                 grid.startAxis = paging ? GridLayoutGroup.Axis.Vertical : GridLayoutGroup.Axis.Horizontal;
                 bool right = !paging && (alignment == TextAnchor.LowerRight || alignment == TextAnchor.UpperRight);
@@ -988,8 +1013,8 @@ namespace MTGFabric.UI
                 if (paging)
                 {
                     float buttons = stacked ? ButtonWidth + 6 : ButtonWidth * 2;
-                    visible = Mathf.Max(1, Mathf.FloorToInt((width - buttons + Gap) / stride));
-                    viewport.sizeDelta = new Vector2(visible * stride - Gap - width, 0);
+                    visible = Mathf.Max(1, Mathf.FloorToInt((width - buttons + gap) / stride));
+                    viewport.sizeDelta = new Vector2(visible * stride - gap - width, 0);
                     viewport.anchoredPosition = new Vector2(stacked ? -buttons / 2 : 0, 0);
                     var back = (RectTransform)previous.transform;
                     var on = (RectTransform)next.transform;
@@ -1027,7 +1052,7 @@ namespace MTGFabric.UI
                         Half = cell * (p[0].tapped ? 0.5f : 0.39f), Holds = x.HasValue
                     };
                 }).ToList();
-                var line = rows == 1 && places.Any(p => p.Holds) ? BattleLine.Solve(places, area.xMin, area.xMax) : null;
+                var line = rows == 1 && !Fanned && places.Any(p => p.Holds) ? BattleLine.Solve(places, area.xMin, area.xMax) : null;
                 grid.Shift(piles.Select((p, i) =>
                 {
                     float x = line != null ? line[i] - home[i].x : 0;
@@ -1104,7 +1129,7 @@ namespace MTGFabric.UI
                 if (label.rectTransform.offsetMin.x != caption.inset)
                     Ui.Stretch(label.rectTransform, caption.inset, 2, caption.inset, 2);
                 // Choices on that page: lit like the cards that can be picked, with how many of the hidden cards they are.
-                label.text = legal > 0 ? $"{arrow}\n<b>{legal}</b>\n<size=75%>of {count}</size>" : caption.text;
+                label.text = stacked && legal == 0 && !marked ? "<b>+" + count + "</b>" : legal > 0 ? $"{arrow}\n<b>{legal}</b>\n<size=75%>of {count}</size>" : caption.text;
                 label.color = legal > 0 ? Color.white : caption.dim ? Theme.TextDim : Theme.Text;
                 var lit = button.transform.Find("Choices")?.GetComponent<Image>();
                 if (lit == null && legal > 0)
@@ -1235,7 +1260,6 @@ namespace MTGFabric.UI
             historyCorner.SetActive(gameOverPanel == null && help?.IsOpen != true && !PageOpen);
             flash.enabled = Time.time < flashUntil;
             ShowPtPops();
-            AnimateYourMove();
             RefreshGameOver();
             CheckBlock();
             FadeSeam();
@@ -1403,14 +1427,6 @@ namespace MTGFabric.UI
             priorityGlow.color = new Color(PriorityColor.r, PriorityColor.g, PriorityColor.b, 0.35f + 0.35f * wave);
         }
 
-        void AnimateYourMove()
-        {
-            if (bannerEdge == null) return;
-            // A crisp, steady edge: the gold accent and the action line carry the call to act, not a pulse.
-            bannerEdge.effectColor = awaitingMe ? new Color(PriorityColor.r, PriorityColor.g, PriorityColor.b, 0.62f)
-                : new Color(1, 1, 1, 0.10f);
-        }
-
         Image playmat;
         Vector2 playmatFor;
         CommanderTableSurface.Seat mySeatSurface;
@@ -1420,23 +1436,50 @@ namespace MTGFabric.UI
         static bool UsesOrreryStyle(BoardView view, string mode, int seats) =>
             view == BoardView.Focus && mode == "Commander" && seats >= 3;
 
-        float wide; // 0 = 16:9 or narrower, 1 = room for a left margin as wide as the stack rail
+        float side = -1; // the table's margin at the screen's left and right edge
 
         /// <summary>
-        /// Wider than 16:9: cards are limited by height, so extra width only emptied the mats and pushed the play
-        /// off centre. The boards take a left margin to match the stack rail, and boards, hand and dialogs share the
-        /// screen's own centre line.
+        /// The boards take the whole width with equal margins (wider ones on an ultrawide, where cards are limited by
+        /// height); hand, badge and buttons keep to the same edges. Everything shares the screen's own centre line.
         /// </summary>
         void FitWide(float width)
         {
-            float want = view == BoardView.Focus ? Mathf.Clamp01((width - 1920) / StackRail) : 0;
-            if (Mathf.Abs(want - wide) < 0.004f) return;
-            wide = want;
-            centreArea.offsetMin = new Vector2(wide * StackRail, 0);
-            const float right = CommandRight + HandCell + CommandGap;
-            myHand.offsetMin = new Vector2(Mathf.Lerp(HandLeft, right, wide), myHand.offsetMin.y);
+            bool focus = view == BoardView.Focus;
+            float want = focus ? Mathf.Lerp(56, 150, (width - 1920) / 660) : 24;
+            if (Mathf.Abs(want - side) < 1) return;
+            side = want;
+            centreArea.offsetMin = new Vector2(focus ? side : 0, 0);
+            centreArea.offsetMax = new Vector2(focus ? -side : -StackRail, 0);
+            handArea.offsetMin = new Vector2(side - 24, handArea.offsetMin.y);
+            handArea.offsetMax = new Vector2(24 - side, handArea.offsetMax.y);
+            PlaceCorners();
             Canvas.ForceUpdateCanvases();
             if (session.State != null) Refresh(); // the rows are fitted to the boards' width
+        }
+
+        const float CornerWidth = 144;
+
+        /// <summary>Log, help and settings: at the left end of the middle line, clear of every mat. The other views have
+        /// no middle line: the log top left, the others top right.</summary>
+        void PlaceCorners()
+        {
+            bool focus = view == BoardView.Focus;
+            for (int i = 0; i < 3; i++) // the log, the gear, help
+            {
+                var rt = cornerButtons[i];
+                rt.anchorMin = rt.anchorMax = rt.pivot = focus ? new Vector2(0, SeamY) : i == 0 ? Vector2.up : Vector2.one;
+                if (focus) rt.pivot = new Vector2(0, 0.5f);
+                rt.anchoredPosition = focus ? new Vector2(side + i * 50, NoteShown ? 24 : 0) : new Vector2(i == 0 ? 12 : i == 1 ? -12 : -64, -10);
+            }
+            turnNote.anchorMin = turnNote.anchorMax = new Vector2(0, SeamY);
+            turnNote.pivot = new Vector2(0, 0.5f);
+            turnNote.anchoredPosition = new Vector2(side, -26);
+            gearMenu.anchorMin = gearMenu.anchorMax = focus ? new Vector2(0, SeamY) : Vector2.one;
+            gearMenu.pivot = focus ? Vector2.up : Vector2.one;
+            gearMenu.anchoredPosition = focus ? new Vector2(side, -34) : new Vector2(-20, -72);
+            Ui.Anchor(historyPanel, 0, focus ? SeamY + SeamHalf : 0.3f, 0, 1);
+            historyPanel.offsetMin = new Vector2(focus ? side : 12, focus ? 4 : 0);
+            historyPanel.offsetMax = new Vector2(focus ? side + 420 : 332, focus ? -TopGap : -64);
         }
 
         /// <summary>The playmat matches the Focus view's layout (your side below the seam, theirs above); redrawn when the
@@ -1623,10 +1666,16 @@ namespace MTGFabric.UI
         CanvasGroup badgeGroup;
         bool seamChoosing, seamLines;
 
+        /// <summary>The middle line holds a question or the lines of combat: a small plate says whose turn it is instead.</summary>
+        bool NoteShown => view == BoardView.Focus && (QuestionOpen || seamLines);
+
         /// <summary>The bar on the seam steps aside while fighters are being joined across it: open stone, clear lines.</summary>
         void FadeSeam()
         {
-            bool open = seamChoosing || seamLines || Anim.Now < swingingUntil; // blows are struck across it
+            bool asks = NoteShown;
+            var note = turnNote.GetComponent<CanvasGroup>();
+            if (note.alpha != (asks ? 1 : 0)) { note.alpha = asks ? 1 : 0; PlaceCorners(); }
+            bool open = asks || seamChoosing || seamLines || Anim.Now < swingingUntil; // blows are struck across it
             float to = open ? 0 : 1;
             if (stripGroup.alpha == to) return;
             stripGroup.alpha = badgeGroup.alpha = Anim.Reduced ? to : Mathf.MoveTowards(stripGroup.alpha, to, Anim.Dt * 8);
@@ -1659,13 +1708,21 @@ namespace MTGFabric.UI
             return sky + (owner.Length > 0 ? "<b>" + owner + "</b>   " : "") + cycle;
         }
 
+        /// <summary>Whose turn it is in large letters, the round small beneath.</summary>
+        static string TurnPlate(StateMessage s, bool mine, string activeName)
+        {
+            string sky = s.dayTime == "day" ? " · Day" : s.dayTime == "night" ? " · Night" : "";
+            return "<b>" + (mine ? "YOUR TURN" : Short(activeName ?? "")) + "</b>\n<size=62%><color=" + (mine ? "#F6E7C4" : "#BDB7A8") + ">" +
+                (s.round > 0 ? "Round " + s.round : "Turn " + s.turn) + sky + "</color></size>";
+        }
+
         void RefreshTopBar(StateMessage s)
         {
             if (s == null) { turnText.text = ""; return; }
             var active = session.FindPlayer(s.activePlayerId);
             bool mine = active != null && session.MyPlayerIds.Contains(active.id);
             bool quiet = QuietCommanderActions;
-            turnText.text = TurnCaption(s, mine, quiet, active?.name);
+            turnText.text = eclipse ? TurnPlate(s, mine, active?.name) : TurnCaption(s, mine, quiet, active?.name);
             if (quietPhasePaint != quiet)
             {
                 quietPhasePaint = quiet;
@@ -1679,18 +1736,18 @@ namespace MTGFabric.UI
                     Inlay.On(phaseFace, Inlay.Floor, 8, 4);
                     Inlay.On(turnBadge, Inlay.Floor, 8, 4);
                     phaseStrip.sizeDelta = new Vector2(phaseStrip.sizeDelta.x, 56);
-                    turnBadge.rectTransform.sizeDelta = new Vector2(TurnWidth - 6, 56);
-                    Ui.Stretch((RectTransform)pipRow.transform, 12, 0, 12, -5); // the names clear the lip
-                    Ui.Stretch(turnText.rectTransform, 14, 4, 14, 4);
+                    turnBadge.rectTransform.sizeDelta = new Vector2(TurnWidth, 56);
+                    Ui.Stretch(turnText.rectTransform, 10, 3, 10, 3);
+                    turnText.fontSizeMax = 27;
+                    turnText.lineSpacing = -22;
                 }
                 turnText.characterSpacing = quiet ? 0 : 1;
-                foreach (var (_, _, label) in pips) label.characterSpacing = quiet ? 0 : 2;
                 foreach (var kv in stopMarkers)
                     kv.Value.rectTransform.anchoredPosition = StopMarkerOffset(true, !kv.Key.myTurn);
             }
             PaintMyMatRim(mine && eclipse && session.GameOver == null);
             turnBadge.color = eclipse ? (mine ? Theme.Hex("#8A6527") : Inlay.Floor) : quiet ? Theme.Panel : mine ? Tokens.Main(UiState.ActiveTurn) : Theme.PanelLight;
-            turnText.color = quiet || eclipse ? (mine ? Theme.Text : Theme.TextDim) : mine ? Theme.OnGold : Theme.Gold;
+            turnText.color = eclipse ? (mine ? Theme.Hex("#FFDF8D") : Theme.Text) : quiet ? (mine ? Theme.Text : Theme.TextDim) : mine ? Theme.OnGold : Theme.Gold;
             // "YOUR TURN" arrives with a small punch, once per turn, so the start of your turn is noticed.
             if (mine && lastTurnCue != s.turn && turnText.gameObject.activeInHierarchy) Juice.Punch(turnBadge.rectTransform, 0.2f);
             lastTurnCue = mine ? s.turn : -1;
@@ -1698,20 +1755,18 @@ namespace MTGFabric.UI
             // The blows of combat play before Forge's damage-step state arrives: the strip says DAMAGE as they land.
             if (!ReferenceEquals(s, phaseOverrideFor)) phaseOverride = null;
             string phase = phaseOverride ?? s.phase;
+            int now = System.Array.FindIndex(PhaseGroups, g => System.Array.IndexOf(g.steps, phase) >= 0);
+            turnNoteText.text = "<color=" + (mine ? "#FFDF8D" : "#F2EBDD") + ">" + (mine ? "Your turn" : Short(active?.name ?? "")) + "</color>" +
+                (now < 0 ? "" : "   " + Icons.Game(PhaseGroups[now].icon));
             for (int i = 0; i < PhaseGroups.Length; i++)
             {
                 var g = PhaseGroups[i];
                 int step = System.Array.IndexOf(g.steps, phase);
                 bool current = step >= 0;
-                var (pip, icon, label) = pips[i];
+                var (pip, icon) = pips[i];
                 Color currentInk = mine ? Tokens.Main(UiState.ActiveTurn) : Color.white;
                 pip.color = current ? (quiet ? Theme.PanelActive : currentInk) : PhaseIdle;
                 icon.color = current ? (quiet ? currentInk : Theme.Hex("#06120D")) : Theme.TextDim;
-                label.color = current ? currentInk : QuietPhaseLabel;
-                label.fontStyle = current ? FontStyles.Bold : FontStyles.Normal;
-                label.enabled = current;
-                pip.rectTransform.anchoredPosition = new Vector2(0, current ? 9 : 0);
-                pip.rectTransform.localScale = Vector3.one * (current ? 1.1f : 1.3f);
             }
             foreach (var kv in stopMarkers)
             {
@@ -1876,22 +1931,19 @@ namespace MTGFabric.UI
         }
 
         // The instruction panel (every prompt): sizes, look and where it was put (PlacePrompt).
-        const float PromptPad = 14, PromptPadY = 9, PromptArt = 46, PromptMaxWidth = 600, PromptMaxText = 104, DockedPromptText = 180;
-        /// <summary>The question grows up into what the column has free (the stack keeps its place), so it is read whole.</summary>
-        float PromptRoom => Mathf.Max(DockedPromptText, root.rect.height - RailTop - FeedBottom - 40 -
-            (spotlight.gameObject.activeSelf ? spotHeight + (stackBox.gameObject.activeSelf ? 112 : 8) : 0));
-        // The fallback line (no slot shows every legal target): text only, beside the phase strip.
-        // The action keeps its normal size and the gold accent; the line is as tall as the phase strip beside it.
-        const float PromptCompactType = 22, PromptCompactPad = 10, PromptCompactPadY = 3, PromptCompactInset = 15;
-        string promptMain = "", promptSub = "", promptMana = "", promptHover = "", promptFull = "", promptCompactText = "";
-        Vector2 promptFullSize, promptCompactSize;
-        bool promptShowArt, promptCompact, promptFullClipped, promptCompactClipped;
+        // The plate on the middle line: the card that asks, the question, its answers.
+        const float PromptPad = 16, PromptPadY = 12, PromptArt = 84, QuestionHeight = 112, QuestionWidth = 1040;
+        const float KeyHeight = 78, MainKey = 204, SecondKey = 152, EqualKey = 214, KeyGap = 10;
+        /// <summary>As wide as a long question may get: clear of the corner buttons and of the stack.</summary>
+        float QuestionReach => Mathf.Min(1296, 2 * (root.rect.width / 2 - side + Mathf.Max(CornerWidth + 72, RailWidth + 16)));
+        string promptMain = "", promptSub = "", promptMana = "", promptHover = "", promptFull = "";
+        Vector2 promptFullSize;
+        float promptType;
+        bool promptShowArt, promptClipped;
         static readonly Color PromptFace = new Color(0.053f, 0.06f, 0.056f, 0.96f);
         readonly Vector3[] promptCorners = new Vector3[4];
-        readonly List<Rect> promptHard = new List<Rect>(), promptSoft = new List<Rect>(), promptAvoid = new List<Rect>();
-        Vector2 promptSize, promptViewport;
-        Rect? promptSlot;
-        string promptSlotKey;
+        Vector2 promptViewport;
+        bool QuestionOpen => dockedQuestion != null || promptBanner.gameObject.activeSelf && awaitingMe;
         bool promptDirty;
 
         void RefreshPrompt()
@@ -1977,7 +2029,7 @@ namespace MTGFabric.UI
             bool showArt = awaitingMe && !string.IsNullOrEmpty(artName);
             promptShowArt = showArt;
             MeasurePrompt();
-            ApplyPromptLayout(promptCompact);
+            ApplyPromptLayout();
             string artPrinting = source?.Printing;
             string artKey = showArt ? artName + "|" + artPrinting : null;
             if (artKey != promptArtKey)
@@ -2062,16 +2114,7 @@ namespace MTGFabric.UI
                 PaintPriorityPair(okButton.GetComponent<Image>(), secondaryActionLabel, brushedPass, fittedTurnCopy != null);
             }
             wasBinary = binary;
-            bool docked = binary || promptBanner.gameObject.activeSelf;
-            float secondHeight = binary ? 64 : docked ? 52 : TurnButtonHeight;
-            cancelButton.GetComponent<LayoutElement>().preferredHeight = secondHeight;
-            float height = 68 + 8 + secondHeight + (resolveAllButton.gameObject.activeSelf ? 44 : 0)
-                + (payLifeButton.gameObject.activeSelf ? 48 : 0);
-            // Keep both keys immediately beneath the prompt, inside the gutter beside the commander.
-            actionDock.localScale = Vector3.one * (docked ? 1 : ActionScale);
-            actionDock.sizeDelta = new Vector2(docked ? CommandRight - 28 : ActionWidth, height);
-            actionDock.anchoredPosition = new Vector2(docked ? -16 : -24,
-                docked ? Mathf.Max(12, root.rect.height * HandTop - height) : 26);
+            if (!binary) DockKeys(); // a yes/no question places its own (ShowQuestion)
             string y = st?.yield;
             yieldPill.gameObject.SetActive(live && y != null);
             if (y != null)
@@ -2118,9 +2161,12 @@ namespace MTGFabric.UI
 
         void LayoutNews()
         {
-            Rect lane = PromptReserve();
-            toasts.anchoredPosition = lane.min - root.rect.min;
-            toasts.sizeDelta = new Vector2(Mathf.Max(0, lane.width), Mathf.Max(28, lane.height));
+            // On the middle line, between the corner buttons and the steps (or the question).
+            bool asks = QuestionOpen;
+            var beside = Bounds(asks ? dockedQuestion != null ? dockedQuestion : promptBanner : turnBadge.rectTransform);
+            float left = root.rect.xMin + side + CornerWidth + (asks ? 68 : 12);
+            toasts.anchoredPosition = new Vector2(left, root.rect.yMin + root.rect.height * SeamY - 28) - root.rect.min;
+            toasts.sizeDelta = new Vector2(Mathf.Max(120, beside.xMin - 12 - left), 56);
         }
         bool brushedPass;
         string fittedTurnCopy;
@@ -2207,38 +2253,63 @@ namespace MTGFabric.UI
                 label.fontSizeMax = NormalActionType;
         }
 
-        /// <summary>
-        /// Puts the instruction panel in the nearest free place to just under the phase strip (PromptPlacement): never
-        /// over the phase strip, the hand, the stack and its spotlight or a button, and over no legal target when any
-        /// place allows it. The same prompt keeps its place while that stays clear, so it doesn't wander.
-        /// </summary>
+        /// <summary>The question on the middle line, centred between the two sides (the steps give way to it). A mere note, and
+        /// the views without a middle line: just above your hand.</summary>
+        float QuestionY(bool asks, float height) => asks && view == BoardView.Focus
+            ? root.rect.height * SeamY : root.rect.height * HandTop + 8 + height / 2;
+
         void PlacePrompt()
         {
             promptDirty = false;
-            if (!promptBanner.gameObject.activeSelf) { promptSlot = null; if (stackBox.gameObject.activeSelf) LayoutStackRail(); return; }
+            if (!promptBanner.gameObject.activeSelf) return;
             Rect view = root.rect;
-            if (view.size != promptViewport) { promptViewport = view.size; MeasurePrompt(); }
-            if (promptCompact) ApplyPromptLayout(false);
-            // DECISION COLUMN: the instruction is docked in the rail, right over the action buttons that answer it.
-            // The rail is kept free of boards, so it never covers a card, a target or the phase strip, and it never
-            // moves around: no placement search and no compact fallback any more.
-            var slot = new Rect(view.xMax - 12 - RailWidth, view.yMin + FeedBottom, promptFullSize.x, promptFullSize.y);
-            promptSlotKey = promptFull + "|" + promptFullSize;
-            promptSlot = slot;
-            promptBanner.anchoredPosition = slot.min - view.min;
-            if (stackBox.gameObject.activeSelf) LayoutStackRail();
+            if (view.size != promptViewport) { promptViewport = view.size; MeasurePrompt(); ApplyPromptLayout(); }
+            promptBanner.anchoredPosition = new Vector2((view.width - promptFullSize.x) / 2, QuestionY(awaitingMe, promptFullSize.y) - promptFullSize.y / 2);
+            DockKeys();
         }
 
-        /// <summary>Beside the phase strip, as tall as it (the boards stop short of the seam on both sides), up to the stack rail.</summary>
-        Rect PromptReserve()
+        /// <summary>The answers: at the right end of the open question, else in the bottom right corner.</summary>
+        void DockKeys()
         {
-            Rect view = root.rect, strip = Bounds(phaseStrip);
-            return Rect.MinMaxRect(strip.xMax + PromptPlacement.Gap, strip.yMin,
-                view.xMax - StackRail - PromptPlacement.Gap, strip.yMax);
+            var plate = dockedQuestion != null ? dockedQuestion : QuestionOpen ? promptBanner : null;
+            bool pay = payLifeButton.gameObject.activeSelf;
+            dockColumn.enabled = plate == null;
+            if (!actionDock.TryGetComponent<Canvas>(out var canvas)) canvas = Stage.Layer(actionDock).GetComponent<Canvas>();
+            canvas.overrideSorting = dockedQuestion != null; // that one lies on the decision's own layer
+            if (plate == null)
+            {
+                cancelButton.GetComponent<LayoutElement>().preferredHeight = TurnButtonHeight;
+                actionDock.localScale = Vector3.one * ActionScale;
+                actionDock.sizeDelta = new Vector2(ActionWidth, 68 + 8 + TurnButtonHeight +
+                    (resolveAllButton.gameObject.activeSelf ? 44 : 0) + (pay ? 48 : 0));
+                actionDock.anchoredPosition = new Vector2(-side, DockLift);
+                return;
+            }
+            actionDock.SetSiblingIndex((dockedQuestion != null ? decision : promptBanner).GetSiblingIndex() + 1);
+            actionDock.localScale = Vector3.one;
+            actionDock.sizeDelta = new Vector2(KeysWidth, KeyHeight);
+            var at = Bounds(plate);
+            actionDock.anchoredPosition = new Vector2(at.xMax - PromptPad - root.rect.xMax, at.center.y - KeyHeight / 2 - root.rect.yMin);
+            float x = 0;
+            void Key(Button key, float width)
+            {
+                var rt = (RectTransform)key.transform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0.5f);
+                rt.sizeDelta = new Vector2(width, KeyHeight);
+                rt.anchoredPosition = new Vector2(-x, 0);
+                x += width + KeyGap;
+            }
+            bool equal = dockedQuestion != null; // neither answer is the better one
+            Key(okButton, equal ? EqualKey : MainKey);
+            Key(cancelButton, equal ? EqualKey : SecondKey);
+            if (pay) Key(payLifeButton, SecondKey);
         }
+
+        float KeysWidth => (dockedQuestion != null ? EqualKey * 2 : MainKey + SecondKey) + KeyGap +
+            (payLifeButton.gameObject.activeSelf ? SecondKey + KeyGap : 0);
 
         // Whose it is and how many: smaller than the action, but bright enough to read at 720p.
-        const string PromptSubStyle = "<size=18><color=#E6DECB>", PromptManaStyle = "<size=18><color=#C5BEB1>";
+        const string PromptSubStyle = "<size=20><color=#C9C2B2>", PromptManaStyle = "<size=20><color=#C9C2B2>";
         // A shortened instruction says where the rest is (the whole text is the panel's hover tooltip).
         const string PromptMore = "\n<size=17><color=#89E5C0>hover for full text</color></size>";
 
@@ -2246,42 +2317,37 @@ namespace MTGFabric.UI
             (promptSub.Length > 0 ? "\n" + PromptSubStyle + promptSub + "</color></size>" : "") +
             (promptMana.Length > 0 ? "\n" + PromptManaStyle + promptMana + "</color></size>" : "");
 
-        /// <summary>
-        /// Both forms of the instruction. The panel: sized to its words up to a readable measure, then wrapped. The
-        /// fallback line: text only, at most two lines (the action, then whose it is and how many), as wide as the
-        /// space kept for it. Either way only the action is shortened (whole on hover), never the counts under it.
-        /// </summary>
+        /// <summary>One size for every question; a long one gets a wider plate, then smaller letters, then a taller plate (over
+        /// the mats' empty combat lanes), and only then loses its end (whole on hover).</summary>
         void MeasurePrompt()
         {
-            promptFullClipped = promptCompactClipped = false;
-            promptFull = promptCompactText = "";
-            promptFullSize = promptCompactSize = new Vector2(200, 40);
+            promptClipped = false;
+            promptFull = "";
+            promptFullSize = new Vector2(200, 40);
             if (promptMain.Length == 0) return;
-            float inset = promptShowArt ? PromptPad + PromptArt + 12 : PromptPad + (awaitingMe ? 4 : 0);
-            promptText.fontSize = awaitingMe ? 22 : 17;
             string tail = PromptTail();
-            // Docked in the decision column: always the column's width, wrapped, the action shortened only past
-            // PromptRoom (the whole text on hover).
-            float width = RailWidth;
-            float room = width - inset - PromptPad;
-            promptFull = FitPrompt(tail, room, PromptRoom, out promptFullClipped);
-            float textHeight = promptText.GetPreferredValues(promptFull, room, 0).y;
-            promptFullSize = new Vector2(width, Mathf.Max(promptShowArt ? PromptArt + 16 : 0,
-                Mathf.Ceil(Mathf.Min(PromptRoom, textHeight)) + PromptPadY * 2 + 4));
-
-            promptText.fontSize = PromptCompactType;
-            string line2 = promptSub.Length > 0 && promptMana.Length > 0 ? promptSub + "  \u00b7  " + promptMana : promptSub + promptMana;
-            string compactTail = line2.Length > 0 ? "\n" + PromptSubStyle + line2 + "</color></size>" : "";
-            Rect reserve = PromptReserve();
-            float space = Mathf.Max(160, reserve.width);
-            float lines = Mathf.Max(promptText.GetPreferredValues("Ag", 9999, 0).y, reserve.height - PromptCompactPadY * 2);
-            float cwidth = Mathf.Min(space, Mathf.Ceil(promptText.GetPreferredValues(Icons.Symbols(promptMain) + compactTail, 9999, 0).x)
-                + PromptCompactInset + PromptCompactPad + 2);
-            float croom = cwidth - PromptCompactInset - PromptCompactPad;
-            promptCompactText = FitPrompt(compactTail, croom, lines, out promptCompactClipped);
-            promptCompactSize = new Vector2(cwidth, Mathf.Ceil(Mathf.Min(lines,
-                promptText.GetPreferredValues(promptCompactText, croom, 0).y)) + PromptCompactPadY * 2);
+            if (!awaitingMe) // a note, no question: as large as its words
+            {
+                promptText.fontSize = promptType = 20;
+                promptFull = Icons.Symbols(promptMain) + tail;
+                var ink = promptText.GetPreferredValues(promptFull, 900, 0);
+                promptFullSize = new Vector2(Mathf.Ceil(ink.x) + 2 * PromptPad + 4, Mathf.Ceil(ink.y) + 2 * PromptPadY + 6);
+                return;
+            }
+            float beside = PromptInset + PromptPad * 2 + KeysWidth, width = QuestionWidth, height = QuestionHeight;
+            foreach (var (w, type, high) in new[] { (QuestionWidth, 30f, QuestionHeight), (QuestionReach, 30f, QuestionHeight),
+                (QuestionReach, 24f, QuestionHeight), (QuestionReach, 22f, 192f) })
+            {
+                width = Mathf.Min(w, QuestionReach);
+                promptText.fontSize = promptType = type;
+                promptFull = FitPrompt(tail, width - beside, high - PromptPadY * 2, out promptClipped);
+                height = Mathf.Clamp(promptText.GetPreferredValues(promptFull, width - beside, 0).y + PromptPadY * 2 + 4, QuestionHeight, high);
+                if (!promptClipped) break;
+            }
+            promptFullSize = new Vector2(width, height);
         }
+
+        float PromptInset => promptShowArt ? PromptPad + PromptArt + 16 : PromptPad * 2; // clear of the notched corners
 
         /// <summary>The action, shortened at a word (with "…") until it and <paramref name="tail"/> fit.</summary>
         string FitPrompt(string tail, float room, float maxHeight, out bool clipped)
@@ -2306,84 +2372,20 @@ namespace MTGFabric.UI
             return Icons.Symbols(text.Substring(0, length).TrimEnd(' ', ',', ';', ':', '.', '-')) + "\u2026";
         }
 
-        /// <summary>Shows the panel (art, accent, edge) or the fallback line (text on a soft dark backing).</summary>
-        void ApplyPromptLayout(bool compact)
+        void ApplyPromptLayout()
         {
-            promptCompact = compact;
-            bool art = promptShowArt && !compact;
-            float inset = compact ? PromptCompactInset : art ? PromptPad + PromptArt + 12 : PromptPad + (awaitingMe ? 4 : 0);
-            float padX = compact ? PromptCompactPad : PromptPad, padY = compact ? PromptCompactPadY : PromptPadY;
-            promptText.fontSize = compact ? PromptCompactType : awaitingMe ? 22 : 17;
-            promptText.rectTransform.offsetMin = new Vector2(inset, padY);
-            promptText.rectTransform.offsetMax = new Vector2(-padX, -padY);
-            promptText.text = compact ? promptCompactText : promptFull;
-            promptSize = compact ? promptCompactSize : promptFullSize;
-            promptBanner.sizeDelta = promptSize;
-            promptStripe.enabled = awaitingMe;
-            promptStripe.color = eclipse ? EclipseEmerald : Theme.Gold; // ECLIPSE: obsidian plate, emerald accent
-            promptArt.transform.parent.gameObject.SetActive(art);
-            bannerEdge.enabled = false; // flat: no outline rim
+            promptText.fontSize = promptType;
+            promptText.rectTransform.offsetMin = new Vector2(awaitingMe ? PromptInset : PromptPad, PromptPadY);
+            promptText.rectTransform.offsetMax = new Vector2(awaitingMe ? -PromptPad * 2 - KeysWidth : -PromptPad, -PromptPadY);
+            promptText.text = promptFull;
+            promptBanner.sizeDelta = promptFullSize;
+            promptArt.transform.parent.gameObject.SetActive(promptShowArt);
             var surface = promptBanner.GetComponent<Image>();
-            var plate = eclipse ? EclipseInk : PromptFace;
-            surface.color = new Color(plate.r, plate.g, plate.b, compact ? 0.78f : awaitingMe ? plate.a : 0.84f);
-            if (eclipse) // the same stone as the buttons under it; the jade line lies inside its lip
-            {
-                Inlay.On(surface, Inlay.Floor, 5, 3);
-                promptStripe.rectTransform.offsetMin = new Vector2(4, -6);
-                promptStripe.rectTransform.offsetMax = new Vector2(-4, -4);
-            }
+            Surface.Panel(surface, awaitingMe ? Attention.Answer : Attention.Quiet); // it waits for you: stepped corners, an ivory line
             // It takes no clicks (what's under it stays playable), unless it was shortened: then it shows it all on hover.
-            bool clipped = compact ? promptCompactClipped : promptFullClipped;
-            surface.raycastTarget = clipped;
-            if (clipped) Tooltip.Attach(surface, promptHover);
+            surface.raycastTarget = promptClipped;
+            if (promptClipped) Tooltip.Attach(surface, promptHover);
             else if (surface.TryGetComponent<Tooltip>(out var tip)) tip.Text = "";
-        }
-
-        /// <summary>Just under the phase strip, centred on the battlefields (the stack rail is on the right).</summary>
-        Vector2 PromptHome(Rect view) => new Vector2(view.center.x - StackRail / 2,
-            view.yMin + view.height * SeamY - phaseStrip.rect.height / 2 - PromptPlacement.Gap);
-
-        /// <summary>
-        /// What a prompt or question must leave visible, in the table's units. Hard: the phase strip and turn badge,
-        /// the hand, the stack rail with the pile and spotlight, and the buttons. Soft: the legal targets.
-        /// </summary>
-        void ProtectedZones(List<Rect> hard, List<Rect> soft, bool targets)
-        {
-            hard.Clear();
-            soft.Clear();
-            Rect view = root.rect;
-            AddZone(hard, phaseStrip);
-            AddZone(hard, turnBadge.rectTransform);
-            AddZone(hard, fullControlTag.rectTransform, fullControlTag.text.Length > 0);
-            AddZone(hard, handArea);
-            AddZone(hard, actionDock);
-            AddZone(hard, yieldPill);
-            AddZone(hard, endTurnAsk);
-            foreach (var corner in cornerButtons) AddZone(hard, corner);
-            // The stack's pile and spotlight come and go with the stack: their rail stays free either way.
-            hard.Add(Rect.MinMaxRect(view.xMax - StackRail, view.yMin, view.xMax, view.yMax));
-            AddZone(hard, stackBox);
-            AddZone(hard, spotlightHolder, spotlight.gameObject.activeSelf);
-            if (!targets) return;
-            var sel = session.Selection;
-            foreach (int id in sel.selectableCardIds) AddZone(soft, VisibleAnchor(id)); // a paged card: its paging button
-            foreach (int id in sel.selectablePlayerIds) AddZone(soft, Get(playerAnchors, id));
-            foreach (int id in sel.selectableStackIds) AddZone(soft, Get(stackAnchors, id));
-        }
-
-        /// <summary>Everything else on the table worth not covering when there is room: cards, portraits, piles.</summary>
-        void OtherCards(List<Rect> zones)
-        {
-            zones.Clear();
-            foreach (var card in cardAnchors.Values) AddZone(zones, VisibleAnchor(card));
-            foreach (var portrait in playerAnchors.Values) AddZone(zones, portrait);
-            foreach (var zone in zoneAnchors.Values) AddZone(zones, zone);
-        }
-
-        void AddZone(List<Rect> zones, RectTransform item, bool shown = true)
-        {
-            if (!shown || item == null || !item.gameObject.activeInHierarchy) return;
-            zones.Add(Bounds(item));
         }
 
         /// <summary>Where <paramref name="item"/> is, in the table's units.</summary>
@@ -2581,7 +2583,7 @@ namespace MTGFabric.UI
             eclipse = view == BoardView.Focus;
             PlaceSeam();
             opponentsArea.gameObject.SetActive(view == BoardView.Focus);
-            if (view != BoardView.Focus) Ui.Anchor(myBoard, 0, HandTop, 1, SeamY - 0.025f, 2); // undo Focus's side split
+            if (view != BoardView.Focus) Ui.Anchor(myBoard, 0, HandTop, 1, SeamY - SeamHalf, 2); // undo Focus's side split
             tableViewport.gameObject.SetActive(view == BoardView.Table);
             windowsLayer.gameObject.SetActive(view == BoardView.Windows);
             Ui.Clear(viewTools);
@@ -2644,19 +2646,18 @@ namespace MTGFabric.UI
             if (EclipseSeats(out var seats))
             {
                 // ECLIPSE (Dan's choice, 2026-12-21): three equal mats in a straight row, in Forge's seat order, above
-                // your full-width mat. The row's outer edges match yours; the stack rail stays clear on the right.
+                // your full-width mat. The row's outer edges match yours.
                 myBoard.SetParent(centreArea, false);
                 foreach (var rt in seats) rt.SetParent(centreArea, false);
                 seatsLeft = seats[0];
                 for (int i = 0; i < 3; i++)
                 {
-                    Ui.Anchor(seats[i], i / 3f, SeamY + 0.025f, (i + 1) / 3f, 1, 0);
+                    Ui.Anchor(seats[i], i / 3f, SeamY + SeamHalf, (i + 1) / 3f, 1, 0);
                     // Equal widths: each gives up two thirds of a gap, split so every gap is the same.
-                    seats[i].offsetMin = new Vector2(2 + i * EclipseGap / 3, 6); // clear of the phase strip
-                    seats[i].offsetMax = new Vector2(-2 - (2 - i) * EclipseGap / 3, -4);
+                    seats[i].offsetMin = new Vector2(i * EclipseGap / 3, 0);
+                    seats[i].offsetMax = new Vector2(-(2 - i) * EclipseGap / 3, -TopGap);
                 }
-                Ui.Anchor(myBoard, 0, HandTop, 1, SeamY - 0.025f, 2);
-                myBoard.offsetMax = new Vector2(-2, -6); // clear of the phase strip
+                Ui.Anchor(myBoard, 0, HandTop, 1, SeamY - SeamHalf, 2);
                 opponentsArea.gameObject.SetActive(false);
                 return;
             }
@@ -2664,9 +2665,11 @@ namespace MTGFabric.UI
             foreach (var kv in panels.OrderBy(kv => kv.Key))
                 if (!allyIds.Contains(kv.Key)) kv.Value.Root.rectTransform.SetParent(opponentsArea, false);
             opponentsArea.gameObject.SetActive(panels.Keys.Any(id => !allyIds.Contains(id)) || allyIds.Count == 0);
+            opponentsArea.offsetMin = Vector2.zero;
+            opponentsArea.offsetMax = new Vector2(0, -TopGap);
 
             var allies = panels.Where(kv => allyIds.Contains(kv.Key)).OrderBy(kv => kv.Key).Select(kv => kv.Value.Root.rectTransform).ToList();
-            float bottom = HandTop, top = SeamY - 0.025f;
+            float bottom = HandTop, top = SeamY - SeamHalf;
             myBoard.SetParent(centreArea, false);
             foreach (var rt in allies) rt.SetParent(centreArea, false);
 
@@ -2694,7 +2697,7 @@ namespace MTGFabric.UI
         }
 
         // ECLIPSE (docs/ui_review/eclipse): four-player Commander in the Focus view. Every seat keeps a visible mat.
-        const float EclipseGap = 14, EclipseHeader = 104; // between the three opponent mats; their row of portrait and piles
+        const float TopGap = 26, EclipseGap = 22, EclipseHeader = 104; // between the three opponent mats; their row of portrait and piles
         RectTransform seatsLeft; // the mat at the screen's corner (null: not three mats in a row)
         static readonly Color EclipseEmerald = new Color(0.2f, 0.82f, 0.48f), EclipseInk = new Color(0.025f, 0.03f, 0.03f, 0.97f),
             EclipseIvory = new Color(0.97f, 0.94f, 0.86f);
@@ -2734,11 +2737,11 @@ namespace MTGFabric.UI
             {
                 if (colour.a <= 0) return;
                 rim = Ui.Panel(mat, "Seat Rim", Color.clear, false);
-                EdgeLight.On(rim, 1, 22, 2.5f);
-                Ui.Stretch(rim.rectTransform, -22, -22, -22, -22);
+                Surface.Cue(rim);
+                Ui.Stretch(rim.rectTransform);
                 rim.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             }
-            rim.transform.SetSiblingIndex(mat.Find("Mat rim") != null ? 1 : 0); // on the stone lip, under the cards
+            rim.transform.SetAsFirstSibling(); // on the frame, under the cards
             rim.color = colour;
             rim.enabled = colour.a > 0;
         }
@@ -2767,9 +2770,8 @@ namespace MTGFabric.UI
             {
                 // One row along the top: who it is on the left, their piles on the right. The cards get all the rest.
                 info.anchorMin = info.anchorMax = info.pivot = new Vector2(0, 1);
-                bool corner = seatsLeft == panel.Root.rectTransform; // clear of the history button
-                info.anchoredPosition = new Vector2(corner ? 62 : 14, -8);
-                panel.Piles.anchoredPosition = new Vector2(-14, -8);
+                info.anchoredPosition = new Vector2(20, -14); // inside the frame's hairline
+                panel.Piles.anchoredPosition = new Vector2(-20, -14);
                 panel.Rows.BackLeft = panel.Rows.BackRight = 0;
                 panel.Board.offsetMin = Vector2.zero;
                 panel.Board.offsetMax = new Vector2(0, -EclipseHeader);
@@ -2778,9 +2780,7 @@ namespace MTGFabric.UI
             else if (side)
             {
                 info.anchorMin = info.anchorMax = info.pivot = new Vector2(0, 1);
-                // Clear of the history button when the mat reaches the screen's corner.
-                bool corner = wide < 0.2f && panel.Root.rectTransform.anchorMin.x < 0.01f;
-                info.anchoredPosition = new Vector2(corner ? 64 : 24, -18);
+                info.anchoredPosition = new Vector2(24, -18);
                 panel.Piles.anchoredPosition = new Vector2(-24, eclipse ? -20 : -60);
                 // Badge and piles flank the back row only: the creatures in front have the mat's whole width.
                 panel.Rows.BackLeft = info.anchoredPosition.x + HeroWidth * TableScale + 8;
@@ -2925,6 +2925,18 @@ namespace MTGFabric.UI
             float landW = other.Count == 0 ? backRight : backLeft + backShare * lands.Count / back;
             // Room to spare: lands and the rest meet so that the whole row sits on the board's centre line.
             float full = CardWidget.BaseHeight * max * 0.85f;
+            // The stack lies over the right end of your mat: rows that would reach under it end before it.
+            float end = 1;
+            if (mine && view == BoardView.Focus && width > 0 && (session.State.stack.Count > 0 || casting != null))
+            {
+                const float under = RailWidth + 20;
+                bool Reaches(float row) => row + 2 * under > width;
+                if (walkers.Count > 0 || Reaches(front.Count * (CardWidget.BaseHeight * max + 2)) || Reaches(back * full + 40))
+                    end = 1 - under / width;
+                right *= end;
+                backRight *= end;
+                backShare = backRight - backLeft;
+            }
             bool centred = back > 0 && back * full + 40 < width * backShare;
             if (centred && other.Count > 0 && lands.Count > 0) landW = (backLeft + backRight) * 0.5f + (lands.Count - other.Count) * full * 0.5f / width;
             // Count real support cards, not piles: a Forge target marking one card in a
@@ -2957,7 +2969,7 @@ namespace MTGFabric.UI
                     view == BoardView.Focus && CommanderSeats, !p.lost, supportAlignment, close);
                 foreach (var group in groups)
                 {
-                    PlacePile(band.Content, group, scale, mine, frontOnTop);
+                    PlacePile(band.Content, group, scale, mine, frontOnTop, band.Fanned);
                 }
                 // CardPool.Get has now put every live pile first, ahead of departing slots.
                 band.UpdateVisibility();
@@ -2969,7 +2981,7 @@ namespace MTGFabric.UI
             var otherAlign = !centred ? rowEdge + 1 : lands.Count == 0 ? rowEdge : rowEdge - 1;
             Fill(r.Lands, lands, backLeft, b0, landW, b1, landAlign, frontOnTop, max * 0.85f);
             Fill(r.Other, other, landW, b0, backRight, b1, otherAlign, frontOnTop, max * 0.85f);
-            Fill(r.Walkers, walkers, right, 0, 1, 1, TextAnchor.MiddleCenter, false, max * 0.85f);
+            Fill(r.Walkers, walkers, right, 0, end, 1, TextAnchor.MiddleCenter, false, max * 0.85f);
         }
 
         // Keep each support lane's bounds and traversal order. The two single-card
@@ -2999,7 +3011,7 @@ namespace MTGFabric.UI
         }
 
         /// <summary>One pile (a card, or identical cards as ×N) on the battlefield.</summary>
-        CardWidget PlacePile(RectTransform row, List<CardState> group, float scale, bool mine, bool frontOnTop)
+        CardWidget PlacePile(RectTransform row, List<CardState> group, float scale, bool mine, bool frontOnTop, bool fanned)
         {
             var w = pool.Get(group[0].id, row);
             HandCard.Detach(w);
@@ -3018,6 +3030,7 @@ namespace MTGFabric.UI
             bool held = mine && id == pendingBlocker;
             if (mark != CombatMark.None && Declaring) lit = held ? CardHighlight.Playable : CardHighlight.None;
             w.FacesUp = frontOnTop;
+            w.Fanned = fanned;
             w.Bind(group[0], lit, scale * BoardCardInset, group.Count, mark,
                 battlefield: true, commanderSeats: CommanderSeats);
             w.Lean = held ? new Vector2(0, w.CardHeight * 0.12f) : Vector2.zero;
@@ -4700,20 +4713,6 @@ namespace MTGFabric.UI
 
         const float HandStep = CardWidget.BaseWidth * HandScale * 0.86f;
 
-        // MiddleCenter moves the fan left by half the extra right padding. Spend only unused
-        // space, never change the card step, and keep the existing two-unit gutters for a full hand.
-        static int HandRightPadding(bool align, int count, float width)
-        {
-            const int gutter = 2;
-            if (!align || count < 1) return gutter;
-            const float right = CommandRight + HandCell + CommandGap;
-            // Refresh is state-driven. Cap slack at AspectScaler's narrowest canvas (less the
-            // hand's two 2-unit margins) so shrinking an ultrawide before the next state is safe.
-            const float narrowest = 1080f * (16f / 9f - 0.01f) - 4 - HandLeft - right;
-            float spare = Mathf.Min(width, narrowest) - 2 * gutter - HandCell - (count - 1) * HandStep;
-            return gutter + Mathf.Clamp(Mathf.FloorToInt(spare), 0, Mathf.RoundToInt(StackRail + HandLeft - right));
-        }
-
         CardWidget responseHandCard;
 
         void RefreshHand(PlayerState me)
@@ -4722,10 +4721,6 @@ namespace MTGFabric.UI
             float cell = HandCell, width = myHand.rect.width;
             int total = me.hand.Count;
             var row = myHand.GetComponent<HorizontalLayoutGroup>();
-            bool focusCommander = view == BoardView.Focus && CommanderSeats;
-            int right = Mathf.RoundToInt(Mathf.Lerp(HandRightPadding(focusCommander, total, width), 2, wide));
-            var pad = row.padding;
-            if (pad.right != right) row.padding = new RectOffset(pad.left, right, pad.top, pad.bottom);
             row.spacing = total <= 1 ? 0 : Mathf.Min(HandStep - cell, (width - total * cell) / (total - 1));
             var previousResponse = responseHandCard;
             responseHandCard = null;
@@ -4746,7 +4741,7 @@ namespace MTGFabric.UI
                 int handSize = me.hand.Count;
                 HandCard.Attach(widget, (RectTransform)myHand.parent, i, total, () => ClickCard(c),
                     index => session.ReorderHand(c.id, Mathf.Min(index, handSize - 1)),
-                    session.HighlightFor(c.id) == CardHighlight.Playable, fitFan: focusCommander);
+                    session.HighlightFor(c.id) == CardHighlight.Playable, fitFan: view == BoardView.Focus && CommanderSeats);
             }
             if (previousResponse != null && previousResponse != responseHandCard) previousResponse.SetResponseEdge(false);
         }
@@ -5449,30 +5444,18 @@ namespace MTGFabric.UI
 
         void LayoutStackRail()
         {
-            // The decision column: the top-of-stack section, then this list (what resolves after it), down to the
-            // instruction docked over the action buttons. The news lane is elsewhere (the seam), never in here.
+            // The top-of-stack section, then this list (what resolves after it).
             SetPileLift(0);
-            float top = RailTop + (spotlight.gameObject.activeSelf ? spotHeight + 8 : 0);
+            PlaceSpotlight();
+            float top = StackTop + (spotlight.gameObject.activeSelf ? spotHeight + 8 : 0);
             stackBox.anchorMin = stackBox.anchorMax = stackBox.pivot = Vector2.one;
-            stackBox.anchoredPosition = new Vector2(-12, -top);
+            stackBox.anchoredPosition = new Vector2(-StackEdge, -top);
             lastRailHeight = root.rect.height;
             lastFeedCount = 0;
-            float available = root.rect.height - top - RailFloor() - 8;
+            float available = root.rect.height - top - FeedBottom - 8;
             float height = Mathf.Min(stackHeight, Mathf.Max(96, available));
             stackBox.sizeDelta = new Vector2(RailWidth, height);
             stackScroll.viewport.offsetMin = new Vector2(4, height < stackHeight ? 38 : 5);
-        }
-
-        /// <summary>Where the column ends at the bottom: over the action dock, and over the docked instruction.</summary>
-        float RailFloor()
-        {
-            float floor = FeedBottom;
-            if (promptBanner != null && promptBanner.gameObject.activeSelf) floor += promptBanner.sizeDelta.y + 8;
-            if (dockedQuestion != null && dockedQuestion.gameObject.activeInHierarchy) floor += dockedQuestion.rect.height + 8;
-            // A short Forge question docks in the same place (Stage.Question): the column rises over it too.
-            var forgeQuestion = requestDialog != null && requestDialog.IsOpen ? requestDialog.Root.Find("Question") as RectTransform : null;
-            if (forgeQuestion != null) floor += forgeQuestion.sizeDelta.y + 8;
-            return floor;
         }
 
         /// <summary>Groups identical tokens/cards (same name, state, counters) into piles, e.g. "Eldrazi Spawn ×5".</summary>
@@ -5792,8 +5775,30 @@ namespace MTGFabric.UI
             return true;
         }
 
-        /// <summary>The decision column: as wide as the rail kept free of boards, starting under the corner buttons.</summary>
-        const float RailWidth = StackRail - 24, RailTop = 66;
+        const float RailWidth = StackRail - 24;
+        /// <summary>Where the stack starts, from the top: level with your mat, higher only when it needs more room.</summary>
+        float StackTop
+        {
+            get
+            {
+                if (view != BoardView.Focus) return 66; // under the corner buttons
+                float high = root.rect.height, need = (spotlight.gameObject.activeSelf ? spotHeight + 8 : 0) +
+                    (stackBox.gameObject.activeSelf ? Mathf.Max(96, stackHeight) + 8 : 0);
+                return Mathf.Clamp(high - FeedBottom - need, 14, high * (1 - SeamY - SeamHalf) + 8);
+            }
+        }
+
+        /// <summary>The stack keeps to the mats' right edge.</summary>
+        float StackEdge => view == BoardView.Focus ? side : 12;
+
+        void PlaceSpotlight()
+        {
+            spotlightHolder.anchoredPosition = new Vector2(-StackEdge, -StackTop);
+            var home = root.Find("Stack Spotlight Home") as RectTransform;
+            if (home == null) return;
+            home.sizeDelta = spotlightHolder.sizeDelta;
+            home.anchoredPosition = spotlightHolder.anchoredPosition;
+        }
         /// <summary>The source card in the column: its scale, its slot's width, where it stands, the panel's padding.</summary>
         const float SpotPad = 14, SpotCardTop = 40;
         /// <summary>A spell is read from its own card, so it stands there big. An ability is read from the plate (its card
@@ -6040,13 +6045,7 @@ namespace MTGFabric.UI
         {
             spotHeight = spotCursor + 34;
             spotlightHolder.sizeDelta = new Vector2(RailWidth, spotHeight);
-            var home = root.Find("Stack Spotlight Home") as RectTransform;
-            if (home != null)
-            {
-                home.anchorMin = home.anchorMax = home.pivot = Vector2.one;
-                home.sizeDelta = spotlightHolder.sizeDelta;
-                home.anchoredPosition = spotlightHolder.anchoredPosition;
-            }
+            PlaceSpotlight();
         }
 
         /// <summary>Places a full-width element of the left column <paramref name="top"/> px below its top.</summary>
@@ -6765,7 +6764,7 @@ namespace MTGFabric.UI
             }
             decision.gameObject.SetActive(show);
             dockedQuestion = null;
-            if (!show) { ShowHand(true); if (stackBox.gameObject.activeSelf) LayoutStackRail(); return; }
+            if (!show) { ShowHand(true); return; }
             decision.SetAsLastSibling();
             Ui.Clear(decision);
             // A yes/no question is a box over a visible, scrollable table; every other decision keeps the dim curtain.
@@ -6879,7 +6878,7 @@ namespace MTGFabric.UI
                 prompt.sourceName ?? about?.name);
         }
 
-        /// <summary>The docked yes/no question (null when none is shown): the column's floor rises over it.</summary>
+        /// <summary>The yes/no question on the middle line (null when none is shown).</summary>
         RectTransform dockedQuestion;
 
         void ShowQuestion()
@@ -6898,40 +6897,25 @@ namespace MTGFabric.UI
                 if (!string.IsNullOrWhiteSpace(effect))
                     q.Detail = string.IsNullOrEmpty(q.Detail) ? effect : effect + "\n" + q.Detail;
             }
-            // DECISION COLUMN: the question is docked in the rail right over the action dock, whose two buttons carry
-            // its answers (named for what they do: "Draw a card" / "Dredge Golgari Thug"). One place to read, one
-            // place to answer: no second pair of buttons, no box over the board, the table and log stay usable.
-            var box = Ui.Panel(decision, "Question", new Color(Theme.Panel.r, Theme.Panel.g, Theme.Panel.b, 1f)).rectTransform;
+            // On the middle line like every question, its two equal answers (the action dock's own buttons, named for what
+            // they do) at its right end. The table and the log stay usable.
+            var box = Ui.Panel(decision, "Question", Color.white).rectTransform;
             dockedQuestion = box;
-            box.anchorMin = box.anchorMax = box.pivot = new Vector2(1, 0);
-            var rule = Ui.Panel(box, "Rule", Theme.Gold, false).rectTransform;
-            Ui.Anchor(rule, 0, 1, 1, 1);
-            Inlay.On(box.GetComponent<Image>(), Inlay.Floor, 5, 3); // the same stone as its two answers
-            rule.offsetMin = new Vector2(4, -6);
-            rule.offsetMax = new Vector2(-4, -4);
-            rule.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            var v = Ui.VCol(box, 8, 14);
-            v.childAlignment = TextAnchor.UpperLeft;
-            v.childControlHeight = true;
-            v.childForceExpandHeight = false;
-            var fit = box.gameObject.AddComponent<ContentSizeFitter>();
-            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            box.sizeDelta = new Vector2(RailWidth, 0);
+            Surface.Panel(box.GetComponent<Image>(), Attention.Answer);
+            box.anchorMin = box.anchorMax = Vector2.zero;
+            box.pivot = new Vector2(0.5f, 0.5f);
+            var across = Ui.HRow(box, 16, 0, TextAnchor.MiddleLeft, false);
+            across.padding = new RectOffset((int)PromptPad, (int)(PromptPad * 2 + KeysWidth), 12, 12);
+            across.childForceExpandHeight = false;
 
-            // Like every instruction: the picture of the card that asks, then what to decide. Point at it to read the card.
-            RectTransform words = box;
+            // The picture of the card that asks (point at it to read the card), then what to decide.
             string asking = about == null ? q.Subject : about.faceDown ? null : about.name;
             if (!string.IsNullOrEmpty(asking))
             {
-                var row = Ui.Rect(box, "About");
-                var beside = Ui.HRow(row, 12, 0, TextAnchor.MiddleLeft, false);
-                beside.childControlHeight = beside.childControlWidth = true;
-                beside.childForceExpandHeight = beside.childForceExpandWidth = false;
-                var art = Ui.Rect(row, about != null ? "Card " + about.id : "Named card").gameObject.AddComponent<RawImage>();
+                var art = Ui.Rect(box, about != null ? "Card " + about.id : "Named card").gameObject.AddComponent<RawImage>();
                 art.enabled = false;
                 var size = Ui.GetOrAdd<LayoutElement>(art.gameObject);
-                size.minWidth = size.preferredWidth = 64;
-                size.minHeight = size.preferredHeight = 64;
+                size.minWidth = size.preferredWidth = size.minHeight = size.preferredHeight = PromptArt;
                 CardImages.Instance.Get(asking, about?.Printing, tex =>
                 {
                     if (art == null || tex == null) return;
@@ -6945,26 +6929,35 @@ namespace MTGFabric.UI
                     Hover.Attach(art.gameObject, () => preview.ShowBeside(about, art.rectTransform, LiveInfo(about)), () => preview.HideSoon());
                     Ui.Clickable(art.gameObject, () => Inspect(about));
                 }
-                words = Ui.Rect(row, "Words");
-                Ui.GetOrAdd<LayoutElement>(words.gameObject).flexibleWidth = 1;
-                var lines = Ui.VCol(words, 2, 0);
-                lines.childControlHeight = true;
-                lines.childForceExpandHeight = false;
-                if (q.Title.IndexOf(asking, System.StringComparison.OrdinalIgnoreCase) < 0)
-                    Ui.Text(words, asking, 18, Theme.TextDim, TextAlignmentOptions.Left, "Name");
             }
-            var title = Ui.Text(words, Icons.Symbols(q.Title), 22, Theme.Text, TextAlignmentOptions.Left, "Title");
-            title.fontStyle = FontStyles.Bold;
-            if (!string.IsNullOrEmpty(q.Detail))
+            var words = Ui.Rect(box, "Words");
+            Ui.GetOrAdd<LayoutElement>(words.gameObject).flexibleWidth = 1;
+            var lines = Ui.VCol(words, 2, 0);
+            lines.childControlHeight = true;
+            lines.childForceExpandHeight = false;
+            var title = Ui.Text(words, Icons.Symbols(q.Title), 30, Color.white, TextAlignmentOptions.Left, "Title");
+            string about2 = !string.IsNullOrEmpty(asking) && q.Title.IndexOf(asking, System.StringComparison.OrdinalIgnoreCase) < 0 ? asking : null;
+            string small = about2 == null ? q.Detail : string.IsNullOrEmpty(q.Detail) ? about2 : about2 + "  \u00b7  " + q.Detail;
+            if (!string.IsNullOrEmpty(small))
             {
-                var detail = Ui.Text(box, Icons.Symbols(q.Detail), 18, Theme.TextDim, TextAlignmentOptions.Left, "Detail");
-                detail.maxVisibleLines = 5;
+                var detail = Ui.Text(words, Icons.Symbols(small), 20, Theme.TextDim, TextAlignmentOptions.Left, "Detail");
+                detail.maxVisibleLines = 6;
                 detail.overflowMode = TextOverflowModes.Ellipsis;
             }
-            LayoutRebuilder.ForceRebuildLayoutImmediate(box);
-            box.anchoredPosition = new Vector2(-12, FeedBottom);
+            // Long words: a wider plate, then smaller letters, then a taller plate.
+            float high = 0;
+            foreach (var (w, type) in new[] { (QuestionWidth, 30f), (QuestionReach, 30f), (QuestionReach, 24f) })
+            {
+                title.fontSize = type;
+                box.sizeDelta = new Vector2(Mathf.Min(w, QuestionReach), QuestionHeight);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(box);
+                high = LayoutUtility.GetPreferredHeight(box);
+                if (high <= QuestionHeight) break;
+            }
+            box.sizeDelta = new Vector2(box.sizeDelta.x, Mathf.Max(QuestionHeight, high));
+            box.anchoredPosition = new Vector2(root.rect.width / 2, QuestionY(true, box.sizeDelta.y));
+            DockKeys();
             Juice.Appear(box.gameObject, 0.96f);
-            if (stackBox.gameObject.activeSelf) LayoutStackRail();
         }
 
         /// <summary>
@@ -7384,8 +7377,9 @@ namespace MTGFabric.UI
             bool free = s.stack.Count == 0 && !spotlight.gameObject.activeSelf;
             float scale = castingScale = free ? SpellScale : 1.9f, high = CardWidget.BaseHeight * scale;
             castingHolder.sizeDelta = new Vector2(high, high);
-            castingHolder.anchorMin = castingHolder.anchorMax = free ? Vector2.one : new Vector2(0.76f, (HandTop + SeamY) / 2);
-            castingHolder.anchoredPosition = free ? new Vector2(-12 - RailWidth / 2, -RailTop - SpotCardTop - high / 2) : Vector2.zero;
+            castingHolder.anchorMin = castingHolder.anchorMax = Vector2.one;
+            float line = root.rect.height * (1 - SeamY - SeamHalf) + 8;
+            castingHolder.anchoredPosition = new Vector2(-StackEdge - (free ? RailWidth / 2 : RailWidth + 16 + high / 2), -line - SpotCardTop - high / 2);
             var w = CardWidget.Create(castingHolder, casting, CardHighlight.None, scale, _ => { }, _ => { });
             var rt = (RectTransform)w.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);

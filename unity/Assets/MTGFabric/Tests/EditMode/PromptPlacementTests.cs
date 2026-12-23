@@ -59,19 +59,28 @@ namespace MTGFabric.Tests
                     $"prompt {panel} off screen {view}");
                 var zones = t.ProtectedZones(out int targets);
                 Assert.That(targets, Is.GreaterThan(10), "the crowded board's targets were not laid out");
-                var hit = zones.Where(z => z.Value.Overlaps(panel)).Select(z => z.Key).ToList();
-                Assert.IsEmpty(hit, $"prompt {panel} covers: " + string.Join(", ", hit));
-                // It stays on your side of the table (or just over the seam), not out over the opponents' boards.
-                var phases = zones["phase strip"];
-                Assert.That(panel.yMax, Is.LessThanOrEqualTo(phases.yMax + 120), $"prompt {panel} far over the phase strip {phases}");
+                OnTheMiddleLine(t, panel, zones);
                 // It takes no clicks: whatever is under it stays playable.
                 Assert.IsFalse(t.Find("Prompt Banner").GetComponent<UnityEngine.UI.Image>().raycastTarget);
             }
         }
 
+        /// <summary>Centred between the two sides, in place of the turn's steps, its answers inside it, nothing else covered.</summary>
+        static void OnTheMiddleLine(Table t, Rect panel, Dictionary<string, Rect> zones)
+        {
+            var steps = new[] { "phase strip", "turn badge", "buttons" };
+            var hit = zones.Where(z => !steps.Contains(z.Key) && z.Value.Overlaps(panel)).Select(z => z.Key).ToList();
+            Assert.IsEmpty(hit, $"question {panel} covers: " + string.Join(", ", hit));
+            Assert.That(panel.center.x, Is.EqualTo(t.Bounds(t.Root).center.x).Within(1), "not centred");
+            Assert.That(panel.center.y, Is.EqualTo(zones["phase strip"].center.y).Within(1), "not on the middle line");
+            var keys = zones["buttons"];
+            Assert.That(keys.xMin > panel.xMin && keys.xMax < panel.xMax && keys.yMin > panel.yMin && keys.yMax < panel.yMax,
+                $"answers {keys} outside the question {panel}");
+        }
+
         /// <summary>
         /// ECLIPSE (Dan's choice): in four-player Commander the three opponents sit on equal mats in a straight row, in
-        /// Forge's seat order, above your full-width mat, with matched outer edges and nothing under the stack rail.
+        /// Forge's seat order, above your full-width mat, with matched outer edges and equal margins.
         /// No mat covers the phase strip, your hand or the buttons; every seat has a visible mat.
         /// </summary>
         [TestCase(1280, 720)]
@@ -95,14 +104,13 @@ namespace MTGFabric.Tests
                 // Forge's seat order, left to right, and the row's outer edges are your mat's.
                 Assert.That(seats[0].xMin, Is.EqualTo(mine.xMin).Within(2f), "left edges");
                 Assert.That(seats[2].xMax, Is.EqualTo(mine.xMax).Within(2f), "right edges");
-                Assert.That(mine.xMax, Is.LessThanOrEqualTo(field.xMax + 1), "under the stack rail");
+                var view = t.Bounds(t.Root);
+                Assert.That(mine.xMin - view.xMin, Is.EqualTo(view.xMax - mine.xMax).Within(1f), "not centred");
                 Assert.That(mine.width, Is.GreaterThan(field.width - 10), "your mat is not full width");
                 var zones = t.ProtectedZones(out _);
                 foreach (var name in new[] { "phase strip", "turn badge", "hand", "buttons" })
                     foreach (var seat in seats.Append(mine))
                         Assert.IsFalse(seat.Overlaps(zones[name]), $"seat {seat} covers the {name} {zones[name]}");
-                if (zones.TryGetValue("Stack", out var stack))
-                    foreach (var seat in seats.Append(mine)) Assert.IsFalse(seat.Overlaps(stack), "a mat under the stack");
                 Assert.IsFalse(t.Find("Seam").gameObject.activeInHierarchy, "the old gold seam line");
                 // Every player keeps a visible mat (the Eclipse mat for stock seats), not a see-through zone.
                 var eclipseMat = typeof(CommanderTableSurface).GetProperty("EclipseMat", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
@@ -128,23 +136,23 @@ namespace MTGFabric.Tests
         }
 
         /// <summary>
-        /// DECISION COLUMN: however tight the board (here both sides' battlefields are all targets), the instruction
-        /// docks in the right rail over the action buttons: it covers no target and no control, its text stays whole,
-        /// and it takes no clicks. There is no placement search and no compact fallback any more.
+        /// However tight the board (here both sides' battlefields are all targets), the instruction stands on the middle
+        /// line with its answers in it: it covers no target and no control, its text stays whole, and it takes no clicks.
         /// </summary>
         [TestCase(1280, 720)]
         [TestCase(1920, 1080)]
-        public void TightBoardKeepsThePromptDockedInTheDecisionColumn(int width, int height)
+        public void TightBoardKeepsThePromptOnTheMiddleLine(int width, int height)
         {
             using (var t = new Table(width, height))
             {
                 t.Feed(Fixture());
                 Rect strip = t.Bounds(t.Find("Phases")), field = t.Bounds(t.Find("Battlefield"));
+                var theirs = t.Bounds(t.Find("Opponent 1"));
                 var above = new GameObject("above the strip", typeof(RectTransform)).GetComponent<RectTransform>();
                 above.SetParent(t.Root, false);
                 above.anchorMin = above.anchorMax = above.pivot = Vector2.zero;
-                above.anchoredPosition = new Vector2(field.xMin, strip.yMax + 1) - t.Root.rect.min;
-                above.sizeDelta = new Vector2(field.width, field.yMax - strip.yMax - 1);
+                above.anchoredPosition = new Vector2(field.xMin, theirs.yMin) - t.Root.rect.min;
+                above.sizeDelta = new Vector2(field.width, theirs.height);
                 var fakes = t.TargetsOver(t.Find("My Board"), above);
                 Object.DestroyImmediate(above.gameObject);
                 t.Place();
@@ -152,11 +160,7 @@ namespace MTGFabric.Tests
                 var panel = t.Bounds(banner);
                 var zones = t.ProtectedZones(out _);
                 foreach (var f in fakes) zones["target area " + f.name] = t.Bounds(f);
-                var hit = zones.Where(z => z.Value.Overlaps(panel)).Select(z => z.Key).ToList();
-                Assert.IsEmpty(hit, $"prompt {panel} covers: " + string.Join(", ", hit));
-                var view = t.Bounds(t.Root);
-                Assert.That(panel.xMax, Is.EqualTo(view.xMax - 12).Within(2), "not docked on the right rail");
-                Assert.That(panel.yMin, Is.GreaterThanOrEqualTo(zones["buttons"].yMax), "not over the action buttons");
+                OnTheMiddleLine(t, panel, zones);
                 var text = banner.GetComponentInChildren<TMPro.TextMeshProUGUI>();
                 StringAssert.Contains("Select any target", text.text);
                 Assert.IsFalse(text.isTextOverflowing, "prompt text cut off");
@@ -182,9 +186,7 @@ namespace MTGFabric.Tests
         {
             var box = t.Find("Question");
             Assert.IsTrue(box.gameObject.activeInHierarchy, "no question shown");
-            var about = box.Find("About");
-            if (about == null) return -1;
-            var card = about.GetComponentsInChildren<Transform>(true).FirstOrDefault(c => c.name.StartsWith("Card "));
+            var card = box.GetComponentsInChildren<Transform>(true).FirstOrDefault(c => c.name.StartsWith("Card "));
             return card == null ? -1 : int.Parse(card.name.Substring(5)); // the picture of the card the text names
         }
 
@@ -273,7 +275,7 @@ namespace MTGFabric.Tests
                 string whole = t.Find("Prompt Banner").GetComponentInChildren<TMPro.TextMeshProUGUI>().text;
                 StringAssert.Contains("discard two cards at random from your hand.", whole, "a long question is read whole");
                 StringAssert.DoesNotContain("hover for full text", whole);
-                // Only one longer than the whole column is shortened.
+                // Only one longer than the whole plate is shortened.
                 t.Feed(new[] { Ask(string.Join(" ", Enumerable.Repeat(Long, 5)), 829, false) });
                 var banner = t.Find("Prompt Banner");
                 var text = banner.GetComponentInChildren<TMPro.TextMeshProUGUI>().text;
@@ -329,8 +331,8 @@ namespace MTGFabric.Tests
         }
 
         /// <summary>
-        /// A yes/no question docks in the decision column (clear of the phase strip, hand, stack and buttons); the
-        /// action buttons answer it with Forge's answers in Forge's order, each sending Forge's own answer.
+        /// A yes/no question stands on the middle line (clear of the hand, the stack and every card); the
+        /// action buttons, inside it, answer it with Forge's answers in Forge's order, each sending Forge's own answer.
         /// </summary>
         [TestCase(true)]
         [TestCase(false)]
@@ -349,13 +351,11 @@ namespace MTGFabric.Tests
                 var box = t.Find("Question");
                 Assert.IsTrue(box.gameObject.activeInHierarchy, "question not shown");
                 Assert.IsFalse(t.Find("Prompt Banner").gameObject.activeInHierarchy, "instruction shown twice");
-                // DECISION COLUMN: the question docks over the action buttons, which carry Forge's answers in Forge's
-                // order (no second pair of buttons in the box); each sends Forge's own answer.
+                // The action dock's own buttons carry Forge's answers in Forge's order (no second pair of buttons in the
+                // box); each sends Forge's own answer.
                 Assert.IsFalse(box.GetComponentsInChildren<UnityEngine.UI.Button>(true).Any(), "answers twice");
                 var panel = t.Bounds(box);
-                var hit = t.ProtectedZones(out _).Where(z => z.Value.Overlaps(panel)).Select(z => z.Key).ToList();
-                Assert.IsEmpty(hit, $"question {panel} covers: " + string.Join(", ", hit));
-                Assert.That(panel.yMin, Is.GreaterThanOrEqualTo(t.Bounds(t.Find("Actions")).yMax), "not over the action buttons");
+                OnTheMiddleLine(t, panel, t.ProtectedZones(out _));
                 Assert.AreEqual("Top", Label(t.Button("OK")));
                 Assert.AreEqual("Graveyard", Label(t.Button("Cancel")));
                 Assert.IsTrue(t.Button("OK").interactable && t.Button("Cancel").interactable);
@@ -574,79 +574,6 @@ namespace MTGFabric.Tests
 
             static List<GameObject> Roots() => Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                 .Where(g => g.transform.parent == null).ToList();
-        }
-    }
-
-    /// <summary>The placement rule itself, on plain rectangles.</summary>
-    public sealed class PromptPlacementRuleTests
-    {
-        static readonly Rect View = new Rect(-960, -540, 1920, 1080);
-        static readonly Vector2 Size = new Vector2(400, 60);
-        static readonly Vector2 Home = new Vector2(0, 20);
-
-        [Test]
-        public void TakesHomeWhenClear()
-        {
-            var r = PromptPlacement.Place(View, Size, Home, new List<Rect>(), new List<Rect>());
-            Assert.AreEqual(PromptPlacement.SlotAt(Home, Size), r);
-        }
-
-        [Test]
-        public void NeverCoversHardZonesAndAvoidsTargets()
-        {
-            var hard = new List<Rect> { new Rect(-300, 30, 600, 60), new Rect(-960, -540, 1920, 330) };
-            var soft = new List<Rect> { new Rect(-260, -60, 520, 90) };
-            var r = PromptPlacement.Place(View, Size, Home, hard, soft);
-            Assert.IsTrue(PromptPlacement.Clear(r, hard));
-            Assert.IsTrue(PromptPlacement.Clear(r, soft));
-        }
-
-        [Test]
-        public void WithNoClearSlotHidesTheLeastTargetAndStillNoHardZone()
-        {
-            var hard = new List<Rect> { new Rect(-960, -540, 1920, 500) };
-            var soft = new List<Rect> { new Rect(-960, -40, 1920, 580), new Rect(-960, -40, 960, 580) };
-            var r = PromptPlacement.Place(View, Size, Home, hard, soft);
-            Assert.IsTrue(PromptPlacement.Clear(r, hard));
-            Assert.That(r.xMin, Is.GreaterThanOrEqualTo(-8), "hides one target layer where it could hide two");
-        }
-
-        [Test]
-        public void PrefersYourSideAndEmptyTable()
-        {
-            var hard = new List<Rect> { new Rect(-300, 30, 600, 60) };
-            var cards = new List<Rect> { new Rect(-400, -200, 800, 200), // your board right under the strip
-                new Rect(-960, 98, 1920, 300) }; // the opponents' boards over it
-            var r = PromptPlacement.Place(View, Size, Home, hard, new List<Rect>(), null, cards);
-            Assert.IsTrue(PromptPlacement.Clear(r, cards));
-            Assert.That(r.yMax, Is.LessThanOrEqualTo(Home.y), "went over the opponents instead of beside your cards");
-        }
-
-        [Test]
-        public void SaysWhenNoSlotShowsEveryTargetAndTheReservedLineFits()
-        {
-            var hard = new List<Rect> { new Rect(-300, -31, 600, 62) }; // the phase strip on the seam
-            var soft = new List<Rect> { new Rect(-960, 27, 1920, 513), new Rect(-960, -540, 1920, 513) }; // both boards
-            PromptPlacement.Place(View, Size, Home, hard, soft, null, null, out bool clear);
-            Assert.IsFalse(clear);
-            var seam = Rect.MinMaxRect(308, -27, 952, 27);
-            Assert.IsTrue(PromptPlacement.Reserve(seam, new Vector2(360, 50), hard, soft, out var line));
-            Assert.AreEqual(seam.xMin, line.xMin);
-            Assert.IsTrue(PromptPlacement.Clear(line, new List<Rect>()) && !line.Overlaps(hard[0]) && !line.Overlaps(soft[0]) && !line.Overlaps(soft[1]));
-            Assert.IsFalse(PromptPlacement.Reserve(seam, new Vector2(360, 60), hard, soft, out _), "taller than the seam");
-            Assert.IsFalse(PromptPlacement.Reserve(seam, new Vector2(360, 40), hard, new List<Rect> { new Rect(400, -10, 50, 20) }, out _),
-                "a target in the seam");
-            PromptPlacement.Place(View, Size, Home, hard, new List<Rect>(), null, null, out clear);
-            Assert.IsTrue(clear);
-        }
-
-        [Test]
-        public void KeepsItsPlaceWhileItStaysClear()
-        {
-            var kept = PromptPlacement.SlotAt(new Vector2(300, -100), Size);
-            Assert.AreEqual(kept, PromptPlacement.Place(View, Size, Home, new List<Rect>(), new List<Rect>(), kept));
-            var blocked = new List<Rect> { kept };
-            Assert.AreNotEqual(kept, PromptPlacement.Place(View, Size, Home, new List<Rect>(), blocked, kept));
         }
     }
 }

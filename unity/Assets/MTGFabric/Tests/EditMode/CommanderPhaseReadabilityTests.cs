@@ -30,20 +30,18 @@ namespace MTGFabric.Tests
 
         [TestCase(true)]
         [TestCase(false)]
-        public void FocusDotStaysInItsHitHalfAndClearOfThePhaseName(bool top)
+        public void FocusDotStaysInItsHitHalfAndInsideTheBar(bool top)
         {
             var offset = typeof(TableScreen).GetMethod("StopMarkerOffset", PrivateStatic);
             Assert.That(offset, Is.Not.Null);
             Vector2 At(bool focus) => (Vector2)offset.Invoke(null, new object[] { focus, top });
             var p = At(true);
-            // Measured from the chip centre. The label starts 12 units below strip centre.
-            const float radius = 3.5f, half = 15, chipY = 8;
+            // Measured from the chip centre, which is the bar's own.
+            const float radius = 3.5f, half = 15;
             float y = (top ? half : -half) + p.y;
             Assert.That(p.x - radius, Is.GreaterThanOrEqualTo(8));
             Assert.That(p.x + radius, Is.LessThanOrEqualTo(half));
             Assert.That(top ? y : -y, Is.InRange(radius, half - radius));
-            Assert.That(chipY + y - radius, Is.GreaterThanOrEqualTo(-12 + 5));
-            Assert.That(chipY + y + radius, Is.LessThanOrEqualTo(31 - 5));
             Assert.That(At(false), Is.EqualTo(new Vector2(0, top ? 5 : -5)));
             Assert.That(At(true), Is.EqualTo(p));
         }

@@ -33,7 +33,7 @@ namespace MTGFabric.UI
         {
             [UiState.Playable] = Make("#4FDBA0", Icons.Sun, "Playable"),          // mint: you can play or use it
             [UiState.LegalTarget] = Make("#46AEFF", Icons.Target, "Can target"),   // sky blue: a valid pick or target
-            [UiState.Selected] = Make("#A97BFF", Icons.Target, "Chosen"),          // amethyst: already chosen
+            [UiState.Selected] = Make("#FFF6E2", Icons.Target, "Chosen"),          // ivory: already chosen, like a chosen button
             [UiState.Targeted] = Make("#FF5F8F", Icons.Target, "Targeted"),       // rose: what a spell on the stack affects
             [UiState.Priority] = Make("#4FD8EC", Icons.Hourglass, "Priority"),     // cyan: who may act now
             [UiState.ActiveTurn] = Make("#F0BE4E", Icons.Crown, "Active turn"),    // gold: whose turn it is

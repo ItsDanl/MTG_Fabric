@@ -219,7 +219,7 @@ namespace MTGFabric.Tests
                 camera.enabled = false;
                 camera.clearFlags = CameraClearFlags.SolidColor;
                 // A test that asked for a screen size gets it: another size here would lay the table out anew mid-game.
-                bool sized = Screen.width > 1440;
+                bool sized = Screen.width >= 1280;
                 var target = RenderTexture.GetTemporary(sized ? Screen.width : 1440, sized ? Screen.height : 810, 24);
                 var saved = RenderTexture.active;
                 var frame = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
