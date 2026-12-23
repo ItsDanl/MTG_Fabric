@@ -12,6 +12,8 @@ Shader "MTGFabric/UI/Hall"
         [PerRendererData] _MainTex ("Materials", 2D) = "white" {}
         _Form ("Shape", 2D) = "gray" {}
         _World ("World outside", 2D) = "black" {}
+        _Clouds ("Its clouds", 2D) = "black" {}
+        _Gems ("Its crystal and eclipse", 2D) = "black" {}
     }
     SubShader {
         Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" }
@@ -27,7 +29,7 @@ Shader "MTGFabric/UI/Hall"
 
             struct Input { float4 vertex : POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; float4 uv1 : TEXCOORD1; };
             struct Output { float4 position : SV_POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; float4 uv1 : TEXCOORD1; float2 world : TEXCOORD2; };
-            sampler2D _MainTex, _Form, _World;
+            sampler2D _MainTex, _Form, _World, _Clouds, _Gems;
             float4 _View;        // the wall as seen: middle x, width, height, middle z
             float4 _Eye;         // how far your eye stands from the middle: x, z; time in seconds; shadow steps
             float4 _Part;        // where this picture lies in the hall's whole view: x, y, width, height
@@ -129,39 +131,69 @@ Shader "MTGFabric/UI/Hall"
 
             float3 turned(float3 a, float by) { float s = sin(by), c = cos(by); return float3(a.x * c - a.y * s, a.x * s + a.y * c, a.z); }
 
-            // The world outside is a painting. It lies far behind the wall, so it shifts most when you move.
+            // The world outside: Astra's layers in neutral light (tools/art/menu/world.py), lit here. It lies far behind the wall, so it
+            // shifts most when you move. Places are pixels of the 1672 x 941 picture, from its top left.
+            float4 cloud(float2 pic, float2 shift) {                          // far: brightness, solid; near: brightness, solid
+                float2 at = float2(frac((pic.x + shift.x) / 1672.0), (pic.y + shift.y - 290.0) / 270.0);
+                return at.y > 0.0 && at.y < 1.0 ? tex2Dlod(_Clouds, float4(at.x, 1.0 - at.y, 0, 0)) : float4(0, 0, 0, 0);
+            }
             float3 outside(float2 wall, int which, float2 middle, float time) {
                 float4 o = _Outside[which];
                 float2 pic = float2(o.x + o.z * (wall.x - middle.x) * PixelsPerMetre / 1.12, o.y - (wall.y - middle.y) * PixelsPerMetre / 1.12);
-                // It is alive: the crystal hangs in the air and rises and falls, the clouds roll slowly on.
-                float2 gem = (pic - float2(1254, 375)) / float2(62, 190);
-                float held = exp(-pow(dot(gem, gem), 1.5) * 0.8), rise = sin(time * 0.982);           // 5 pixels up and down on a 720 screen
-                float2 from = pic + float2(2.7 * sin(time * 0.698), 8.9 * rise) * held;
-                float free = tex2Dlod(_World, float4(from.x / 1672.0, 1.0 - from.y / 941.0, 0, 0)).a * (1.0 - held); // 0 at anything solid
-                float2 roll = from + (float2(clouds(pic * 0.011 + float2(-time * 0.035, 3.0)), clouds(pic * 0.013 + float2(-time * 0.014, 11.0))) - 0.5) * float2(44, 20) * free;
-                float3 c = tex2Dlod(_World, float4(roll.x / 1672.0, 1.0 - roll.y / 941.0, 0, 0)).rgb;
-                float grey = dot(c, float3(0.3, 0.59, 0.11));
-                c = lerp(float3(grey, grey, grey), c, 1.15);
-                c = pow(max(c, 0.0), float3(2.6, 3.2, 3.9));
-                // Its corona burns: tongues run outwards from the black disc, and clouds pass.
-                float2 e = pic - float2(1254, 200);
-                float r = length(e) / 146.0, slow = time * 0.02618;              // once round in four minutes
-                float2 rim = turned(float3(e / max(length(e), 1.0), 0), slow).xy;
-                float tongues = noise(rim * 3.2 + float2(20.0, r * 3.0 - time * 0.35)) * 0.6 + noise(rim * 8.0 + float2(50.0, r * 5.0 - time * 0.6)) * 0.4;
-                float corona = smoothstep(0.985, 1.03, r) * exp(-(r - 1.0) * 5.0) * (0.35 + 1.5 * tongues) * (1.0 + 0.03 * sin(time * 0.571));
-                c += float3(0.022, 0.0055, 0.0012) * smoothstep(0.25, 0.85, clouds(rim * r * 2.2 + 60.0)) * smoothstep(0.97, 0.80, r) * saturate(1.0 - dot(c, float3(5, 5, 5)));
-                float bare = saturate(dot(c, float3(0.4, 0.4, 0.4)) * 3.0);
-                c += float3(1.0, 0.50, 0.18) * corona * bare * 1.7;
-                // Light runs through the crystal, and glints where it leaves its edges.
-                float2 g = (from - float2(1254, 375)) / float2(45, 165);
-                float inside = smoothstep(1.0, 0.75, abs(g.x) + abs(g.y));
-                float run = frac(g.y * 0.35 + g.x * 0.12 - time * 0.11), beat = 0.5 + 0.5 * sin(time * 0.9);
-                c += float3(0.35, 1.0, 0.55) * inside * (smoothstep(0.0, 0.10, run) * smoothstep(0.30, 0.10, run) * 0.55 + 0.10 * beat);
-                float2 foot = (pic - float2(1254, 536)) / float2(70, 26);
-                c += float3(1.0, 0.72, 0.40) * exp(-dot(foot, foot)) * (0.25 + 0.45 * beat);
+                float2 e = pic - float2(1254.5, 204.5), toSun = -e / max(length(e), 1.0);
+                float r = length(e) / 146.0, off = max(r - 1.0, 0.0), near = exp(-off * 0.62), slow = time * 0.02618; // the eclipse turns once in four minutes
+                float2 rim = turned(float3(-toSun, 0), slow).xy;
+                float breath = 1.0 + 0.03 * sin(time * 0.571);
+
+                // The sky glows round the eclipse; rays wander through its haze.
                 float haze = clouds(float2(pic.x * 0.006 - time * 0.02, pic.y * 0.012 + 4.0));
-                c *= 0.80 + 0.40 * haze;
-                return c * o.w * float3(0.62, 0.52, 0.47);
+                float rays = smoothstep(0.30, 0.80, noise(rim * 5.0 + float2(20.0, time * 0.05)) * 0.65 + noise(rim * 13.0 + float2(70.0, -time * 0.07)) * 0.35);
+                float3 c = lerp(float3(0.105, 0.105, 0.135), float3(0.84, 0.36, 0.125), near) * (0.60 + 0.7 * haze);
+                c += float3(1.0, 0.52, 0.20) * rays * exp(-off * 0.75) * 0.75;
+                // Its corona burns: tongues run outwards from the black disc.
+                float tongues = noise(rim * 3.2 + float2(20.0, r * 3.0 - time * 0.35)) * 0.6 + noise(rim * 8.0 + float2(50.0, r * 5.0 - time * 0.6)) * 0.4;
+                c += float3(1.0, 0.66, 0.34) * exp(-off * 5.0) * (0.8 + 1.9 * tongues) * breath;
+                float2 face = turned(float3(e, 0), slow).xy / 327.0 + 0.5;
+                float3 disc = pow(tex2Dlod(_Gems, float4((344.0 + saturate(face.x) * 734.0) / 1078.0, 1.0 - saturate(face.y), 0, 0)).rgb, float3(2.2, 2.2, 2.2)) * 0.5;
+                disc += float3(1.0, 0.33, 0.07) * exp(-(1.0 - min(r, 1.0)) * 17.0) * 0.55 * breath;
+                c = lerp(disc, c, smoothstep(0.985, 1.015, r));
+
+                // Two layers of clouds drift the same way, the near ones three times as fast; the light comes from behind them.
+                float4 far1 = cloud(pic, float2(-time * 1.07, 0)), far2 = cloud(pic, float2(610.0 - time * 0.9, 190.0)), close = cloud(pic, float2(380.0 - time * 3.2, 20.0));
+                float3 lit = float3(0.200, 0.180, 0.205) + float3(1.05, 0.52, 0.22) * near * 1.15;
+                c = lerp(c, (far2.r * far2.r * 0.9 + (1.0 - far2.g) * 0.5 * near) * lit, far2.g * 0.55 * smoothstep(1.05, 1.5, r));
+                c = lerp(c, (far1.r * far1.r + (1.0 - far1.g) * 0.6 * near) * lit, far1.g * 0.85);
+                c = lerp(c, (close.b * close.b * 1.1 + (1.0 - close.a) * 0.7 * near) * lit, close.a * 0.9);
+
+                // Stone: a warm sky all round, and an edge of light where it stands before the glow.
+                float4 place = tex2Dlod(_World, float4(pic.x / 1672.0, 1.0 - pic.y / 941.0, 0, 0));
+                float2 ahead = pic + toSun * 9.0;
+                float edge = tex2Dlod(_World, float4(ahead.x / 1672.0, 1.0 - ahead.y / 941.0, 0, 2)).a;
+                float streak = 0.55 + 0.75 * rays;
+                float3 stone = pow(place.rgb, float3(2.4, 2.5, 2.6)) * (float3(0.170, 0.150, 0.160) + float3(1.0, 0.50, 0.21) * (0.16 + 1.05 * exp(-off * 0.42)) * streak);
+                stone += float3(1.0, 0.62, 0.32) * edge * exp(-off * 0.5) * 0.75;
+                c = lerp(stone, c, place.a);
+                float beat = 0.5 + 0.5 * sin(time * 0.9);
+                float2 foot = (pic - float2(1254, 536)) / float2(80, 28);       // the crystal's light on the stairs
+                c += float3(1.0, 0.72, 0.36) * exp(-dot(foot, foot)) * (0.45 + 0.35 * beat);
+                float down = pic.y - 536.0, path = (pic.x - 1254.0 + down * 0.10) / (16.0 + max(down, 0.0) * 0.34);
+                c += float3(1.0, 0.60, 0.22) * exp(-path * path) * smoothstep(0.0, 14.0, down) * exp(-down / 190.0) * (0.25 + 0.55 * rays + 0.15 * beat) * (0.5 + place.r); // and down them
+
+                // The crystal hangs in the air: 5 pixels up and down on a 720 screen, and a little sideways. Light runs through it.
+                float2 gem = pic - float2(1253.5 + 2.7 * sin(time * 0.698), 371.0 + 8.9 * sin(time * 0.982)), g = gem / float2(157, 334) + 0.5;
+                if (g.x > 0.0 && g.x < 1.0 && g.y > 0.0 && g.y < 1.0) {
+                    float4 cut = tex2Dlod(_Gems, float4(g.x * 344.0 / 1078.0, 1.0 - g.y, 0, 1));
+                    float3 body = pow(cut.rgb, float3(2.2, 2.2, 2.2));
+                    float2 q = gem / float2(78, 167);
+                    float core = 1.0 - saturate(abs(q.x) + abs(q.y)), run = frac(q.y * 0.35 + q.x * 0.12 - time * 0.11);
+                    body = (body * 0.80 + dot(body, float3(0.3, 0.6, 0.1)) * 0.20) * float3(1.12, 1.0, 0.85);
+                    body = body * (0.75 + 1.3 * smoothstep(-0.2, 1.0, q.y)) + body * float3(1.25, 1.15, 0.55) * core * (1.2 + 0.7 * beat);
+                    body += float3(0.30, 0.85, 0.42) * core * smoothstep(0.0, 0.10, run) * smoothstep(0.30, 0.10, run) * 0.35;
+                    body += float3(1.0, 0.72, 0.38) * smoothstep(0.16, 0.0, core) * (0.22 + 0.60 * body.g) * near; // the glow behind catches its edges
+                    c = lerp(c, body, cut.a);
+                }
+                c += float3(1.0, 0.50, 0.20) * exp(-off * 2.4) * smoothstep(0.9, 1.05, r) * 0.16;                 // so bright that it spills over what is before it
+                return c * o.w * 0.62;
             }
 
             // What the floor mirrors: the wall, seen upside down, with a simpler version of its light.
