@@ -20,7 +20,8 @@ namespace MTGFabric.EditorTools
             var options = new BuildPlayerOptions
             {
                 scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
-                locationPathName = "Builds/Windows/MTG Fabric.exe",
+                // tools/test-copy.ps1 builds under another product name, in its own folder.
+                locationPathName = PlayerSettings.productName == "MTG Fabric" ? "Builds/Windows/MTG Fabric.exe" : $"Builds/{PlayerSettings.productName}/{PlayerSettings.productName}.exe",
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None,
             };

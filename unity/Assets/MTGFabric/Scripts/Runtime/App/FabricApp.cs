@@ -71,6 +71,7 @@ namespace MTGFabric.App
 
         void Start()
         {
+            TestCopy.Start();
             Anim.StartCapture(); // developer capture rig only (environment variable)
             string clicked = Application.isEditor ? null : InviteLink.FromArguments(Environment.GetCommandLineArgs());
             if (clicked != null && InviteLink.HandOver(clicked, Application.persistentDataPath))
@@ -91,7 +92,7 @@ namespace MTGFabric.App
             string menuRoot = ForgeServerSettings.FindRoot(Application.dataPath);
             friends.Invited += (host, table) => { if (!inviteCard.Visible) inviteCard.Open(host, table); };
             friends.Withdrawn += host => { if (inviteCard.Visible && inviteCard.HostId == host) inviteCard.Close(); };
-            if (!Application.isEditor)
+            if (!Application.isEditor && !TestCopy.On)
             {
                 string exe = Firewall.GameExe;
                 System.Threading.Tasks.Task.Run(() => InviteLink.Register(exe));
@@ -126,6 +127,7 @@ namespace MTGFabric.App
                 Connect("127.0.0.1", Showcase.Port);
             }
             else if (showcase != null) StartGame(showcase); // developer capture rig only (environment variable)
+            if (Walk.Enabled) gameObject.AddComponent<Walk>(); // developer check of a built game (environment variable)
             if (clicked != null) inviteCard.Open(clicked, out _);
             if (Updater.CanUpdate) _ = Updater.Check(quiet: true); // the Settings nav gets a dot when something is new
             // Forge's card list for the deck builder's offline search: built once in the background, then loaded.
@@ -604,7 +606,7 @@ namespace MTGFabric.App
                 CommanderDeckBackdrop.Local.BindLocal(session, lastSetup, launchSleeve?.Revision);
             session.Log += m => Debug.Log("[MTG Fabric] " + m);
             table = new TableScreen(canvas.transform, session, ShowMenu, () => StartGame(lastSetup));
-            autopilot = Showcase.Enabled ? new Autopilot(session) : null;
+            autopilot = Showcase.Enabled || Walk.Enabled ? new Autopilot(session) : null;
             if (campaign != null) table.Continue = ReturnToCampaign;
             table.OpenMenu = OpenGameMenu; // a campaign fight: back to the map after it
             // Hosting also connects to its own engine over loopback; the owned launch must be offline.

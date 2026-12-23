@@ -78,9 +78,9 @@ namespace MTGFabric.Tests
                     App.ShowMenu();
                     break;
                 case "engine error":
-                    LogAssert.Expect(LogType.Error, new Regex("rules engine could not start"));
-                    Call("ShowError", "The Forge rules engine could not start",
-                        "Java was not found.", string.Join("\n", Enumerable.Repeat("at forge.example.Startup.run(Startup.java:42)", 12)), false);
+                    LogAssert.Expect(LogType.Error, new Regex("The game couldn't start"));
+                    Call("ShowError", "The game couldn't start",
+                        "Try again. If it keeps happening, install the game again.", string.Join("\n", Enumerable.Repeat("at forge.example.Startup.run(Startup.java:42)", 12)), false);
                     break;
                 case "invite":
                     ((InviteCard)Field("inviteCard")).Open(new Friends.Host { Id = "tour", Name = "Ana", Port = 7777 },
