@@ -571,18 +571,5 @@ namespace MTGFabric.UI
         }
 
         // ---- Play page pieces ----
-
-        /// <summary>Tooltip text: a bold name, then one short line on what it does.</summary>
-        static string Tip(string title, string body) => "<b>" + title + "</b>\n<color=#D6CEBF>" + body + "</color>";
-
-        /// <summary>What a difficulty actually changes: the boss emblems it starts with.</summary>
-        static string TipDifficulty(string level)
-        {
-            var emblems = GameSetup.OverlordDifficulties.TryGetValue(level, out var e) ? e : new string[0];
-            return Tip(level, emblems.Length == 0
-                ? "The Overlord starts with no emblems."
-                : "The Overlord starts with: " + string.Join(", ", emblems.Select(x => x.Replace("Boss Emblem - ", ""))) + ".");
-        }
-
     }
 }

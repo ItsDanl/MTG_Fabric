@@ -74,21 +74,26 @@ namespace MTGFabric.UI
             Say(setupBody, "The boss starts with", 24, Flat.Dim, RightColumn, 152, Half, 44);
             var levels = Ui.Rect(setupBody, "Overlord difficulty");
             Put(levels, RightColumn, BodyTop, Half, BodyHeight);
-            var all = GameSetup.OverlordDifficulties.ToList();
-            float height = (BodyHeight - 16 * (all.Count - 1)) / all.Count;
-            for (int i = 0; i < all.Count; i++)
-            {
-                string level = all[i].Key;
-                var emblems = all[i].Value.Select(e => e.Replace("Boss Emblem - ", "")).ToList();
-                BigChoice(levels, level, emblems.Count == 0 ? "No emblems" : string.Join("\n", Pairs(emblems)), difficulty == level,
-                    0, i * (height + 16), Half, height, () => { difficulty = level; Redraw(); }, "overlord", i + 1);
-            }
+            float height = (BodyHeight - 2 * 16) / 3;
+            DrawBossLevels(levels, Half, height, new Vector2(0, height + 16));
             SlabMain(setupBody, "Start match", Start, "Start Overlord");
+        }
+
+        void DrawBossLevels(RectTransform parent, float w, float h, Vector2 step)
+        {
+            int i = 0;
+            foreach (var (level, cards) in GameSetup.OverlordDifficulties)
+            {
+                var emblems = cards.Select(e => e.Replace("Boss Emblem - ", "")).ToList();
+                BigChoice(parent, level, emblems.Count == 0 ? "No emblems" : string.Join("\n", Pairs(emblems)), difficulty == level,
+                    i * step.x, i * step.y, w, h, () => { difficulty = level; Redraw(); }, "overlord", i + 1);
+                i++;
+            }
         }
 
         static IEnumerable<string> Pairs(List<string> words)
         {
-            for (int i = 0; i < words.Count; i += 2) yield return string.Join("  ·  ", words.Skip(i).Take(2));
+            for (int i = 0; i < words.Count; i += 2) yield return string.Join(", ", words.Skip(i).Take(2));
         }
 
         /// <summary>A level of difficulty: its name, what it means, and one, two or three of the door's signs on the hall's green marble.</summary>
@@ -123,19 +128,23 @@ namespace MTGFabric.UI
             Ui.Stretch(name.rectTransform, left, h - top - 42, 16, top - 2);
             var t = Ui.Text(b.transform, detail, 21, Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
             t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.enableAutoSizing = true; // two emblems stay on one line
+            t.fontSizeMin = 17;
+            t.fontSizeMax = 21;
             Ui.Stretch(t.rectTransform, left, 0, 12, top + 46);
             return b;
         }
 
         static Texture2D greenMarble;
-        /// <summary>One in the middle, two side by side, three with one on top: how many says how hard.</summary>
+        /// <summary>One in the middle, two side by side, three with one on top where there is room: how many says how hard.</summary>
         static void Signs(RectTransform wall, Vector2 area, string sign, int count, bool lit)
         {
             var face = Craft.Picture("Menu/sign-" + sign);
             if (face == null) return;
-            float aspect = face.rect.width / face.rect.height, step = count == 1 ? 0 : area.x * .235f;
-            bool rows = count == 3 && area.y > 140;
-            float tall = Mathf.Min(count == 1 ? area.y * .8f : rows ? area.y * .52f : area.y * .7f, (count == 1 ? area.x * .8f : area.x * .5f) / aspect);
+            float aspect = face.rect.width / face.rect.height, step = count == 1 ? 0 : count == 3 && area.y < area.x * .7f ? area.x * .3f : area.x * .235f;
+            bool rows = count == 3 && area.y >= area.x * .7f;
+            float tall = Mathf.Min(count == 1 ? area.y * .8f : rows ? area.y * .52f : area.y * .7f, area.x * (count == 1 ? .8f : rows || count == 2 ? .5f : .33f) / aspect);
             for (int i = 0; i < count; i++)
             {
                 var one = Ui.Panel(wall, "Sign", lit ? Color.white : new Color(.72f, .72f, .72f), false);
@@ -145,7 +154,7 @@ namespace MTGFabric.UI
                 rt.sizeDelta = new Vector2(tall * aspect, tall);
                 rt.anchoredPosition = count == 1 ? Vector2.zero
                     : count == 2 ? new Vector2(i == 0 ? -step : step, 0)
-                    : new Vector2(i == 0 ? 0 : i == 1 ? -step : step, (i == 0 ? 1 : -1) * tall * .42f);
+                    : new Vector2(i == 0 ? 0 : i == 1 ? -step : step, rows ? (i == 0 ? 1 : -1) * tall * .42f : 0);
             }
         }
 
@@ -268,13 +277,12 @@ namespace MTGFabric.UI
             float top = row + 48;
             if (overlord)
             {
-                Say(setupBody, "Boss", 24, Flat.Dim, Pad, row + 60, 110, 48);
-                var levels = GameSetup.OverlordDifficulties.Keys.ToList();
-                Tray(setupBody, "Overlord difficulty", Pad + 114, row + 60, 480, 48, levels, levels.IndexOf(difficulty),
-                    i => { difficulty = levels[i]; Redraw(); }, tips: levels.Select(TipDifficulty).ToList());
-                var emblems = GameSetup.OverlordDifficulties[difficulty].Select(e => e.Replace("Boss Emblem - ", "")).ToList();
-                Say(setupBody, emblems.Count == 0 ? "The boss starts with no emblems" : "The boss starts with " + string.Join(", ", emblems), 20, Flat.Dim, Pad + 114, row + 112, SlabWidth - 2 * Pad - 114, 30, name: "Boss start");
-                top = row + 142;
+                Say(setupBody, "The boss starts with", 24, Flat.Dim, Pad, row + 58, 400, 48);
+                const float gap = 14, high = 250;
+                var levels = Ui.Rect(setupBody, "Overlord difficulty");
+                Put(levels, Pad, row + 108, SlabWidth - 2 * Pad, high);
+                DrawBossLevels(levels, (SlabWidth - 2 * Pad - 2 * gap) / 3, high, new Vector2((SlabWidth - 2 * Pad + gap) / 3, 0));
+                top = row + 108 + high;
             }
 
             // The table as it will be: you, an empty ring for each friend, the computers. In the middle of what is left.
