@@ -62,6 +62,19 @@ namespace MTGFabric.UI
         /// <summary>Display text (titles, banners, big numbers): Cinzel, a carved-capital face in the spirit of card titles.</summary>
         public static TMP_FontAsset Display => display != null ? display : display = LoadFont("Fonts/Cinzel");
 
+        /// <summary>The letters woven into the menu's banner: Almendra, cut with a broad pen. Letters it lacks come from the body face.</summary>
+        public static TMP_FontAsset Woven
+        {
+            get
+            {
+                if (woven != null) return woven;
+                woven = LoadFont("Fonts/Almendra-Bold");
+                if (woven != null && Body != null) woven.fallbackFontAssetTable = new System.Collections.Generic.List<TMP_FontAsset> { Body };
+                return woven;
+            }
+        }
+        static TMP_FontAsset woven;
+
         static TMP_FontAsset LoadFont(string path)
         {
             var font = Resources.Load<Font>(path);

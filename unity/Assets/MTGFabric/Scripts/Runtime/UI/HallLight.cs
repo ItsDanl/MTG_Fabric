@@ -14,31 +14,58 @@ namespace MTGFabric.UI
         /// <summary>How much closer than in the big rooms the picture was taken.</summary>
         public float Scale = 1;
 
-        /// <summary>How bright the light is at a spot right now: 0 = the dim picture, 1 = the bright one.</summary>
-        public float Level(float x, float y, float time)
+        // The same in the 3D scene, in metres (temple.py): x to the right, y away from you, z up; the wall is y = 0.
+        /// <summary>The wall as the picture shows it: its middle x, width, height, middle z.</summary>
+        public Vector4 View;
+        /// <summary>The visible lanterns in the order of <see cref="Lamps"/>, then those just out of sight.</summary>
+        public Vector3[] LampsAt = new Vector3[0];
+        /// <summary>Doors: middle, half width, height.</summary>
+        public Vector3[] DoorsAt = new Vector3[0];
+        /// <summary>How high a door reaches with its arch.</summary>
+        public float DoorTop;
+        /// <summary>Windows: middle, sill, half width, where the arch begins.</summary>
+        public readonly Vector4[] WindowNow = new Vector4[2];
+        /// <summary>What is behind two windows and three doors: the painting's x and y there, 1 or -1 (mirrored), brightness.</summary>
+        public readonly Vector4[] Outside = new Vector4[5];
+
+        /// <summary>How far each door stands open, and how much it is pointed at (0 to 1).</summary>
+        public readonly float[] Open = new float[3], Pointed = new float[3];
+        /// <summary>Own strength of each lamp (0 = as in the hall).</summary>
+        internal readonly float[] LampPower = new float[6];
+        /// <summary>Own light from above in place of a door's: height it aims at, strength.</summary>
+        internal readonly Vector3[] KeyAt = new Vector3[3];
+        /// <summary>How far your eye has moved from the middle, in metres: the whole hall shifts in depth with it.</summary>
+        public static Vector2 Look;
+
+        internal Vector4 EyeNow, Power;
+        internal readonly Vector4[] LampNow = new Vector4[6], DoorNow = new Vector4[3], KeyNow = new Vector4[3];
+        int frame = -1;
+
+        /// <summary>Works out every light for this frame.</summary>
+        internal void Refresh()
         {
-            const float Even = .62f;
-            if (Anim.Reduced) return Even;
-            float sum = Even * .25f, weight = .25f; // some light has no single source
-            for (int i = 0; i < Lamps.Length; i++)
+            if (frame == Time.frameCount) return;
+            frame = Time.frameCount;
+            float time = Anim.Reduced ? 20 : Anim.Now % 3600;
+            EyeNow = new Vector4(Look.x, Look.y, time, 10);
+            Power = new Vector4(1, 1, Anim.Reduced ? 1 : 1 + .16f * Wander(time * .13f, 40), 1);
+            for (int i = 0; i < LampNow.Length; i++)
+                LampNow[i] = i < LampsAt.Length ? new Vector4(LampsAt[i].x, LampsAt[i].y, LampsAt[i].z, (.45f + .85f * Flame(i, time)) * (LampPower[i] > 0 ? LampPower[i] : LampsAt[i] == Vector3.zero ? 0 : 1)) : Vector4.zero;
+            for (int i = 0; i < DoorNow.Length; i++)
             {
-                float dx = (x - Lamps[i].x) * 2.39f, dy = y - Lamps[i].y; // the picture is 2.39 times as wide as high
-                float w = 1.4f / (1 + 22 * (dx * dx + dy * dy));
-                sum += w * Flame(i, time);
-                weight += w;
+                if (i >= DoorsAt.Length) continue;
+                var d = DoorsAt[i];
+                DoorNow[i] = new Vector4(d.x, d.y, d.z, Mathf.Max(0, Open[i]));
+                KeyNow[i] = new Vector4(d.x, DoorTop, 1 + .45f * Pointed[i] + (Anim.Reduced ? 0 : .06f * Wander(time * .3f, 80 + i)), DoorTop);
+                if (KeyAt[i].y > 0) KeyNow[i] = new Vector4(d.x, KeyAt[i].x, KeyAt[i].y * KeyNow[i].z, 0);
             }
-            for (int i = 0; i < Windows.Length; i++)
-            {
-                float dx = (x - Windows[i].center.x) * 2.39f, dy = Mathf.Max(0, y - Windows[i].yMin);
-                float w = 1.2f / (1 + 14 * (dx * dx + dy * dy));
-                sum += w * (Even + .20f * Wander(time * .16f, 40 + i));
-                weight += w;
-            }
-            float level = sum / weight;
-            // The polished floor shimmers a little, more the closer it is to you.
-            float floor = Mathf.Clamp01((.10f - y) / .08f);
-            if (floor > 0) level += floor * .22f * Wander(time * .5f + x * 26, 7 + y * 30);
-            return Mathf.Clamp01(level);
+        }
+
+        /// <summary>How far something at this depth seems to move for your <see cref="Look"/>, in shares of the picture.</summary>
+        internal Vector2 Shift(float y)
+        {
+            float k = -y / (15 + y);
+            return View.y <= 0 ? Vector2.zero : new Vector2(Look.x * k / View.y, Look.y * k / View.z);
         }
 
         /// <summary>A flame's brightness: it breathes slowly, trembles quickly, and now and then ducks.</summary>
@@ -52,68 +79,6 @@ namespace MTGFabric.UI
 
         /// <summary>Smooth chance between -1 and 1.</summary>
         internal static float Wander(float t, float seed) => Mathf.PerlinNoise(t, seed) * 2 - 1;
-    }
-
-    /// <summary>
-    /// The bright version of a hall picture, laid over the dim one. It is see-through by as much as each light is low
-    /// at that moment, so a flickering lamp changes the stone around it, not a glow painted on top.
-    /// </summary>
-    [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class HallGlow : MaskableGraphic
-    {
-        const int Rows = 16;
-        Texture picture;
-        HallLamps lamps;
-        Rect part = new Rect(0, 0, 1, 1); // of the whole picture
-
-        public static HallGlow Create(Transform parent, HallLamps lamps, Rect part)
-        {
-            var glow = Ui.Stretch(Ui.Rect(parent, "Bright")).gameObject.AddComponent<HallGlow>();
-            glow.raycastTarget = false;
-            glow.lamps = lamps;
-            glow.part = part;
-            return glow;
-        }
-
-        public override Texture mainTexture => picture != null ? picture : s_WhiteTexture;
-        public Texture Picture
-        {
-            get => picture;
-            set { picture = value; SetMaterialDirty(); SetVerticesDirty(); }
-        }
-        /// <summary>Which part of the hall this shows; more than 0 to 1 lets its edges run on.</summary>
-        public Rect Part { set { part = value; SetVerticesDirty(); } }
-        /// <summary>The picture holds only this part of the hall (an open door), not all of it.</summary>
-        public bool Cut;
-
-        void Update() { if (picture != null && !Anim.Reduced) SetVerticesDirty(); }
-
-        protected override void OnPopulateMesh(VertexHelper mesh)
-        {
-            mesh.Clear();
-            if (picture == null || color.a <= 0) return;
-            var r = rectTransform.rect;
-            int columns = Mathf.Max(8, Mathf.RoundToInt(44 * part.width));
-            float time = Anim.Now;
-            var v = UIVertex.simpleVert;
-            for (int i = 0; i <= columns; i++)
-                for (int j = 0; j <= Rows; j++)
-                {
-                    float a = i / (float)columns, b = j / (float)Rows;
-                    b = b * b * (3 - 2 * b) * .5f + b * .5f; // a little finer at the floor, where it shimmers
-                    float x = part.x + a * part.width, y = part.y + b * part.height;
-                    var c = color;
-                    c.a *= lamps.Level(x, Mathf.Clamp01(y), time);
-                    v.position = new Vector3(r.xMin + a * r.width, r.yMin + b * r.height);
-                    v.color = c;
-                    v.uv0 = Cut ? new Vector4(a, b) : new Vector4(x, y);
-                    mesh.AddVert(v);
-                    if (i == 0 || j == 0) continue;
-                    int n = i * (Rows + 1) + j;
-                    mesh.AddTriangle(n - Rows - 2, n - Rows - 1, n);
-                    mesh.AddTriangle(n - Rows - 2, n, n - 1);
-                }
-        }
     }
 
     /// <summary>
@@ -300,6 +265,7 @@ namespace MTGFabric.UI
         void Lantern(Vector2 lamp, int which, float time)
         {
             float unit = r.height * lamps.Scale, level = HallLamps.Flame(which, time);
+            lamp += lamps.Shift(-.63f);
             var at = At(lamp.x, lamp.y);
             Halo(at, unit * .17f, .10f + .16f * level);
             float high = unit * (.021f + .010f * level);
@@ -360,6 +326,11 @@ namespace MTGFabric.UI
                     float dx = (x - lamp.x) * 2.39f, dy = y - lamp.y;
                     light += .35f * Mathf.Clamp01(1 - (dx * dx + dy * dy) * 30);
                 }
+                // The dust hangs between you and the wall, each grain at its own distance: near ones slide past the far ones when you move.
+                float near = -1 - 7.5f * Hash(i * 5 + 11);
+                var shift = lamps.Shift(near);
+                x += shift.x;
+                y += shift.y;
                 float twinkle = .55f + .45f * Mathf.Sin(time * (.6f + 1.3f * c) + 40 * a); // a flake turns and flashes
                 bool close = c > .93f; // a few drift by close to the eye: bigger, softer
                 Grain(At(x, y), r.height * (close ? .0060f : .0019f + .0023f * c), Sun, wrap * twinkle * Mathf.Clamp01(light) * (close ? .32f : 1));

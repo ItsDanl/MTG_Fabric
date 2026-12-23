@@ -10,10 +10,12 @@ from bpy_extras.object_utils import world_to_camera_view as w2c
 
 near = view not in ('entrance', 'modes')
 RW, RH, UH, D = 3440, 1440, 5.9 if near else 7.3, 15.0
+MORE = 400 if os.environ.get('SHAPE') and not near and lit == 'idle' else 0; RW += MORE  # more wall to the left, behind the menu's banner
 UW = UH * RW / RH; zc = 2.30 if near else 2.72
 s = reset(int(RW * Q), int(RH * Q), smp, cam=(0, -D, 1.75), look=(0, 0, 1.75), lens=36 * D / UW, env=.03, exp=.35)
 s.camera.data.shift_y = (zc - 1.75) / UW
 if near: s.camera.data.shift_x = .5 - 610 / 2580
+if MORE: s.camera.data.shift_x = -MORE / 2 / RW
 s.render.film_transparent = False
 
 vl = s.view_layers[0]
@@ -322,6 +324,15 @@ if Q > .5 and not near and lit != "idle" and not os.environ.get("CROP"):
     json.dump([r.border_min_x, r.border_max_x], open(f'{ART}/r/t-{view}-{lit}.json', 'w'))
 c = os.environ.get("CROP")  # a test of one part: x0,y0,x1,y1
 if c: r = s.render; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_min_y, r.border_max_x, r.border_max_y = map(float, c.split(","))
+if os.environ.get('SHAPE'):  # no light at all: what the hall is made of, and its shape. The game lights it (shape.py, Fx/Hall.shader)
+    import shape
+    if near or lit == 'idle': shape.render(s, vl, f't-{view}-{lit}', '' if Q > .5 else '-s')  # a turning door is drawn from the closed one's picture
+    if not near and lit != 'idle' and not c:
+        for h in HINGES:
+            for o in h.children_recursive: o.hide_render = True
+        r = s.render; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_min_y, r.border_max_x, r.border_max_y = place[lit]['open']
+        shape.render(s, vl, f't-{view}-{lit}-way', '' if Q > .5 else '-s')
+    sys.exit()
 # one rendering, two pictures: every flame low and every flame high. The game blends between them, lamp by lamp.
 t = bpy.data.node_groups.new('lights', 'CompositorNodeTree'); s.compositing_node_group = t; vl.cycles.denoising_store_passes = True
 rl = t.nodes.new('CompositorNodeRLayers'); clean = {}; outs = []
