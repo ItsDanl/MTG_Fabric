@@ -139,6 +139,24 @@ namespace MTGFabric.Tests
             foreach (string name in new[] { "world", "world-clouds", "world-gems" }) Loads(name);
         }
 
+        /// <summary>How heavy the resting hall is for a graphics card: the time per frame at four sizes. What grows with the size is the card's work.</summary>
+        [UnityTest, Explicit, Timeout(120000)]
+        public IEnumerator HallWeight([Values(1280, 1920, 3440, 5120)] int width)
+        {
+#if UNITY_EDITOR
+            UnityEditor.PlayModeWindow.SetCustomRenderingResolution((uint)width, (uint)(width == 3440 ? 1440 : width * 9 / 16), "MTG Fabric test");
+#endif
+            for (float t = 0; t < 10 && (FabricApp.Instance == null || !FabricApp.Instance.IsReady); t += Time.unscaledDeltaTime) yield return null;
+            UiTour.IgnoreMouse();
+            motion = Preferences.ReducedMotion;
+            Preferences.ReducedMotion = false;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            yield return new WaitForSecondsRealtime(8);
+            yield return Measure("standing in the hall", null, 4);
+            yield return Measure("through the Singleplayer door", "Audience Single Player", 1.5f);
+        }
+
         static void Loads(string name)
         {
             var picture = MTGFabric.UI.Flat.RawTexture("Menu/" + name, TextureWrapMode.Clamp);
