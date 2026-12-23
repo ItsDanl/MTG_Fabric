@@ -12,6 +12,10 @@ namespace MTGFabric.UI
     /// </summary>
     public static class Flat
     {
+        /// <summary>The room every menu page keeps between what you read or press and the edge of the screen. Backgrounds, walls
+        /// and lists that scroll on may still reach the edge.</summary>
+        public const float ScreenEdge = 48;
+
         static Sprite stone, tick;
 
         /// <summary>The faint obsidian texture, for a big panel (never under a list's rows or on a button).</summary>

@@ -142,13 +142,13 @@ namespace MTGFabric.UI
                     img.raycastTarget = false;
                     img.texture = title.texture;
                     img.uvRect = new Rect(from, 0, to - from, 1);
-                    Put(img, 40, y, w, w * title.texture.height / (title.texture.width * (to - from)));
+                    Put(img, Flat.ScreenEdge, y, w, w * title.texture.height / (title.texture.width * (to - from)));
                     return img;
                 }
-                Word("MTG", 0, 349f / 948, 40, first);
-                Word("Fabric", 402f / 948, 1, 94, width);
+                Word("MTG", 0, 349f / 948, Flat.ScreenEdge, first);
+                Word("Fabric", 402f / 948, 1, Flat.ScreenEdge + 54, width);
             }
-            else Head(rail, "MTG Fabric", 34, 40, 50, 240, 60, "Title");
+            else Head(rail, "MTG Fabric", 34, Flat.ScreenEdge, 50, 240, 60, "Title");
 
             NavTab("Play", 230, () => ShowPage(startPage));
             NavTab("Decks", 300, () => ShowPage(decksPage));
@@ -156,20 +156,20 @@ namespace MTGFabric.UI
 
             updateReady = Flat.Quiet(rail, "Update ready", () => { ShowPage(settingsPage); settings.OpenTab(SettingsPage.System); }, "Update ready");
             updateReady.GetComponentInChildren<TextMeshProUGUI>().fontSize = 21;
-            Put(updateReady, 40, 460, 200, 52);
+            Put(updateReady, Flat.ScreenEdge, 460, 200, 52);
             updateReady.gameObject.SetActive(false);
 
             profileBlock = Ui.Rect(rail, "Your profile");
             Ui.Anchor(profileBlock, 0, 0, 1, 0);
-            profileBlock.offsetMin = new Vector2(24, 56);
-            profileBlock.offsetMax = new Vector2(0, 156);
+            profileBlock.offsetMin = new Vector2(Flat.ScreenEdge - 13, Flat.ScreenEdge - 13); // the ring stands 13 inside its box
+            profileBlock.offsetMax = new Vector2(-30, Flat.ScreenEdge + 87);
             FpsCounter.SetMenuRail(rail);
         }
 
         void NavTab(string label, float y, Action open)
         {
             var b = Craft.Tab(rail, label, 30, open, "Nav " + label);
-            Put(b, 40, y, 220, 60);
+            Put(b, Flat.ScreenEdge, y, 220, 60);
             navButtons[label] = b;
         }
 
@@ -192,7 +192,7 @@ namespace MTGFabric.UI
             who.enableAutoSizing = true;
             who.fontSizeMin = 18;
             who.fontSizeMax = 25;
-            Ui.Stretch(who.rectTransform, 108, 0, 6, 0);
+            Ui.Stretch(who.rectTransform, 104, 0, 4, 0);
         }
 
         string CommanderOf(string deck)
@@ -352,7 +352,7 @@ namespace MTGFabric.UI
             }
             if (extras.Count == 0) x -= 4;
             hallFoot.sizeDelta = new Vector2(x, 84);
-            hallFoot.anchoredPosition = new Vector2(0, 20);
+            hallFoot.anchoredPosition = new Vector2(0, Flat.ScreenEdge);
             hall.KeepUnderMiddle(hallFoot);
             hall.ShowOnArrival(hallFoot);
             JoinProblem("");
@@ -437,7 +437,7 @@ namespace MTGFabric.UI
             rejoinBox = frame.rectTransform;
             rejoinBox.anchorMin = rejoinBox.anchorMax = new Vector2(.5f, 1);
             rejoinBox.pivot = new Vector2(.5f, 1);
-            rejoinBox.anchoredPosition = new Vector2((RailWidth - 40) / 2, -28);
+            rejoinBox.anchoredPosition = new Vector2((RailWidth - 40) / 2, -Flat.ScreenEdge);
             rejoinBox.sizeDelta = new Vector2(860, 84);
             hall.KeepUnderMiddle(rejoinBox);
             var body = Flat.Textured(Ui.Panel(rejoinBox, "Stone", Color.white, false), Flat.PanelColor);

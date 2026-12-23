@@ -21,7 +21,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class LobbyScreen
     {
-        const float Margin = 64, Gap = 24, BannerTop = 150, BannerFoot = 220;
+        const float Margin = 64, Gap = 24, BannerTop = 150, BannerFoot = 228;
         const int MaxChat = 200;
         const string NoDeckArt = "Command Tower"; // a player without a picture who has not picked a deck yet
         const string BossHome = "Eye of Ugin";
@@ -86,21 +86,21 @@ namespace MTGFabric.UI
             row.childForceExpandHeight = true;
 
             deckCard = CardPlace(left, "Your commander", 102, out var place);
-            Foot(place, Margin, 40, 102, 142);
+            Foot(place, Margin, Flat.ScreenEdge, 102, 142);
             deckName = Flat.Title(left, "", 34, name: "Your deck");
-            Flat.AcrossBottom(deckName, 116, 46, Margin + 126, 40);
+            Flat.AcrossBottom(deckName, Flat.ScreenEdge + 76, 46, Margin + 126, 40);
             changeDeck = Flat.Quiet(left, "Change deck", () => OpenDecks(0), "Change deck");
-            Foot(changeDeck, Margin + 126, 40, 190, 54);
+            Foot(changeDeck, Margin + 126, Flat.ScreenEdge, 190, 54);
             personalize = Flat.Quiet(left, "Edit profile", OpenProfile, "Personalize");
-            Foot(personalize, Margin + 332, 40, 190, 54);
+            Foot(personalize, Margin + 332, Flat.ScreenEdge, 190, 54);
             status = Flat.Line(left, "", 24, Flat.Ivory, TextAlignmentOptions.MidlineLeft, "Status");
             status.textWrappingMode = TextWrappingModes.Normal;
-            Flat.AcrossBottom(status, 32, 70, Margin + 552, 250);
+            Flat.AcrossBottom(status, Flat.ScreenEdge - 8, 70, Margin + 552, 250);
             var back = Flat.Quiet(left, "Leave", () => leave?.Invoke(), "Leave lobby");
             var brt = (RectTransform)back.transform;
             brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(1, 0);
             brt.sizeDelta = new Vector2(170, 54);
-            brt.anchoredPosition = new Vector2(-40, 40);
+            brt.anchoredPosition = new Vector2(-40, Flat.ScreenEdge);
 
             // Right: the chat and the one big button (and, above them, what keeps friends out).
             side = Flat.Textured(Ui.Panel(root, "Side", Flat.Side), Flat.Side).rectTransform;
@@ -194,12 +194,12 @@ namespace MTGFabric.UI
             if (Mathf.Abs(width - shownWidth) < 0.5f) return;
             shownWidth = width;
             shown = null; // the banners' pictures depend on their width
-            float column = Mathf.Clamp(width * 0.24f, 460, 580);
+            float column = Mathf.Clamp(width * 0.24f, 466, 586);
             Ui.Stretch(left, 0, 0, column, 0);
             side.anchorMin = new Vector2(1, 0);
             side.anchorMax = Vector2.one;
-            side.offsetMin = new Vector2(24 - column, 48);
-            side.offsetMax = new Vector2(-48, -48);
+            side.offsetMin = new Vector2(16 - column, Flat.ScreenEdge + 15);
+            side.offsetMax = new Vector2(-Flat.ScreenEdge - 15, -Flat.ScreenEdge - 15);
         }
 
         // ---- The side column --------------------------------------------------------------------------------------

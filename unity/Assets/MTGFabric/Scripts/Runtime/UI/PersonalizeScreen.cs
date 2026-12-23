@@ -18,7 +18,7 @@ namespace MTGFabric.UI
     public sealed class PersonalizeScreen
     {
         enum Part { Picture, Border, Banner, Title }
-        const float Margin = 64, Top = 176, Foot = 48, Head = 132, WallLeft = 330;
+        const float Margin = 64, Head = 132, Foot = Flat.ScreenEdge, WallLeft = 330;
         const int MaxFound = 40;
 
         // Shown before you search: commanders people know, and places that look good wide.
@@ -62,21 +62,21 @@ namespace MTGFabric.UI
 
             root = Ui.Stretch(Flat.Textured(Ui.Panel(parent, "Personalize", Flat.PanelColor), Flat.PanelColor).rectTransform);
             const float side = 440;
-            var wall = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallLeft, 0, side + 2 * Margin, Head);
+            var wall = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallLeft, Foot, side + 2 * Margin, Head);
             DeckParts.Shade(wall, true);
             Flat.Across(Flat.Title(root, "Profile", 52), 34, 80, Margin, 400);
             typed = root.gameObject.AddComponent<Typed>();
             nav = Ui.Rect(root, "Parts");
-            Flat.At(nav, Margin, Top, 230, 400);
+            Flat.At(nav, Margin, Head - 12, 230, 400);
 
-            middle = Ui.Stretch(Ui.Rect(root, "Choices"), WallLeft + 24, 0, side + 2 * Margin, Head);
+            middle = Ui.Stretch(Ui.Rect(root, "Choices"), WallLeft + 24, Foot, side + 2 * Margin, Head);
 
             // The preview keeps its size on every screen, so the choices get the extra width.
             var right = Ui.Rect(root, "Preview column");
             right.anchorMin = new Vector2(1, 0);
             right.anchorMax = Vector2.one;
             right.offsetMin = new Vector2(-side - Margin, Foot);
-            right.offsetMax = new Vector2(-Margin, -Top);
+            right.offsetMax = new Vector2(-Margin, -Head);
             var frame = Flat.Panel(right, "Your banner", Flat.Ivory); // the lobby frames your own banner the same way
             Flat.Across(frame, 0, PlayerBanner.HeadHeight + 6);
             preview = Ui.Stretch(Flat.Panel(frame, "Banner", Flat.PanelColor), 3, 3, 3, 3);

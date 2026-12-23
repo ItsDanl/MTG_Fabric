@@ -15,7 +15,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class PrintingPicker : MonoBehaviour
     {
-        const float Left = 64, LeftWidth = 820, WallX = 940, Gap = 46, Label = 84, Edge = 44;
+        const float Left = 64, LeftWidth = 820, WallX = 940, Gap = 46, Label = 84, Edge = 48;
         const float ReaderWidth = 400, ReaderY = 112, SmallWidth = 104, SmallStep = 122;
 
         sealed class Tile
@@ -102,15 +102,15 @@ namespace MTGFabric.UI
 
             var line = Ui.Rect(root, "Separator place");
             Flat.At(line, Left, 0, LeftWidth, 10);
-            Flat.Rule(line, 776, 560);
+            Flat.Rule(line, 762, 560);
 
             versions = Ui.Rect(root, "Printings of this picture");
-            Flat.At(versions, Left - 6, 804, LeftWidth + 12, 164);
+            Flat.At(versions, Left - 6, 786, LeftWidth + 12, 164);
 
             float backX = Left;
             if (forDeck != null)
             {
-                var well = Flat.At(Ui.Panel(root, "Where to use it", DeckParts.Well, false), Left, 988, 280, 64);
+                var well = Flat.At(Ui.Panel(root, "Where to use it", DeckParts.Well, false), Left, 968, 280, 64);
                 thisDeck = Flat.At(Flat.Quiet(well, "This deck", () => Scope(false), "This deck"), 6, 6, 134, 52).GetComponent<Button>();
                 allDecks = Flat.At(Flat.Quiet(well, "Every deck", () => Scope(true), "Every deck"), 140, 6, 134, 52).GetComponent<Button>();
                 foreach (var b in new[] { thisDeck, allDecks }) b.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
@@ -118,15 +118,15 @@ namespace MTGFabric.UI
                 backX += 296;
             }
             back = Flat.Quiet(root, "Back", Close, "Close art picker");
-            Flat.At(back, backX, 988, 114, 64);
+            Flat.At(back, backX, 968, 114, 64);
             use = Flat.Main(root, "Use this art", Use, "Use this art");
-            Flat.At(use, backX + 130, 988, Left + LeftWidth - backX - 130, 64);
+            Flat.At(use, backX + 130, 968, Left + LeftWidth - backX - 130, 64);
             Flat.SetUsable(use, false);
 
             var stone = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallX - 26, 0, 0, 0);
             DeckParts.Shade(stone, false);
             wall = DeckParts.PlainScroll(root, "Pictures", out wallScroll);
-            Ui.Stretch(wallScroll.viewport, WallX - 24, 0, 12, 0);
+            Ui.Stretch(wallScroll.viewport, WallX - 24, 0, Flat.ScreenEdge - 32, 0);
         }
 
         RawImage Reader(float x, string label, Color color, out TextMeshProUGUI artist, out TextMeshProUGUI set)

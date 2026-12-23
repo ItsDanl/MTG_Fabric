@@ -66,7 +66,7 @@ namespace MTGFabric.UI
             lookTiles.Clear();
             personalPage = Ui.Stretch(Ui.Panel(root, "Deck looks", DeckParts.Well).rectTransform);
             personalPage.SetAsLastSibling();
-            float h = laidHeight, w = Wide ? 560 : 480, m = Wide ? 40 : 28, inner = w - 2 * m;
+            float h = laidHeight, w = Wide ? 560 : 480, m = Flat.ScreenEdge, inner = w - m - 32;
 
             // What you chose, lying on the table.
             looksMat = CoverArt.Create(personalPage, "Mat preview", 0.5f);
@@ -103,8 +103,8 @@ namespace MTGFabric.UI
 
             var side = Flat.Textured(Ui.Panel(personalPage, "Looks column", Flat.PanelColor), Flat.PanelColor).rectTransform;
             Flat.At(side, 0, 0, w, h);
-            Flat.At(Flat.Title(side, "Deck look", 40), m, 28, inner, 56);
-            float y = 112;
+            Flat.At(Flat.Title(side, "Deck look", 40), m, 40, inner, 56);
+            float y = 118;
             void Row(string words, string kind, float tileHeight, params (string id, string name, Texture art)[] options)
             {
                 Flat.At(DeckParts.Words(side, words, 24, Flat.Ivory, bold: true, name: words), m, y, inner, 32);
@@ -174,7 +174,7 @@ namespace MTGFabric.UI
                 (CommanderBackdropChoice.Astral, "Astral", CommanderTableSurface.Astral?.texture));
             Row("Badge on your seat", "Badge", 84, (CommanderHeroIconChoice.Plain, "None", null), (CommanderHeroIconChoice.Owl, "Owl", null));
 
-            var well = Flat.At(Ui.Panel(side, "Where to use it", DeckParts.Well, false), m, h - 188, inner, 64);
+            var well = Flat.At(Ui.Panel(side, "Where to use it", DeckParts.Well, false), m, h - 200, inner, 64);
             looksThisDeck = Flat.At(Flat.Quiet(well, "This deck", () => LooksFor(false), "This deck"), 6, 6, inner / 2 - 6, 52).GetComponent<Button>();
             looksEveryDeck = Flat.At(Flat.Quiet(well, "Every deck", () => LooksFor(true), "Every deck"), inner / 2, 6, inner / 2 - 6, 52).GetComponent<Button>();
             Small(looksThisDeck);
@@ -182,9 +182,9 @@ namespace MTGFabric.UI
             looksThisDeck.interactable = OwnLooks;
             if (!OwnLooks) Tooltip.Attach(looksThisDeck.GetComponent<Image>(), "Save the deck first");
             looksBack = Small(Flat.Quiet(side, "Back", () => ClosePersonalPage(true), "Looks back"));
-            Flat.At(looksBack, m, h - 104, 118, 72);
+            Flat.At(looksBack, m, h - Flat.ScreenEdge - 72, 118, 72);
             looksUse = Flat.Main(side, "Use these", UseLooks, "Use looks");
-            Flat.At(looksUse, m + 134, h - 104, inner - 134, 72);
+            Flat.At(looksUse, m + 134, h - Flat.ScreenEdge - 72, inner - 134, 72);
         }
 
         /// <summary>A soft dark patch under a card lying on the mat.</summary>

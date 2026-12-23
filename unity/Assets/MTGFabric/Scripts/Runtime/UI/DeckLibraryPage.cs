@@ -15,7 +15,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class DeckLibraryPage
     {
-        const float Foot = 66, Gap = 44, Left = 40, Head = 116, Edge = 40;
+        const float Foot = 66, Gap = 44, Left = 40, Head = 128, Edge = 40;
 
         static readonly Color Slab = Theme.Hex("#26302C");
 
@@ -181,6 +181,8 @@ namespace MTGFabric.UI
             return all.Length == 0 ? "C" : all;
         }
 
+        float SideWidth => laidWidth > 2000 ? 580 : 452;
+
         /// <summary>Places what depends on the window. True if it changed.</summary>
         bool Resize()
         {
@@ -189,31 +191,31 @@ namespace MTGFabric.UI
             laidWidth = w;
             laidHeight = h;
             bool wide = w > 2000;
-            float side = wide ? 580 : 420, m = wide ? 32 : 24, inner = side - 2 * m, list = w - side;
-            Flat.At(title, Left, 32, 200, 68);
+            float side = SideWidth, m = 32, inner = side - m - Flat.ScreenEdge, list = w - side;
+            Flat.At(title, Left, 40, 200, 68);
             float right = list - 32;
-            Flat.At(import, right - 158, 40, 158, 52);
-            Flat.At(search, Left + 232, 40, Mathf.Min(700, right - 158 - 24 - Left - 232), 52);
-            Flat.At(clear, ((RectTransform)search.transform).anchoredPosition.x + ((RectTransform)search.transform).sizeDelta.x - 96, 44, 92, 44);
-            Flat.At(wall, 0, Head, list, h - Head);
-            Flat.At(scroll.viewport, 0, Head, list - 6, h - Head);
+            Flat.At(import, right - 158, Flat.ScreenEdge, 158, 52);
+            Flat.At(search, Left + 232, Flat.ScreenEdge, Mathf.Min(700, right - 158 - 24 - Left - 232), 52);
+            Flat.At(clear, ((RectTransform)search.transform).anchoredPosition.x + ((RectTransform)search.transform).sizeDelta.x - 96, Flat.ScreenEdge + 4, 92, 44);
+            Flat.At(wall, 0, Head, list, h - Head - Flat.ScreenEdge);
+            Flat.At(scroll.viewport, 0, Head, list - 6, h - Head - Flat.ScreenEdge);
             Flat.At(nothing, Left, h * 0.45f, right - Left, 40);
 
             Flat.At(panel, list, 0, side, h);
-            float cardWidth = wide ? 440 : inner, cardHeight = DeckParts.CardHeight(cardWidth), y = wide ? 40 : 24;
-            Flat.At(cardPlace, (side - cardWidth) / 2, y, cardWidth, cardHeight);
+            float cardWidth = wide ? 440 : inner, cardHeight = DeckParts.CardHeight(cardWidth), y = Flat.ScreenEdge;
+            Flat.At(cardPlace, m + (inner - cardWidth) / 2, y, cardWidth, cardHeight);
             y += cardHeight + (wide ? 20 : 24);
             Flat.At(deckName, m, y, inner, 58);
             Flat.At(commanderName, m, y + 60, inner, 32);
             Flat.At(separator, m, y + 104, inner, 44);
             Ui.Clear(separator);
             Flat.Rule(separator, 22, inner, "bone");
-            Flat.At(cardCount, m, h - 226, inner / 2, 36);
-            Flat.At(rating, m + inner / 2, h - 226, inner / 2, 36);
+            Flat.At(cardCount, m, h - 242, inner / 2, 36);
+            Flat.At(rating, m + inner / 2, h - 242, inner / 2, 36);
             float half = (inner - 16) / 2;
-            Flat.At(export, m, h - 176, half, 56);
-            Flat.At(remove, m + half + 16, h - 176, half, 56);
-            Flat.At(editButton, m, h - 104, inner, 72);
+            Flat.At(export, m, h - 192, half, 56);
+            Flat.At(remove, m + half + 16, h - 192, half, 56);
+            Flat.At(editButton, m, h - Flat.ScreenEdge - 72, inner, 72);
             return true;
         }
 
@@ -222,11 +224,11 @@ namespace MTGFabric.UI
         {
             var matches = DeckLibrarySearch.Compile(search.text);
             bool searching = !string.IsNullOrWhiteSpace(search.text);
-            float room = laidWidth - (laidWidth > 2000 ? 580 : 420) - Left - 32;
-            int columns = Mathf.Max(2, Mathf.RoundToInt((room + Gap) / (290 + Gap)));
+            float room = laidWidth - SideWidth - Left - 32;
+            int columns = Mathf.Max(2, Mathf.RoundToInt((room + Gap) / (270 + Gap)));
             float width = (room - Gap * (columns - 1)) / columns, height = width / 1.37f + Foot;
             // Whole rows down to the foot of the wall, by making every place a little taller or shorter.
-            float tall = laidHeight - Head - Edge + Gap - DeckParts.PitRim - 12;
+            float tall = laidHeight - Flat.ScreenEdge - Head - Edge + Gap - DeckParts.PitRim - 12;
             height = Mathf.Clamp(tall / Mathf.Max(1, Mathf.RoundToInt(tall / (height + Gap))) - Gap, height * .85f, height * 1.15f);
             int place = 0;
             Ui.Clear(pits);
