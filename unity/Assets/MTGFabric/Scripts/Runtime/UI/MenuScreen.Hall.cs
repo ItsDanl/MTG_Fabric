@@ -430,10 +430,10 @@ namespace MTGFabric.UI
         Button forgetButton;
         bool forgetAsked;
 
-        /// <summary>Over the doors, framed in ivory because it waits for you: what the game is, Rejoin, and Forget (asks once).</summary>
+        /// <summary>Over the doors, in the same marble as every box: what the game is, Rejoin, and Forget (asks once).</summary>
         void BuildRejoin()
         {
-            var frame = Ui.Panel(startPage, "Rejoin", Flat.Ivory);
+            var frame = Ui.Panel(startPage, "Rejoin", Theme.Hex("#46524D"));
             rejoinBox = frame.rectTransform;
             rejoinBox.anchorMin = rejoinBox.anchorMax = new Vector2(.5f, 1);
             rejoinBox.pivot = new Vector2(.5f, 1);
@@ -441,7 +441,8 @@ namespace MTGFabric.UI
             rejoinBox.sizeDelta = new Vector2(860, 84);
             hall.KeepUnderMiddle(rejoinBox);
             var body = Flat.Textured(Ui.Panel(rejoinBox, "Stone", Color.white, false), Flat.PanelColor);
-            Ui.Stretch(body.rectTransform, 3, 3, 3, 3);
+            Ui.Stretch(body.rectTransform, 1, 1, 1, 1);
+            Marble(rejoinBox, 11);
             Head(rejoinBox, "Game in progress", 25, 28, 12, 400, 34);
             rejoinLine = Say(rejoinBox, "", 20, Flat.Dim, 28, 44, 440, 28, name: "What");
             forgetButton = Flat.Quiet(rejoinBox, "Abandon", () =>

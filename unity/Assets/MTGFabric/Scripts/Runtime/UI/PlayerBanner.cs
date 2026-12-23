@@ -43,7 +43,8 @@ namespace MTGFabric.UI
             string words = Or(ProfileLook.Title(profile?.title), line);
             Flat.Across(who, 408, 56, 16, 16); // at the same height on every banner
             if (words.Length > 0) Flat.Across(Flat.Line(banner, words, 23, Flat.Dim, TextAlignmentOptions.Center, "Title"), 464, 34, 16, 16);
-            Flat.Rule(banner, words.Length > 0 ? 520 : 492, Mathf.Min(300, width - 60), Or(border, "ivory"));
+            // On one line with the other banners, title or not.
+            Flat.Rule(banner, 520, Mathf.Min(300, width - 60), Or(border, "ivory"));
         }
 
         /// <summary>The place on a player's banner: the one they picked, else their commander's home.</summary>

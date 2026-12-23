@@ -124,7 +124,8 @@ namespace MTGFabric.UI
             var name = b.GetComponentInChildren<TextMeshProUGUI>();
             name.alignment = TextAlignmentOptions.BottomLeft;
             int lines = detail.Split('\n').Length;
-            float block = 40 + 6 + lines * 28, top = above ? h - words + (words - block) / 2 : (h - block) / 2;
+            float block = 40 + 6 + lines * 28, top = above ? h - words + 8 : // names on one line, however much is under them
+                (h - block) / 2;
             Ui.Stretch(name.rectTransform, left, h - top - 42, 16, top - 2);
             var t = Ui.Text(b.transform, detail, 21, Flat.Dim, TextAlignmentOptions.TopLeft, "Detail");
             t.raycastTarget = false;

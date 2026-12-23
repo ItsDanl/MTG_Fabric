@@ -33,6 +33,9 @@ AI allies tested; friend join over the network not yet tested).**
   `ChosenOnStone`); difficulty choices are pictures (`MenuScreen.BigChoice`, art from `tools/art/menu/levels.py`); one marble frame round every
   message box (`MenuScreen.Marble`); menu pictures and letters are prepared while the menu opens, so the first door does not stutter
   (**not measured on a real PC yet**). Checked in the released game under Wine; Unity's PlayMode suite was not run on it.
+- Third critic round (2026-12-23): deck, profile and art pages lie on one unrepeated slab of the hall's marble inside its moulding (`DeckParts.Wall`,
+  `tools/art/menu/marble.py`); the lobby's chat is a framed panel; the hall's windows show evening light; the dark pillar on wide screens, the black
+  squares at the columns and the doubled door leaves are gone. Not run on this version yet: PlayMode and the screenshot tour.
 
 ## Deck screens (branch `claude/project-thread-fyyln9`, 2026-12-22, contains the menu overhaul, not released)
 - Library `UI/DeckLibraryPage.cs` (wall of commander art, the chosen deck beside it; double click edits), import box `UI/DeckImportBox.cs`.

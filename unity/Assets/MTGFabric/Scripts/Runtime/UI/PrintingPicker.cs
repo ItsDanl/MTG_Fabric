@@ -123,7 +123,7 @@ namespace MTGFabric.UI
             Flat.At(use, backX + 130, 988, Left + LeftWidth - backX - 130, 64);
             Flat.SetUsable(use, false);
 
-            var stone = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallX - 40, 0, 0, 0);
+            var stone = Ui.Stretch(DeckParts.Wall(root, "Wall"), WallX - 26, 0, 0, 0);
             DeckParts.Shade(stone, false);
             wall = DeckParts.PlainScroll(root, "Pictures", out wallScroll);
             Ui.Stretch(wallScroll.viewport, WallX - 24, 0, 12, 0);
