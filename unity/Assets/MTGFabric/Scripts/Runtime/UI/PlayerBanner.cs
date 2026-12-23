@@ -28,7 +28,7 @@ namespace MTGFabric.UI
             var art = CoverArt.Create(banner, "Art");
             Flat.Across(art, 0, Bottom + 4);
             art.color = lit ? Color.white : new Color(0.6f, 0.6f, 0.6f);
-            Art(art, Place(profile, commander));
+            Art(art, Place(profile, commander), Standin.Kind.Place);
             Scoop.Add(banner, "Panel", null, middle, scale);
             Scoop.Add(banner, "Metal edge", ProfileLook.EdgeStrip(border), middle, scale);
             Portrait(banner, Or(profile?.picture?.card, commander), border, size, new Vector2(0, -middle));
@@ -64,9 +64,12 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A round picture inside its border; <paramref name="at"/> counts from the parent's top middle.</summary>
-        public static void Portrait(Transform parent, string card, string border, float size, Vector2 at)
+        /// <param name="someone">False for a place nobody sits at yet.</param>
+        public static void Portrait(Transform parent, string card, string border, float size, Vector2 at, bool someone = true)
         {
-            Art(CoverArt.Create(Disc(parent, "Picture", Flat.Field, size, at, true), "Face"), card);
+            var disc = Disc(parent, "Picture", someone ? Flat.Raised : Theme.Hex("#0D1210"), size, at, true);
+            if (string.IsNullOrEmpty(card)) Standin.Figure(disc, someone);
+            else Art(CoverArt.Create(disc, "Face"), card, Standin.Kind.Player);
             var ring = Ui.Rect(parent, "Border").gameObject.AddComponent<RawImage>();
             ring.raycastTarget = false;
             ring.texture = ProfileLook.Border(border);
@@ -83,9 +86,10 @@ namespace MTGFabric.UI
             return Middle(disc.rectTransform, size, at);
         }
 
-        /// <summary>Nobody here: a ring of dots where the picture would be (fainter for a closed seat).</summary>
+        /// <summary>Nobody here: a champion in the dark inside a ring of dots; for a closed seat only the ring, faint.</summary>
         public static void EmptyMark(Transform parent, Vector2 at, bool open, bool plus = false)
         {
+            if (open) Standin.Figure(Disc(parent, "Nobody", Theme.Hex("#0D1210"), 178, at, true), false);
             if (plus)
             {
                 foreach (var arm in new[] { new Vector2(92, 7), new Vector2(7, 92) })
@@ -112,16 +116,11 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Shows a card's art when it arrives (from Scryfall, or this PC's copy).</summary>
-        public static void Art(RawImage view, string card)
+        public static void Art(RawImage view, string card, Standin.Kind kind)
         {
             if (string.IsNullOrEmpty(card)) return;
             if (view.TryGetComponent<CoverArt>(out var cover)) cover.Face = CardFaces.Of(card);
-            CardImages.Instance.Get(card, null, tex =>
-            {
-                if (view == null || tex == null) return;
-                view.texture = tex;
-                view.enabled = true;
-            }, art: true);
+            Standin.Load(view, kind, card);
         }
     }
 

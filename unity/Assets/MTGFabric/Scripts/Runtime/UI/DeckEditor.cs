@@ -102,7 +102,7 @@ namespace MTGFabric.UI
                 savedDeck.ReuseEditor(snapshot, path, file, baseline, deck.ToText(), out string restoredName))
             {
                 deck.Name = restoredName;
-                nameInput.text = restoredName;
+                nameInput.text = deck.Title;
                 LoadDeckPlaymat(file, true);
                 Status("");
                 UpdateSaved();
@@ -113,7 +113,7 @@ namespace MTGFabric.UI
             savedDeck = snapshot;
             deck = snapshot != null ? DeckModel.Parse(snapshot.Name, snapshot.Text) : new DeckModel { Name = "New deck" };
             baseline = deck.ToText();
-            nameInput.text = deck.Name;
+            nameInput.text = deck.Title;
             LoadDeckPlaymat(file, snapshot != null);
             Status("");
             ParkToolbar();
@@ -307,7 +307,7 @@ namespace MTGFabric.UI
             }
             if (savedDeck != null && !savedDeck.IsCurrent(path)) return DeckChangedExternally();
 
-            string name = nameInput.text.Trim().Length > 0 ? nameInput.text.Trim() : "New deck";
+            string name = TypedName.Length > 0 ? TypedName : "New deck";
             bool copy = savedDeck != null && !local;
             string text = copy && !DeckFileEdited ? savedDeck.Text : deck.ToText();
             // Changing names, a new deck, or copying a built-in is never permission
@@ -357,7 +357,7 @@ namespace MTGFabric.UI
             path = target;
             savedDeck = newRevision;
             deck.Name = savedDeck.Name;
-            nameInput.text = deck.Name;
+            nameInput.text = deck.Title;
             baseline = deck.ToText();
             LoadDeckPlaymat(target, true);
             if (sleeveFailed)
@@ -432,7 +432,7 @@ namespace MTGFabric.UI
         }
 
         bool DeckFileEdited => deck != null && (deck.ToText() != baseline ||
-            nameInput.text.Trim() != (deck.Name ?? "").Trim());
+            TypedName != (deck.Name ?? "").Trim());
 
         /// <summary>Cards, name or local playmat changed since opening or saving.</summary>
         public bool IsOpen => root != null && root.gameObject.activeInHierarchy;
@@ -477,8 +477,11 @@ namespace MTGFabric.UI
             onClose();
         }
 
+        /// <summary>The name in the field. Untouched it stays the deck's own, however the field spells it: opening a deck is no renaming.</summary>
+        string TypedName => deck != null && nameInput.text.Trim() == deck.Title ? deck.Name : nameInput.text.Trim();
+
         /// <summary>Unsaved edits, or a saved deck Forge hasn't judged in this exact form.</summary>
-        bool Changed => deck == null || path == null || deck.ToText() != baseline || nameInput.text.Trim() != deck.Name;
+        bool Changed => deck == null || path == null || deck.ToText() != baseline || TypedName != deck.Name;
 
         /// <summary>Saves, then lets Forge judge the saved deck: its answer replaces the quick check's.</summary>
         void SaveAndCheck()

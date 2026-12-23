@@ -484,20 +484,20 @@ namespace MTGFabric.UI
             return b;
         }
 
-        /// <summary>A turning gold cog: "working on it". Size it like any other element.</summary>
+        /// <summary>A turning jade ring: "working on it". Size it like any other element.</summary>
         public static RectTransform Spinner(Transform parent, float size = 40)
         {
-            var t = Text(parent, Icons.Game(Icons.Cog), size, Theme.Gold, TextAlignmentOptions.Center, "Spinner");
-            t.textWrappingMode = TextWrappingModes.NoWrap;
-            t.overflowMode = TextOverflowModes.Overflow;
-            Size(t, size, size, 0, 0);
-            t.gameObject.AddComponent<Spin>();
-            return t.rectTransform;
+            var ring = Rect(parent, "Spinner").gameObject.AddComponent<RawImage>(); // the jade ring that also stands in for pictures
+            ring.texture = Craft.Picture("Menu/waiting")?.texture;
+            ring.raycastTarget = false;
+            Size(ring, size, size, 0, 0);
+            ring.gameObject.AddComponent<Spin>();
+            return ring.rectTransform;
         }
 
         sealed class Spin : MonoBehaviour
         {
-            void Update() => transform.Rotate(0, 0, -200 * Anim.Dt);
+            void Update() => transform.Rotate(0, 0, -90 * Anim.Dt);
         }
 
         /// <summary>A card's own round corners (cards and what outlines them; panels are square).</summary>

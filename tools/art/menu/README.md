@@ -16,11 +16,18 @@ python controls.py ../../../unity/Assets/MTGFabric/Resources   (buttons and fiel
 one door (`commander`, `overlord`, `campaign`), and `empty` (behind Settings). `lit` is `idle` or the door that stands open.
 The game needs eleven pictures: `entrance` idle, single, multi; `modes` idle, commander, overlord, campaign; the three close-ups
 with their own door lit; `empty` idle. For a quick look use a scale of 0.4. The world behind the windows and doors is EclipseHome.png.
-The carved door panels are painted: `pieces/` holds a colour and a height picture for each.
+The door panels, gold emblems, frieze and green marble are painted: `pieces/` holds a colour picture and, where it stands out of the wall, a
+height picture for each. `relief()` in temple.py turns the pair into real carving. `bash render-all.sh 1 16` makes all eleven (about an hour).
 
 **Light is live.** One run writes two pictures, `-low` and `-high`: the same view with every lamp and window low, and high. `pack.py` saves
 them as `<slot>` and `<slot>-lit`, and `UI/HallLight.cs` blends between them lamp by lamp, so a flicker changes the stone itself. Beams, dust,
 flames and sparks are drawn by the game, never put into the pictures.
+
+**Doors swing.** A picture with an open door also writes `-way-low` and `-way-high`: the same opening without its leaves. `pack.py` saves it as
+`<slot>-way`; the game turns the closed leaves in front of it, then blends into the open picture.
+
+`places.py` makes `Menu/seat` (the stone champion of an open seat) and `Menu/waiting` (the jade ring that turns while something loads);
+`UI/Standin.cs` puts them where a picture is on its way or can't be had.
 
 **If you move a door**, copy the numbers temple.py prints (`t-<view>.json`) into `UI/MenuHall.cs`: that is where the game looks for it.
 To use a hand-made picture instead, save it under the same slot name in `Resources/Menu`; the game needs no code change.

@@ -155,12 +155,7 @@ namespace MTGFabric.UI
             FadeIn.Add(art);
             string shown = PreferredPrintings.Resolve(cardName, printing);
             art.GetComponent<CoverArt>().Face = CardFaces.Of(cardName, shown);
-            CardImages.Instance.Get(cardName, shown, tex =>
-            {
-                if (art == null) return;
-                art.texture = tex;
-                art.enabled = true;
-            }, art: true);
+            Standin.Load(art, Standin.Kind.Art, cardName, shown);
             return art;
         }
 

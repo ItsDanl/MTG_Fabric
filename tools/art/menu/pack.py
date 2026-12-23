@@ -71,4 +71,7 @@ for name, slot in pictures:  # each twice: its lamps low, and high (-lit)
         if view != 'gate' and door != 'idle' and img.width > img.height * 2:  # only the open door and the wall beside it
             d = json.load(open(f'{src}/t-{view}.json'))[door]; img = img.crop((round(max(0, d['left'] - .06) * img.width), 0, round(min(1, d['right'] + .06) * img.width), img.height))
         save(finish(img), 'Menu/' + slot + end, 90); print(slot + end, img.size)
+for v, door in (('entrance', 'single'), ('entrance', 'multi'), ('modes', 'commander'), ('modes', 'overlord'), ('modes', 'campaign')):  # behind the turning leaves
+    half = [f'{src}/t-{v}-{door}-way-{k}{os.environ.get("TAIL", "")}.png' for k in ('low', 'high')]
+    if all(map(os.path.exists, half)): a, b = (Image.open(p).convert('RGB') for p in half); save(finish(Image.blend(a, b, .62)), f'Menu/{v}-{door}-way', 90); print(v, door, 'way', a.size)
 if os.path.exists(f'{src}/frame.png'): save(Image.open(f'{src}/frame.png').crop((1, 1, 1023, 1023)), 'Menu/frame')

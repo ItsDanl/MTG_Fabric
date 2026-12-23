@@ -64,7 +64,9 @@ namespace MTGFabric.UI
 
         const float LitMargin = .06f; // how much wall the picture of an open door shows on both sides (temple.py)
         const float Shape = 3440f / 1440;
-        const float WalkTime = .85f, BackTime = .5f, StepTime = .45f;
+        const float WalkTime = .85f, BackTime = .5f, StepTime = .55f, SwingTime = .38f, DipTime = .14f;
+        const float Ajar = 58;             // how far a door stands open in its picture, in degrees
+        const float Away = 15, Wide = 17.44f; // where temple.py put the camera, and how much wall it sees from there
 
         /// <summary>One room seen from its middle: a picture, and over it one of each door standing open.</summary>
         sealed class Room
@@ -78,11 +80,22 @@ namespace MTGFabric.UI
             public HallAir Air;
             public readonly Dictionary<string, HallGlow> LitGlow = new Dictionary<string, HallGlow>();
             public readonly Dictionary<string, RawImage> Lit = new Dictionary<string, RawImage>();
+            public readonly Dictionary<string, Swing> Swings = new Dictionary<string, Swing>();
             public readonly Dictionary<string, RectTransform> Spots = new Dictionary<string, RectTransform>();
+        }
+
+        /// <summary>A door on its way between closed and open: what lies behind it, and its two leaves turning.</summary>
+        sealed class Swing
+        {
+            public float Open; // 0 closed, 1 as its picture shows it
+            public RawImage Behind;
+            public DoorLeaf Left, Right;
+            public float Turn => Ajar * Smooth(Mathf.Clamp01(Open / .85f));
         }
 
         Room entrance, modes;
         RectTransform beyond, near;
+        RectMask2D nearEdge;
         RawImage nearPicture;
         HallGlow nearGlow;
         HallAir nearAir;
@@ -96,7 +109,8 @@ namespace MTGFabric.UI
         bool inside;     // past the first doors
         float walk, step, veiled, veilWanted, middle, beside;
         Vector2 size, picture, home; // home: where a room's picture has its middle
-        int walkStarted;
+        float walkStarted, dip;
+        RawImage outside;
 
         public static MenuHall Create(RectTransform parent)
         {
@@ -122,11 +136,14 @@ namespace MTGFabric.UI
             modes.Glow.Part = new Rect(0, -.5f, 1, 2);
             var above = Ui.Panel(modes.Root, "Above", Theme.Hex("#0D0B08"), false); // the ceiling lies in the dark
             Ui.Anchor(above.rectTransform, 0, .995f, 1, 1.5f);
+            outside = Picture(beyond, "Outside"); // what was behind the door while you stood in front of it
+            outside.color = Color.clear;
             light = Ui.Panel(beyond, "Light", Color.clear, false);
             Ui.Stretch(light.rectTransform);
             leftLeaf = DoorLeaf.Create(root, "Left leaf");
             rightLeaf = DoorLeaf.Create(root, "Right leaf");
             near = Ui.Rect(root, "Close up");
+            nearEdge = near.gameObject.AddComponent<RectMask2D>();
             nearPicture = Picture(near, "Door");
             nearGlow = HallGlow.Create(near, NearLamps, new Rect(0, 0, 1, 1));
             nearAir = HallAir.Create(near, NearLamps, new[] { CloseUpDoor.Opening });
@@ -159,6 +176,15 @@ namespace MTGFabric.UI
                 var glow = room.LitGlow[door] = HallGlow.Create(part, lamps, new Rect(left, 0, right - left, 1));
                 glow.Cut = true;
                 glow.color = img.color;
+            }
+            foreach (string door in doors.Keys)
+            {
+                var swing = room.Swings[door] = new Swing { Behind = Picture(room.Root, "Behind " + door) };
+                var o = doors[door].Opening;
+                Ui.Anchor(swing.Behind.rectTransform, o.xMin, o.yMin, o.xMax, o.yMax);
+                swing.Behind.color = Color.clear;
+                swing.Left = DoorLeaf.Create(room.Root, "Left leaf of " + door);
+                swing.Right = DoorLeaf.Create(room.Root, "Right leaf of " + door);
             }
             room.Air = HallAir.Create(room.Root, lamps, doors.Values.Select(p => p.Opening).ToArray());
             foreach (string door in doors.Keys)
@@ -203,9 +229,24 @@ namespace MTGFabric.UI
             veilWanted = 0;
             through = door;
             if (standing != null || step > .5f) walk = on ? 1 : 0; // coming from a page: that room is simply there
-            else if (inside != on) walkStarted = Time.frameCount;
+            else if (inside != on) walkStarted = Anim.Now;
             inside = on;
             standing = null;
+            Reach();
+        }
+
+        /// <summary>
+        /// The doors you are on your way to can be chosen with the keys at once: the menu puts its focus on one before you
+        /// have arrived. The mouse waits until they stand still.
+        /// </summary>
+        void Reach()
+        {
+            bool here = standing == null;
+            entrance.Group.interactable = here && !inside;
+            modes.Group.interactable = here && inside;
+            entrance.Root.gameObject.SetActive(walk < 1 && step < 1 || here && !inside);
+            beyond.gameObject.SetActive(walk > 0 && step < 1 || here && inside);
+            modes.Group.alpha = walk > 0 ? 1 : 0;
         }
 
         /// <summary>Steps up to one door.</summary>
@@ -227,15 +268,41 @@ namespace MTGFabric.UI
 
         void Stand(string where)
         {
-            if (!close.TryGetValue(where, out var tex) || tex == null) close[where] = tex = Flat.RawTexture("Menu/gate-" + where, TextureWrapMode.Clamp);
-            if (tex == null) return;
-            if (!closeLit.TryGetValue(where, out var lit) || lit == null) closeLit[where] = lit = Flat.RawTexture("Menu/gate-" + where + "-lit", TextureWrapMode.Clamp);
-            nearGlow.Picture = lit;
-            nearAir.Open(0, where == "empty" ? 0 : 1);
-            nearPicture.texture = tex;
-            nearPicture.enabled = true;
+            if (Close(where) == null) return;
             standing = where;
             walk = inside ? 1 : 0;
+        }
+
+        Texture2D Close(string where)
+        {
+            if (!close.TryGetValue(where, out var tex) || tex == null) close[where] = tex = Flat.RawTexture("Menu/gate-" + where, TextureWrapMode.Clamp);
+            return tex;
+        }
+        Texture2D CloseLit(string where)
+        {
+            if (!closeLit.TryGetValue(where, out var tex) || tex == null) closeLit[where] = tex = Flat.RawTexture("Menu/gate-" + where + "-lit", TextureWrapMode.Clamp);
+            return tex;
+        }
+
+        void ShowClose()
+        {
+            if (standing == null || nearPicture.enabled && nearPicture.texture == Close(standing)) return;
+            nearPicture.texture = Close(standing);
+            nearPicture.enabled = true;
+            nearGlow.Picture = CloseLit(standing);
+            nearAir.Open(0, standing == "empty" ? 0 : 1);
+        }
+
+        /// <summary>Reads the big close-ups while nothing moves, so that stepping up to a door doesn't have to wait for them.</summary>
+        IEnumerator ReadAhead()
+        {
+            foreach (string where in new[] { "empty", "commander", "overlord", "campaign" })
+                for (int half = 0; half < 2; half++)
+                {
+                    do yield return Anim.Wait(.12f);
+                    while (walk > 0 && walk < 1 || step > 0 && step < 1 || dip > 0);
+                    if (half == 0) Close(where); else CloseLit(where);
+                }
         }
 
         /// <summary>The close-ups are big: let go of them while a game is played.</summary>
@@ -248,13 +315,14 @@ namespace MTGFabric.UI
             nearPicture.texture = null;
             nearPicture.enabled = false;
             pointed = standing = null;
-            step = 0;
+            step = dip = 0;
+            StopAllCoroutines();
         }
 
         void OnEnable()
         {
             size = Vector2.zero;
-            if (!loaded && entrance != null) { StopAllCoroutines(); StartCoroutine(Load()); }
+            if (entrance != null) { StopAllCoroutines(); StartCoroutine(Load()); }
         }
 
         void Start() { if (!loaded) { StopAllCoroutines(); StartCoroutine(Load()); } }
@@ -270,39 +338,76 @@ namespace MTGFabric.UI
             if (Input.anyKeyDown)
             {
                 keys = !Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1);
-                if (Time.frameCount > walkStarted + 2 && walk > 0 && walk < 1) walk = inside ? 1 : 0; // any key or click: be there at once
+                if (Anim.Now > walkStarted + .4f && walk > 0 && walk < 1) walk = inside ? 1 : 0; // any key or click: be there at once
             }
 
             float wantWalk = inside ? 1 : 0;
-            walk = Anim.Reduced ? wantWalk : Mathf.MoveTowards(walk, wantWalk, dt / (inside ? WalkTime : BackTime));
-            step = Mathf.MoveTowards(step, standing != null ? 1 : 0, dt / (Anim.Reduced ? .15f : StepTime));
+            float wantStep = standing != null ? 1 : 0;
+            if (Anim.Reduced)
+            {
+                // Nothing travels: the hall dims, the next place is there, and it comes back up.
+                bool moved = walk != wantWalk || step != wantStep || standing != null && nearPicture.texture != Close(standing);
+                dip = Mathf.MoveTowards(dip, moved ? 1 : 0, dt / DipTime);
+                if (moved && dip >= 1) { walk = wantWalk; step = wantStep; ShowClose(); }
+            }
+            else
+            {
+                dip = 0;
+                walk = Mathf.MoveTowards(walk, wantWalk, dt / (inside ? WalkTime : BackTime));
+                step = Mathf.MoveTowards(step, wantStep, dt / StepTime);
+                if (standing != null) ShowClose();
+            }
 
             Glimmer(entrance, dt, walk > 0 ? through : null);
             Glimmer(modes, dt, standing != null && modes.Lit.ContainsKey(standing) ? standing : null);
-            entrance.Group.blocksRaycasts = entrance.Group.interactable = standing == null && walk <= 0;
-            modes.Group.blocksRaycasts = modes.Group.interactable = standing == null && walk >= 1;
-            entrance.Root.gameObject.SetActive(walk < 1 && step < 1);
-            beyond.gameObject.SetActive(walk > 0 && step < 1);
+            entrance.Group.blocksRaycasts = standing == null && walk <= 0;
+            modes.Group.blocksRaycasts = standing == null && walk >= 1;
+            Reach();
             Walk(Smooth(walk));
             StepCloser(Smooth(step));
 
             if (arrival != null) arrival.alpha = Mathf.Clamp01((walk - .75f) * 4);
             veiled = Mathf.MoveTowards(veiled, veilWanted, dt * 3);
-            veil.color = new Color(.03f, .04f, .036f, veiled);
+            veil.color = new Color(.03f, .04f, .036f, Mathf.Max(veiled, Smooth(dip)));
         }
 
-        /// <summary>The door you point at stands open; so does the one you are walking through.</summary>
+        /// <summary>The door you point at swings open; so does the one you are walking through.</summary>
         void Glimmer(Room room, float dt, string open)
         {
             int which = 0;
             foreach (var kv in room.Lit)
             {
-                float a = kv.Value.color.a;
-                float want = !kv.Value.enabled ? 0 : kv.Key == open ? room == modes ? 1 : 1 - Mathf.Clamp01(walk * 4 - .4f) : open != null ? 0 : kv.Key == pointed || pointed == null && keys && kv.Key == bright ? 1 : 0;
-                a = Mathf.MoveTowards(a, want, dt * (want > a ? 6 : 4));
-                kv.Value.color = room.LitGlow[kv.Key].color = new Color(1, 1, 1, a);
+                string door = kv.Key;
+                var swing = room.Swings[door];
+                bool want = kv.Value.enabled && (open != null ? door == open : door == pointed || pointed == null && keys && door == bright);
+                swing.Open = Mathf.MoveTowards(swing.Open, want ? 1 : 0, dt / SwingTime);
+                float a = Smooth(swing.Open);
+                if (room == entrance && door == open) a *= 1 - Mathf.Clamp01(walk * 4 - .4f); // the way itself is drawn from here on
+                kv.Value.color = room.LitGlow[door].color = new Color(1, 1, 1, a);
                 room.Air.Open(which++, a);
+
+                // On its way the door is two leaves turning; standing still it is the picture, with its real shadows.
+                bool turning = !Anim.Reduced && swing.Open > 0 && swing.Open < 1 && swing.Behind.texture != null && !(room == entrance && walk > 0 && walk < 1);
+                swing.Left.gameObject.SetActive(turning);
+                swing.Right.gameObject.SetActive(turning);
+                float solid = turning ? 1 - Mathf.Clamp01((swing.Open - .85f) / .15f) : 0;
+                swing.Behind.enabled = turning;
+                swing.Behind.color = swing.Left.color = swing.Right.color = new Color(1, 1, 1, solid);
+                if (!turning) continue;
+                var o = room.Doors[door].Opening;
+                Leaves(room, swing.Left, swing.Right, o, new Vector2((o.center.x - .5f) * picture.x, (o.center.y - .5f) * picture.y),
+                    new Vector2(o.width * picture.x, o.height * picture.y), swing.Turn, Away / (o.width * Wide), Aside(o));
             }
+        }
+
+        /// <summary>How far beside a door the camera of its room stands, in widths of the door.</summary>
+        static float Aside(Rect opening) => (.5f - opening.center.x) / opening.width;
+
+        static void Leaves(Room room, DoorLeaf left, DoorLeaf right, Rect o, Vector2 at, Vector2 gap, float degrees, float eye, float aside)
+        {
+            var look = room.Glow.Picture != null ? room.Glow.Picture : room.Idle.texture;
+            left.Set(look, new Rect(o.x, o.y, o.width / 2, o.height), at, gap, degrees * Mathf.Deg2Rad, eye, aside, -1);
+            right.Set(look, new Rect(o.center.x, o.y, o.width / 2, o.height), at, gap, degrees * Mathf.Deg2Rad, eye, aside, 1);
         }
 
         /// <summary>From the middle of the entrance (0) through the door into the middle of the next room (1).</summary>
@@ -331,16 +436,28 @@ namespace MTGFabric.UI
             modes.Root.sizeDelta = picture;
             modes.Root.localScale = Vector3.one * (walking ? depth : 1);
             modes.Root.anchoredPosition = walking ? home * depth : home;
+            outside.enabled = false;
             if (!walking) return;
-            float turn = Mathf.Lerp(58, 88, Mathf.Clamp01(t * 1.9f)) * Mathf.Deg2Rad, eye = 13 / scale; // both in door widths
-            leftLeaf.Set(entrance.Glow.Picture ?? entrance.Idle.texture, new Rect(opening.x, opening.y, opening.width / 2, opening.height), at, gap * scale, turn, eye, -1);
-            rightLeaf.Set(entrance.Glow.Picture ?? entrance.Idle.texture, new Rect(opening.center.x, opening.y, opening.width / 2, opening.height), at, gap * scale, turn, eye, 1);
+            var swing = entrance.Swings[through];
+            outside.texture = swing.Behind.texture;
+            outside.enabled = outside.texture != null;
+            outside.color = new Color(1, 1, 1, 1 - Smooth(Mathf.Clamp01(t * 5)));
+            float turn = Mathf.Lerp(swing.Turn, 88, Mathf.Clamp01(t * 1.9f));
+            Leaves(entrance, leftLeaf, rightLeaf, opening, at, gap * scale, turn, Away / (opening.width * Wide) / scale, Aside(opening) * (1 - t));
         }
 
         /// <summary>From the middle of a room (0) to one of its doors (1). Both pictures show the same wall, so they move as one.</summary>
         void StepCloser(float t)
         {
             near.gameObject.SetActive(t > 0);
+            nearEdge.softness = new Vector2Int(Mathf.RoundToInt(420 * Mathf.Min(1, 3 - 3 * t)), 0); // on the way its left edge is in sight
+            foreach (var slab in slabs) // it comes to rest beside the door as you do
+            {
+                if (slab.rect == null) continue;
+                float there = standing == null ? 1 : Smooth(Mathf.Clamp01(t * 2 - 1));
+                Ui.GetOrAdd<CanvasGroup>(slab.rect.gameObject).alpha = there;
+                slab.rect.anchoredPosition = new Vector2(slab.x + beside + (Anim.Reduced ? 0 : 60 * (1 - there)), slab.rect.anchoredPosition.y);
+            }
             if (t <= 0) return;
             nearPicture.color = nearGlow.color = nearAir.color = new Color(1, 1, 1, Mathf.Clamp01(t * 1.6f - .3f));
             var room = inside ? modes : entrance;
@@ -352,6 +469,9 @@ namespace MTGFabric.UI
                 scaleFar = there.Opening.width * nearSize.x / (p.Opening.width * picture.x);
                 var a = home + new Vector2((p.Opening.center.x - .5f) * picture.x, (p.Opening.center.y - .5f) * picture.y);
                 var b = nearHome + new Vector2((there.Opening.center.x - .5f) * nearSize.x, (there.Opening.center.y - .5f) * nearSize.y);
+                // From the middle of the room a door is seen a little from the side: its name, which stands out of the wall, lies
+                // beside where the close-up has it. The two pictures meet on the name, or it would be read double.
+                b.x += Aside(p.Opening) * .0213f * there.Opening.width * nearSize.x;
                 float s = Anim.Reduced ? 1 : Mathf.Lerp(1, scaleFar, t);
                 var at = Anim.Reduced ? a : Vector2.Lerp(a, b, t);
                 room.Root.localScale = Vector3.one * s;
@@ -446,7 +566,11 @@ namespace MTGFabric.UI
                     yield return null;
                 }
             }
+            foreach (var room in new[] { entrance, modes })
+                foreach (var kv in room.Swings)
+                    if (kv.Value.Behind.texture == null) kv.Value.Behind.texture = Flat.RawTexture("Menu/" + room.Name + "-" + kv.Key + "-way", TextureWrapMode.Clamp);
             loaded = true;
+            yield return ReadAhead();
         }
 
         static Sprite railShade;
@@ -471,7 +595,7 @@ namespace MTGFabric.UI
         Texture picture;
         Rect cut;
         Vector2 middle, gap;
-        float turn, eye;
+        float turn, eye, aside;
         int side;
 
         public override Texture mainTexture => picture != null ? picture : s_WhiteTexture;
@@ -487,11 +611,12 @@ namespace MTGFabric.UI
         /// <param name="cut">This leaf in the picture.</param>
         /// <param name="middle">The middle of the opening, from the middle of the screen; <paramref name="gap"/> is its size.</param>
         /// <param name="turn">How far it is open; <paramref name="eye"/> is how far away you stand, in widths of the opening.</param>
+        /// <param name="aside">How far to the right of the door you stand, in widths of the opening.</param>
         /// <param name="side">-1 hangs at the left, 1 at the right.</param>
-        public void Set(Texture picture, Rect cut, Vector2 middle, Vector2 gap, float turn, float eye, int side)
+        public void Set(Texture picture, Rect cut, Vector2 middle, Vector2 gap, float turn, float eye, float aside, int side)
         {
             if (this.picture != picture) { this.picture = picture; SetMaterialDirty(); }
-            this.cut = cut; this.middle = middle; this.gap = gap; this.turn = turn; this.eye = eye; this.side = side;
+            this.cut = cut; this.middle = middle; this.gap = gap; this.turn = turn; this.eye = eye; this.aside = aside; this.side = side;
             SetVerticesDirty();
         }
 
@@ -500,14 +625,14 @@ namespace MTGFabric.UI
             vh.Clear();
             if (picture == null) return;
             float light = Mathf.Lerp(.95f, .42f, turn / (Mathf.PI / 2));
-            var tint = (Color32)new Color(light, light, light, 1);
+            var tint = (Color32)new Color(light * color.r, light * color.g, light * color.b, color.a);
             for (int i = 0; i <= Strips; i++)
             {
                 float out_ = (float)i / Strips * .5f; // from the hinge, in widths of the opening
                 float x = side * (.5f - out_ * Mathf.Cos(turn)), small = eye / (eye + out_ * Mathf.Sin(turn));
                 float u = side < 0 ? cut.xMin + cut.width * i / Strips : cut.xMax - cut.width * i / Strips;
                 const float level = .12f; // your eyes are a little above the middle of the door
-                float X = middle.x + x * small * gap.x;
+                float X = middle.x + (aside + (x - aside) * small) * gap.x;
                 float low = middle.y + (level + (-.5f - level) * small) * gap.y, high = middle.y + (level + (.5f - level) * small) * gap.y;
                 vh.AddVert(new Vector3(X, low), tint, new Vector2(u, cut.yMin));
                 vh.AddVert(new Vector3(X, high), tint, new Vector2(u, cut.yMax));
