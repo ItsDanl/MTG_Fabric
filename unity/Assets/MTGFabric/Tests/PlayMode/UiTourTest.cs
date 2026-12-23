@@ -94,11 +94,20 @@ namespace MTGFabric.Tests
                 if (problem != null) Assert.Fail($"can't reach it: step {i + 1} of {steps.Length}, {problem}");
                 if (i < steps.Length - 1) for (int f = 0; f < 60; f++) yield return null; // let the way there finish
             }
+            // What happens while it still moves ("7:Back to modes"). A click the game doesn't take yet is tried again on every frame.
+            var later = new Queue<string>(UiTour.Later(film));
             for (int f = 1; f <= Frames; f++)
             {
                 yield return new WaitForEndOfFrame();
                 UiTour.SaveFrame(film, f);
+                yield return null;
+                while (later.Count > 0 && f >= int.Parse(later.Peek().Split(':')[0]))
+                {
+                    if (UiTour.Do(later.Peek().Split(':')[1]) != null) break;
+                    UiTour.Note(film, f, later.Dequeue());
+                }
             }
+            Assert.IsEmpty(later, "never possible: " + string.Join(", ", later));
         }
 
         /// <summary>Every picture of the hall is there and loads. Then: how smoothly the hall runs at 3440x1440 (written to the log).</summary>
@@ -312,6 +321,8 @@ namespace MTGFabric.Tests
         /// <summary>Name → (steps, what must show at the end), from the lines of tools/ui-tour-screens.csv that have Steps.</summary>
         public static readonly Dictionary<string, (string[] steps, string expect)> Menus = ReadMenus();
 
+        static readonly Dictionary<string, string[]> laterSteps = new Dictionary<string, string[]>();
+
         /// <summary>Name → steps, the filmed click last, from tools/ui-tour-films.csv.</summary>
         public static readonly Dictionary<string, string[]> Films = ReadFilms();
 
@@ -319,7 +330,9 @@ namespace MTGFabric.Tests
         {
             string file = Path.Combine(Application.dataPath, "../../tools/ui-tour-films.csv");
             if (!File.Exists(file)) return new Dictionary<string, string[]>();
-            return File.ReadAllLines(file).Skip(1).Where(l => l.Trim().Length > 0).Select(l => l.Split(','))
+            var rows = File.ReadAllLines(file).Skip(1).Where(l => l.Trim().Length > 0).Select(l => l.Split(',')).ToList();
+            foreach (var r in rows.Where(r => r.Length > 4 && r[4].Trim().Length > 0)) laterSteps[r[0]] = r[4].Split('>').Select(x => x.Trim()).ToArray();
+            return rows
                 .ToDictionary(r => r[0], r => (r[2] + ">" + r[3]).Split('>').Select(x => x.Trim()).ToArray());
         }
 
@@ -369,15 +382,16 @@ namespace MTGFabric.Tests
                 if (GameObject.Find(step == "View Grid" ? "Table" : "Deck list") != null) return null;
                 step = "Switch view";
             }
-            bool point = step[0] == '~';
+            bool leave = step[0] == '!', point = leave || step[0] == '~'; // ~ points at something, ! stops pointing at it
             var names = (point ? step.Substring(1) : step).Split('|');
             if (point)
             {
                 var target = UnityEngine.Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(r => names.Any(n => Matches(r.name, n)))
                     .OrderByDescending(r => r.position.y).FirstOrDefault();
                 if (target == null) return $"nothing here is called \"{step.Substring(1)}\". {ButtonsHere()}";
-                ExecuteEvents.ExecuteHierarchy(target.gameObject, new PointerEventData(EventSystem.current)
-                    { position = RectTransformUtility.WorldToScreenPoint(null, target.position) }, ExecuteEvents.pointerEnterHandler);
+                var pointer = new PointerEventData(EventSystem.current) { position = RectTransformUtility.WorldToScreenPoint(null, target.position) };
+                if (leave) ExecuteEvents.ExecuteHierarchy(target.gameObject, pointer, ExecuteEvents.pointerExitHandler);
+                else ExecuteEvents.ExecuteHierarchy(target.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
                 return null;
             }
             var found = step.EndsWith("/") ? GameObject.Find(step.TrimEnd('/'))?.GetComponentsInChildren<Button>().Take(1).ToList() ?? new List<Button>()
@@ -505,6 +519,12 @@ namespace MTGFabric.Tests
             }
             Debug.Log("[tour] the screen was still changing after 20 seconds" + (MTGFabric.Cards.CardImages.Loading ? ", card pictures still loading" : ""));
         }
+
+        public static string[] Later(string film) => laterSteps.TryGetValue(film, out string[] steps) ? steps : new string[0];
+
+        /// <summary>At which frame something in a film's "Then" really happened.</summary>
+        public static void Note(string film, int frame, string step) =>
+            File.AppendAllText(Path.Combine(Environment.GetEnvironmentVariable("MTGFABRIC_SCREENSHOTS"), film, "then.txt"), $"f{frame:000} {step}\n");
 
         public static void SaveFrame(string film, int frame)
         {

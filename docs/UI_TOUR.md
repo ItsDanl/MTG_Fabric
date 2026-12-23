@@ -44,7 +44,8 @@ Do not commit the pictures (the repository is public; `build/` is ignored).
 ## Films
 
 The pictures use reduced motion, so they can't show how a screen change moves. `-Film` makes the clicks in
-`tools/ui-tour-films.csv` with normal motion and saves 60 frames of each, at 30 game frames a second. Look at the sheets in
+`tools/ui-tour-films.csv` with normal motion and saves 60 frames of each, at 30 game frames a second. The `Then` column acts
+while something still moves: `7:Back to modes` clicks after frame 7, `~` points at a button, `!` stops pointing at it. Look at the sheets in
 `build\ui-tour\films`: frame 0 is before the click. The clock is fixed, so films show the movement, not the real speed on a PC.
 
 ## Adding or renaming a menu screen

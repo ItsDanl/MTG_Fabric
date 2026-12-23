@@ -1,4 +1,4 @@
-Name,What,Steps,Click
+Name,What,Steps,Click,Then
 rest-hall,The first screen with nobody touching it,Nav Play,Nav Play
 point-singleplayer,Pointing at the Singleplayer door,Nav Play,~Audience Single Player
 point-commander,Pointing at the Commander door,Nav Play > Audience Single Player,~Mode Commander
@@ -12,3 +12,7 @@ back-commander,Back from Commander to the three doors,Nav Play > Audience Single
 page-decks,First screen to the deck library,Nav Play,Nav Decks
 page-settings,First screen to Settings,Nav Play,Nav Settings
 page-deck-editor,Deck library to the deck editor,Nav Decks > Tile green-omnath,Edit deck
+turn-hover,Leaving a door halfway and coming back,Nav Play,~Audience Single Player,5:!Audience Single Player > 9:~Audience Single Player > 24:!Audience Single Player
+sweep-doors,The mouse sweeping over the doors and back,Nav Play > Audience Single Player,~Mode Commander,4:!Mode Commander > 4:~Mode Eldrazi Overlord > 8:!Mode Eldrazi Overlord > 8:~Mode Campaign > 12:!Mode Campaign > 12:~Mode Eldrazi Overlord > 16:!Mode Eldrazi Overlord > 16:~Mode Commander
+back-while-stepping,Back while still stepping up to Commander,Nav Play > Audience Single Player,Mode Commander,7:Back to modes
+back-while-walking,Back while still walking through Singleplayer,Nav Play,Audience Single Player,7:Back to start > 20:Audience Multiplayer
