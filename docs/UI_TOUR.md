@@ -8,6 +8,7 @@ or look wrong. The tours are PlayMode tests, so they are never in the build frie
 .\tools\menu-tour.ps1                    # the menus: no match, no battlefield
 .\tools\menu-tour.ps1 lobby -Size 1920   # only the screens starting with "menu-lobby", at one size: quick while you work
 .\tools\ui-tour.ps1 -Only match          # the match part: questions, table, and panels over a match
+.\tools\ui-tour.ps1 -Only wide           # the hall and the deck library at 3440x1440
 .\tools\ui-tour.ps1                      # everything
 .\tools\ui-tour.ps1 -Film                # film the doors and main screen changes with normal motion
 .\tools\ui-tour.ps1 -Approve             # accept the latest run as the new "before" set

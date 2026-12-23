@@ -17,6 +17,7 @@ menu-decks,Deck library,Nav Decks,Decks page,,
 menu-decks-no-art,"Deck library when no card art can be loaded (the only screen that shows this on purpose)",@no card art > Nav Decks,Decks page,,
 menu-deck-import,Import deck popup,Nav Decks > Button Import Deck,Import deck name,,
 menu-deck-new,"Deck editor, empty deck",Nav Decks > Button New deck,Deck Editor,,
+menu-deck-new-table,"Deck editor, empty deck in table view",Nav Decks > Button New deck > View Grid,Table,,
 menu-deck-editor,Deck editor with a deck,Nav Decks > Tile green-omnath > Edit deck > View Grid,Table,,
 menu-deck-list,Deck editor as a list,Nav Decks > Tile green-omnath > Edit deck > View List,Row *,,
 menu-art-picker,Choosing a card's art,Nav Decks > Tile green-omnath > Edit deck > View List > ~Row * > Card tools/,Printing Picker,,
@@ -25,6 +26,7 @@ menu-settings,Settings updates,Nav Settings > Tab System,Game updates,,
 menu-settings-opponents,Settings opponent speed,Nav Settings > Tab Gameplay,Pause after each opponent action,,
 menu-escape,Esc menu on the first screen,Nav Play > @escape menu,Quit MTG Fabric,,
 menu-waiting,Waiting for a host,@waiting,Waiting for the host,,
+menu-waiting-friends,Waiting for friends to join your game,@waiting friends,Waiting for 2 friends,,
 menu-lobby,"Lobby as a guest, one seat open, decks being checked",@lobby,Leave lobby,,
 menu-lobby-full,"Lobby as a guest, full, very long name",@lobby full,Leave lobby,,
 menu-lobby-host,"Lobby as the host, one seat open",@lobby host,Invite to seat 4,,
@@ -53,3 +55,8 @@ panel-gear-menu,Gear menu in a match,,,UiTourTest.Panels(1920),panel-gear-menu
 panel-yield-options,Yield options,,,UiTourTest.Panels(1920),panel-yield-options
 panel-help,How to play page,,,UiTourTest.Panels(1920),panel-help
 panel-escape-menu,Esc menu in a match,,,UiTourTest.Panels(1920),panel-escape-menu
+panel-owl-astral,Owl badge and Astral mat in a match,,,UiTourTest.MatchLook(1920),panel-owl-astral
+wide-play,First screen at 3440x1440,,,UiTourTest.Wide(1920),wide-play
+wide-solo-modes,Singleplayer modes at 3440x1440,,,UiTourTest.Wide(1920),wide-solo-modes
+wide-commander,Commander setup at 3440x1440,,,UiTourTest.Wide(1920),wide-commander
+wide-decks,Deck library at 3440x1440,,,UiTourTest.Wide(1920),wide-decks

@@ -156,9 +156,10 @@ namespace MTGFabric.Tests
             Debug.Log($"HALL SPEED {Screen.width}x{Screen.height} {what}: {ms.Count} frames, middle {ms[ms.Count / 2]:0.0} ms, slowest 1% {ms[Mathf.Min(ms.Count - 1, ms.Count * 99 / 100)]:0.0} ms, worst {ms[ms.Count - 1]:0.0} ms, over 16.7 ms: {ms.Count(x => x > 16.7f)}, worst is frame {worst}, the click itself took {clicked} ms");
         }
 
-        /// <summary>What opens over a running game: menus, help, piles, card details, hover card and tooltips.</summary>
-        [UnityTest, Explicit, Timeout(240000)]
-        public IEnumerator Panels([Values(1920)] int width)
+        static GameSession Session() => FabricApp.Instance.Session;
+
+        /// <summary>A match on the crowded four-player board, held on your turn.</summary>
+        static IEnumerator CrowdedMatch(int width)
         {
 #if UNITY_EDITOR
             UnityEditor.PlayModeWindow.SetCustomRenderingResolution((uint)width, (uint)(width * 9 / 16), "MTG Fabric test");
@@ -173,10 +174,63 @@ namespace MTGFabric.Tests
             setup.dev = true;
             setup.board = Path.Combine(root, "content/devtests/28-crowded-board.txt");
             FabricApp.Instance.StartGame(setup);
-            GameSession Session() => FabricApp.Instance.Session;
             for (float end = Time.realtimeSinceStartup + 120; Time.realtimeSinceStartup < end && !(Session()?.Me?.battlefield.Count > 5);) yield return null;
             Assert.IsTrue(Session()?.Me?.battlefield.Count > 5, "the board did not load");
             yield return new WaitForSecondsRealtime(2f);
+        }
+
+        /// <summary>The choices of "Deck look" as they show in a match: the owl badge and the Astral mat.</summary>
+        [UnityTest, Explicit, Timeout(240000)]
+        public IEnumerator MatchLook([Values(1920)] int width)
+        {
+            static object Profile(string name) => typeof(Preferences).GetProperty(name, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+            var mat = (CommanderBackdropChoice)Profile("BackdropProfile");
+            var badge = (CommanderHeroIconChoice)Profile("HeroIconProfile");
+            string oldMat = mat.Selected, oldBadge = badge.Selected;
+            mat.Equip(CommanderBackdropChoice.Astral);
+            badge.TryEquip(CommanderHeroIconChoice.Owl, true);
+            try
+            {
+                yield return CrowdedMatch(width);
+                yield return UiTour.Settle();
+                yield return new WaitForEndOfFrame();
+                UiTour.Save("panel-owl-astral-" + width);
+            }
+            finally
+            {
+                mat.Equip(oldMat);
+                badge.TryEquip(oldBadge, true);
+            }
+        }
+
+        /// <summary>The hall and the deck library on a 21:9 screen (3440x1440). The size in the name is only the tour's label.</summary>
+        [UnityTest, Explicit, Timeout(180000)]
+        public IEnumerator Wide([Values(1920)] int label)
+        {
+#if UNITY_EDITOR
+            UnityEditor.PlayModeWindow.SetCustomRenderingResolution(3440, 1440, "MTG Fabric test");
+#endif
+            for (float t = 0; t < 10 && (FabricApp.Instance == null || !FabricApp.Instance.IsReady); t += Time.unscaledDeltaTime) yield return null;
+            for (int i = 0; i < 10 && Screen.width != 3440; i++) yield return null;
+            Assert.AreEqual(3440, Screen.width, "screen width");
+            UiTour.IgnoreMouse();
+            foreach (var (name, steps) in new[] { ("wide-play", "Nav Play"), ("wide-solo-modes", "Audience Single Player"), ("wide-commander", "Mode Commander"), ("wide-decks", "Nav Decks") })
+            {
+                string problem = "";
+                for (float end = Time.realtimeSinceStartup + 10; (problem = UiTour.Do(steps)) != null && Time.realtimeSinceStartup < end;) yield return null;
+                Assert.IsNull(problem, name);
+                yield return new WaitForSecondsRealtime(1f);
+                yield return UiTour.Settle();
+                yield return new WaitForEndOfFrame();
+                UiTour.Save(name + "-" + label);
+            }
+        }
+
+        /// <summary>What opens over a running game: menus, help, piles, card details, hover card and tooltips.</summary>
+        [UnityTest, Explicit, Timeout(240000)]
+        public IEnumerator Panels([Values(1920)] int width)
+        {
+            yield return CrowdedMatch(width);
             IEnumerator Shot(string name)
             {
                 yield return new WaitForSecondsRealtime(0.6f);

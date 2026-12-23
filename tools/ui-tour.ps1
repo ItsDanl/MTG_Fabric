@@ -32,7 +32,7 @@ if ($Approve) {
     exit 0
 }
 
-$screens = @(Import-Csv "$PSScriptRoot\ui-tour-screens.csv" | Where-Object { if ($Only -eq 'match') { $_.Name -notlike 'menu-*' } else { $_.Name -like "$Only*" } })
+$screens = @(Import-Csv "$PSScriptRoot\ui-tour-screens.csv" | Where-Object { if ($Only -eq 'match') { $_.Name -notmatch '^(menu|wide)-' } else { $_.Name -like "$Only*" } })
 if (!$screens -and !$Film) { throw "No screen name starts with '$Only'. See tools\ui-tour-screens.csv." }
 # A menu screen only has steps: they all run in one test, which saves a picture under the screen's own name.
 foreach ($s in $screens) { if ($s.Steps) { $s.Test = "UiTourTest.Menu({0},""$($s.Name)"")"; $s.Raw = $s.Name } }

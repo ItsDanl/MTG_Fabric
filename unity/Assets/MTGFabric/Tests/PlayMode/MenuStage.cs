@@ -50,6 +50,12 @@ namespace MTGFabric.Tests
                 case "escape menu": Call("OpenAppMenu"); break;
                 case "no card art": HideCardArt(); break;
                 case "waiting": yield return Join(); break;
+                case "waiting friends":
+                    yield return Join();
+                    SetField("inviteCode", InviteCode.Encode(new[] { IPAddress.Loopback }, 7777, "TESTER"));
+                    SetField("waitingText", "Waiting for 2 friends\nFriends anywhere can join.");
+                    Call("ShowWaiting");
+                    break;
                 case "lobby": yield return Join(Hello, Lobby(you: 2, full: false)); break;
                 case "lobby full": yield return Join(Hello, Lobby(you: 2, full: true)); break;
                 case "lobby host":
