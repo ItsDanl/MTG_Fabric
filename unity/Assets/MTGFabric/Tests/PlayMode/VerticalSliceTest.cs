@@ -1660,7 +1660,7 @@ namespace MTGFabric.Tests
                 const string OneOfYours = "{\"type\":\"selection\",\"selectableCardIds\":[757,758,759,760],\"selectablePlayerIds\":[],\"selectableStackIds\":[],\"chosenIds\":[],\"min\":1,\"max\":1}";
                 const string NoTargets = "{\"type\":\"selection\",\"selectableCardIds\":[],\"selectablePlayerIds\":[],\"selectableStackIds\":[],\"chosenIds\":[],\"min\":0,\"max\":0}";
                 yield return Show("p1-target", lines.ToArray());
-                // Legal targets everywhere on the board (both sides' battlefields, tinted here): the instruction stays
+                // Legal targets everywhere on the board (both sides' battlefields): the instruction stays
                 // docked in the decision column, over no target.
                 var anchors = (System.Collections.Generic.Dictionary<int, RectTransform>)typeof(TableScreen).GetField("cardAnchors",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(table);
@@ -1671,7 +1671,7 @@ namespace MTGFabric.Tests
                     var r = go.GetComponentsInChildren<RectTransform>().First(t => t.name == area);
                     var tint = new GameObject("fake target " + area, typeof(RectTransform), typeof(Image));
                     tint.transform.SetParent(r, false);
-                    tint.GetComponent<Image>().color = new Color(0.35f, 0.7f, 1f, 0.12f);
+                    tint.GetComponent<Image>().color = Color.clear; // only its place counts: a visible tint looks like part of the game in the tour
                     tint.GetComponent<Image>().raycastTarget = false;
                     var rt = (RectTransform)tint.transform;
                     rt.anchorMin = new Vector2(0, from); rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
