@@ -81,6 +81,7 @@ namespace MTGFabric.UI
             nothing = DeckParts.Words(page, "No deck has that name or card", 24, DeckParts.Ink, TextAlignmentOptions.Center, true, "Empty deck library");
 
             panel = Flat.Textured(Ui.Panel(page, "Chosen deck", Flat.PanelColor), Flat.PanelColor).rectTransform;
+            panel.SetSiblingIndex(1); // under the marble, whose moulding lies over its edge
             card = DeckParts.CardFace(panel, "Commander", 440);
             cardPlace = (RectTransform)card.transform.parent;
             Ui.Clickable(cardPlace.gameObject, () => { if (chosen != null) edit(chosen); }).transition = Selectable.Transition.None;
@@ -288,7 +289,7 @@ namespace MTGFabric.UI
             bool? legal = DeckLegality.IsLegal(file);
             var (level, reason) = CommanderBracket.Estimate(deck);
             bool wrong = legal == false && !isTest(file);
-            rating.text = wrong ? deck.Commanders.Count == 0 ? "No commander" : deck.Total != DeckRules.DeckSize ? "Needs " + DeckRules.DeckSize + " cards" : "Not legal" : legal == null && DeckLegality.Checking && !isTest(file) ? "Checking" : level > 0 ? CommanderBracket.Label(level) : "";
+            rating.text = wrong ? deck.Commanders.Count > 0 && deck.Total != DeckRules.DeckSize ? "Needs " + DeckRules.DeckSize + " cards" : "Not legal" : legal == null && DeckLegality.Checking && !isTest(file) ? "Checking" : level > 0 ? CommanderBracket.Label(level) : "";
             rating.color = wrong ? Flat.Problem : Flat.Ivory;
             Tooltip.Attach(rating, wrong ? string.Join("\n", DeckLegality.Problems(file)) : level > 0 ? reason : "");
             var leader = deck.Commanders.FirstOrDefault() ?? deck.Main.FirstOrDefault();

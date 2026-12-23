@@ -22,6 +22,8 @@ namespace MTGFabric.UI
         float width, pitch, line, topPad, inset;
         int columns = 1;
         DeckCard hovered;
+        readonly List<GameObject> facedown = new List<GameObject>();
+        bool waiting, atOnce;
 
         public Func<string, bool> InDeck;
         public Action<CardInfo> Entered, Left;
@@ -63,9 +65,38 @@ namespace MTGFabric.UI
             Lay();
         }
 
+        /// <summary>A new deck's first cards are on their way: until then cards lie here face down, so the wall is never bare.</summary>
+        public void Wait()
+        {
+            found = new List<CardInfo>();
+            waiting = true;
+            Lay();
+        }
+
+        void LayFacedown()
+        {
+            foreach (var card in facedown) UnityEngine.Object.Destroy(card);
+            facedown.Clear();
+            var back = CommanderSleeveArt.For(null);
+            if (!waiting || back == null || pitch <= 0) return;
+            int count = row ? Mathf.CeilToInt(View.rect.width / pitch) : columns * Mathf.CeilToInt(View.rect.height / line);
+            for (int i = 0; i < count; i++)
+            {
+                var card = Ui.Rect(content, "Face down").gameObject.AddComponent<RoundPicture>();
+                card.raycastTarget = false;
+                card.texture = back.texture;
+                card.color = new Color(.5f, .5f, .5f); // as Standin shows it, which takes over from here
+                var at = PlaceOf(i);
+                Flat.At(card, at.x, at.y, width, DeckParts.CardHeight(width));
+                facedown.Add(card.gameObject);
+            }
+        }
+
         public void Show(List<CardInfo> cards, Func<CardInfo, bool> allowed)
         {
             found = cards;
+            atOnce = waiting;
+            waiting = false;
             this.allowed = allowed;
             Lay();
         }
@@ -80,6 +111,7 @@ namespace MTGFabric.UI
             content.anchoredPosition = Vector2.zero;
             content.sizeDelta = row ? new Vector2(found.Count * pitch + inset, 10)
                 : new Vector2(View.rect.width, topPad + (found.Count + columns - 1) / columns * line);
+            LayFacedown();
         }
 
         Vector2 PlaceOf(int i) => row ? new Vector2(inset + i * pitch, topPad) : new Vector2(6 + i % columns * pitch, topPad + i / columns * line);
@@ -114,7 +146,9 @@ namespace MTGFabric.UI
         DeckCard Make(int i)
         {
             var info = found[i];
+            Standin.AtOnce = atOnce;
             var card = DeckCard.Create(content, info.name, CardImages.Printing(info.set, info.collector_number), info, width);
+            Standin.AtOnce = false;
             var at = PlaceOf(i);
             card.SetPlace(at.x, at.y, true);
             Paint(card, info);

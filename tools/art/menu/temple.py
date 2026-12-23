@@ -183,7 +183,7 @@ def door(kind, name, cx, w, h, lintel, opened):
         def b2(a0, a1, z0, z1_, y0, y1, mm, bev=.01): return box(min(X(a0), X(a1)), max(X(a0), X(a1)), z0, z1_, y0, y1, mm, bev=bev)
         b2(.0, w - .006, .012, h - .02, 0, .10, m['door'])
         e = .075
-        for q in ((.02, w - .02, .03, .03 + e), (.02, w - .02, h - .04 - e, h - .04)): b2(*q, -.03, .02, m['bronze'])
+        for q in ((.02, w - .02, .03, .03 + e), (.02, w - .02, h - .04 - e, h - .04)): b2(*q, -.026, .02, m['bronze'])  # a little behind the uprights
         for q in ((.02, .02 + e), (w - .02 - e, w - .02)): b2(*q, .03, h - .04, -.03, .02, m['bronze'])
         for z0, z2 in ((.215, h * .36), (h * .36 + .13, h - .20)):
             i0, i1 = .02 + e + .012, w - .02 - e - .012
@@ -253,7 +253,7 @@ hole += [arch(W[0], W[2] + .12, W[1] - .1, W[3])[::-1] for W in win]
 prism([(-16, -1), (26, -1), (26, 9), (-16, 9)], -.004, .32, m['green'], holes=hole)
 edge = -14  # the dado stops at every door
 for a, b in [(cx - w - .16, cx + w + .16) for k, cx, w, h, l in doors] + [(24, 24)]:
-    box(edge, a, -.25, .42, -.09, .1, m['bone'], bev=.02); box(edge, a, .42, .50, -.13, .1, m['bone'], bev=.025); edge = b
+    box(edge, a, -.25, .42, -.09, .1, m['bone'], bev=.02); box(edge, a, .42, .50, -.122, .1, m['bone'], bev=.025); edge = b  # never in one plane with a door's post: that renders black
 # pilasters between the bays carry the cornice
 P = dict(entrance=(-8.6, -5.25, 5.25, 8.65), modes=(-8.6, -5.25, -1.65, 1.65, 5.25, 8.65)).get(view, (-2.25, 2.25, 5.2, 11.2))
 top = 5.42 if not near else 4.86

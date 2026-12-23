@@ -124,6 +124,7 @@ namespace MTGFabric.UI
             shownQuery = null;
             PaintRoles();
             CloseFilters();
+            finder.Wait();
             Arrange();
             var names = deck.Commanders.Concat(deck.Main).Select(e => e.Name).ToList();
             // Group by type once Scryfall's card facts are known; the overlay shows only while something is fetched.

@@ -17,6 +17,8 @@ namespace MTGFabric.UI
         public enum Kind { Art, Card, Player, Place }
 
         const float Patience = .15f; // a picture from this PC is there before this: no flash of something else
+        /// <summary>For what takes the place of a stand-in that is already on screen: no pause before it shows.</summary>
+        internal static bool AtOnce;
         RawImage view, mark, ring;
         TextMeshProUGUI words;
         Kind kind;
@@ -74,8 +76,8 @@ namespace MTGFabric.UI
         void Wait()
         {
             missing = false;
-            since = Anim.Now;
-            shown = 0;
+            since = AtOnce ? Anim.Now - 1 : Anim.Now;
+            shown = AtOnce ? 1 : 0;
             if (words != null) words.enabled = false;
             LateUpdate();
         }
