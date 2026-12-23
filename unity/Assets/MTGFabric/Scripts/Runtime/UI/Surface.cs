@@ -26,11 +26,13 @@ namespace MTGFabric.UI
     public sealed class Surface : BaseMeshEffect
     {
         /// <summary>What it is made of: one plain colour (buttons, lists, anything small), faint stone for big panels,
-        /// woven cloth for mats, or only the cue line on a mat's edge.</summary>
-        enum Kind { Plain, Stone, Cloth, Cue }
+        /// a picture in a mat's frame, or only the cue line on a mat's edge.</summary>
+        enum Kind { Plain, Stone, Playmat, Cue }
 
         const float Margin = 26;
         static readonly Material[] materials = new Material[16];
+        static readonly System.Collections.Generic.Dictionary<Texture, Material> mats = new System.Collections.Generic.Dictionary<Texture, Material>();
+        static Texture2D marble;
         float shadow;
 
         static Material Load(Kind kind, Attention level)
@@ -42,7 +44,6 @@ namespace MTGFabric.UI
             material = new Material(shader) { name = kind + " " + level, hideFlags = HideFlags.DontSave };
             material.SetFloat("_Kind", (int)kind);
             material.SetFloat("_Level", (int)level);
-            material.SetColor("_Base", kind == Kind.Cloth ? Theme.Mat : Color.white);
             return material;
         }
 
@@ -52,11 +53,30 @@ namespace MTGFabric.UI
         /// <summary>A big panel: faint stone that casts a small shadow. Not under lists or small text.</summary>
         public static Image Panel(Image image, Attention level) => Apply(image, Kind.Stone, level, Theme.Panel, true);
 
-        /// <summary>A seat's mat (its own colour; the image's colour only tints it).</summary>
-        public static Image Mat(Image image) => Apply(image, Kind.Cloth, Attention.Quiet, Color.white, true);
+        /// <summary>
+        /// A seat's playmat: a picture inside a fixed frame. The picture fills the mat and is cropped evenly, never
+        /// stretched; without one it is our dark green marble. Nothing on the table may count on the picture being dark.
+        /// </summary>
+        public static Image Mat(Image image, Texture art = null)
+        {
+            bool stock = art == null;
+            if (stock) art = marble != null ? marble : marble = Flat.RawTexture("Menu/green-marble", TextureWrapMode.Repeat);
+            Apply(image, Kind.Playmat, Attention.Quiet, Color.white, true);
+            if (art == null || !image.TryGetComponent<Surface>(out _)) return image;
+            if (!mats.TryGetValue(art, out var own) || own == null)
+            {
+                own = new Material(Load(Kind.Playmat, Attention.Quiet)) { name = "Playmat", hideFlags = HideFlags.DontSave };
+                own.SetTexture("_Art", art);
+                own.SetFloat("_Tile", stock ? 768 : 0);
+                own.SetColor("_Wash", stock ? new Color(0.043f, 0.086f, 0.075f, 0.72f) : new Color(0.04f, 0.05f, 0.05f, 0.2f));
+                mats[art] = own;
+            }
+            image.material = own;
+            return image;
+        }
 
         /// <summary>The line on a mat's edge that lights up; tint it.</summary>
-        public static Image Cue(Image image) => Apply(image, Kind.Cue, Attention.Quiet, image.color, false);
+        public static Image Cue(Image image) => Apply(image, Kind.Cue, Attention.Quiet, image.color, true);
 
         static Image Apply(Image image, Kind kind, Attention level, Color colour, bool raised)
         {

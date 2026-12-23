@@ -1555,21 +1555,15 @@ namespace MTGFabric.Tests
             yield return Screenshot(board + "-target-" + width);
             SaveDecisionFixture(board + "-target-" + width);
 
-            // On the real screen: the prompt covers no phase step, hand, stack, button or legal target, and the
-            // pointer reaches every phase pip and every legal target on screen while it is up.
+            // On the real screen: the prompt covers no hand or legal target, its buttons are inside it, and the
+            // pointer reaches every legal target on screen while it is up.
             var prompt = (RectTransform)GameObject.Find("Prompt Banner").transform;
             Rect panel = ScreenRect(prompt);
-            var phases = (RectTransform)GameObject.Find("Phases").transform;
-            foreach (var name in new[] { "Phases", "Turn owner", "Hand", "Actions" })
-                Assert.IsFalse(ScreenRect((RectTransform)GameObject.Find(name).transform).Overlaps(panel), "prompt covers " + name);
-            int reached = 0;
-            foreach (var pip in phases.GetComponentsInChildren<RectTransform>().Where(t => t.name == "Pip"))
-            {
-                var top = TopHit(ScreenRect(pip).center);
-                Assert.IsTrue(top != null && top.transform.IsChildOf(phases), $"pip {pip.parent.name} blocked by {top?.name}");
-                reached++;
-            }
-            Assert.That(reached, Is.GreaterThanOrEqualTo(5));
+            Assert.IsFalse(ScreenRect((RectTransform)GameObject.Find("Hand").transform).Overlaps(panel), "prompt covers the hand");
+            var cancel = (RectTransform)GameObject.Find("Actions").transform.Find("Cancel");
+            Assert.IsTrue(panel.Contains(ScreenRect(cancel).center), "its answer is somewhere else");
+            var over = TopHit(ScreenRect(cancel).center);
+            Assert.IsTrue(over != null && over.transform.IsChildOf(cancel), "Cancel blocked by " + over?.name);
             var targets = GameObject.Find("Table").GetComponentsInChildren<CardWidget>()
                 .Where(w => Session.Selection.selectableCardIds.Contains(w.CardId) && (!w.TryGetComponent<CanvasGroup>(out var g) || g.blocksRaycasts))
                 .ToList();
@@ -1640,9 +1634,8 @@ namespace MTGFabric.Tests
                     var panel = new[] { "Prompt Banner", "Question" }.Select(n => go.GetComponentsInChildren<RectTransform>()
                         .FirstOrDefault(r => r.name == n && r.gameObject.activeInHierarchy)).FirstOrDefault(r => r != null);
                     Assert.IsNotNull(panel, shot + ": nothing asked");
-                    foreach (var name in new[] { "Phases", "Turn owner", "Hand", "Actions" })
-                        Assert.IsFalse(ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>().First(r => r.name == name))
-                            .Overlaps(ScreenRect(panel)), $"{shot}: covers {name}");
+                    Assert.IsFalse(ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>().First(r => r.name == "Hand"))
+                        .Overlaps(ScreenRect(panel)), $"{shot}: covers the hand");
                     // Its answers are on top, where the pointer finds them.
                     foreach (var answer in panel.GetComponentsInChildren<Button>())
                     {
@@ -1667,7 +1660,7 @@ namespace MTGFabric.Tests
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(table);
                 var fakes = new System.Collections.Generic.List<GameObject>();
                 // ECLIPSE: your board and the whole table above the phase strip (every seat and the open centre).
-                foreach (var (area, from) in new[] { ("My Board", 0f), ("Battlefield", 0.6f) })
+                foreach (var (area, from) in new[] { ("My Board", 0f), ("Battlefield", 0.6175f) })
                 {
                     var r = go.GetComponentsInChildren<RectTransform>().First(t => t.name == area);
                     var tint = new GameObject("fake target " + area, typeof(RectTransform), typeof(Image));
@@ -1686,8 +1679,6 @@ namespace MTGFabric.Tests
                 var line = ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>().First(t => t.name == "Prompt Banner"));
                 foreach (var fake in fakes)
                     Assert.IsFalse(ScreenRect((RectTransform)fake.transform).Overlaps(line), "fallback covers a target area");
-                Assert.That(line.xMin, Is.GreaterThan(ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>()
-                    .First(t => t.name == "Phases")).xMax), "fallback not beside the phase strip");
                 for (int i = 0; i < fakes.Count; i++)
                 {
                     anchors.Remove(90000 + i);

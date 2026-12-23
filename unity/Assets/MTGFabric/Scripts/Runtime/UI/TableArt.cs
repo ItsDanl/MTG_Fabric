@@ -23,6 +23,14 @@ namespace MTGFabric.UI
         static readonly Dictionary<int, Sprite> mats = new Dictionary<int, Sprite>();
         static readonly Dictionary<int, Texture2D> matSources = new Dictionary<int, Texture2D>();
 
+        /// <summary>The whole picture of a custom mat (its sprite has cut corners).</summary>
+        internal static Texture MatPicture(int seat, Sprite mat)
+        {
+            seat = Mathf.Abs(seat) % MatColours.Length;
+            return mats.TryGetValue(seat, out var own) && own == mat && matSources.TryGetValue(seat, out var source) && source != null
+                ? source : mat != null ? mat.texture : null;
+        }
+
         internal static bool IsStockMat(int seat, Sprite candidate)
         {
             seat = Mathf.Abs(seat) % MatColours.Length;
