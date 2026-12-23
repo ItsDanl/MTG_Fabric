@@ -1504,8 +1504,10 @@ namespace MTGFabric.Tests
                         Assert.AreEqual(visible, !group || group.alpha > 0);
                         if (!visible) continue;
                         float half = card.CardHeight / 2 - 0.1f;
-                        Assert.That(viewport.rect.Contains(centre + Vector2.one * half) &&
-                            viewport.rect.Contains(centre - Vector2.one * half), Is.True, "Clipped " + card.CardId);
+                        // An upright card takes only its own width of the slot.
+                        var reach = new Vector2(card.Card.tapped ? half : half * CardWidget.BaseWidth / CardWidget.BaseHeight, half);
+                        Assert.That(viewport.rect.Contains(centre + reach) &&
+                            viewport.rect.Contains(centre - reach), Is.True, "Clipped " + card.CardId);
                         seen.UnionWith(card.PileIds);
                     }
                     if (more == null || !more.interactable) break;

@@ -84,6 +84,8 @@ namespace MTGFabric.UI
     public sealed class BattleGrid : GridLayoutGroup
     {
         readonly List<Vector2> shift = new List<Vector2>();
+        /// <summary>One row whose cards stand as close as each allows (an upright card is narrower than its square slot); empty = plain grid.</summary>
+        public readonly List<float> Widths = new List<float>();
 
         public void Clear()
         {
@@ -102,7 +104,23 @@ namespace MTGFabric.UI
         public override void SetLayoutVertical()
         {
             base.SetLayoutVertical(); // places every slot afresh
+            Pack();
             for (int i = 0; i < rectChildren.Count && i < shift.Count; i++) rectChildren[i].anchoredPosition += shift[i];
+        }
+
+        void Pack()
+        {
+            if (Widths.Count == 0 || rectChildren.Count < Widths.Count) return;
+            float total = spacing.x * (Widths.Count - 1);
+            foreach (float w in Widths) total += w;
+            float x = (rectTransform.rect.width - total) * ((int)childAlignment % 3) * 0.5f;
+            bool fromRight = startCorner == Corner.UpperRight || startCorner == Corner.LowerRight;
+            for (int k = 0; k < Widths.Count; k++)
+            {
+                int i = fromRight ? Widths.Count - 1 - k : k;
+                SetChildAlongAxis(rectChildren[i], 0, x + (Widths[i] - cellSize.x) / 2, cellSize.x);
+                x += Widths[i] + spacing.x;
+            }
         }
     }
 }

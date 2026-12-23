@@ -51,13 +51,12 @@ namespace MTGFabric.UI
             Sfx.Play("open");
 
             // The sheet itself swallows clicks (only a click outside closes).
-            var sheet = PopupSurface.Style(Ui.Panel(root, "Sheet", Theme.Panel));
-            Ui.Anchor(sheet.rectTransform, 0.12f, 0.08f, 0.88f, 0.92f);
-            var s = sheet.rectTransform;
+            var s = MenuScreen.Slab(root, "Sheet");
+            Ui.Anchor(s, 0.16f, 0.1f, 0.84f, 0.9f);
 
             // The card, large, on the left.
             var picture = Ui.Rect(s, "Picture");
-            Ui.Anchor(picture, 0.03f, 0.08f, 0.36f, 0.94f);
+            Ui.Anchor(picture, 0.03f, 0.05f, 0.46f, 0.95f); // the card is what you came for
             var frame = Ui.Panel(picture, "Frame", new Color(0.055f, 0.063f, 0.059f, 1), false);
             var fit = frame.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
@@ -72,7 +71,7 @@ namespace MTGFabric.UI
             // Words on the right: name, type, text, live state, then rulings (scrolls).
             var list = Ui.ScrollList(s, "Words", out var scroll);
             var view = (RectTransform)list.parent;
-            Ui.Anchor(view, 0.39f, 0.1f, 0.97f, 0.94f);
+            Ui.Anchor(view, 0.49f, 0.14f, 0.97f, 0.95f);
             view.GetComponent<Image>().color = Color.clear;
             scroll.scrollSensitivity = Ui.ScrollSpeed;
             if (list.GetComponent<VerticalLayoutGroup>() is VerticalLayoutGroup column) column.spacing = 12;
@@ -81,18 +80,19 @@ namespace MTGFabric.UI
             var title = Line(list, card.name, 34, Theme.Text);
             title.richText = false;
             if (Theme.Display != null) title.font = Theme.Display;
-            if (!string.IsNullOrEmpty(card.typeLine)) Line(list, card.typeLine, 18, Theme.TextDim);
-            if (!string.IsNullOrEmpty(card.text)) Line(list, Icons.Symbols(card.text.Trim()), 19, Theme.Text);
-            if (!string.IsNullOrEmpty(live)) Line(list, live.Trim(), 17, Theme.Text);
+            if (!string.IsNullOrEmpty(card.typeLine)) Line(list, card.typeLine, 20, Theme.TextDim);
+            if (!string.IsNullOrEmpty(card.text)) Line(list, Icons.Symbols(card.text.Trim()), 23, Theme.Text);
+            if (!string.IsNullOrEmpty(live)) Line(list, live.Trim(), 21, Theme.Text);
 
-            Line(list, "Rulings", 22, Theme.Gold).fontStyle = FontStyles.Bold;
+            var heading = Line(list, "Rulings", 22, Theme.Gold);
+            heading.fontStyle = FontStyles.Bold;
             var waiting = Line(list, "Loading rulings from Scryfall…", 16, Theme.TextDim);
             string name = card.name;
             CardData.Instance.Rulings(name, (rulings, fetched) =>
             {
                 if (list == null) return;
                 if (rulings == null) { waiting.text = "Rulings are not available (offline, and none saved yet)."; return; }
-                if (rulings.Count == 0) { waiting.text = "This card has no official rulings."; return; }
+                if (rulings.Count == 0) { heading.gameObject.SetActive(false); waiting.gameObject.SetActive(false); return; } // nothing to say
                 waiting.text = "From Scryfall, " + (DateTime.UtcNow - fetched > TimeSpan.FromDays(1)
                     ? "saved " + fetched.ToLocalTime().ToString("yyyy-MM-dd") : "today") + ". The game itself follows Forge's rules engine.";
                 foreach (var r in rulings)
@@ -102,7 +102,7 @@ namespace MTGFabric.UI
 
             // Bottom bar: open on Scryfall, close.
             var bar = Ui.Rect(s, "Bar");
-            Ui.Anchor(bar, 0.39f, 0.015f, 0.97f, 0.085f);
+            Ui.Anchor(bar, 0.49f, 0.04f, 0.97f, 0.11f);
             Ui.HRow(bar, 10, 0, TextAnchor.MiddleRight, true);
             MenuScreen.Choice(bar, "Open on Scryfall", false, () =>
                 Application.OpenURL("https://scryfall.com/search?q=" + UnityEngine.Networking.UnityWebRequest.EscapeURL("!\"" + name + "\"")));
