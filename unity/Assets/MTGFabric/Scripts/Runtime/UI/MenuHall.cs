@@ -374,6 +374,10 @@ namespace MTGFabric.UI
                 if (standing != null) ShowClose();
             }
 
+            if (standing != null && modes.Doors.ContainsKey(standing)) stood = standing;
+            else if (standing != null) stood = null;
+            float near = Smooth(step);
+            opposite = Anim.Reduced ? 0 : standing != null ? Smooth(Mathf.Clamp01(near * 2)) : Smooth(Mathf.Clamp01((step - .15f) / .6f));
             Glimmer(entrance, dt, walk > 0 ? through : null);
             Glimmer(modes, dt, standing != null && modes.Lit.ContainsKey(standing) ? standing : null);
             entrance.Group.blocksRaycasts = standing == null && walk <= 0;
@@ -391,12 +395,17 @@ namespace MTGFabric.UI
                 if (leavingFor >= 1) Settle();
             }
             Walk(Smooth(walk));
-            StepCloser(Smooth(step));
+            StepCloser(near);
 
             if (arrival != null) arrival.alpha = Mathf.Clamp01((walk - .75f) * 4);
             veiled = Mathf.MoveTowards(veiled, veilWanted, dt * 3);
             veil.color = new Color(.03f, .04f, .036f, Mathf.Max(veiled, Smooth(dip)));
         }
+
+        // From the middle of the room a door is seen from the side, in the close-up from straight ahead. On the way its leaves turn from
+        // the one view (0) into the other (1); only then does the close-up come up over them, or go.
+        float opposite;
+        const float NameShift = .0213f; // how far a door's name lies from its opening's middle, for every width that you stand aside
 
         /// <summary>The door you point at swings open; so does the one you are walking through.</summary>
         void Glimmer(Room room, float dt, string open)
@@ -411,18 +420,22 @@ namespace MTGFabric.UI
                 bool turns = !Anim.Reduced && swing.Behind.texture != null;
                 float a = turns ? swing.Picture : Smooth(swing.Open);
                 if (room == entrance && door == open) a *= 1 - Mathf.Clamp01(walk / Leaving); // the way itself is drawn from here on
+                bool stepping = room == modes && door == stood && step > 0 && step < 1;
+                if (stepping) a *= 1 - Mathf.Clamp01(opposite * 2.5f); // its open leaves stand as seen from the side
                 kv.Value.color = room.LitGlow[door].color = new Color(1, 1, 1, a);
                 room.Air.Open(which++, a);
 
                 // On its way the door is two leaves turning; standing still it is the picture, with its real shadows.
-                bool turning = turns && swing.Open > 0 && swing.Open < 1 && !(room == entrance && walk > 0 && walk < 1);
+                bool turning = turns && swing.Open > 0 && (swing.Open < 1 || stepping) && !(room == entrance && walk > 0 && walk < 1);
                 swing.Leaves.Show(turning);
                 swing.Behind.enabled = turning;
-                swing.Behind.color = new Color(1, 1, 1, swing.View);
+                swing.Behind.color = new Color(1, 1, 1, stepping ? 1 : swing.View);
                 if (!turning) continue;
                 var o = room.Doors[door].Opening;
-                Turn(room, door, swing.Leaves, new Vector2((o.center.x - .5f) * picture.x, (o.center.y - .5f) * picture.y),
-                    new Vector2(o.width * picture.x, o.height * picture.y), 1, 1);
+                float turned = stepping ? opposite : 0, shift = turned * Aside(o) * NameShift * o.width * picture.x;
+                swing.Behind.rectTransform.anchoredPosition = new Vector2(-shift, 0);
+                Turn(room, door, swing.Leaves, new Vector2((o.center.x - .5f) * picture.x - shift, (o.center.y - .5f) * picture.y),
+                    new Vector2(o.width * picture.x, o.height * picture.y), 1, 1 - turned);
             }
         }
 
@@ -493,14 +506,13 @@ Turn(entrance, through, leaves, at, gap * scale, scale, 1 - t, turn);
             }
             if (t <= 0) { nearShown = 0; return; }
             // Coming, the close-up takes over on the way. Going back it is the first thing to leave.
-            float show = standing != null ? Mathf.Clamp01((t - .4f) * 5) : // quickly: two pictures of one door are not seen through each other
+            float show = standing != null ? Mathf.Min(Mathf.Clamp01((t - .5f) * 5), stood == null ? 1 : Mathf.Clamp01((modes.Swings[stood].Open - .75f) * 5)) : // when the leaves stand as it shows them
                  Mathf.Clamp01(1 - (1 - step) * 4);
             nearShown = Anim.Reduced ? show : Mathf.MoveTowards(nearShown, show, Anim.Dt * 9);
             nearPicture.color = nearAir.color = new Color(1, 1, 1, nearShown);
             nearGlow.color = new Color(1, 1, 1, nearShown * nearLight);
             var room = inside ? modes : entrance;
             float scaleFar;
-            if (standing != null) stood = standing;
             if (inside && stood != null && modes.Doors.TryGetValue(stood, out var p))
             {
                 var there = CloseUpDoor;
@@ -509,7 +521,7 @@ Turn(entrance, through, leaves, at, gap * scale, scale, 1 - t, turn);
                 var b = nearHome + new Vector2((there.Opening.center.x - .5f) * nearSize.x, (there.Opening.center.y - .5f) * nearSize.y);
                 // From the middle of the room a door is seen a little from the side: its name, which stands out of the wall, lies
                 // beside where the close-up has it. The two pictures meet on the name, or it would be read double.
-                b.x += Aside(p.Opening) * .0213f * there.Opening.width * nearSize.x;
+                b.x += Aside(p.Opening) * NameShift * there.Opening.width * nearSize.x;
                 float s = Anim.Reduced ? 1 : Mathf.Lerp(1, scaleFar, t);
                 var at = Anim.Reduced ? a : Vector2.Lerp(a, b, t);
                 room.Root.localScale = Vector3.one * s;
