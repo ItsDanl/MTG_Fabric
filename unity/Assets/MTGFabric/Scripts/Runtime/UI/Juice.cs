@@ -198,7 +198,7 @@ namespace MTGFabric.UI
     /// <summary>See <see cref="Juice.Page"/>.</summary>
     public sealed class PageOnEnable : MonoBehaviour
     {
-        const float Pause = .05f, Slide = 70; // the page before is gone first
+        const float Pause = .065f, Slide = 18, Come = .15f; // the page before is gone first
         CanvasGroup group;
         float age, off;
 
@@ -223,8 +223,8 @@ namespace MTGFabric.UI
             if (off == 0 && group.alpha >= 1) return;
             age += Anim.Dt;
             float t = Mathf.Max(0, age);
-            group.alpha = Mathf.Clamp01(t / (Anim.Reduced ? .16f : .07f));
-            float left = Slide * (1 + 14 * t) * Mathf.Exp(-14 * t); // a heavy thing coming to rest
+            group.alpha = Mathf.Clamp01(t / (Anim.Reduced ? .16f : .03f));
+            float rest = 1 - Mathf.Clamp01(t / Come), left = Slide * rest * rest * rest;
             Shift(Anim.Reduced || left < .3f ? 0 : left);
         }
     }

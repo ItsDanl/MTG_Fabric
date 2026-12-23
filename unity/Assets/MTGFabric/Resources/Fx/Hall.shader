@@ -127,25 +127,29 @@ Shader "MTGFabric/UI/Hall"
                 return (stuff * (1.0 - metal) + tint * spec) * nl;
             }
 
+            float3 turned(float3 a, float by) { float s = sin(by), c = cos(by); return float3(a.x * c - a.y * s, a.x * s + a.y * c, a.z); }
+
             // The world outside is a painting. It lies far behind the wall, so it shifts most when you move.
             float3 outside(float2 wall, int which, float2 middle, float time) {
                 float4 o = _Outside[which];
                 float2 pic = float2(o.x + o.z * (wall.x - middle.x) * PixelsPerMetre / 1.12, o.y - (wall.y - middle.y) * PixelsPerMetre / 1.12);
                 // It is alive: the crystal hangs in the air and rises and falls, the clouds roll slowly on.
                 float2 gem = (pic - float2(1254, 375)) / float2(62, 190);
-                float held = exp(-pow(dot(gem, gem), 1.5) * 0.8), rise = sin(time * 0.55);
-                float2 from = pic + float2(0, 7.0 * rise) * held;
+                float held = exp(-pow(dot(gem, gem), 1.5) * 0.8), rise = sin(time * 0.982);           // 5 pixels up and down on a 720 screen
+                float2 from = pic + float2(2.7 * sin(time * 0.698), 8.9 * rise) * held;
                 float free = tex2Dlod(_World, float4(from.x / 1672.0, 1.0 - from.y / 941.0, 0, 0)).a * (1.0 - held); // 0 at anything solid
-                float2 roll = from + (float2(clouds(pic * 0.011 + float2(-time * 0.060, 3.0)), clouds(pic * 0.013 + float2(time * 0.040, 11.0))) - 0.5) * float2(44, 20) * free;
+                float2 roll = from + (float2(clouds(pic * 0.011 + float2(-time * 0.035, 3.0)), clouds(pic * 0.013 + float2(-time * 0.014, 11.0))) - 0.5) * float2(44, 20) * free;
                 float3 c = tex2Dlod(_World, float4(roll.x / 1672.0, 1.0 - roll.y / 941.0, 0, 0)).rgb;
                 float grey = dot(c, float3(0.3, 0.59, 0.11));
                 c = lerp(float3(grey, grey, grey), c, 1.15);
                 c = pow(max(c, 0.0), float3(2.6, 3.2, 3.9));
                 // Its corona burns: tongues run outwards from the black disc, and clouds pass.
                 float2 e = pic - float2(1254, 200);
-                float r = length(e) / 146.0, turn = atan2(e.y, e.x);
-                float tongues = noise(float2(turn * 5.0 + time * 0.05, r * 3.0 - time * 0.35)) * 0.6 + noise(float2(turn * 13.0 - time * 0.09, r * 5.0 - time * 0.6)) * 0.4;
-                float corona = smoothstep(0.985, 1.03, r) * exp(-(r - 1.0) * 5.0) * (0.35 + 1.5 * tongues);
+                float r = length(e) / 146.0, slow = time * 0.02618;              // once round in four minutes
+                float2 rim = turned(float3(e / max(length(e), 1.0), 0), slow).xy;
+                float tongues = noise(rim * 3.2 + float2(20.0, r * 3.0 - time * 0.35)) * 0.6 + noise(rim * 8.0 + float2(50.0, r * 5.0 - time * 0.6)) * 0.4;
+                float corona = smoothstep(0.985, 1.03, r) * exp(-(r - 1.0) * 5.0) * (0.35 + 1.5 * tongues) * (1.0 + 0.03 * sin(time * 0.571));
+                c += float3(0.022, 0.0055, 0.0012) * smoothstep(0.25, 0.85, clouds(rim * r * 2.2 + 60.0)) * smoothstep(0.97, 0.80, r) * saturate(1.0 - dot(c, float3(5, 5, 5)));
                 float bare = saturate(dot(c, float3(0.4, 0.4, 0.4)) * 3.0);
                 c += float3(1.0, 0.50, 0.18) * corona * bare * 1.7;
                 // Light runs through the crystal, and glints where it leaves its edges.
@@ -194,8 +198,6 @@ Shader "MTGFabric/UI/Hall"
                 c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
                 return pow(saturate(c), float3(0.4545, 0.4545, 0.4545));
             }
-
-            float3 turned(float3 a, float by) { float s = sin(by), c = cos(by); return float3(a.x * c - a.y * s, a.x * s + a.y * c, a.z); }
 
             // view: the place in the hall's view. For a leaf: picture = its place in the closed door's picture, view = where it is now (x, z).
             float4 hall(float2 picture, float2 view, float4 leaf, float2 screen) {

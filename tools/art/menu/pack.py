@@ -38,16 +38,6 @@ def finish(img):
     for r, k in ((h / 700, .22), (h / 140, .20)):
         b = np.asarray(small.filter(ImageFilter.GaussianBlur(r)).resize((w, h), Image.BICUBIC)).astype(np.float32) / 255; a = 1 - (1 - a) * (1 - b * k)
     return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
-def halo(img):
-    """The victory sun shines: a warm corona behind it, strongest at the ring."""
-    import numpy as np
-    a = np.asarray(img).astype(np.float32) / 255; h, w = a.shape[:2]
-    y, x = np.mgrid[:h, :w]; dx, dy = (x - w / 2) / (w / 2), (y - h / 2) / (h / 2); r = np.hypot(dx, dy); t = np.arctan2(dy, dx)
-    rays = .75 + .25 * np.sin(t * 12) * np.sin(t * 7 + 1) # uneven, like a real corona
-    c = np.clip((1 - r) / .42, 0, 1) ** 2.2 * .62 * rays * (r > .5); al = a[..., 3:]
-    under = np.float32([1, .72, .38]); out_a = al + c[..., None] * (1 - al)
-    rgb = (a[..., :3] * al + under * c[..., None] * (1 - al)) / np.maximum(out_a, 1e-4)
-    return Image.fromarray((np.concatenate([rgb, out_a], -1) * 255).astype(np.uint8), 'RGBA')
 def cut(name, slot, height):
     p = f'{src}/{name}.png'
     if not os.path.exists(p): return
@@ -57,7 +47,6 @@ def cut(name, slot, height):
     if name in ('btn', 'on', 'off', 'knob', 'mark', 'ivory', 'ivoryb'): a = cool(a, name)
     if name == 'logo': # the bevel left needles on the T and the F
         for box in ((106, 0, 138, 20), (229, 0, 256, 20), (350, 0, 404, 20)): a.paste((0, 0, 0, 0), box)
-    if name == 'win': a = halo(a)
     save(a, slot); print(slot, a.size)
 for n, s, h in (('on', 'switch-on', 96), ('off', 'switch-off', 96), ('knob', 'knob', 96), ('mark', 'mark', 48)): cut(n, 'Controls/' + s, h)
 for n, s, h in (('win', 'victory', 900), ('lose', 'defeat', 900)): cut(n, 'Menu/' + s, h)

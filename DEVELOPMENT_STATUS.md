@@ -40,6 +40,8 @@ AI allies tested; friend join over the network not yet tested).**
   lanterns, eclipse, open doors, shadows, floor mirror; clouds, crystal and corona move; the view shifts slightly with the mouse. The left side is
   a woven banner (`UI/WovenBanner.cs`, font Almendra Bold). Doors are damped springs. Pages never fade through each other (`Juice.Page`,
   `Juice.Uncover`, `MenuHall.LetGo`). `UI/PageAir.cs` = dust and depth on the plainer pages. The lobby's side column is as tall as its chat.
+  Behind the first two doors you see the next room itself, so walking through never swaps a picture. `MenuHall` moves one way at a time
+  (`walk`, `step`, `aside`), and every move can be turned round halfway. The victory emblem's glow is live too (`ResultScreen.Corona`).
   To check on a real graphics card: the shader itself (made with Windows' own compiler, seen only through Wine) and its speed on an ultrawide screen.
 
 ## Deck screens (branch `claude/project-thread-fyyln9`, 2026-12-22, contains the menu overhaul, not released)

@@ -121,8 +121,7 @@ namespace MTGFabric.UI
         {
             if (picture.enabled && faced < 1)
             {
-                faced = Mathf.Min(1, faced + dt / .16f);
-                if (faced >= 1) back.enabled = false;
+                faced = Anim.Reduced ? 1 : Mathf.Min(1, faced + dt / .12f); // it turns over, once
             }
             else if (!picture.enabled && back.enabled && Anim.Now - born > Patience)
             {
@@ -132,7 +131,8 @@ namespace MTGFabric.UI
             }
             if (!picture.enabled) return;
             var c = picture.color;
-            picture.color = new Color(c.r, c.g, c.b, faced);
+            picture.color = new Color(c.r, c.g, c.b, faced >= .5f ? 1 : 0);
+            plate.transform.localScale = new Vector3(Mathf.Max(.02f, Mathf.Abs(Mathf.Cos(faced * Mathf.PI))), 1, 1);
             if (faced >= 1) back.enabled = false;
         }
 

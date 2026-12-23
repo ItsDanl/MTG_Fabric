@@ -30,8 +30,8 @@ outside: it is a far-away view, and the shader moves its clouds, crystal and cor
 
 `python preview.py out.jpg 1920 name=value ...` draws the same shader without Unity in about a second, to try a number.
 
-**Slots.** `entrance-idle`, `modes-idle` (both reach further than the screen, see `MORE` and `PAST`), `<room>-<door>-way` (the opening without its
-leaves), and `gate-empty`, the quiet wall behind Settings and Decks. A door's turning leaves are cut from the closed door's picture.
+**Slots.** `entrance-idle`, `modes-idle` (both reach further than the screen, see `MORE` and `PAST`), `modes-<door>-way` (the opening without its
+leaves; behind the first two doors you see the next room itself), and `gate-empty`, the quiet wall behind Settings and Decks. A door's turning leaves are cut from the closed door's picture.
 
 **The banner.** `banner.py <Resources folder>` weaves the cloth and stitches the name and the menu's words (Almendra Bold); `rod.py` makes its rod.
 `UI/WovenBanner.cs` hangs it up and lets it sway.
