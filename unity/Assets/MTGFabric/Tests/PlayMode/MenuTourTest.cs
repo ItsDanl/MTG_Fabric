@@ -24,6 +24,8 @@ namespace MTGFabric.Tests
             {
                 var trim = MTGFabric.UI.MenuTrim.Add(layer, MTGFabric.UI.MenuTrim.Style.Frame);
                 Assert.IsNotNull(trim.GetComponent<CanvasRenderer>());
+                MTGFabric.UI.DoorLeaves.Create(layer, "Test leaves", new MTGFabric.UI.HallLamps());
+                foreach (var leaf in layer.GetComponentsInChildren<MTGFabric.UI.DoorLeaves>(true)) Assert.IsNotNull(leaf.GetComponent<CanvasRenderer>());
                 MTGFabric.UI.SpellPulse.Play(layer, Vector3.zero, Color.white, 40, MTGFabric.UI.SpellPulse.Style.Strike);
                 var pulse = layer.GetComponentInChildren<MTGFabric.UI.FxQuad>();
                 if (MTGFabric.UI.Anim.Reduced) Assert.IsNull(pulse);
@@ -71,21 +73,22 @@ namespace MTGFabric.Tests
             Assert.IsTrue(GameObject.Find("Decks page") != null, "Decks page opens");
             yield return Shot("m1-decks");
 
-            Click("Tile green-omnath");
+            Click("Tile green-omnath"); // chooses it; its button opens it
+            Click("Edit deck");
             yield return new WaitForSecondsRealtime(6f); // Scryfall facts + images
             Assert.IsTrue(GameObject.Find("Deck Editor") != null, "the deck editor opens");
             yield return Shot("m2-editor");
 
-            Click("View List");
+            if (GameObject.Find("Deck list") == null) Click("Switch view");
             yield return null;
             // Art picker: point at a row (its toolbar appears), click the first tool (Change art).
-            var row = GameObject.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).First(t => t.name.StartsWith("Row ") && t.name != "Row Tools").gameObject;
+            var row = GameObject.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).First(t => t.name.StartsWith("Row ")).gameObject;
             UnityEngine.EventSystems.ExecuteEvents.Execute(row, new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current),
                 UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
             yield return null;
-            GameObject.Find("Row Tools").GetComponentInChildren<Button>().onClick.Invoke();
+            GameObject.Find("Card tools").transform.Find("Art").GetComponent<Button>().onClick.Invoke();
             yield return new WaitForSecondsRealtime(5f); // every printing from Scryfall
-            Assert.IsNotNull(GameObject.Find("Art Picker"), "the art picker opens");
+            Assert.IsNotNull(GameObject.Find("Printing Picker"), "the art picker opens");
             yield return Shot("m2b-art-picker");
             GameObject.Find("Close art picker").GetComponent<Button>().onClick.Invoke();
 
@@ -101,23 +104,24 @@ namespace MTGFabric.Tests
             yield return null;
             Click("Button Import Deck");
             yield return new WaitForSecondsRealtime(0.5f);
-            Assert.IsTrue(GameObject.Find("Import popup") != null, "the import popup opens");
+            Assert.IsTrue(GameObject.Find("Import") != null, "the import popup opens");
             yield return Shot("m3-import");
 
             FabricApp.Instance.ShowMenu();
             Click("Nav Play");
             Assert.IsNull(GameObject.Find("Nav Campaign"), "Campaign is a mode, not a competing top-level page");
-            Assert.IsNotNull(GameObject.Find("Audience Single Player"), "Play shows a full Single Player choice");
-            Assert.IsNotNull(GameObject.Find("Audience Multiplayer"), "Play shows a full Multiplayer choice");
-            Assert.IsNull(GameObject.Find("Mode Commander"), "choosing an audience comes first");
+            Assert.IsNotNull(GameObject.Find("Audience Single Player"), "the first door is Singleplayer");
+            Assert.IsNotNull(GameObject.Find("Audience Multiplayer"), "the second door is Multiplayer");
+            Assert.IsNull(GameObject.Find("Mode Commander"), "the ways to play are behind the first doors");
             Click("Audience Multiplayer");
             AssertCommonModes();
             Assert.IsNull(GameObject.Find("Open Standard vs AI"), "Standard is local only");
             Assert.IsNull(GameObject.Find("Mode Test Table"), "Test Table is local only");
+            Assert.IsNotNull(GameObject.Find("Join game"), "Multiplayer can join a friend");
             Click("Mode Commander");
             AssertSetupFocus("Online friend seats");
             yield return new WaitForSecondsRealtime(0.5f);
-            Assert.IsNotNull(GameObject.Find("Join game"), "Commander can still join a friend");
+            Assert.IsNotNull(GameObject.Find("Host game"), "Multiplayer offers Commander hosting");
             yield return Shot("m4-join");
             Assert.IsNull(GameObject.Find("Start game"), "Multiplayer does not show local AI setup");
             Click("Back to modes");
@@ -125,26 +129,23 @@ namespace MTGFabric.Tests
             Click("Mode Eldrazi Overlord");
             AssertSetupFocus("Online friend seats");
             Assert.IsNotNull(GameObject.Find("Host game"), "Multiplayer still offers Overlord hosting");
-            Assert.IsNotNull(GameObject.Find("Join game"), "Multiplayer still offers Overlord joining");
             Assert.IsNull(GameObject.Find("Start Overlord"), "Multiplayer does not show solo boss setup");
             Click("Back to modes");
             AssertSelected("Mode Eldrazi Overlord");
-            Click("Back to Play");
+            Click("Back to start");
             AssertSelected("Audience Multiplayer");
             Click("Audience Single Player");
+            Assert.IsNull(GameObject.Find("Join game"), "Single Player does not show a Join control");
             AssertCommonModes();
             Click("Mode Commander");
             AssertSetupFocus("Commander opponent count");
             Assert.IsNotNull(GameObject.Find("Start game"), "Single Player retains Commander vs AI");
-            Assert.IsNull(GameObject.Find("Join game"), "Single Player does not show a Join control");
             Click("Back to modes");
             Click("Mode Eldrazi Overlord");
             AssertSetupFocus("Overlord difficulty");
             Assert.IsNotNull(GameObject.Find("Start Overlord"), "Single Player retains Overlord with optional AI allies");
             Assert.IsNull(GameObject.Find("Host game"), "Single Player does not show a Host control");
             Click("Back to modes");
-            Click("Back to Play");
-            AssertSelected("Audience Single Player");
 
             FabricApp.Instance.ShowMenu();
             Click("Nav Personalize");
@@ -172,8 +173,7 @@ namespace MTGFabric.Tests
             Assert.IsNotNull(GameObject.Find("New run"), "Multiplayer Campaign opens adventure setup");
             Assert.IsNotNull(GameObject.Find("Join run"), "friends can still join a Campaign");
             yield return Shot("m6-campaign");
-            Click("Back to modes");
-            Click("Back to Play"); // leave the menu at the top-level audience selector
+            Click("Back to modes"); // leave the menu in the hall
         }
 
         static void AssertCommonModes()
@@ -219,7 +219,7 @@ namespace MTGFabric.Tests
                 camera.enabled = false;
                 camera.clearFlags = CameraClearFlags.SolidColor;
                 // A test that asked for a screen size gets it: another size here would lay the table out anew mid-game.
-                bool sized = Screen.width > 1440;
+                bool sized = Screen.width >= 1280;
                 var target = RenderTexture.GetTemporary(sized ? Screen.width : 1440, sized ? Screen.height : 810, 24);
                 var saved = RenderTexture.active;
                 var frame = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);

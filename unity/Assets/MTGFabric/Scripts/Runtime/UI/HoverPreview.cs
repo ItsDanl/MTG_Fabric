@@ -14,7 +14,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class HoverPreview : MonoBehaviour
     {
-        const float Delay = 0f, HeightOfScreen = 0.5f, SideWidth = 330, Gap = 14;
+        const float Delay = 0f, HeightOfScreen = 0.5f, SideWidth = 330, Gap = 14, NoteGap = 3; // the note belongs to its card
         /// <summary>Smaller over the hand, so the neighbouring hand cards stay visible below it.</summary>
         const float HandHeightOfScreen = 0.36f;
         /// <summary>Height of the other side's picture in the text column.</summary>
@@ -60,12 +60,17 @@ namespace MTGFabric.UI
             shadow.sprite = Theme.Soft;
             shadow.type = Image.Type.Sliced;
             hp.shadow = shadow.rectTransform;
-            hp.image = Ui.Rect(root, "Image").gameObject.AddComponent<RawImage>();
+            var frame = Ui.Panel(root, "Frame", new Color(0.055f, 0.063f, 0.059f, 1), false);
+            Ui.Stretch(frame.rectTransform);
+            hp.frame = frame;
+            hp.image = Ui.Rect(frame.transform, "Image").gameObject.AddComponent<RawImage>();
             hp.image.raycastTarget = false;
 
             hp.side = Ui.Rect(root, "Text");
             hp.side.pivot = new Vector2(0, 1);
-            var col = Ui.VCol(hp.side, 8, 0);
+            // One note in the table's stone, as wide as its words.
+            Inlay.On(hp.side.gameObject.AddComponent<Image>(), Inlay.Floor, 6, 3).raycastTarget = false;
+            var col = Ui.VCol(hp.side, 0, 4);
             col.childControlHeight = true;
             col.childForceExpandHeight = false;
             hp.side.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -80,7 +85,7 @@ namespace MTGFabric.UI
             hp.oracle = Box(hp.side, "Oracle", 17, Theme.Text);
             hp.backText = Box(hp.side, "Other Side Text", 16, Theme.Text);
             hp.reminders = Ui.Rect(hp.side, "Keywords");
-            var rcol = Ui.VCol(hp.reminders, 8, 0);
+            var rcol = Ui.VCol(hp.reminders, 0, 0);
             rcol.childControlHeight = true;
             rcol.childForceExpandHeight = false;
             hp.info = Box(hp.side, "Now", 15, Theme.TextDim);
@@ -89,14 +94,16 @@ namespace MTGFabric.UI
         }
 
         RectTransform shadow;
+        Image frame; // the card's rounded edge: a scan's corners are white
+        float sideWidth = SideWidth, roundedFor;
         CanvasGroup group; // the panel is active while pending (so Update runs) but invisible until its delay passes
 
-        /// <summary>A dark rounded box holding one paragraph.</summary>
+        /// <summary>One paragraph of the note.</summary>
         static TextMeshProUGUI Box(RectTransform parent, string name, float size, Color color)
         {
-            var bg = Ui.Round(Ui.Panel(parent, name, new Color(0.036f, 0.042f, 0.039f, 0.94f), false));
+            var bg = Ui.Rect(parent, name);
             var pad = bg.gameObject.AddComponent<VerticalLayoutGroup>();
-            pad.padding = new RectOffset(14, 14, 10, 10);
+            pad.padding = new RectOffset(12, 12, 7, 7);
             pad.childControlHeight = pad.childControlWidth = true;
             pad.childForceExpandHeight = false;
             var t = Ui.Text(bg.transform, "", size, color, TextAlignmentOptions.TopLeft);
@@ -279,6 +286,11 @@ namespace MTGFabric.UI
             else cardBackName = null;
             info.text = liveInfo ?? "";
             info.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(liveInfo));
+            sideWidth = back != null ? SideWidth : 0;
+            side.gameObject.SetActive(true);
+            foreach (var t in side.GetComponentsInChildren<TextMeshProUGUI>())
+                sideWidth = Mathf.Min(SideWidth, Mathf.Max(sideWidth, t.GetPreferredValues(t.text, 9999, 9999).x + 36));
+            side.gameObject.SetActive(sideWidth > 0);
         }
 
         string cardBackName;
@@ -335,6 +347,8 @@ namespace MTGFabric.UI
             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f); // layer is centre-pivoted: local = anchored
             panel.pivot = new Vector2(0.5f, 0.5f);
             panel.sizeDelta = new Vector2(w, h);
+            frame.enabled = image.enabled; // no picture yet, or a face we draw ourselves
+            if (roundedFor != w) Ui.RoundCorners(frame, (roundedFor = w) * 1.3f); // a little rounder than the scan, or a speck of its white corner stays
             image.rectTransform.anchorMin = Vector2.zero;
             image.rectTransform.anchorMax = Vector2.one;
             image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
@@ -371,11 +385,11 @@ namespace MTGFabric.UI
                 panel.sizeDelta = new Vector2(w, h);
                 float leftRoom = at.x - w / 2 - Gap - window.xMin;
                 float rightRoom = window.xMax - at.x - w / 2 - Gap;
-                textRight = rightRoom >= SideWidth || rightRoom >= leftRoom;
+                textRight = rightRoom >= sideWidth || rightRoom >= leftRoom;
                 panel.anchoredPosition = at;
                 PlaceColumn(window, at, w, h, textRight,
                     Mathf.Clamp01(Mathf.Min(window.height / Mathf.Max(1, side.rect.height),
-                        Mathf.Max(leftRoom, rightRoom) / SideWidth)));
+                        Mathf.Max(leftRoom, rightRoom) / Mathf.Max(1, sideWidth))));
                 return;
             }
             if (inHand)
@@ -384,7 +398,7 @@ namespace MTGFabric.UI
                 float k = anchor.lossyScale.y / layer.lossyScale.y;
                 float liftedTop = at.y + (HandCard.HoverLift + HandCard.HoverScale * anchor.rect.height / 2) * k;
                 centre = new Vector2(at.x, liftedTop + Gap + h / 2);
-                textRight = at.x < layer.rect.xMax - w / 2 - SideWidth - 2 * Gap;
+                textRight = at.x < layer.rect.xMax - w / 2 - sideWidth - 2 * Gap;
             }
             else
             {
@@ -394,11 +408,11 @@ namespace MTGFabric.UI
                 textRight = right;
             }
             var card = new Vector2(w, h);
-            float scale = CardHoverFit.ColumnScale(window, card, new Vector2(SideWidth, side.rect.height), Gap);
+            float scale = CardHoverFit.ColumnScale(window, card, new Vector2(Mathf.Max(1, sideWidth), side.rect.height), Gap);
             // Clamp the actual eased pose, not just its target: resizing or moving the anchor must never leave
             // the image or its companion hanging off a newly smaller screen during the glide.
             if (placed) centre = Vector2.Lerp(panel.anchoredPosition, centre, 1f - Mathf.Exp(-16f * Anim.Dt));
-            centre = CardHoverFit.Place(window, centre, card, SideWidth * scale, Gap, textRight, out textRight);
+            centre = CardHoverFit.Place(window, centre, card, sideWidth * scale, Gap, textRight, out textRight);
             panel.anchoredPosition = centre;
             placed = true;
             PlaceColumn(window, centre, w, h, textRight, scale);
@@ -408,11 +422,12 @@ namespace MTGFabric.UI
         {
             side.anchorMin = side.anchorMax = new Vector2(right ? 1 : 0, 1);
             side.pivot = new Vector2(right ? 0 : 1, 1);
-            side.sizeDelta = new Vector2(SideWidth, side.sizeDelta.y);
+            side.sizeDelta = new Vector2(sideWidth, side.sizeDelta.y);
             side.localScale = Vector3.one * scale;
             float top = centre.y + h / 2;
-            float clamped = Mathf.Clamp(top, window.yMin + side.rect.height * scale, window.yMax);
-            side.anchoredPosition = new Vector2(right ? Gap : -Gap, clamped - top);
+            // Over the hand the note stands at the card's foot, clear of the turn's steps.
+            float clamped = Mathf.Clamp(inHand ? centre.y - h / 2 + side.rect.height * scale : top, window.yMin + side.rect.height * scale, window.yMax);
+            side.anchoredPosition = new Vector2(right ? NoteGap : -NoteGap, clamped - top);
         }
     }
 }

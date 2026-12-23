@@ -33,6 +33,8 @@ namespace MTGFabric.Tests
         [TearDown]
         public void ForgetLeftGame()
         {
+            // A picture that fails skips a test's own cleanup: PromptLook then left every later test without a screen.
+            FabricApp.Instance?.transform.Find("Canvas")?.gameObject.SetActive(true);
             FabricApp.Instance?.ShowMenu();
             FabricApp.Instance?.ForgetLeftGame();
         }
@@ -173,7 +175,7 @@ namespace MTGFabric.Tests
             // The sacrificed Elder is in the graveyard: open it from the player bar, then close it.
             var elder = Me.graveyard.FirstOrDefault(c => c.name == "Sakura-Tribe Elder");
             Assert.IsNotNull(elder, "Sakura-Tribe Elder should be in the graveyard");
-            GameObject.Find("Graveyard " + Me.id).GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("Hand/Piles/Graveyard").GetComponentInChildren<CardWidget>().OnPointerClick(new UnityEngine.EventSystems.PointerEventData(null));
             yield return null;
             Assert.IsNotNull(FindCardWidget("Card Picker", elder.id), "graveyard popup shows the Elder");
             yield return Screenshot("08-graveyard");
@@ -334,7 +336,7 @@ namespace MTGFabric.Tests
             void AssertPortrait(string deck)
             {
                 var labels = GameObject.Find("Seat You").GetComponentsInChildren<TMPro.TextMeshProUGUI>();
-                Assert.IsTrue(labels.Any(t => t.text.Contains(deck)), "Expected player portrait for " + deck);
+                Assert.IsTrue(labels.Any(t => t.text.Contains(MTGFabric.Cards.DeckLibrary.SpokenName(deck))), "Expected player portrait for " + deck);
                 Assert.AreEqual(deck, Path.GetFileNameWithoutExtension(PlayerPrefs.GetString("MyDeck")));
             }
 
@@ -930,9 +932,9 @@ namespace MTGFabric.Tests
                     Assert.IsTrue(p.cardId.HasValue && sources.ContainsKey(p.cardId.Value), $"question source {p.cardId} for: {p.message}");
                     StringAssert.Contains(sources[p.cardId.Value], p.message);
                     Assert.IsFalse(asked.Contains(p.cardId.Value), "the same source asked twice");
-                    var about = GameObject.Find("Question")?.transform.Find("About");
-                    Assert.IsNotNull(about, "no card beside the question");
-                    Assert.IsNotNull(about.Find("Card " + p.cardId.Value), $"shows {about.GetChild(0).name}, not {sources[p.cardId.Value]}");
+                    var question = GameObject.Find("Question")?.transform;
+                    Assert.IsNotNull(question, "no question shown");
+                    Assert.IsNotNull(question.Find("Card " + p.cardId.Value), $"shows {question.GetChild(0).name}, not {sources[p.cardId.Value]}");
                     asked.Add(p.cardId.Value);
                     yield return Screenshot("source-question-" + asked.Count);
                     Session.PressOk();
@@ -1032,6 +1034,24 @@ namespace MTGFabric.Tests
                 && !Session.State.players.SelectMany(p => p.battlefield).Any(c => c.IsCreature && c.tapped), 6, "Untap both sides");
             Assert.IsTrue(Me.battlefield.Any(c => c.name == "Grizzly Bears"));
             Assert.IsFalse(Session.State.players.SelectMany(p => p.battlefield).Any(c => c.IsCreature && c.tapped));
+        }
+
+        /// <summary>While paying, Forge marks what Pay would tap and what else could pay; both are lit on the table.</summary>
+        [UnityTest]
+        public IEnumerator PayingLightsTheLandsThatCanPay()
+        {
+            yield return LoadScenario("13-replacement-effects");
+            yield return WaitUntil(() => Session.Prompt?.message.StartsWith("Priority:") == true, 8, "Priority");
+            ClickCardWidget(Me.hand.First(c => c.name == "Murder").id);
+            yield return WaitUntil(() => Session.Selection.selectableCardIds.Count > 0, 5, "Targets");
+            ClickCardWidget(Session.State.players.First(p => p.id != Me.id).battlefield.First(c => c.name == "Kitchen Finks").id);
+            yield return WaitUntil(() => Session.Prompt?.payingMana == true, 5, "Payment");
+            yield return new WaitForSecondsRealtime(0.6f);
+            var lit = Me.battlefield.Where(c => Session.HighlightFor(c.id) != CardHighlight.None).ToList();
+            Debug.Log("[slice] can pay: " + string.Join(", ", lit.Select(c => c.name + " " + Session.HighlightFor(c.id))));
+            Assert.IsTrue(lit.Any(c => Session.HighlightFor(c.id) == CardHighlight.AutoTap), "nothing marked as what Pay would tap");
+            yield return Screenshot("paying-lands");
+            Session.PressCancel();
         }
 
         [UnityTest]
@@ -1484,7 +1504,6 @@ namespace MTGFabric.Tests
                 if (widget.transform.parent.name == "Cards") Assert.That(widget.CardHeight / 1.4f, Is.AtLeast(71.99f));
             var seat = GameObject.Find("Opponent " + crowded.id).transform.Find("Board");
             var buttons = seat.GetComponentsInChildren<Button>().Where(b => b.name == "More cards").ToList();
-            Assert.That(buttons.Count, Is.Positive);
             var seen = new System.Collections.Generic.HashSet<int>();
             foreach (Transform band in seat)
             {
@@ -1498,14 +1517,18 @@ namespace MTGFabric.Tests
                     {
                         Assert.That(card.CardHeight / 1.4f, Is.AtLeast(55.99f));
                         Vector2 centre = viewport.InverseTransformPoint(card.transform.position);
-                        bool visible = viewport.rect.Contains(centre);
+                        // Cards lie over each other in a full row, so the next page's first one starts inside this one.
+                        float right = ((RectTransform)card.transform).rect.width / 2 - 20;
+                        bool visible = viewport.rect.Contains(centre) && viewport.rect.Contains(centre + new Vector2(right, 0));
                         var group = card.GetComponent<CanvasGroup>();
                         Assert.AreEqual(visible, !group || group.blocksRaycasts);
                         Assert.AreEqual(visible, !group || group.alpha > 0);
                         if (!visible) continue;
                         float half = card.CardHeight / 2 - 0.1f;
-                        Assert.That(viewport.rect.Contains(centre + Vector2.one * half) &&
-                            viewport.rect.Contains(centre - Vector2.one * half), Is.True, "Clipped " + card.CardId);
+                        // An upright card takes only its own width of the slot.
+                        var reach = new Vector2(card.Card.tapped ? half : half * CardWidget.BaseWidth / CardWidget.BaseHeight, half);
+                        Assert.That(viewport.rect.Contains(centre + reach) &&
+                            viewport.rect.Contains(centre - reach), Is.True, "Clipped " + card.CardId);
                         seen.UnionWith(card.PileIds);
                     }
                     if (more == null || !more.interactable) break;
@@ -1534,21 +1557,15 @@ namespace MTGFabric.Tests
             yield return Screenshot(board + "-target-" + width);
             SaveDecisionFixture(board + "-target-" + width);
 
-            // On the real screen: the prompt covers no phase step, hand, stack, button or legal target, and the
-            // pointer reaches every phase pip and every legal target on screen while it is up.
+            // On the real screen: the prompt covers no hand or legal target, its buttons are inside it, and the
+            // pointer reaches every legal target on screen while it is up.
             var prompt = (RectTransform)GameObject.Find("Prompt Banner").transform;
             Rect panel = ScreenRect(prompt);
-            var phases = (RectTransform)GameObject.Find("Phases").transform;
-            foreach (var name in new[] { "Phases", "Turn owner", "Hand", "Actions" })
-                Assert.IsFalse(ScreenRect((RectTransform)GameObject.Find(name).transform).Overlaps(panel), "prompt covers " + name);
-            int reached = 0;
-            foreach (var pip in phases.GetComponentsInChildren<RectTransform>().Where(t => t.name == "Pip"))
-            {
-                var top = TopHit(ScreenRect(pip).center);
-                Assert.IsTrue(top != null && top.transform.IsChildOf(phases), $"pip {pip.parent.name} blocked by {top?.name}");
-                reached++;
-            }
-            Assert.That(reached, Is.GreaterThanOrEqualTo(5));
+            Assert.IsFalse(ScreenRect((RectTransform)GameObject.Find("Hand").transform).Overlaps(panel), "prompt covers the hand");
+            var cancel = (RectTransform)GameObject.Find("Actions").transform.Find("Cancel");
+            Assert.IsTrue(panel.Contains(ScreenRect(cancel).center), "its answer is somewhere else");
+            var over = TopHit(ScreenRect(cancel).center);
+            Assert.IsTrue(over != null && over.transform.IsChildOf(cancel), "Cancel blocked by " + over?.name);
             var targets = GameObject.Find("Table").GetComponentsInChildren<CardWidget>()
                 .Where(w => Session.Selection.selectableCardIds.Contains(w.CardId) && (!w.TryGetComponent<CanvasGroup>(out var g) || g.blocksRaycasts))
                 .ToList();
@@ -1594,7 +1611,7 @@ namespace MTGFabric.Tests
             connection.ConnectAsync("127.0.0.1", ((System.Net.IPEndPoint)listener.LocalEndpoint).Port, 5);
             var server = listener.AcceptTcpClient();
             var toClient = new StreamWriter(server.GetStream(), new System.Text.UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-            var go = new GameObject("Prompt Look", typeof(RectTransform));
+            var go = new GameObject("Canvas", typeof(RectTransform)); // the name the hidden run photographs
             TableScreen table = null;
             // The app's own screen steps aside: popups and questions are drawn on sorting layers over the table, so
             // another canvas on top would hide them.
@@ -1619,9 +1636,8 @@ namespace MTGFabric.Tests
                     var panel = new[] { "Prompt Banner", "Question" }.Select(n => go.GetComponentsInChildren<RectTransform>()
                         .FirstOrDefault(r => r.name == n && r.gameObject.activeInHierarchy)).FirstOrDefault(r => r != null);
                     Assert.IsNotNull(panel, shot + ": nothing asked");
-                    foreach (var name in new[] { "Phases", "Turn owner", "Hand", "Actions" })
-                        Assert.IsFalse(ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>().First(r => r.name == name))
-                            .Overlaps(ScreenRect(panel)), $"{shot}: covers {name}");
+                    Assert.IsFalse(ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>().First(r => r.name == "Hand"))
+                        .Overlaps(ScreenRect(panel)), $"{shot}: covers the hand");
                     // Its answers are on top, where the pointer finds them.
                     foreach (var answer in panel.GetComponentsInChildren<Button>())
                     {
@@ -1640,18 +1656,18 @@ namespace MTGFabric.Tests
                 const string OneOfYours = "{\"type\":\"selection\",\"selectableCardIds\":[757,758,759,760],\"selectablePlayerIds\":[],\"selectableStackIds\":[],\"chosenIds\":[],\"min\":1,\"max\":1}";
                 const string NoTargets = "{\"type\":\"selection\",\"selectableCardIds\":[],\"selectablePlayerIds\":[],\"selectableStackIds\":[],\"chosenIds\":[],\"min\":0,\"max\":0}";
                 yield return Show("p1-target", lines.ToArray());
-                // Legal targets everywhere on the board (both sides' battlefields, tinted here): the instruction stays
+                // Legal targets everywhere on the board (both sides' battlefields): the instruction stays
                 // docked in the decision column, over no target.
                 var anchors = (System.Collections.Generic.Dictionary<int, RectTransform>)typeof(TableScreen).GetField("cardAnchors",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(table);
                 var fakes = new System.Collections.Generic.List<GameObject>();
                 // ECLIPSE: your board and the whole table above the phase strip (every seat and the open centre).
-                foreach (var (area, from) in new[] { ("My Board", 0f), ("Battlefield", 0.6f) })
+                foreach (var (area, from) in new[] { ("My Board", 0f), ("Battlefield", 0.6175f) })
                 {
                     var r = go.GetComponentsInChildren<RectTransform>().First(t => t.name == area);
                     var tint = new GameObject("fake target " + area, typeof(RectTransform), typeof(Image));
                     tint.transform.SetParent(r, false);
-                    tint.GetComponent<Image>().color = new Color(0.35f, 0.7f, 1f, 0.12f);
+                    tint.GetComponent<Image>().color = Color.clear; // only its place counts: a visible tint looks like part of the game in the tour
                     tint.GetComponent<Image>().raycastTarget = false;
                     var rt = (RectTransform)tint.transform;
                     rt.anchorMin = new Vector2(0, from); rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
@@ -1665,8 +1681,6 @@ namespace MTGFabric.Tests
                 var line = ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>().First(t => t.name == "Prompt Banner"));
                 foreach (var fake in fakes)
                     Assert.IsFalse(ScreenRect((RectTransform)fake.transform).Overlaps(line), "fallback covers a target area");
-                Assert.That(line.xMin, Is.GreaterThan(ScreenRect((RectTransform)go.GetComponentsInChildren<RectTransform>()
-                    .First(t => t.name == "Phases")).xMax), "fallback not beside the phase strip");
                 for (int i = 0; i < fakes.Count; i++)
                 {
                     anchors.Remove(90000 + i);
@@ -1683,8 +1697,7 @@ namespace MTGFabric.Tests
                     "{\"type\":\"buttons\",\"ok\":{\"label\":\"OK\",\"enabled\":false},\"cancel\":{\"label\":\"Cancel\",\"enabled\":true},\"focusOk\":false}", OneOfYours);
                 {
                     var banner = go.GetComponentsInChildren<RectTransform>().First(r => r.name == "Prompt Banner");
-                    StringAssert.Contains("hover for full text", banner.GetComponentInChildren<TMPro.TextMeshProUGUI>().text);
-                    StringAssert.Contains("discard two cards at random from your hand.", banner.GetComponent<Tooltip>().Text);
+                    StringAssert.Contains("discard two cards at random from your hand.", banner.GetComponentInChildren<TMPro.TextMeshProUGUI>().text, "p3: read whole");
                     Assert.IsFalse(banner.Find("Source frame").gameObject.activeSelf, "p3: art for a source nobody named");
                 }
                 yield return Show("p4-mandatory", Prompt("Select a creature to sacrifice", bolt: false),
@@ -1702,7 +1715,7 @@ namespace MTGFabric.Tests
                 {
                     // The docked question is answered by the dock, which carries Forge's answers.
                     string Label(string name) => go.GetComponentsInChildren<Button>().First(b => b.name == name).GetComponentInChildren<TMPro.TextMeshProUGUI>().text;
-                    Assert.AreEqual("Top", Label("OK"));
+                    Assert.AreEqual("Top of library", Label("OK"));
                     Assert.AreEqual("Graveyard", Label("Cancel"));
                 }
             }

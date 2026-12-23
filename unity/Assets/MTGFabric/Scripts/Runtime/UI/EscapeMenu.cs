@@ -9,7 +9,7 @@ namespace MTGFabric.UI
     /// <summary>
     /// The Esc menu is a right-edge sheet over the current screen. What it offers depends
     /// on where you are (the app fills it in): in a game Resume, Auto-pass, Concede, Leave game, Quit; on the menus
-    /// Resume, Playing online, Quit. Buttons that end something you're in (leave, concede, quit mid-game) ask once.
+    /// Resume, Settings, How to connect, Quit. Buttons that end something you're in (leave, concede, quit mid-game) ask once.
     /// Esc or a click outside closes it.
     /// </summary>
     public sealed class EscapeMenu
@@ -55,29 +55,26 @@ namespace MTGFabric.UI
             // STRUCTURE (ECLIPSE): a flat sheet docked on the right edge, full height, like the decision column it
             // covers: the menu's name top-left over a hairline, the ways back into play first, and anything that
             // ends the game (Danger) set apart at the foot, so it is never the next thing under the pointer.
-            var box = Ui.Panel(root, "Panel", new Color(0.035f, 0.042f, 0.039f, 0.98f));
+            var box = Flat.Textured(Ui.Panel(root, "Panel", Color.white), Flat.PanelColor);
             Ui.Clickable(box.gameObject, () => { }); // a click on the panel itself doesn't close it
             panel = box.rectTransform;
             Ui.Anchor(panel, 1, 0, 1, 1);
             panel.pivot = new Vector2(1, 0.5f);
             panel.sizeDelta = new Vector2(Width, 0);
             panel.anchoredPosition = Vector2.zero;
-            var edge = Ui.Panel(panel, "Edge", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.55f), false).rectTransform;
-            Ui.Anchor(edge, 0, 0, 0, 1);
-            edge.sizeDelta = new Vector2(2, 0);
-            edge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            var col = Ui.VCol(panel, 10, 24);
+            MenuScreen.Marble(panel); // docked, it shows only its left side
+            var col = Ui.VCol(panel, 12, 36);
             col.childAlignment = TextAnchor.UpperLeft;
             col.childForceExpandHeight = false;
             col.padding.top = 48;
             col.padding.bottom = 44;
 
-            title = Ui.Text(panel, "MENU", 30, Theme.Text, TextAlignmentOptions.BottomLeft);
+            title = Ui.Text(panel, "Menu", 40, Flat.Ivory, TextAlignmentOptions.BottomLeft);
             if (Theme.Display != null) title.font = Theme.Display;
-            title.characterSpacing = 1;
+            title.fontStyle = FontStyles.Bold;
             title.richText = false;
             Ui.Size(title, -1, 48);
-            var rule = Ui.Panel(panel, "Rule", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.45f), false);
+            var rule = Ui.Panel(panel, "Rule", Flat.Raised, false);
             Ui.Size(rule, -1, 1);
             question = Ui.Text(panel, "", 22, Theme.Text, TextAlignmentOptions.MidlineLeft, "Question");
             question.richText = false;
@@ -87,7 +84,7 @@ namespace MTGFabric.UI
             v.childForceExpandHeight = false;
 
             Ui.Size(Ui.Rect(panel, "Space"), -1, 32, -1, 1);
-            divider = Ui.Panel(panel, "Exit rule", new Color(Theme.Danger.r, Theme.Danger.g, Theme.Danger.b, 0.45f), false);
+            divider = Ui.Panel(panel, "Exit rule", Flat.Raised, false);
             Ui.Size(divider, -1, 1);
             exits = Ui.Rect(panel, "Exit actions");
             Ui.VCol(exits, 10, 0);
@@ -151,22 +148,14 @@ namespace MTGFabric.UI
         void SetHeading(string heading)
         {
             title.text = heading;
-            Ui.Size(title, -1, Mathf.Max(48f, Mathf.Ceil(title.GetPreferredValues(heading, Width - 48, 0).y) + 10));
+            Ui.Size(title, -1, Mathf.Max(48f, Mathf.Ceil(title.GetPreferredValues(heading, Width - 72, 0).y) + 10));
         }
 
         static void Style(Button b, Kind kind)
         {
-            Ui.Size(b, Width - 48, 58);
-            if (kind == Kind.Primary) Ui.Primary(b);
-            else
-            {
-                Theme.Ghost(b);
-                if (kind == Kind.Danger)
-                {
-                    var label = b.GetComponentInChildren<TextMeshProUGUI>();
-                    if (label != null) label.color = Theme.Danger;
-                }
-            }
+            Ui.Size(b, Width - 72, 60);
+            b.GetComponentInChildren<TextMeshProUGUI>().fontSize = 24;
+            Craft.Paint(b, kind == Kind.Primary ? Craft.Kind.Main : kind == Kind.Danger ? Craft.Kind.Danger : Craft.Kind.Quiet);
         }
     }
 }

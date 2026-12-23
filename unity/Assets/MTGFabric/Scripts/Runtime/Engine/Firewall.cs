@@ -12,7 +12,8 @@ namespace MTGFabric.Engine
     /// </summary>
     public static class Firewall
     {
-        const string GameRule = "MTG Fabric (game)", JavaRule = "MTG Fabric (engine)";
+        static string GameRule => TestCopy.On ? "MTG Fabric Test (game)" : "MTG Fabric (game)";
+        static string JavaRule => TestCopy.On ? "MTG Fabric Test (engine)" : "MTG Fabric (engine)";
 
         /// <summary>True when our rules exist for exactly these program paths (false if unsure or not Windows).</summary>
         public static bool IsOpen(string gameExe, string javaExe)

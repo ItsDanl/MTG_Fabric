@@ -7,6 +7,23 @@ namespace MTGFabric.Tests
     public class PromptTextTests
     {
         [Test]
+        public void LoneDashAndOptionalPlural_LeaveOnlyTheInstruction()
+        {
+            var b = PromptText.Banner("Plaguecrafter\n-\nSelect 1 creature or planeswalker(s) to sacrifice.", null);
+            Assert.AreEqual("Select 1 creature or planeswalker to sacrifice.", b.Text);
+            Assert.AreEqual("Plaguecrafter", b.Source);
+            Assert.AreEqual("Select 2 lands", PromptText.Banner("Select 2 land(s)", null).Text);
+        }
+
+        [Test]
+        public void TargetsSoFar_AreNotRepeatedInTheInstruction()
+        {
+            const string Ask = "Select any target to distribute damage to";
+            Assert.AreEqual(Ask, PromptText.Banner(Ask + "\n(2 more can be targeted)", null).Text);
+            Assert.AreEqual(Ask, PromptText.Banner(Ask + "\nTargeted:\nGrizzly Bears (329)\n(1 more can be targeted)", null).Text);
+        }
+
+        [Test]
         public void Sakashima_SplitSourceLine_BecomesChooseACardToCopy()
         {
             var b = PromptText.Banner("Sakashima the Impostor\n- You may have Sakashima the Impostor enter as a copy of a creature you control, except its name is Sakashima the Impostor.\nChoose a card", null);
@@ -49,6 +66,9 @@ namespace MTGFabric.Tests
         {
             var b = PromptText.Banner("Mightform Harmonizer - Creature 4 / 4 (Warped)\n\nPay Mana Cost: {2}{G}", null);
             Assert.AreEqual("<b>Pay {2}{G}</b>", b.Text);
+            b = PromptText.Banner("Lightning Greaves\nPay Mana Cost: {2}", null);
+            Assert.AreEqual("<b>Pay {2}</b>", b.Text);
+            Assert.AreEqual("Lightning Greaves", b.Source);
         }
 
         [Test]

@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
-    // A popup's sheet and its answers. Paint only; no new input targets.
+    // The obsidian plate every popup stands on: paint only; no new input targets.
     internal static class PopupSurface
     {
         internal static Image Style(Image plate)
@@ -17,11 +17,8 @@ namespace MTGFabric.UI
 
         internal static void Action(Button button, bool primary)
         {
-            Metalwork.Apply(button, primary ? Metalwork.Finish.Gold : Metalwork.Finish.Steel);
+            Craft.Paint(button, primary ? Craft.Kind.Main : Craft.Kind.Quiet);
             var label = button.GetComponentInChildren<TextMeshProUGUI>();
-            label.color = primary ? Theme.OnGold : Theme.Text;
-            label.fontStyle = FontStyles.Bold;
-            label.characterSpacing = 0;
             label.textWrappingMode = TextWrappingModes.Normal;
             label.enableAutoSizing = false;
         }

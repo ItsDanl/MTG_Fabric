@@ -70,6 +70,8 @@ namespace MTGFabric.UI
             }
             shownFor = this;
             label.text = text;
+            // Never thinner than a screen pixel, or parts of the line vanish in a small window.
+            box.GetComponent<Outline>().effectDistance = Vector2.one * Mathf.Max(1, 1.2f / canvas.scaleFactor);
             float width = Mathf.Min(340, label.GetPreferredValues(text, 340, 0).x + 2);
             float height = label.GetPreferredValues(text, width, 0).y;
             box.sizeDelta = new Vector2(width + 24, height + 16);

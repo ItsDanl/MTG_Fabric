@@ -27,15 +27,13 @@ namespace MTGFabric.Tests
             Assert.That(matches.Invoke(null, new object[] { ok, okEnabled, cancel, cancelEnabled }), Is.EqualTo(style));
         }
 
-        [TestCase(false, false, "Mulligan", "Draw a new hand")]
-        [TestCase(true, false, "Keep hand", "Play this hand")]
-        [TestCase(false, true, "Undo mulligan", "Redraw queued")]
-        [TestCase(true, true, "Undo keep", "Keep queued")]
-        public void DecisionLabelsDescribeWhatActivationWillDo(
-            bool keep, bool queued, string title, string caption)
+        [TestCase(false, "Undo mulligan", "Redraw queued")]
+        [TestCase(true, "Undo keep", "Keep queued")]
+        public void AQueuedChoiceSaysWhatIsQueuedAndHowToUndoIt(
+            bool keep, string title, string caption)
         {
-            Assert.That(Style.GetMethod("DisplayTitle", InternalStatic).Invoke(null, new object[] { keep, queued }), Is.EqualTo(title));
-            Assert.That(Style.GetMethod("Caption", InternalStatic).Invoke(null, new object[] { keep, queued }), Is.EqualTo(caption));
+            Assert.That(Style.GetMethod("DisplayTitle", InternalStatic).Invoke(null, new object[] { keep, true }), Is.EqualTo(title));
+            Assert.That(Style.GetMethod("Caption", InternalStatic).Invoke(null, new object[] { keep }), Is.EqualTo(caption));
         }
 
         [TestCase(1280, 720)]

@@ -62,6 +62,19 @@ namespace MTGFabric.UI
         /// <summary>Display text (titles, banners, big numbers): Cinzel, a carved-capital face in the spirit of card titles.</summary>
         public static TMP_FontAsset Display => display != null ? display : display = LoadFont("Fonts/Cinzel");
 
+        /// <summary>The letters woven into the menu's banner: Almendra, cut with a broad pen. Letters it lacks come from the body face.</summary>
+        public static TMP_FontAsset Woven
+        {
+            get
+            {
+                if (woven != null) return woven;
+                woven = LoadFont("Fonts/Almendra-Bold");
+                if (woven != null && Body != null) woven.fallbackFontAssetTable = new System.Collections.Generic.List<TMP_FontAsset> { Body };
+                return woven;
+            }
+        }
+        static TMP_FontAsset woven;
+
         static TMP_FontAsset LoadFont(string path)
         {
             var font = Resources.Load<Font>(path);
@@ -80,9 +93,7 @@ namespace MTGFabric.UI
         /// <summary>A quiet secondary button: dark glass with a hairline edge.</summary>
         public static void Ghost(Button b)
         {
-            Metalwork.Apply(b, Metalwork.Finish.Iron);
-            var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            if (t != null) { t.color = Theme.Text; t.characterSpacing = 2; }
+            Craft.Paint(b, Craft.Kind.Quiet);
         }
 
         static Sprite tableSurface, rounded, soft, circle, seam;
@@ -215,7 +226,7 @@ namespace MTGFabric.UI
 
         static Sprite cardRounded;
         /// <summary>A printed card's shape, for cards and what outlines them only.</summary>
-        public static Sprite CardRounded => cardRounded != null ? cardRounded : cardRounded = Shape(48, 4, 1f, (x, y) => Color.white);
+        public static Sprite CardRounded => cardRounded != null ? cardRounded : cardRounded = Shape(48, 12, 1f, (x, y) => Color.white);
 
         /// <summary>Soft blurred rectangle, 9-sliced: tinted black it is a drop shadow, tinted bright it is a glow.</summary>
         public static Sprite Soft => soft != null ? soft : soft = Shape(64, 24, 24f, (x, y) => Color.white);
@@ -334,23 +345,25 @@ namespace MTGFabric.UI
                 SpriteMeshType.FullRect, new Vector4(border, border, border, border));
         }
 
-        static Sprite fadeRight;
+        static Sprite fadeRight, fadeDown;
         /// <summary>White, opaque at the left fading out to the right: shade under text laid over art.</summary>
-        public static Sprite FadeRight
+        public static Sprite FadeRight => fadeRight != null ? fadeRight : fadeRight = Fade(false);
+        /// <summary>The same, opaque at the top fading out downwards.</summary>
+        public static Sprite FadeDown => fadeDown != null ? fadeDown : fadeDown = Fade(true);
+
+        static Sprite Fade(bool down)
         {
-            get
+            const int n = 128;
+            var tex = down ? new Texture2D(1, n, TextureFormat.RGBA32, false) : new Texture2D(n, 1, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int i = 0; i < n; i++)
             {
-                if (fadeRight != null) return fadeRight;
-                const int w = 128;
-                var tex = new Texture2D(w, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-                for (int x = 0; x < w; x++)
-                {
-                    float t = Mathf.Clamp01((x / (float)(w - 1) - 0.35f) / 0.65f);
-                    tex.SetPixel(x, 0, new Color(1, 1, 1, 1 - t * t * (3 - 2 * t)));
-                }
-                tex.Apply();
-                return fadeRight = Sprite.Create(tex, new Rect(0, 0, w, 1), new Vector2(0.5f, 0.5f));
+                float t = Mathf.Clamp01((i / (float)(n - 1) - 0.35f) / 0.65f);
+                var c = new Color(1, 1, 1, 1 - t * t * (3 - 2 * t));
+                if (down) tex.SetPixel(0, n - 1 - i, c); else tex.SetPixel(i, 0, c);
             }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
         }
 
         /// <summary>Clear in the middle, rising to full at the screen's edges and corners (stretched over the screen).</summary>
@@ -400,7 +413,9 @@ namespace MTGFabric.UI
         /// </summary>
         static Sprite Shape(int size, int radius, float feather, System.Func<float, float, Color> fill, bool sliced = true)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            // Unsliced shapes are drawn at many sizes: smaller copies keep their edge smooth when small.
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, !sliced)
+                { wrapMode = TextureWrapMode.Clamp, filterMode = sliced ? FilterMode.Bilinear : FilterMode.Trilinear };
             float inset = feather > 2 ? feather : 0; // soft shapes keep their fade inside the texture
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
@@ -484,20 +499,20 @@ namespace MTGFabric.UI
             return b;
         }
 
-        /// <summary>A turning gold cog: "working on it". Size it like any other element.</summary>
+        /// <summary>A turning jade ring: "working on it". Size it like any other element.</summary>
         public static RectTransform Spinner(Transform parent, float size = 40)
         {
-            var t = Text(parent, Icons.Game(Icons.Cog), size, Theme.Gold, TextAlignmentOptions.Center, "Spinner");
-            t.textWrappingMode = TextWrappingModes.NoWrap;
-            t.overflowMode = TextOverflowModes.Overflow;
-            Size(t, size, size, 0, 0);
-            t.gameObject.AddComponent<Spin>();
-            return t.rectTransform;
+            var ring = Rect(parent, "Spinner").gameObject.AddComponent<RawImage>(); // the jade ring that also stands in for pictures
+            ring.texture = Craft.Picture("Menu/waiting")?.texture;
+            ring.raycastTarget = false;
+            Size(ring, size, size, 0, 0);
+            ring.gameObject.AddComponent<Spin>();
+            return ring.rectTransform;
         }
 
         sealed class Spin : MonoBehaviour
         {
-            void Update() => transform.Rotate(0, 0, -200 * Anim.Dt);
+            void Update() => transform.Rotate(0, 0, -90 * Anim.Dt);
         }
 
         /// <summary>A card's own round corners (cards and what outlines them; panels are square).</summary>
@@ -519,35 +534,23 @@ namespace MTGFabric.UI
         /// <summary>The prominent enamel button style (main action, primary choice in a popup).</summary>
         public static Button Primary(Button b)
         {
-            Metalwork.Apply(b, Metalwork.Finish.Ember);
-            var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            if (t != null)
-            {
-                t.color = Theme.OnGold;
-                t.fontStyle = FontStyles.Bold;
-                if (Theme.Display != null) t.font = Theme.Display;
-            }
+            Craft.Paint(b, Craft.Kind.Main);
             return b;
         }
 
         /// <summary>
-        /// The table's action buttons (Astral Table): <paramref name="primary"/> = the main action, brushed antique gold
-        /// with dark type (<see cref="Theme.OnGold"/>); otherwise blue-black steel with light type. Only the look
-        /// changes: the label's text (rich text included), its size and the button's callbacks stay as they are.
+        /// The table's action buttons: <paramref name="primary"/> = the main action, in jade; otherwise a dark key set in
+        /// the same pale stone lip as the piles and life totals, because it lies on the board. Only the look changes:
+        /// the label's text (rich text included), its size and the button's callbacks stay as they are.
         /// </summary>
         public static Button TableAction(Button b, bool primary)
         {
-            Metalwork.Apply(b, primary ? Metalwork.Finish.Gold : Metalwork.Finish.Steel);
-            var t = b.GetComponentInChildren<TextMeshProUGUI>();
-            if (t != null)
-            {
-                t.color = primary ? Theme.OnGold : Theme.Text;
-                t.fontStyle = primary ? FontStyles.Bold : FontStyles.Normal;
-                if (primary && Theme.Display != null) t.font = Theme.Display;
-                t.characterSpacing = primary ? 3 : 1;
-                // Flat: no engraved underlay; a material that had one (a relabelled button) drops it.
-                t.fontMaterial.DisableKeyword(ShaderUtilities.Keyword_Underlay);
-            }
+            Craft.Paint(b, primary ? Craft.Kind.Main : Craft.Kind.Quiet);
+            if (primary) return b;
+            Inlay.On(b.GetComponent<Image>(), Inlay.Key, 5, 3);
+            var colors = b.colors;
+            colors.disabledColor = colors.normalColor * new Color(.5f, .5f, .5f, 1); // unlit stone, never see-through
+            b.colors = colors;
             return b;
         }
 
@@ -583,8 +586,7 @@ namespace MTGFabric.UI
             // ECLIPSE (flat): no soft drop shadows. A dark "glow" is a shadow: it is kept (callers may hold it) but
             // never drawn. Coloured glows are state cues (selected, legal) and stay.
             if (color.r + color.g + color.b < 0.3f) g.enabled = false;
-            g.sprite = Theme.Soft;
-            g.type = Image.Type.Sliced;
+            else EdgeLight.On(g, 3, spread);
             var rt = g.rectTransform;
             rt.anchorMin = target.anchorMin;
             rt.anchorMax = target.anchorMax;
@@ -682,6 +684,7 @@ namespace MTGFabric.UI
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             scroll.viewport = (RectTransform)viewport.transform;
             scroll.content = content;
+            Craft.Bar(scroll);
             return content;
         }
 
@@ -744,11 +747,14 @@ namespace MTGFabric.UI
             grid.childAlignment = TextAnchor.UpperLeft;
         }
 
+        /// <summary>A printed card's corner radius, as a share of its width.</summary>
+        public const float CardCorner = .05f;
+
         /// <summary>Rounded corners like a printed card's, for a picture inside <paramref name="frame"/> (a mask).</summary>
         public static void RoundCorners(Image frame, float cardWidth)
         {
             CardShape(frame);
-            frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1, cardWidth * 0.045f)); // ~4.5% of the width
+            frame.pixelsPerUnitMultiplier = Mathf.Max(0.2f, 12f / Mathf.Max(1, cardWidth * CardCorner));
             if (frame.GetComponent<Mask>() == null) frame.gameObject.AddComponent<Mask>();
         }
 

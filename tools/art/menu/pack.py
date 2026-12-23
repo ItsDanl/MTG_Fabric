@@ -1,0 +1,53 @@
+"""Turns the rendered pictures into the game's picture slots (Resources/<folder>/<name>.bytes): crops the empty edge,
+shrinks to the size the game needs, and writes the .meta Unity expects. python pack.py <renders folder> <Resources folder>"""
+import hashlib, io, json, os, sys
+from PIL import Image
+src, res = sys.argv[1:3]
+def save(img, slot, jpg=0):
+    path = os.path.join(res, slot + '.bytes'); os.makedirs(os.path.dirname(path), exist_ok=True)
+    b = io.BytesIO(); img.convert('RGB').save(b, 'JPEG', quality=jpg, subsampling=0) if jpg else img.save(b, 'PNG', optimize=True)
+    open(path, 'wb').write(b.getvalue())
+    guid = lambda s: hashlib.md5(('mtgfabric ' + s).encode()).hexdigest()
+    if not os.path.exists(path + '.meta'):
+        open(path + '.meta', 'w', newline='\n').write(f'fileFormatVersion: 2\nguid: {guid(slot)}\nTextScriptImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
+    folder = os.path.dirname(path)
+    if not os.path.exists(folder + '.meta'):
+        open(folder + '.meta', 'w', newline='\n').write(f'fileFormatVersion: 2\nguid: {guid(os.path.dirname(slot))}\nfolderAsset: yes\nDefaultImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
+def cool(img, name):
+    """No gold in the controls: warm metal becomes pale ivory metal, and the jade gets back the depth the haze took."""
+    import numpy as np
+    a = np.asarray(img).astype(np.float32); rgb = a[..., :3] / 255; hi, lo = rgb.max(-1), rgb.min(-1)
+    warm = np.clip((rgb[..., 0] - rgb[..., 1]) * 6, 0, 1)[..., None]
+    grey = (rgb @ np.float32([.3, .59, .11]))[..., None]
+    tint = np.float32([1.04, 1.0, .92])
+    rgb = rgb * (1 - .85 * warm) + grey * tint * (.85 * warm)
+    if name in ('btn', 'on'):
+        green = np.clip((rgb[..., 1] - rgb[..., 0]) * 8, 0, 1)[..., None]
+        deep = grey + (rgb - grey) * (1.75 if name == 'btn' else 1.15)
+        deep = np.clip((deep - .5) * 1.12 + .43, 0, 1)
+        rgb = rgb * (1 - green) + deep * green
+    if name == 'off': rgb = grey * np.float32([.92, 1.0, .97])
+    a[..., :3] = np.clip(rgb, 0, 1) * 255
+    return Image.fromarray(a.astype(np.uint8), 'RGBA')
+def finish(img):
+    """Bright light bleeds a little into what is beside it, as in a lens; nothing else is painted over the rendering."""
+    import numpy as np
+    from PIL import ImageFilter
+    a = np.asarray(img.convert('RGB')).astype(np.float32) / 255; h, w = a.shape[:2]; hot = np.clip((a.min(-1, keepdims=True) - .72) * 3, 0, 1) * a
+    small = Image.fromarray((hot * 255).astype(np.uint8)).resize((w // 4, h // 4), Image.BOX)
+    for r, k in ((h / 700, .22), (h / 140, .20)):
+        b = np.asarray(small.filter(ImageFilter.GaussianBlur(r)).resize((w, h), Image.BICUBIC)).astype(np.float32) / 255; a = 1 - (1 - a) * (1 - b * k)
+    return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+def cut(name, slot, height):
+    p = f'{src}/{name}.png'
+    if not os.path.exists(p): return
+    a = Image.open(p).convert('RGBA'); a = a.crop(a.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox())
+    if a.height > height: a = a.resize((round(a.width * height / a.height), height), Image.LANCZOS)
+    if name in ('stone', 'field', 'stoneb'): r, g, b, al = a.split(); a = Image.merge('RGBA', (r.point(lambda v: v * .90), g.point(lambda v: min(255, v * 1.06)), b.point(lambda v: min(255, v * 1.14)), al)) # the warm key light, taken back out
+    if name in ('btn', 'on', 'off', 'knob', 'mark', 'ivory', 'ivoryb'): a = cool(a, name)
+    if name == 'logo': # the bevel left needles on the T and the F
+        for box in ((106, 0, 138, 20), (229, 0, 256, 20), (350, 0, 404, 20)): a.paste((0, 0, 0, 0), box)
+    save(a, slot); print(slot, a.size)
+for n, s, h in (('on', 'switch-on', 96), ('off', 'switch-off', 96), ('knob', 'knob', 96), ('mark', 'mark', 48)): cut(n, 'Controls/' + s, h)
+for n, s, h in (('win', 'victory', 900), ('lose', 'defeat', 900)): cut(n, 'Menu/' + s, h)
+if os.path.exists(f'{src}/frame.png'): save(Image.open(f'{src}/frame.png').crop((1, 1, 1023, 1023)), 'Menu/frame')

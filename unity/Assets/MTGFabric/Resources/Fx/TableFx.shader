@@ -235,6 +235,7 @@ Shader "MTGFabric/UI/TableFx"
                 float turn = x * 0.17 - t * 1.7, drift = (noise(float2(x * 0.03 - t * 0.6, 2.7)) - 0.5) * 9 * ends;
                 float4 c = 0;
                 float hot = pow(noise(float2(x * 0.07 - t * 2.6, 4.7)), 2);
+                hot += smoothstep(len - 150, len - 12, x) * 0.7;                          // brightest where it lands
                 float first = cos(turn) > 0 ? 3.1416 : 0;
                 for (int n = 0; n < 2; n++) {
                     float a = turn + first + n * 3.1416;
@@ -247,7 +248,7 @@ Shader "MTGFabric/UI/TableFx"
                     metal += float3(1, 0.93, 0.72) * (pow(saturate(1 - abs(d - 0.35) * 1.6), 3) * 0.65 + hot * 0.9 * up);
                     c = lerp(c, float4(saturate(metal), 1), body);
                 }
-                float halo = exp(-abs(y - drift) * 0.17) * (0.34 + hot * 0.5) * ends * smoothstep(1, 0.6, abs(uv.y * 2 - 1));
+                float halo = exp(-abs(y - drift) * 0.17) * (0.46 + hot * 0.55) * ends * smoothstep(1, 0.6, abs(uv.y * 2 - 1));
                 return c + float4(tint * float3(1, 0.72, 0.40) * halo, halo * 0.9) * (1 - c.a);
             }
 
@@ -259,8 +260,10 @@ Shader "MTGFabric/UI/TableFx"
                 y -= (noise(float2(x * 0.02 - t * 0.7, seed)) - 0.5) * 5 * ends;
                 float hair = exp(-pow(y / 1.0, 2)) * (0.55 + 0.35 * noise(float2(x * 0.08 - t * 3, seed + 3)));
                 float lane = x / 95 - t * 1.5 + seed, bead = frac(lane), id = floor(lane);
-                float ahead = (1 - bead) * 95;                                        // behind the spark's head
-                float spark = exp(-pow(y / lerp(2.6, 0.7, saturate(ahead / 40)), 2)) * exp(-ahead / 15) * step(0.35, hash(float2(id, seed)));
+                float tail = (0.9 - bead) * 95;                                        // behind the spark's round head (below 0: in front)
+                float spark = tail < 0 ? exp(-(tail * tail + y * y) / 4) : exp(-pow(y / lerp(2.0, 0.6, saturate(tail / 34)), 2)) * exp(-tail / 13);
+                spark *= step(0.35, hash(float2(id, seed)));
+                hair *= lerp(0.55, 1.35, uv.x);                                       // gathers toward the target
                 float h = (hair * 0.75 + spark * 1.7 + exp(-abs(y) * 0.35) * 0.10) * ends * smoothstep(1, 0.7, abs(uv.y * 2 - 1));
                 return light(tint, h, hair * 0.8 * ends);
             }

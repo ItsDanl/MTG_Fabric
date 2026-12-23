@@ -45,10 +45,10 @@ namespace MTGFabric.UI
                 return button;
             }
 
-            compass = Tile("Compass", CommanderSleeveChoice.Compass, .34f, .505f);
-            tide = Tile("Tideweave", CommanderSleeveChoice.Tideweave, .505f, .67f);
-            ember = Tile("Emberglass", CommanderSleeveChoice.Emberglass, .67f, .835f);
-            moon = Tile("Moonveil", CommanderSleeveChoice.Moonveil, .835f, 1);
+            compass = Tile("Default", CommanderSleeveChoice.Compass, .34f, .505f);
+            tide = Tile("Waves", CommanderSleeveChoice.Tideweave, .505f, .67f);
+            ember = Tile("Fire", CommanderSleeveChoice.Emberglass, .67f, .835f);
+            moon = Tile("Moon", CommanderSleeveChoice.Moonveil, .835f, 1);
             if (viewport != null)
             {
                 var keys = row.gameObject.AddComponent<SleeveKeys>();
@@ -77,10 +77,10 @@ namespace MTGFabric.UI
                 bool alternate = profile.Selected != CommanderSleeveChoice.Compass;
                 scope.text = profile.SaveUncertain ? Uncertain : "Built-in card back for your library.\nVisible to supported peers."
                     + (viewport != null ? "\nPress 5 or 6 to equip." : "");
-                Style(compass, (viewport != null ? "5   " : "") + (alternate ? "Reset to Compass" : "Compass equipped"), !alternate);
-                Style(tide, (viewport != null ? "6   " : "") + (profile.Selected == CommanderSleeveChoice.Tideweave ? "Tideweave equipped" : "Tideweave"), profile.Selected == CommanderSleeveChoice.Tideweave);
-                Style(ember, profile.Selected == CommanderSleeveChoice.Emberglass ? "Emberglass equipped" : "Emberglass", profile.Selected == CommanderSleeveChoice.Emberglass);
-                Style(moon, profile.Selected == CommanderSleeveChoice.Moonveil ? "Moonveil equipped" : "Moonveil", profile.Selected == CommanderSleeveChoice.Moonveil);
+                Style(compass, (viewport != null ? "5   " : "") + (alternate ? "Reset to default" : "Default equipped"), !alternate);
+                Style(tide, (viewport != null ? "6   " : "") + (profile.Selected == CommanderSleeveChoice.Tideweave ? "Waves equipped" : "Waves"), profile.Selected == CommanderSleeveChoice.Tideweave);
+                Style(ember, profile.Selected == CommanderSleeveChoice.Emberglass ? "Fire equipped" : "Fire", profile.Selected == CommanderSleeveChoice.Emberglass);
+                Style(moon, profile.Selected == CommanderSleeveChoice.Moonveil ? "Moon equipped" : "Moon", profile.Selected == CommanderSleeveChoice.Moonveil);
             }
 
             void Choose(string id)

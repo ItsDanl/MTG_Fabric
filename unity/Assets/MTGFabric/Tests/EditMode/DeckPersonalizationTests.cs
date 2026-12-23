@@ -7,8 +7,8 @@ namespace MTGFabric.Tests
 {
     public sealed class DeckPersonalizationTests
     {
-        [TestCase("emberglass", "Emberglass")]
-        [TestCase("moonveil", "Moonveil")]
+        [TestCase("emberglass", "Fire")]
+        [TestCase("moonveil", "Moon")]
         public void NewPresetRoundTripsThroughProfileAndRollback(string id,string label)
         {
             string cache = "tideweave"; bool fail = true;
@@ -43,7 +43,7 @@ namespace MTGFabric.Tests
             for(int i=0;i<a.Length;i++) if((a[i].r>175)!=(b[i].r>175)) different++;
             Assert.Greater(different,3000);
         }
-        [TestCase("Emberglass")][TestCase("MoonVeil")][TestCase("moonveil.jpg")][TestCase("../emberglass")][TestCase("")]
+        [TestCase("Fire")][TestCase("MoonVeil")][TestCase("moonveil.jpg")][TestCase("../emberglass")][TestCase("")]
         public void OnlyExactBuiltInTokensCanPersist(string token)
         {
             Assert.IsFalse(CommanderSleeveChoice.IsKnown(token));

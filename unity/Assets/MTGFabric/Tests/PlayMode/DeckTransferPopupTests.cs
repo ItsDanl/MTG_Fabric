@@ -35,7 +35,7 @@ namespace MTGFabric.Tests
                 var build = typeof(DeckEditor).GetMethod("BuildTransferPopup", BindingFlags.Static | BindingFlags.NonPublic);
                 Assert.NotNull(build);
                 int dismiss = 0, choice = 0, clipboardReads = 0;
-                object[] args = { host.transform, title, height, (Action)(() => dismiss++), null, null };
+                object[] args = { host.transform, title, height, (Action)(() => dismiss++), null, null, 840f };
                 var overlay = (RectTransform)build.Invoke(null, args);
                 var box = (RectTransform)args[4];
                 var actions = (RectTransform)args[5];
@@ -71,14 +71,7 @@ namespace MTGFabric.Tests
                 Assert.AreEqual(box.gameObject, inside);
                 Assert.AreEqual(0, dismiss);
                 if (field != null)
-                {
                     Assert.AreEqual("1 Original draft card", field.text);
-                    var hint = box.Find("Deck list help").Find("Deck-list keyboard hint").GetComponent<TextMeshProUGUI>();
-                    Assert.That(hint.text, Does.Contain("Ctrl+Tab"));
-                    Assert.IsFalse(hint.raycastTarget, "The hint must not take focus or consume a click.");
-                    Assert.GreaterOrEqual(hint.rectTransform.rect.width, hint.preferredWidth,
-                        "Keep the hint fully visible without shrinking the clipboard action.");
-                }
                 Assert.AreEqual(0, clipboardReads);
 
                 var child = (RectTransform)action.transform;

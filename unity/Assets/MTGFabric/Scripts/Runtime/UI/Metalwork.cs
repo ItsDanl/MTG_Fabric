@@ -8,8 +8,8 @@ namespace MTGFabric.UI
     // names stay so every caller keeps its finish (Ember = the primary action, Gold/Steel = the table's pair).
     internal static class Metalwork
     {
-        public enum Finish { Iron, Jade, Ember, Slate, Gold, Steel }
-        static readonly Sprite[] cache = new Sprite[6];
+        public enum Finish { Iron, Jade, Ember, Slate, Gold, Steel, Danger }
+        static readonly Sprite[] cache = new Sprite[7];
 
         public static Sprite Plate(Finish finish)
         {
@@ -60,22 +60,8 @@ namespace MTGFabric.UI
         /// <summary>Paints a button: the main action (Ember, Gold) in bright jade with cut corners, the rest quiet.</summary>
         public static void Apply(Button button, Finish finish)
         {
-            bool main = finish == Finish.Ember || finish == Finish.Gold;
-            var image = button.GetComponent<Image>();
-            image.sprite = Plate(finish);
-            image.type = Image.Type.Sliced;
-            image.pixelsPerUnitMultiplier = 1f;
-            Surface.Plain(image, main ? Attention.Action : Attention.Quiet,
-                main ? Theme.Accent : finish == Finish.Jade ? JadeFace : finish == Finish.Slate ? SlateFace : Theme.ButtonFace);
-            // Hover brightens, press darkens, disabled goes grey: each state reads at a glance.
-            var states = button.colors;
-            states.colorMultiplier = 1.2f;
-            states.normalColor = states.selectedColor = new Color(.83f, .83f, .83f);
-            states.highlightedColor = main ? new Color(.92f, .92f, .92f) : Color.white;
-            states.pressedColor = new Color(.62f, .62f, .62f);
-            states.disabledColor = new Color(.45f, .45f, .45f, .55f);
-            states.fadeDuration = .08f;
-            button.colors = states;
+            Craft.Paint(button, finish == Finish.Ember || finish == Finish.Gold ? Craft.Kind.Main
+                : finish == Finish.Jade ? Craft.Kind.Chosen : finish == Finish.Danger ? Craft.Kind.Danger : Craft.Kind.Quiet);
         }
     }
 }

@@ -17,8 +17,8 @@ namespace MTGFabric.UI
                 (importPopup != null && importPopup.gameObject.activeSelf) ||
                 EscapeMenu.HasKeyboard || PrintingPicker.IsOpen)
                 return null;
-            if (audienceHub.gameObject.activeSelf) return audienceHub;
-            if (modeHub.gameObject.activeSelf) return modeHub;
+            if (personalize != null) return null;
+            if (startPage.gameObject.activeSelf || hallPage.gameObject.activeSelf) return root; // the doors stand in the hall, outside the page itself
             if (playPage.gameObject.activeSelf) return playPage;
             if (campaignPage.gameObject.activeSelf) return campaignPage;
             return standardPage != null && standardPage.gameObject.activeSelf ? standardPage : null;
@@ -26,30 +26,29 @@ namespace MTGFabric.UI
 
         Button InitialPlayFocus(RectTransform page)
         {
-            if (page == audienceHub) return mode.WithFriends ? multiAudience : singleAudience;
-            if (page == modeHub)
-            {
-                var card = modeCards[mode.Mode];
-                return card.gameObject.activeInHierarchy ? card : modeCards[PlayKind.Commander];
-            }
+            if (page == startPage || page == root && startPage.gameObject.activeSelf) return mode.WithFriends ? multiAudience : singleAudience;
+            if (page == hallPage || page == root) return modeCards.TryGetValue(mode.Mode, out var gate) ? gate : modeCards[PlayKind.Commander];
             if (page == playPage)
             {
                 if (!mode.IsTable) return setupBack;
-                var row = mode.WithFriends ? hostFriendsRow : overlord ? difficultyRow : countRow;
-                return CurrentSetupChoice(row) ?? setupBack;
+                return CurrentSetupChoice(mode.WithFriends ? "Online friend seats" : overlord ? "Overlord difficulty" : "Commander opponent count") ?? setupBack;
             }
             if (page == campaignPage) return firstCampaignResume != null ? firstCampaignResume : newRun.interactable ? newRun : campaignBack;
             return standardQuickPlay?.InitialFocus;
         }
 
         // The selected chip is input-safe: submitting it again only reaffirms the current value.
-        static Button CurrentSetupChoice(RectTransform row)
+        Button CurrentSetupChoice(string name)
         {
+            // A redrawn page keeps its old rows, switched off, until the end of the frame: only a visible one counts.
+            Transform row = null;
+            foreach (Transform t in setupBody) if (t.name == name && t.gameObject.activeSelf) row = t;
+            if (row == null) return null;
             Button first = null;
             foreach (var b in row.GetComponentsInChildren<Button>())
             {
                 if (!b.isActiveAndEnabled || !b.IsInteractable()) continue;
-                if (b.GetComponentInChildren<MenuTrim>() != null) return b;
+                if (b.TryGetComponent<ChosenMark>(out var mark) && mark.On) return b;
                 if (first == null) first = b;
             }
             return first;
@@ -57,6 +56,8 @@ namespace MTGFabric.UI
 
         void TickPlayNavigation()
         {
+            if (UnityEngine.Input.anyKeyDown) wantFocus = null; // you have gone on yourself
+            GiveFocus();
             var es = EventSystem.current;
             var current = es == null ? null : es.currentSelectedGameObject;
             bool wasTyping = playTypingPreviousFrame;
@@ -160,24 +161,6 @@ namespace MTGFabric.UI
                 scroll.StopMovement();
                 scroll.verticalNormalizedPosition = Mathf.Clamp01(scroll.verticalNormalizedPosition + delta / range);
             }
-        }
-
-        void LinkModeCards()
-        {
-            var commander = modeCards[PlayKind.Commander];
-            var overlordCard = modeCards[PlayKind.Overlord];
-            var campaign = modeCards[PlayKind.Campaign];
-            var standard = modeCards[PlayKind.Standard];
-            var test = modeCards[PlayKind.Test];
-            bool hasStandard = standard.gameObject.activeSelf, hasTest = test.gameObject.activeSelf;
-            var leftBottom = hasStandard ? standard : hasTest ? test : null;
-            var middleBottom = hasStandard && hasTest ? test : null;
-            Link(modeBack, null, commander, null, null);
-            Link(commander, modeBack, leftBottom, null, overlordCard);
-            Link(overlordCard, modeBack, middleBottom, commander, campaign);
-            Link(campaign, modeBack, null, overlordCard, null);
-            Link(standard, commander, null, null, hasTest ? test : null);
-            Link(test, hasStandard ? overlordCard : commander, null, hasStandard ? standard : null, null);
         }
 
         static void Link(Button control, Selectable up, Selectable down, Selectable left, Selectable right)

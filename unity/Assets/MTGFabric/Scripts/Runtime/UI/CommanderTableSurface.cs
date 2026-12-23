@@ -29,8 +29,10 @@ namespace MTGFabric.UI
                 if (texture != null)
                 {
                     stone = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.one * .5f);
-                    if (backdrop != null)
-                        astral = Sprite.Create(backdrop, new Rect(0, 0, backdrop.width, backdrop.height), Vector2.one * .5f);
+                    // The moons on dark stone; the older stars if that picture is missing.
+                    var night = Flat.RawTexture("Mats/Astral", TextureWrapMode.Clamp) ?? backdrop;
+                    if (night != null)
+                        astral = Sprite.Create(night, new Rect(0, 0, night.width, night.height), Vector2.one * .5f);
                 }
                 return stone;
             }
@@ -337,7 +339,7 @@ namespace MTGFabric.UI
                 number == 0 && applied != null && paint != null && paint.sprite == applied ? paint : null;
 
             /// <summary>
-            /// ECLIPSE: a stock seat shows the Eclipse mat; a player's own or custom art stays exactly as it is.
+            /// ECLIPSE: every seat has the same frame. A stock seat holds our marble, a custom one its own picture.
             /// Off: whatever was there before (the shared-stone frame or the original mat).
             /// </summary>
             internal void UseEclipse(bool on)
@@ -347,13 +349,17 @@ namespace MTGFabric.UI
                 if (on)
                 {
                     if (paint.sprite != original && paint.sprite != applied) return; // someone else's paint: leave it
-                    if (!TableArt.IsStockMat(number, original)) return; // custom art: keep it visible
-                    paint.sprite = EclipseMat;
-                    Surface.Mat(paint);
                     light.enabled = false;
+                    if (!TableArt.IsStockMat(number, original))
+                    {
+                        Surface.Mat(paint, TableArt.MatPicture(number, original));
+                        return;
+                    }
+                    paint.sprite = EclipseMat; // (shown only if the shader is missing)
+                    Surface.Mat(paint);
                     return;
                 }
-                if (paint.sprite != EclipseMat) return;
+                if (paint.sprite != EclipseMat && paint.sprite != original) return;
                 Surface.Remove(paint);
                 paint.sprite = applied ?? original;
                 light.enabled = applied == null && originalLighting;

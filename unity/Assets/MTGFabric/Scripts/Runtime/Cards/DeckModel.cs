@@ -25,7 +25,10 @@ namespace MTGFabric.Cards
             public string Printing => CardImages.Printing(Set, Number);
         }
 
+        /// <summary>Its file's name, which tells decks apart. Screens show <see cref="Title"/>.</summary>
         public string Name = "";
+        /// <summary>The name as people read it.</summary>
+        public string Title => DeckLibrary.SpokenName(Name);
         public readonly List<Entry> Commanders = new List<Entry>();
         public readonly List<Entry> Main = new List<Entry>();
         public readonly List<Entry> Sideboard = new List<Entry>();

@@ -17,6 +17,10 @@ namespace MTGFabric.Cards
         const string UserAgent = "MTGFabric/0.1 (free fan project)";
 
         static CardImages instance;
+
+        /// <summary>A picture asked for by something on screen is still on its way (not the ones fetched ahead of time).</summary>
+        public static bool Loading => instance != null && instance.waiting.Count > instance.ahead.Count;
+
         readonly Dictionary<string, Texture2D> memory = new Dictionary<string, Texture2D>();
         readonly Dictionary<string, List<Action<Texture2D>>> waiting = new Dictionary<string, List<Action<Texture2D>>>();
         // Two lines: cards on screen now (first), and cards fetched ahead of time (a deck at the start of a game).
@@ -30,6 +34,10 @@ namespace MTGFabric.Cards
         const int Workers = 3;
         readonly HashSet<string> ahead = new HashSet<string>();
         readonly HashSet<string> failed = new HashSet<string>();
+        // When a picture last failed: a lost connection comes back, so a failure doesn't count for the whole evening.
+        readonly Dictionary<string, float> failedAt = new Dictionary<string, float>();
+        const float RetryAfter = 30;
+        readonly Dictionary<string, List<Action>> refusals = new Dictionary<string, List<Action>>();
         string folder;
         CardImagesFetchPolicy fetchPolicy = default;
 
@@ -59,30 +67,31 @@ namespace MTGFabric.Cards
             for (int i = 0; i < Workers; i++) StartCoroutine(DownloadLoop());
         }
 
-        /// <summary>Calls <paramref name="onReady"/> with the image (now if in memory, later after loading). Never called on failure.</summary>
+        /// <summary>Calls <paramref name="onReady"/> with the image (now if in memory, later after loading). On failure only <paramref name="missing"/> is called.</summary>
         /// <param name="face">True when <paramref name="name"/> may be one side of a double-faced card (e.g. its back,
         /// "The Prismatic Bridge"): the card is looked up first so the picture of that side is used, not the front.</param>
         /// <param name="art">The art alone (Scryfall's art crop), not the whole card: encounter cards frame it themselves.</param>
         /// <param name="exact">This printing, even if you prefer another (the printing pickers).</param>
         /// <param name="small">Scryfall's small image (146×204, a few KB): for grids of many printings.</param>
-        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false, bool exact = false, bool small = false)
+        public void Get(string name, string setCode, Action<Texture2D> onReady, bool face = false, bool art = false, bool exact = false, bool small = false, Action missing = null)
         {
-            if (string.IsNullOrEmpty(name)) return;
-            if (!art && !exact) setCode = PreferredPrintings.Get(name) ?? setCode; // the art you picked (P) wins everywhere
+            if (string.IsNullOrEmpty(name)) { missing?.Invoke(); return; }
+            if (!art && !exact) setCode = PreferredPrintings.Resolve(name, setCode); // the art you picked (P)
             string key = Key(name, setCode) + (art ? ArtSuffix : "") + (small ? SmallTag : "");
-            string slot = art ? ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
-            Request(key, name, slot, face, onReady);
+            string slot = art ? (setCode != null && setCode.Contains("#") ? setCode : "") + ArtSuffix : small ? (setCode ?? "") + SmallTag : setCode;
+            Request(key, name, slot, face, onReady, missing);
         }
 
         // Both galleries reuse one small image by exact, remote-supplied printing UUID.
         // No guessing a card by name/set and no full-size image + metadata request per tile.
         readonly GalleryRetention galleryRetention = new GalleryRetention(128);
 
-        public void BindPrintingThumbnail(CardInfo printing, UnityEngine.UI.RawImage view, Action loaded = null)
+        public void BindPrintingThumbnail(CardInfo printing, UnityEngine.UI.RawImage view, Action loaded = null,
+            PrintingThumbnail.Size size = PrintingThumbnail.Size.Small)
         {
             string id = PrintingThumbnail.Id(printing?.printingId);
             if (view == null || id == null) { loaded?.Invoke(); return; }
-            var key = PrintingThumbnail.Key(id);
+            var key = PrintingThumbnail.Key(id, size);
             if (!memory.ContainsKey(key))
             {
                 if (!galleryViews.TryGetValue(key, out var views)) galleryViews.Add(key, views = new List<UnityEngine.UI.RawImage>());
@@ -114,10 +123,14 @@ namespace MTGFabric.Cards
             Destroy(texture);
         }
 
-        void Request(string key, string name, string slot, bool face, Action<Texture2D> onReady)
+        void Request(string key, string name, string slot, bool face, Action<Texture2D> onReady, Action missing = null)
         {
             if (memory.TryGetValue(key, out var tex)) { onReady(tex); return; }
-            if (failed.Contains(key)) return;
+            if (failed.Contains(key))
+            {
+                if (failedAt.TryGetValue(key, out float at) && Time.realtimeSinceStartup - at < RetryAfter) { missing?.Invoke(); return; }
+                failed.Remove(key);
+            }
 
             if (!waiting.TryGetValue(key, out var list))
             {
@@ -126,8 +139,10 @@ namespace MTGFabric.Cards
                 if (source == CardImagesFetchPolicy.Source.TextOnly)
                 {
                     if (PrintingThumbnail.IsThumbnailKey(key)) onReady?.Invoke(null);
+                    missing?.Invoke();
                     return;
                 }
+                if (missing != null) Refusals(key).Add(missing);
                 waiting[key] = list = new List<Action<Texture2D>> { onReady };
                 if (source == CardImagesFetchPolicy.Source.DiskCache)
                     StartCoroutine(LoadFromDisk(key, name, slot, path, face));
@@ -136,12 +151,19 @@ namespace MTGFabric.Cards
             }
             else if (fetchPolicy.AllowsRemote && ahead.Remove(key)) queue.Enqueue((key, name, slot, face)); // fetched ahead, needed now: jump the line
             list.Add(onReady);
+            if (missing != null) Refusals(key).Add(missing);
+        }
+
+        List<Action> Refusals(string key)
+        {
+            if (!refusals.TryGetValue(key, out var list)) refusals[key] = list = new List<Action>();
+            return list;
         }
 
         // Cached images are decoded on a background thread (decoding on the main thread froze frames).
         IEnumerator LoadFromDisk(string key, string name, string set, string path, bool face)
         {
-            using (var req = new UnityWebRequest(new Uri(path).AbsoluteUri, "GET", Decoder(!PrintingThumbnail.IsThumbnailKey(key)), null))
+            using (var req = new UnityWebRequest(new Uri(path).AbsoluteUri, "GET", Decoder(!PrintingThumbnail.IsThumbnailKey(key) || !PrintingThumbnail.IsSmall(key)), null))
             {
                 yield return req.SendWebRequest();
                 var tex = req.result == UnityWebRequest.Result.Success ? DownloadHandlerTexture.GetContent(req) : null;
@@ -173,14 +195,27 @@ namespace MTGFabric.Cards
                 // Closing a gallery shouldn't spend API turns on a page of abandoned tiles.
                 if (thumbnail && (!galleryViews.TryGetValue(key, out var viewers) || !viewers.Exists(v => v != null)))
                 { Fail(key); continue; }
-                if (thumbnail || set == ArtSuffix || (set != null && set.EndsWith(SmallTag)))
+                bool artOnly = !thumbnail && set != null && set.EndsWith(ArtSuffix);
+                if (thumbnail || artOnly || (set != null && set.EndsWith(SmallTag)))
                 {
                     // Art crop of any printing (encounter cards), or a printing's small image (printing grids):
                     // one request, no printing lookups, no mipmaps.
-                    string artUrl = thumbnail ? "https://api.scryfall.com/cards/" + set + "?format=image&version=small" : set == ArtSuffix
-                        ? "https://api.scryfall.com/cards/named?format=image&version=art_crop&exact=" + UnityWebRequest.EscapeURL(name)
+                    string exactArt = null;
+                    if (artOnly && set != ArtSuffix)
+                    {
+                        // The art of one exact printing: only if that number really is this card (see below), else its usual art.
+                        using (var info = UnityWebRequest.Get(Url(name, set.Substring(0, set.Length - ArtSuffix.Length)).Replace("format=image&version=normal", "format=json")))
+                        {
+                            info.SetRequestHeader("User-Agent", UserAgent);
+                            if (ScryfallGate.IsApi(info.url)) yield return ScryfallGate.Turn(); // one queue with CardData
+                            yield return info.SendWebRequest();
+                            if (info.result == UnityWebRequest.Result.Success) exactArt = ExactImage(info.downloadHandler.text, name, "art_crop");
+                        }
+                    }
+                    string artUrl = thumbnail ? PrintingThumbnail.Url(key) : artOnly
+                        ? exactArt ?? Url(name, null).Replace("version=normal", "version=art_crop")
                         : Url(name, set.Substring(0, set.Length - SmallTag.Length) is var s0 && s0.Length > 0 ? s0 : null).Replace("version=normal", "version=small");
-                    using (var req = new UnityWebRequest(artUrl, "GET", Decoder(set == ArtSuffix), null))
+                    using (var req = new UnityWebRequest(artUrl, "GET", Decoder(artOnly || thumbnail && !PrintingThumbnail.IsSmall(key)), null))
                     {
                         req.SetRequestHeader("User-Agent", UserAgent);
                         req.SetRequestHeader("Accept", "image/*");
@@ -289,7 +324,7 @@ namespace MTGFabric.Cards
             foreach (var (name0, set0) in cards)
             {
                 if (string.IsNullOrEmpty(name0)) continue;
-                string setCode = PreferredPrintings.Get(name0) ?? set0;
+                string setCode = PreferredPrintings.Resolve(name0, set0);
                 string key = Key(name0, setCode);
                 if (memory.ContainsKey(key) || failed.Contains(key) || waiting.ContainsKey(key) || File.Exists(FilePath(key))) continue;
                 waiting[key] = new List<Action<Texture2D>>();
@@ -302,7 +337,7 @@ namespace MTGFabric.Cards
         {
             bool thumbnail = PrintingThumbnail.IsThumbnailKey(key);
             if (thumbnail) galleryViews.Remove(key);
-            if (!thumbnail) failed.Add(key); // existing full-size art policy
+            if (!thumbnail) Refuse(key); // existing full-size art policy
             if (!waiting.TryGetValue(key, out var callbacks)) return;
             waiting.Remove(key);
             if (!thumbnail) return;
@@ -311,10 +346,22 @@ namespace MTGFabric.Cards
                 try { cb?.Invoke(null); } catch (Exception e) { Debug.LogException(e); }
         }
 
+        /// <summary>Not to be had for now: those who asked put something else in its place.</summary>
+        void Refuse(string key)
+        {
+            failed.Add(key);
+            failedAt[key] = Time.realtimeSinceStartup;
+            if (!refusals.TryGetValue(key, out var told)) return;
+            refusals.Remove(key);
+            foreach (var tell in told)
+                try { tell(); } catch (Exception e) { Debug.LogException(e); }
+        }
+
         void Ready(string key, Texture2D tex)
         {
             memory[key] = tex;
             galleryViews.Remove(key);
+            refusals.Remove(key);
             if (!waiting.TryGetValue(key, out var callbacks)) return;
             waiting.Remove(key);
             foreach (var cb in callbacks)
@@ -331,8 +378,8 @@ namespace MTGFabric.Cards
             return new DownloadHandlerTexture(p);
         }
 
-        /// <summary>The normal-size image of a Scryfall card (JSON) if its name is <paramref name="name"/>, else null.</summary>
-        static string ExactImage(string json, string name)
+        /// <summary>The image of a Scryfall card (JSON) if its name is <paramref name="name"/>, else null.</summary>
+        static string ExactImage(string json, string name, string version = "normal")
         {
             try
             {
@@ -344,15 +391,15 @@ namespace MTGFabric.Cards
                             || found.Contains("// " + name + " //");
                 if (!same) return null;
                 // One picture for the whole card (split, adventure, flip cards): that one.
-                string whole = (string)card["image_uris"]?["normal"];
+                string whole = (string)card["image_uris"]?[version];
                 if (whole != null) return whole;
                 // Double-faced: the picture of the side with this name (front if none matches).
                 var faces = card["card_faces"] as Newtonsoft.Json.Linq.JArray;
                 if (faces == null) return null;
                 foreach (var f in faces)
                     if (string.Equals((string)f["name"], name, StringComparison.OrdinalIgnoreCase) && f["image_uris"] != null)
-                        return (string)f["image_uris"]["normal"];
-                return (string)faces[0]?["image_uris"]?["normal"];
+                        return (string)f["image_uris"][version];
+                return (string)faces[0]?["image_uris"]?[version];
             }
             catch (Newtonsoft.Json.JsonException) { return null; }
         }

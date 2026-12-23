@@ -307,8 +307,8 @@ namespace MTGFabric.UI
         public static FloatingNumber Spawn(RectTransform layer, Vector3 worldPosition, string label, bool bad, float size = 34, float risePixels = 46f)
         {
             int delta = bad ? -1 : 1;
-            // A bright face with a thick coloured edge (red for damage, green for gain): reads on any card or felt.
-            var t = Ui.Text(layer, label, size, delta < 0 ? new Color(1f, 0.93f, 0.88f) : new Color(0.92f, 1f, 0.92f), TextAlignmentOptions.Center, "Life change");
+            // A coloured face (red for damage, jade for gain) with a dark ink edge: reads on any card or felt.
+            var t = Ui.Text(layer, label, size, delta < 0 ? new Color(1f, 0.62f, 0.52f) : new Color(0.55f, 0.95f, 0.72f), TextAlignmentOptions.Center, "Life change");
             t.fontStyle = FontStyles.Bold;
             // Room for the whole number at any size (a box shorter than the line hid big numbers completely).
             t.rectTransform.sizeDelta = new Vector2(size * 4f, size * 1.6f);
@@ -325,11 +325,11 @@ namespace MTGFabric.UI
             c.sortingOrder = 45;
             // A nested canvas starts with no extra shader channels; TextMesh Pro needs these or it draws nothing.
             c.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.Normal | AdditionalCanvasShaderChannels.Tangent;
-            // A thick coloured rim: copies of the number in the rim colour, offset all around, behind it (the
+            // The ink rim: copies of the number in the rim colour, offset all around, behind it (the
             // font's own outline is thin at runtime).
             var rims = new System.Collections.Generic.List<TextMeshProUGUI>();
-            Color rim = delta < 0 ? new Color(0.62f, 0.05f, 0.04f, 1f) : new Color(0.08f, 0.45f, 0.16f, 1f);
-            float r = Mathf.Max(3f, size * 0.06f);
+            Color rim = delta < 0 ? new Color(0.20f, 0.02f, 0.02f, 1f) : new Color(0.02f, 0.13f, 0.07f, 1f);
+            float r = Mathf.Max(2f, size * 0.035f);
             for (int i = 0; i < 8; i++)
             {
                 float ang = i * Mathf.PI / 4f;
@@ -435,7 +435,8 @@ namespace MTGFabric.UI
             rt.anchorMin = Target.anchorMin;
             rt.anchorMax = Target.anchorMax;
             rt.pivot = Target.pivot;
-            rt.anchoredPosition = Target.anchoredPosition + Offset;
+            // The padding is even on every side, wherever the target has its pivot.
+            rt.anchoredPosition = Target.anchoredPosition + Offset + Vector2.Scale(Padding * 2, Target.pivot - Vector2.one / 2);
             rt.sizeDelta = Target.sizeDelta + Padding * 2;
         }
     }

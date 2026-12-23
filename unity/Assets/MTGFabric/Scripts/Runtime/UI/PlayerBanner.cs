@@ -28,20 +28,27 @@ namespace MTGFabric.UI
             var art = CoverArt.Create(banner, "Art");
             Flat.Across(art, 0, Bottom + 4);
             art.color = lit ? Color.white : new Color(0.6f, 0.6f, 0.6f);
-            Art(art, Or(profile?.banner?.card, Home(commander)));
+            Art(art, Place(profile, commander), Standin.Kind.Place);
             Scoop.Add(banner, "Panel", null, middle, scale);
             Scoop.Add(banner, "Metal edge", ProfileLook.EdgeStrip(border), middle, scale);
-            Portrait(banner, Or(profile?.picture?.card, commander), border, size, new Vector2(0, -middle));
+            // Without a picture of your own the ring would only show the banner again: then the champion stands in it.
+            string face = Or(profile?.picture?.card, commander);
+            if (string.IsNullOrEmpty(profile?.picture?.card) && face == Place(profile, commander)) face = null;
+            Portrait(banner, face, border, size, new Vector2(0, -middle));
 
             var who = Flat.Title(banner, name, 44, TextAlignmentOptions.Center, "Player name");
             who.enableAutoSizing = true;
             who.fontSizeMin = 24;
             who.fontSizeMax = 44;
-            Flat.Across(who, 408, 56, 16, 16);
             string words = Or(ProfileLook.Title(profile?.title), line);
+            Flat.Across(who, 408, 56, 16, 16); // at the same height on every banner
             if (words.Length > 0) Flat.Across(Flat.Line(banner, words, 23, Flat.Dim, TextAlignmentOptions.Center, "Title"), 464, 34, 16, 16);
-            Flat.Rule(banner, words.Length > 0 ? 520 : 496, Mathf.Min(300, width - 60), Or(border, "ivory"));
+            // On one line with the other banners, title or not.
+            Flat.Rule(banner, 520, Mathf.Min(300, width - 60), Or(border, "ivory"));
         }
+
+        /// <summary>The place on a player's banner: the one they picked, else their commander's home.</summary>
+        public static string Place(PlayerProfile profile, string commander) => Or(profile?.banner?.card, Home(commander));
 
         static string Or(string picked, string otherwise) => string.IsNullOrEmpty(picked) ? otherwise : picked;
 
@@ -61,9 +68,12 @@ namespace MTGFabric.UI
         }
 
         /// <summary>A round picture inside its border; <paramref name="at"/> counts from the parent's top middle.</summary>
-        public static void Portrait(Transform parent, string card, string border, float size, Vector2 at)
+        /// <param name="someone">False for a place nobody sits at yet.</param>
+        public static void Portrait(Transform parent, string card, string border, float size, Vector2 at, bool someone = true)
         {
-            Art(CoverArt.Create(Disc(parent, "Picture", Flat.Field, size, at, true), "Face"), card);
+            var disc = Disc(parent, "Picture", someone ? Flat.Raised : Theme.Hex("#0D1210"), size, at, true);
+            if (string.IsNullOrEmpty(card)) Standin.Figure(disc, someone);
+            else Art(CoverArt.Create(disc, "Face"), card, Standin.Kind.Player);
             var ring = Ui.Rect(parent, "Border").gameObject.AddComponent<RawImage>();
             ring.raycastTarget = false;
             ring.texture = ProfileLook.Border(border);
@@ -80,17 +90,10 @@ namespace MTGFabric.UI
             return Middle(disc.rectTransform, size, at);
         }
 
-        /// <summary>Nobody here: a ring of dots where the picture would be (fainter for a closed seat).</summary>
-        public static void EmptyMark(Transform parent, Vector2 at, bool open, bool plus = false)
+        /// <summary>Nobody here: a champion in the dark inside a ring of dots; for a closed seat only the ring, faint.</summary>
+        public static void EmptyMark(Transform parent, Vector2 at, bool open)
         {
-            if (plus)
-            {
-                foreach (var arm in new[] { new Vector2(92, 7), new Vector2(7, 92) })
-                {
-                    var line = Ui.Panel(parent, "Plus", Theme.Hex("#8B958F"), false).rectTransform;
-                    Middle(line, 0, at).sizeDelta = arm;
-                }
-            }
+            if (open) Standin.Figure(Disc(parent, "Nobody", Theme.Hex("#0D1210"), 178, at, true), false);
             const int dots = 48;
             for (int i = 0; i < dots; i++)
             {
@@ -109,15 +112,11 @@ namespace MTGFabric.UI
         }
 
         /// <summary>Shows a card's art when it arrives (from Scryfall, or this PC's copy).</summary>
-        public static void Art(RawImage view, string card)
+        public static void Art(RawImage view, string card, Standin.Kind kind)
         {
             if (string.IsNullOrEmpty(card)) return;
-            CardImages.Instance.Get(card, null, tex =>
-            {
-                if (view == null || tex == null) return;
-                view.texture = tex;
-                view.enabled = true;
-            }, art: true);
+            if (view.TryGetComponent<CoverArt>(out var cover)) cover.Face = CardFaces.Of(card);
+            Standin.Load(view, kind, card);
         }
     }
 
@@ -189,8 +188,8 @@ namespace MTGFabric.UI
                 else
                 {
                     var foot = new Vector2(at.x, rect.yMin);
-                    mesh.AddVert(at, color, new Vector2(at.x - rect.xMin, at.y - rect.yMax) / 512);
-                    mesh.AddVert(foot, color, new Vector2(foot.x - rect.xMin, foot.y - rect.yMax) / 512);
+                    mesh.AddVert(at, color, new Vector2(at.x - rect.xMin, at.y - rect.yMax) / Flat.ObsidianSize);
+                    mesh.AddVert(foot, color, new Vector2(foot.x - rect.xMin, foot.y - rect.yMax) / Flat.ObsidianSize);
                 }
                 if (i == 0) continue;
                 int v = i * 2;

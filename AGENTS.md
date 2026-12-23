@@ -31,11 +31,19 @@
 - Prioritize readability, responsiveness, and spatial consistency.
 - Use MTG Arena as a presentation benchmark without copying proprietary assets.
 
-## Checking the UI
+## Checking the screens
 
-- Run `.\tools\ui-tour.ps1` instead of driving the game by hand. It photographs the listed screens hidden and silent.
-- Read `build\ui-tour\latest\summary.md`, then open only the pictures in `build\ui-tour\latest\changed`.
-- `docs/UI_TOUR.md` explains approving a run, adding a screen, and what the tour does not cover yet.
+- **Menu work** (start screen, mode and setup pages, lobby, invites, Personalize, decks, deck editor, art picker, settings,
+  results, loading and error screens): run `.\tools\menu-tour.ps1`.
+- **Match-screen work** (table, questions, and everything opened over a match, also its settings): run
+  `.\tools\ui-tour.ps1 -Only match`.
+- **Both affected, or before a release:** run the full tour, `.\tools\ui-tour.ps1`. Both are affected when you change a
+  component or style that menus and matches share. A change to one label or button on a menu is menu work.
+- Read `build\ui-tour\latest\summary.md`, then open only the pictures in `build\ui-tour\latest\changed` and the new ones.
+  Fix every `failed`, `missing` or `unreachable` screen, or report it. "Look at these" lists hints to check by eye.
+- A new or renamed screen gets its line in `tools/ui-tour-screens.csv` in the same change.
+- The tours run hidden and silent. Drive the game by hand only for what they can't show: movement, timing, sound, the Esc
+  key, and whether a screen looks good and is clear. How it all works: `docs/UI_TOUR.md`.
 
 ## Session Continuity
 
@@ -47,7 +55,7 @@
 
 ## Design package and agent collaboration (merged 2026-12-15)
 
-- Design references: `docs/design/MTG_FABRIC_GDD.md` (GDD v2.1, canonical), `DECISION_REGISTER.md`, `DESIGN_SYSTEM.md`, `MOCKUP_GUIDE.md`, `IMPLEMENTATION_HANDOFF_PLAN.md`; process: `docs/IMPLEMENTATION_ROADMAP.md`, `docs/ACCEPTANCE_CRITERIA.md`.
+- Design references: `docs/design/MTG_FABRIC_GDD.md` (GDD v2.2, canonical), `DECISION_REGISTER.md`, `DESIGN_SYSTEM.md`, `MOCKUP_GUIDE.md`, `IMPLEMENTATION_HANDOFF_PLAN.md`; process: `docs/IMPLEMENTATION_ROADMAP.md`, `docs/ACCEPTANCE_CRITERIA.md`.
 - Progress: `docs/IMPLEMENTATION_STATUS.md` (current checkpoint) and `docs/CODEX_HANDOFF.md` (detailed dev log). Agent ↔ ChatGPT reviews: `docs/AGENT_EXCHANGE.md`. Audits: `docs/audits/`.
 - Preserve hidden information, stable identities, legal decisions, existing features, Forge patches and user data. No copied Arena assets, unapproved dependencies or native rules rewrite.
 - Design approval is not implementation authorization. D40–D45 are pending; D06 is proposed; D16–D18 are not separately approved. Mockups are illustrative, not layouts.

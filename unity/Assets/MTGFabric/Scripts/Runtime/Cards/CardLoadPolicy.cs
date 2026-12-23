@@ -72,8 +72,23 @@ namespace MTGFabric.Cards
         // ID from Scryfall's printing list, not Forge's (sometimes different) collector numbering.
         public static string Id(string raw) => Guid.TryParseExact(raw, "D", out var id) && id != Guid.Empty
             ? id.ToString("D") : null;
-        public static string Key(string id) => "scryfall-thumb-" + id;
-        public static bool IsThumbnailKey(string key) => key.Length == 51 && key.StartsWith("scryfall-thumb-", StringComparison.Ordinal)
-            && Id(key.Substring(15)) != null;
+        /// <summary>What a gallery shows of one exact printing: the whole card small or large, or its picture alone.</summary>
+        public enum Size { Small, Card, Art }
+        static readonly string[] Prefixes = { "scryfall-thumb-", "scryfall-cards-", "scryfall-crops-" }; // one length
+        static readonly string[] Versions = { "small", "normal", "art_crop" };
+        public static string Key(string id, Size size = Size.Small) => Prefixes[(int)size] + id;
+        static int Kind(string key) => key.Length == 51 && Id(key.Substring(15)) != null
+            ? Array.FindIndex(Prefixes, p => key.StartsWith(p, StringComparison.Ordinal)) : -1;
+        public static bool IsThumbnailKey(string key) => Kind(key) >= 0;
+        /// <summary>Scryfall's name for the size a gallery key asks for.</summary>
+        public static string Version(string key) => Versions[Kind(key)];
+        /// <summary>Where the picture lies: straight on Scryfall's picture server, which has no queue (the card service does).</summary>
+        public static string Url(string key)
+        {
+            string id = Id(key.Substring(15));
+            return "https://cards.scryfall.io/" + Version(key) + "/front/" + id[0] + "/" + id[1] + "/" + id + ".jpg";
+        }
+        /// <summary>Larger pictures are drawn at many sizes, so they need their smaller copies (mipmaps).</summary>
+        public static bool IsSmall(string key) => Kind(key) == (int)Size.Small;
     }
 }

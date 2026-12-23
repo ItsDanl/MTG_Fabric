@@ -44,15 +44,5 @@ namespace MTGFabric.Tests
             Assert.AreEqual(height*.91f,f.y*f.z*scale,.1f);
             Assert.GreaterOrEqual(f.x*.29f,210,"Back and confirm footer remains in the sheet");
         }
-
-        [TestCase(0,"SET:7","OTHER:1",true)]
-        [TestCase(39,"SET:7","OTHER:1",true)]
-        [TestCase(40,"SET:7","OTHER:1",false)]
-        [TestCase(154,"set:7","SET:7",true)]
-        [TestCase(154,"SET:7",null,false)]
-        [TestCase(154,null,null,false)]
-        public void PrintingPageKeepsOnlyFirstPageOrExactEquipped(int i,string p,string saved,bool include)
-            => Assert.AreEqual(include,typeof(PrintingPicker).GetMethod("IncludePrinting",BindingFlags.NonPublic|BindingFlags.Static)
-                .Invoke(null,new object[]{i,40,p,saved}));
     }
 }

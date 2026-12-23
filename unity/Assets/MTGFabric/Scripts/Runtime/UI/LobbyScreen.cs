@@ -21,7 +21,7 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class LobbyScreen
     {
-        const float Margin = 64, Gap = 24, BannerTop = 150, BannerFoot = 220;
+        const float Margin = 64, Gap = 24, BannerTop = 150, BannerFoot = 228;
         const int MaxChat = 200;
         const string NoDeckArt = "Command Tower"; // a player without a picture who has not picked a deck yet
         const string BossHome = "Eye of Ugin";
@@ -34,6 +34,8 @@ namespace MTGFabric.UI
         readonly RawImage deckCard;
         readonly TMP_InputField say;
         readonly ScrollRect chatScroll;
+        readonly TextMeshProUGUI noTalk;
+        bool wasOff;
         readonly Button readyButton, notReadyButton, startButton, warningFix, changeDeck, personalize;
         readonly string repoRoot;
         readonly Func<string> invite;   // the host's invite code ("" while it's being made); null for players who joined
@@ -75,6 +77,7 @@ namespace MTGFabric.UI
             hall.texture = Resources.Load<Texture2D>("UI/EclipseHome");
             hall.enabled = hall.texture != null;
             hall.color = new Color(0.24f, 0.24f, 0.24f); // quiet: the banners lead
+            PageAir.On(root, hall.rectTransform);
 
             // Left: what table this is, the seats, your deck and what everyone is waiting for.
             left = Ui.Rect(root, "Table");
@@ -86,26 +89,27 @@ namespace MTGFabric.UI
             row.childForceExpandHeight = true;
 
             deckCard = CardPlace(left, "Your commander", 102, out var place);
-            Foot(place, Margin, 40, 102, 142);
+            Foot(place, Margin, Flat.ScreenEdge, 102, 142);
             deckName = Flat.Title(left, "", 34, name: "Your deck");
-            Flat.AcrossBottom(deckName, 116, 46, Margin + 126, 40);
+            Flat.AcrossBottom(deckName, Flat.ScreenEdge + 76, 46, Margin + 126, 40);
             changeDeck = Flat.Quiet(left, "Change deck", () => OpenDecks(0), "Change deck");
-            Foot(changeDeck, Margin + 126, 40, 190, 54);
-            personalize = Flat.Quiet(left, "Personalize", OpenProfile, "Personalize");
-            Foot(personalize, Margin + 332, 40, 190, 54);
+            Foot(changeDeck, Margin + 126, Flat.ScreenEdge, 190, 54);
+            personalize = Flat.Quiet(left, "Edit profile", OpenProfile, "Personalize");
+            Foot(personalize, Margin + 332, Flat.ScreenEdge, 190, 54);
             status = Flat.Line(left, "", 24, Flat.Ivory, TextAlignmentOptions.MidlineLeft, "Status");
             status.textWrappingMode = TextWrappingModes.Normal;
-            Flat.AcrossBottom(status, 32, 70, Margin + 552, 250);
+            Flat.AcrossBottom(status, Flat.ScreenEdge - 8, 70, Margin + 552, 250);
             var back = Flat.Quiet(left, "Leave", () => leave?.Invoke(), "Leave lobby");
             var brt = (RectTransform)back.transform;
             brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(1, 0);
             brt.sizeDelta = new Vector2(170, 54);
-            brt.anchoredPosition = new Vector2(-40, 40);
+            brt.anchoredPosition = new Vector2(-40, Flat.ScreenEdge);
 
             // Right: the chat and the one big button (and, above them, what keeps friends out).
             side = Flat.Textured(Ui.Panel(root, "Side", Flat.Side), Flat.Side).rectTransform;
+            MenuScreen.Marble(side);
             warning = Ui.Rect(side, "Host warning");
-            Flat.Across(warning, 48, 76, 48, 48);
+            Flat.Across(warning, 28, 76, 28, 28);
             warningText = Flat.Line(warning, "", 23, Flat.Problem, TextAlignmentOptions.MidlineLeft, "Warning");
             warningText.textWrappingMode = TextWrappingModes.Normal;
             Ui.Stretch(warningText.rectTransform, 0, 0, 150, 0);
@@ -116,17 +120,21 @@ namespace MTGFabric.UI
 
             chatBox = Ui.Rect(side, "Chat");
             Flat.Across(Flat.Title(chatBox, "Chat", 30), 0, 42, 0, 0);
+            var under = Flat.Across(Ui.Rect(chatBox, "Separator"), 52, 20, 0, 0);
+            Flat.Rule(under, 10, 320);
             chat = Ui.ScrollList(chatBox, "Chat lines", out chatScroll);
             Ui.Stretch((RectTransform)chatScroll.transform, 0, 80, 0, 52);
             var lines = chat.GetComponent<VerticalLayoutGroup>();
             lines.spacing = 0;
             lines.padding = new RectOffset(0, 0, 0, 8);
+            noTalk = Flat.Line(chatBox, "No messages yet", 22, Flat.Dim, TextAlignmentOptions.TopLeft, "No messages");
+            Ui.Stretch(noTalk.rectTransform, 0, 80, 0, 82);
             say = Flat.Input(chatBox, "Say something", MaxChat);
             Flat.AcrossBottom(say, 0, 60, 0, 0);
             say.onSubmit.AddListener(Say);
 
             readyButton = Flat.Main(side, "Ready", () => SetReady(true), "Ready");
-            Flat.AcrossBottom(readyButton, 40, 142, 48, 48);
+            Flat.AcrossBottom(readyButton, 28, 142, 28, 28);
             startButton = Flat.Main(side, "Start now", () =>
             {
                 if (session == null) return;
@@ -134,9 +142,9 @@ namespace MTGFabric.UI
                 startButton.interactable = false; // until the engine answers
                 Sfx.Play("confirm");
             }, "Start game");
-            Flat.AcrossBottom(startButton, 102, 80, 48, 48);
+            Flat.AcrossBottom(startButton, 90, 80, 28, 28);
             notReadyButton = Flat.Quiet(side, "I'm not ready", () => SetReady(false), "Not ready");
-            Flat.AcrossBottom(notReadyButton, 40, 50, 48, 48);
+            Flat.AcrossBottom(notReadyButton, 28, 50, 28, 28);
             root.gameObject.SetActive(false);
         }
 
@@ -177,6 +185,7 @@ namespace MTGFabric.UI
             ShowWarning();
             inviting?.Tick();
             ShowTalk();
+            FitSide();
             var check = s.LobbyDeckCheck(s.Lobby.you);
             if (ReferenceEquals(s.Lobby, shown) && check == shownCheck) return;
             shown = s.Lobby;
@@ -191,12 +200,27 @@ namespace MTGFabric.UI
             if (Mathf.Abs(width - shownWidth) < 0.5f) return;
             shownWidth = width;
             shown = null; // the banners' pictures depend on their width
-            float column = Mathf.Clamp(width * 0.25f, 480, 620);
+            float column = Mathf.Clamp(width * 0.24f, 466, 586);
             Ui.Stretch(left, 0, 0, column, 0);
             side.anchorMin = new Vector2(1, 0);
             side.anchorMax = Vector2.one;
-            side.offsetMin = new Vector2(-column, 0);
-            side.offsetMax = Vector2.zero;
+            sideShown = 0;
+            side.offsetMin = new Vector2(16 - column, Flat.ScreenEdge + 15);
+            side.offsetMax = new Vector2(-Flat.ScreenEdge - 15, -Flat.ScreenEdge - 15);
+        }
+
+        float sideShown;
+        /// <summary>The column stands at the bottom and is only as tall as the talk in it: an empty chat takes no room from the players.</summary>
+        void FitSide()
+        {
+            float most = root.rect.height - 2 * (Flat.ScreenEdge + 15);
+            float around = 190 + 80 + 52 + (warning.gameObject.activeSelf ? 120 : 24);
+            float want = !chatBox.gameObject.activeSelf ? around - 80 : Mathf.Min(most, around + Mathf.Max(110, chat.rect.height + 12));
+            sideShown = sideShown == 0 || Anim.Reduced ? want : Mathf.Lerp(sideShown, want, Anim.Smooth(14));
+            if (Mathf.Abs(sideShown - want) < .5f) sideShown = want;
+            float top = sideShown - most - Flat.ScreenEdge - 15;
+            if (Mathf.Abs(side.offsetMax.y - top) > .1f) side.offsetMax = new Vector2(side.offsetMax.x, top);
+            noTalk.enabled = chatShown == 0;
         }
 
         // ---- The side column --------------------------------------------------------------------------------------
@@ -210,7 +234,7 @@ namespace MTGFabric.UI
                 sidePlaced = true;
                 warning.gameObject.SetActive(news != null);
                 chatBox.gameObject.SetActive(talk); // a host with an older engine has no chat
-                Ui.Stretch(chatBox, 48, 214, 48, news != null ? 156 : 48);
+                Ui.Stretch(chatBox, 28, 190, 28, news != null ? 120 : 24);
             }
             if (news == null || warningText.text == news.Text) return;
             warningText.text = news.Text;
@@ -283,7 +307,7 @@ namespace MTGFabric.UI
                 case "joined": return who + " joined";
                 case "left": return who + " left";
                 case "removed": return who + " was removed by the host";
-                case "tableChanged": return "The table changed. Everyone, please ready up again.";
+                case "tableChanged": return "Something changed. Everyone needs to ready up again.";
                 default: return "";
             }
         }
@@ -329,6 +353,11 @@ namespace MTGFabric.UI
             ShowMyDeck();
             status.text = CommanderLobbyStyle.StatusLine(lobby, host, myDeck != null,
                 shownCheck != null && !shownCheck.ok ? shownCheck.problems.FirstOrDefault() : null);
+            bool off = lobby.canStart && lobby.seats.All(s => CommanderLobbyStyle.StateOf(s) != "open"); // the game is about to begin
+            status.fontSize = off ? 34 : 24;
+            status.fontStyle = off ? FontStyles.Bold : FontStyles.Normal;
+            if (off && !wasOff) Juice.Punch(status.transform);
+            wasOff = off;
             status.color = mine?.deckState == "problem" || myDeck == null ? Flat.Problem : Flat.Ivory;
 
             // One main button: Ready, then (for the host, when the table can go) Start now.
@@ -336,11 +365,13 @@ namespace MTGFabric.UI
             bool start = host && ready && lobby.canStart && lobby.seats.Any(s => CommanderLobbyStyle.StateOf(s) == "open");
             if (start && !startButton.gameObject.activeSelf) Juice.Punch(startButton.transform);
             readyButton.gameObject.SetActive(!ready);
-            Flat.SetUsable(readyButton, myDeck != null && mine?.deckState != "problem");
+            bool checking = mine?.deckState == "checking"; // Forge may still refuse the deck: nothing to say yes to yet
+            Ui.SetLabel(readyButton, checking ? "Checking deck" : "Ready");
+            Flat.SetUsable(readyButton, myDeck != null && !checking && mine?.deckState != "problem");
             startButton.gameObject.SetActive(start);
             startButton.interactable = true;
             notReadyButton.gameObject.SetActive(ready);
-            Flat.AcrossBottom(notReadyButton, 40, start ? 50 : 142, 48, 48);
+            Flat.AcrossBottom(notReadyButton, 40, start ? 50 : 64, 48, 48);
         }
 
         void ShowMyDeck()
@@ -356,7 +387,7 @@ namespace MTGFabric.UI
             try
             {
                 var model = DeckModel.Load(myDeck);
-                deckName.text = CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck");
+                deckName.text = CommanderLobbyStyle.DisplayLabel(model.Title, "Unnamed deck");
                 Card(deckCard, model.Commanders.FirstOrDefault(), () => shownDeck);
             }
             catch (Exception e) { Debug.LogWarning("[MTG Fabric] Lobby deck: " + e.Message); }
@@ -380,12 +411,7 @@ namespace MTGFabric.UI
         {
             if (card == null) return;
             string then = now?.Invoke();
-            CardImages.Instance.Get(card.Name, card.Printing, tex =>
-            {
-                if (view == null || tex == null || now?.Invoke() != then) return;
-                view.texture = tex;
-                view.enabled = true;
-            });
+            Standin.Load(view, Standin.Kind.Card, card.Name, card.Printing, () => now?.Invoke() == then);
         }
 
         /// <summary>One seat's banner: who sits there, their deck, and a foot that says how far they are. The art is dim until they are ready.</summary>
@@ -417,7 +443,7 @@ namespace MTGFabric.UI
                 place.gameObject.SetActive(known);
                 if (known) Card(card, new DeckModel.Entry { Name = s.commander });
                 float x = known ? 104 : 24;
-                var deck = Flat.Line(banner, CommanderLobbyStyle.DisplayLabel(s.deckName), 24, Flat.Ivory, TextAlignmentOptions.BottomLeft, "Deck");
+                var deck = Flat.Line(banner, CommanderLobbyStyle.DisplayLabel(DeckLibrary.SpokenName(s.deckName)), 24, Flat.Ivory, TextAlignmentOptions.BottomLeft, "Deck");
                 deck.fontStyle = FontStyles.Bold;
                 Flat.Across(deck, row + 10, 34, x, 14);
                 // A computer's foot holds the host's buttons, so news about its deck goes here.
@@ -482,8 +508,7 @@ namespace MTGFabric.UI
             bool open = state == "open";
             int seat = s.seat;
             bool mine = host && session.LobbyV2 && !s.boss; // the host's to fill
-            bool invites = mine && open;
-            PlayerBanner.EmptyMark(banner, new Vector2(0, -230), open, plus: invites);
+            PlayerBanner.EmptyMark(banner, new Vector2(0, -230), open);
             Flat.Across(Flat.Title(banner, open ? "Open seat" : "Closed", 34, TextAlignmentOptions.Center), 392, 50, 12, 12);
             Flat.Rule(banner, 472, 260);
             if (!mine) return;
@@ -573,7 +598,7 @@ namespace MTGFabric.UI
             var card = CardPlace(face, "Card", 196, out var place);
             Flat.At(place, 4, 4, 196, 273);
             Card(card, model.Commanders.FirstOrDefault());
-            var name = Flat.Line(face, CommanderLobbyStyle.DisplayLabel(model.Name, "Unnamed deck"), 22, Flat.Ivory, name: "Name");
+            var name = Flat.Line(face, CommanderLobbyStyle.DisplayLabel(model.Title, "Unnamed deck"), 22, Flat.Ivory, name: "Name");
             name.fontStyle = FontStyles.Bold;
             name.textWrappingMode = TextWrappingModes.Normal;
             Flat.Across(name, 282, 58, 6, 6);

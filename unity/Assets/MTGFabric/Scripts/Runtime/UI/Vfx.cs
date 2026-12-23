@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace MTGFabric.UI
 {
@@ -176,27 +177,36 @@ namespace MTGFabric.UI
     /// </summary>
     public sealed class SourceBeacon : MonoBehaviour
     {
+        const float Reach = 26;
         RectTransform target;
+        CardWidget card;
+        Image light;
         Color tint;
-        float next;
 
+        /// <summary>Its card's own edge lights up and breathes, for as long as its ability is the one being read.</summary>
         public static GameObject Begin(RectTransform layer, RectTransform target, Color tint)
         {
-            var go = Ui.Rect(layer, "Source Beacon").gameObject;
-            var b = go.AddComponent<SourceBeacon>();
+            var light = EdgeLight.On(Ui.Panel(layer, "Source Beacon", Color.clear, false), 6, Reach, 3);
+            var b = light.gameObject.AddComponent<SourceBeacon>();
             b.target = target;
-            b.tint = tint;
-            return go;
+            b.light = light;
+            b.tint = Color.Lerp(tint, Color.white, 0.15f);
+            b.Update();
+            return light.gameObject;
         }
 
         void Update()
         {
             if (target == null) { Destroy(gameObject); return; }
-            transform.position = target.position;
-            if (Anim.Now < next) return;
-            next = Anim.Now + 0.9f;
-            float size = Mathf.Max(target.rect.width, target.rect.height, 80) * 2f;
-            FxQuad.Play((RectTransform)transform, FxShape.Rise, transform.position, Vector2.one * size, tint, 0.8f);
+            if (card == null) card = target.GetComponentInParent<CardWidget>() ?? target.GetComponentInChildren<CardWidget>();
+            if (card == null) { light.color = Color.clear; return; }
+            var face = card.Turn != null ? card.Turn : (RectTransform)card.transform;
+            transform.SetPositionAndRotation(face.position, face.rotation);
+            float high = card.CardHeight * face.lossyScale.y / Mathf.Max(0.0001f, transform.parent.lossyScale.y);
+            light.rectTransform.sizeDelta = new Vector2(high * CardWidget.BaseWidth / CardWidget.BaseHeight, high) + Vector2.one * (2 * Reach);
+            var c = tint;
+            c.a = Anim.Reduced ? 0.9f : 0.78f + 0.22f * Mathf.Sin(Anim.Now * 5);
+            light.color = c;
         }
     }
     /// <summary>
@@ -234,51 +244,6 @@ namespace MTGFabric.UI
                 Coin.anchoredPosition = Vector2.zero;
                 Juice.Punch(Coin, 0.18f);
                 Landed?.Invoke();
-            }
-        }
-    }
-
-    /// <summary>Waiting: a soft gold ring with the five mana symbols slowly circling it (the loading screen).</summary>
-    public sealed class LoadingOrbit : MonoBehaviour
-    {
-        RectTransform[] symbols;
-        float radius;
-
-        public static RectTransform Create(Transform parent, float size)
-        {
-            var root = Ui.Rect(parent, "Loading Orbit");
-            root.sizeDelta = new Vector2(size, size);
-            var ring = Ui.Panel(root, "Ring", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.55f), false);
-            ring.sprite = Theme.Ring;
-            Ui.Stretch(ring.rectTransform);
-            var inner = Ui.Panel(root, "Inner Ring", new Color(Theme.Gold.r, Theme.Gold.g, Theme.Gold.b, 0.25f), false);
-            inner.sprite = Theme.Ring;
-            Ui.Stretch(inner.rectTransform, size * 0.22f, size * 0.22f, size * 0.22f, size * 0.22f);
-            var o = root.gameObject.AddComponent<LoadingOrbit>();
-            o.radius = size * 0.41f;
-            var colours = new[] { "W", "U", "B", "R", "G" };
-            o.symbols = new RectTransform[colours.Length];
-            for (int i = 0; i < colours.Length; i++)
-            {
-                var t = Ui.Text(root, Icons.ManaCost("{" + colours[i] + "}"), size * 0.17f, Color.white, TextAlignmentOptions.Center, "Mana " + colours[i]);
-                t.rectTransform.sizeDelta = new Vector2(size * 0.24f, size * 0.24f);
-                t.textWrappingMode = TextWrappingModes.NoWrap;
-                t.overflowMode = TextOverflowModes.Overflow;
-                o.symbols[i] = t.rectTransform;
-            }
-            return root;
-        }
-
-        void Update()
-        {
-            float a0 = Anim.Now * 0.9f;
-            for (int i = 0; i < symbols.Length; i++)
-            {
-                float a = a0 + i * Mathf.PI * 2 / symbols.Length;
-                symbols[i].anchoredPosition = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius;
-                // Each symbol swells as it passes the top, so the eye follows the circle.
-                float s = 1 + 0.25f * Mathf.Max(0, Mathf.Sin(a));
-                symbols[i].localScale = new Vector3(s, s, 1);
             }
         }
     }

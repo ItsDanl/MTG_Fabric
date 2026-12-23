@@ -29,6 +29,10 @@ namespace MTGFabric.Cards
 
         public static string DisplayName(string file) => Path.GetFileNameWithoutExtension(file);
 
+        /// <summary>A deck named like a file ("green-omnath") reads like a name; any other name stays as its owner wrote it.</summary>
+        public static string SpokenName(string name) => string.IsNullOrEmpty(name) || name.Any(char.IsUpper) || name.Contains(' ') ? name
+            : System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('-', ' ').Replace('_', ' '));
+
         /// <summary>Saves pasted deck text. Returns the file path, or null with an explanation in <paramref name="error"/>.</summary>
         public static string Save(string name, string text, out string error) =>
             SaveFreshIn(UserFolder, name, text, false, out error, out _); // replacement imports never reuse a sleeve identity

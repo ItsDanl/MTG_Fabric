@@ -1,6 +1,6 @@
 // Test deck - mono-green ramp. Format = Moxfield "Export for MTG Arena".
 Commander
-1 Omnath, Locus of Mana (WWK) 107
+1 Omnath, Locus of Mana (WWK) 109
 
 Deck
 1 Llanowar Elves

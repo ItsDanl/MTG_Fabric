@@ -17,14 +17,16 @@ namespace MTGFabric.UI
         {
             root = Stage.Layer(Ui.Stretch(Ui.Panel(parent, "Game Settings", new Color(0, 0, 0, Stage.DimAlpha)).rectTransform));
             Juice.Appear(root.gameObject);
-            var box = Ui.Round(Ui.Panel(root, "Box", new Color(0.063f, 0.071f, 0.067f, 0.97f))).rectTransform;
-            Ui.Anchor(box, 0.14f, 0.05f, 0.86f, 0.95f);
+            var box = MenuScreen.Slab(root, "Box");
+            box.anchorMin = box.anchorMax = box.pivot = new Vector2(.5f, .5f);
+            box.sizeDelta = new Vector2(1240, 940);
             page = new SettingsPage(box) { Live = session };
-            var done = Ui.Primary(Ui.Button(box, "Done", Close, 20, "Settings Done"));
+            var done = Flat.Main(box, "Done", Close, "Settings Done");
+            done.GetComponentInChildren<TMPro.TextMeshProUGUI>().fontSize = 28;
             var rt = (RectTransform)done.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
-            rt.sizeDelta = new Vector2(160, 48);
-            rt.anchoredPosition = new Vector2(-20, -18);
+            rt.sizeDelta = new Vector2(180, 56);
+            rt.anchoredPosition = new Vector2(-48, -118); // level with the tabs, under the search
             root.gameObject.SetActive(false);
         }
 

@@ -74,8 +74,56 @@ namespace MTGFabric.UI
             Ui.Clear(labels);
         }
 
-        /// <summary>Between two points: twisted gold (<paramref name="braid"/>, two creatures joined in a fight) or a thin trail of embers (an attack on its way).</summary>
-        public void Thread(RectTransform under, Vector3 a, Vector3 b, Color color, string id, float delay, bool braid = false)
+        /// <summary>
+        /// An attack on its way to a player: a thin trail of embers from <paramref name="a"/> along the lane between the
+        /// mats (<paramref name="lane"/>), up or down beside the target's mat (<paramref name="side"/>) and round into the
+        /// rim of their portrait. World points. The lane part lies under the seam's words, the rest above the mats.
+        /// </summary>
+        public void Trail(RectTransform under, Vector3 a, float lane, float side, Vector3 b, Vector2 face, Color color, string id, float delay)
+        {
+            Vector2 Here(float x, float y) => layer.InverseTransformPoint(new Vector3(x, y, a.z));
+            Vector2 end = Here(b.x, b.y), corner = Here(side, lane);
+            var path = Round(new[] { Here(a.x, a.y), Here(a.x, lane), corner, end + face.normalized * 46, end }, out int turn);
+            for (int part = 0; part < 2; part++)
+            {
+                string key = id + (part == 0 ? "" : "~");
+                drawn.Add(key);
+                if (!born.TryGetValue(key, out float t)) { born[key] = t = Anim.Now + delay; lastDrawn[key] = Anim.Now; }
+                ribbons.TryGetValue(key, out var old);
+                var line = Ribbon(old.line, part == 0 ? under : layer, path[0], path[path.Length - 1], color, 46, 46, 0, false);
+                line.Plain = true;
+                line.material = FxQuad.MaterialFor(FxShape.Stream);
+                line.Born = t;
+                line.Follow(path, part == 0 ? 0 : turn, part == 0 ? turn : path.Length - 1);
+                ribbons[key] = (line, line);
+            }
+        }
+
+        /// <summary>The points of a line with its corners rounded. <paramref name="turn"/>: where it leaves the second corner's lane.</summary>
+        static Vector2[] Round(Vector2[] corners, out int turn)
+        {
+            var path = new List<Vector2> { corners[0] };
+            turn = 0;
+            for (int i = 1; i < corners.Length - 1; i++)
+            {
+                Vector2 into = corners[i] - corners[i - 1], away = corners[i + 1] - corners[i];
+                float most = i == 1 ? 26 : i == 2 ? 90 : 46;
+                float r = Mathf.Min(most, Mathf.Min(into.magnitude, away.magnitude) * 0.5f);
+                Vector2 p = corners[i] - into.normalized * r, q = corners[i] + away.normalized * r;
+                if (i == 2) turn = path.Count;
+                for (int k = 0; k <= 10; k++)
+                {
+                    float t = k / 10f;
+                    path.Add(Vector2.Lerp(Vector2.Lerp(p, corners[i], t), Vector2.Lerp(corners[i], q, t), t));
+                }
+            }
+            path.Add(corners[corners.Length - 1]);
+            return path.ToArray();
+        }
+
+        /// <summary>Between two points: twisted gold (<paramref name="braid"/>, two creatures joined in a fight).
+        /// It leaves along <paramref name="leave"/> and swings round to come in against <paramref name="face"/>, the way the target's edge looks.</summary>
+        public void Thread(RectTransform under, Vector3 a, Vector2 leave, Vector3 b, Vector2 face, Color color, string id, float delay)
         {
             drawn.Add(id);
             if (!born.TryGetValue(id, out float t)) { born[id] = t = Anim.Now + delay; lastDrawn[id] = Anim.Now; }
@@ -83,11 +131,17 @@ namespace MTGFabric.UI
             Vector2 p = under.InverseTransformPoint(a), q = under.InverseTransformPoint(b);
             var line = Ribbon(old.line, under, p, q, color, 46, 46, 0, false);
             line.Plain = true;
-            line.Braid = braid;
+            float far = (q - p).magnitude;
+            // It bows a little even when its ends face each other.
+            Vector2 bow = Perp(q - p) * 0.22f;
+            line.Curve(p + leave.normalized * far * 0.4f + bow, q + face.normalized * far * 0.4f + bow);
+            line.Braid = true;
             line.material = FxQuad.MaterialFor(FxShape.Stream);
             line.Born = t;
             ribbons[id] = (line, line);
         }
+
+        static Vector2 Perp(Vector2 v) => new Vector2(-v.y, v.x);
 
         void Hide(string key)
         {
@@ -204,6 +258,19 @@ namespace MTGFabric.UI
                 // The head lands on the target itself (just inside its edge), so it is never ambiguous which card is meant.
                 if (radius > 1 && (b - a).magnitude > radius + 40) b -= (b - a).normalized * (radius * 0.45f);
             }
+            if (flow && useOrreryTracers && !dashed && rail == null)
+            {
+                // The same living line an attack has, in this colour: its light runs to what is chosen.
+                ribbons.TryGetValue(key, out var old);
+                var stream = Ribbon(old.line, layer, a, b, color, 46, 46, 0, false);
+                stream.Plain = stream.Braid = true; // one line, not many: the full strand
+                Vector2 bow = (a + b) / 2 + Perp(b - a) * bend;
+                stream.Curve(Vector2.Lerp(a, bow, 2 / 3f), Vector2.Lerp(b, bow, 2 / 3f));
+                stream.material = FxQuad.MaterialFor(FxShape.Stream);
+                stream.Born = pendingBorn;
+                ribbons[key] = (stream, stream);
+                return;
+            }
             // The tracer has a narrow dark underlay for separation; legacy modes keep their existing glow.
             ribbons.TryGetValue(key, out var previous);
             var glow = Ribbon(previous.glow, layer, a, b, new Color(color.r, color.g, color.b, color.a * 0.22f), rail ? 4 : 18, rail ? 6 : 46, bend, false);
@@ -241,7 +308,7 @@ namespace MTGFabric.UI
         internal TracerPass Tracer;
         internal bool Dashed;
         internal bool Plain, Braid;
-        Vector2 from, to;
+        Vector2 from, to, leaving, coming;
         float startWidth, endWidth, phase;
         /// <summary>How far the curve bows, as a share of its length (sign = side).</summary>
         public float Bend = 0.16f;
@@ -269,26 +336,60 @@ namespace MTGFabric.UI
             SetVerticesDirty();
         }
 
+        /// <summary>The two handles of a Plain line's curve.</summary>
+        internal void Curve(Vector2 first, Vector2 second)
+        {
+            if (leaving == first && coming == second) return;
+            leaving = first; coming = second;
+            SetVerticesDirty();
+        }
+
+        Vector2[] path;
+        int first, last;
+
+        /// <summary>Draws a stretch of a longer line, so that two layers can share one.</summary>
+        internal void Follow(Vector2[] points, int from, int to)
+        {
+            if (path != null && first == from && last == to && System.Linq.Enumerable.SequenceEqual(path, points)) return;
+            path = points; first = from; last = to;
+            SetVerticesDirty();
+        }
+
+        // A stream along the curve (FxShape.Stream), measured along its length so the light runs at an even pace.
+        void Stream(VertexHelper vh, float grown)
+        {
+            int steps = path != null ? path.Length - 1 : 14;
+            Vector2 At(float t) { float u = 1 - t; return u * u * u * from + 3 * u * u * t * leaving + 3 * u * t * t * coming + t * t * t * to; }
+            var points = path ?? new Vector2[steps + 1];
+            var along = new float[steps + 1];
+            for (int i = 0; i <= steps; i++)
+            {
+                if (path == null) points[i] = At(grown * i / steps);
+                if (i > 0) along[i] = along[i - 1] + (points[i] - points[i - 1]).magnitude;
+            }
+            float length = Mathf.Max(1, along[steps]), seed = Braid ? 0 : from.x * 0.137f % 7;
+            int from0 = path != null ? first : 0, to0 = path != null ? last : steps;
+            for (int i = from0; i <= to0; i++)
+            {
+                if (path != null && along[i] > length * grown + 60) break; // growing out along its way
+                Vector2 way = (points[Mathf.Min(i + 1, steps)] - points[Mathf.Max(i - 1, 0)]).normalized, side = Perp(way) * startWidth / 2;
+                var uv = new Vector4(along[i] / length, 0, seed, Braid ? length : -length);
+                FxQuad.Vertex(vh, points[i] - side, color, uv);
+                uv.y = 1;
+                FxQuad.Vertex(vh, points[i] + side, color, uv);
+                if (i == from0) continue;
+                int v = (i - from0) * 2;
+                vh.AddTriangle(v - 2, v - 1, v + 1);
+                vh.AddTriangle(v - 2, v + 1, v);
+            }
+        }
+
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
             float grown = Grown;
             if (grown <= 0.01f) return;
-            if (Plain)
-            {
-                // A stream of metal between the two points (FxShape.Stream), a little into both.
-                Vector2 way = (to - from).normalized, over = way * 8, side = Perp(way) * startWidth / 2;
-                Vector2 a = from - over, b = Vector2.Lerp(from, to, grown) + over;
-                float length = (b - a).magnitude, seed = Braid ? 0 : from.x * 0.137f % 7;
-                if (!Braid) length = -length;
-                FxQuad.Vertex(vh, a - side, color, new Vector4(0, 0, seed, length));
-                FxQuad.Vertex(vh, a + side, color, new Vector4(0, 1, seed, length));
-                FxQuad.Vertex(vh, b + side, color, new Vector4(1, 1, seed, length));
-                FxQuad.Vertex(vh, b - side, color, new Vector4(1, 0, seed, length));
-                vh.AddTriangle(0, 1, 2);
-                vh.AddTriangle(0, 2, 3);
-                return;
-            }
+            if (Plain) { Stream(vh, grown); return; }
             if (Tracer != TracerPass.Off)
             {
                 OrreryTracer.Append(vh, from, Vector2.Lerp(from, to, grown), Bend, color, Tracer == TracerPass.Halo, Flow, phase, Dashed);

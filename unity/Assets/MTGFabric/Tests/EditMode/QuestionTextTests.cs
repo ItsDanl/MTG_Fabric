@@ -110,8 +110,8 @@ namespace MTGFabric.Tests
         {
             var q = QuestionText.Describe("Put Brainstorm (4) on the top or bottom of your library?", "Top", "Bottom");
             Assert.AreEqual("Top or bottom?", q.Title);
-            Assert.AreEqual("Top", q.Yes);
-            Assert.AreEqual("Bottom", q.No);
+            Assert.AreEqual("Top of library", q.Yes);
+            Assert.AreEqual("Bottom of library", q.No);
             var discover = QuestionText.Describe("Do you want to cast Opt without paying its mana cost or put it into your hand?", "Cast", "Put into hand");
             Assert.AreEqual("Cast", discover.Yes);
             Assert.AreEqual("Put into hand", discover.No);

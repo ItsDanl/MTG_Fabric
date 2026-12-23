@@ -18,7 +18,9 @@ namespace MTGFabric.Cards
         /// <summary>Scryfall's rarity of this printing: common, uncommon, rare, mythic (special, bonus).</summary>
         public string rarity;
         // Set only for results of a print list query.
-        [JsonIgnore] public string printingId;
+        [JsonIgnore] public string printingId, illustration_id, artist, set_name, released_at;
+        /// <summary>A promo, oversized or art-series style printing: never the first one offered for its picture.</summary>
+        [JsonIgnore] public bool unusual;
         /// <summary>Rules text and stats (for a card's text face while its picture loads). Double-faced: the front's.</summary>
         public string oracle_text, power, toughness, loyalty;
         /// <summary>Cache version: 2 = has rules text (older cache files are fetched again).</summary>
@@ -221,21 +223,61 @@ namespace MTGFabric.Cards
             string Text(string field) => card?[field]?.Type == JTokenType.String ? (string)card[field] : null;
             var name = Text("name"); var set = Text("set"); var number = Text("collector_number");
             if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(set) || string.IsNullOrEmpty(number)) return null;
+            // A double-faced card keeps its picture's facts on its faces.
+            var front = (card["card_faces"] as JArray)?.OfType<JObject>().FirstOrDefault();
+            string Face(string field) => Text(field) ?? (front?[field]?.Type == JTokenType.String ? (string)front[field] : null);
+            bool Is(string field) => card[field]?.Type == JTokenType.Boolean && (bool)card[field];
             return new CardInfo { printingId = PrintingThumbnail.Id(Text("id")), name = name, set = set,
-                collector_number = number, type_line = Text("type_line"), mana_cost = Text("mana_cost") };
+                collector_number = number, type_line = Text("type_line"), mana_cost = Text("mana_cost"),
+                illustration_id = Face("illustration_id"), artist = Face("artist"), set_name = Text("set_name"),
+                released_at = Text("released_at"), unusual = Is("promo") || Is("oversized") || Is("textless") };
         }
+
+        /// <summary>The printing Scryfall shows for a card when nobody names one ("set#number"), or null when it doesn't answer.</summary>
+        public void DefaultPrinting(string cardName, Action<string> done)
+        {
+            if (defaults.TryGetValue(cardName, out string known)) { done(known); return; }
+            StartCoroutine(DefaultPrintingRoutine(cardName, done));
+        }
+
+        readonly Dictionary<string, string> defaults = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        IEnumerator DefaultPrintingRoutine(string cardName, Action<string> done)
+        {
+            string printing = null;
+            using (var req = UnityWebRequest.Get("https://api.scryfall.com/cards/named?exact=" + UnityWebRequest.EscapeURL(cardName)))
+            {
+                yield return Send(req);
+                if (req.result == UnityWebRequest.Result.Success)
+                    try
+                    {
+                        var card = ReadPrinting(JObject.Parse(req.downloadHandler.text));
+                        if (card != null) defaults[cardName] = printing = CardImages.Printing(card.set, card.collector_number);
+                    }
+                    catch (JsonException) { }
+            }
+            done(printing);
+        }
+
+        const int MostPrintingPages = 6;
+
+        /// <summary>The address of the next page, only if it is Scryfall's own.</summary>
+        static string NextPage(string url) =>
+            url != null && url.StartsWith("https://api.scryfall.com/", StringComparison.Ordinal) ? url : null;
 
         IEnumerator PrintingsRoutine(string cardName)
         {
             var results = new List<CardInfo>();
             string url = "https://api.scryfall.com/cards/search?unique=prints&order=released&dir=desc&q="
                          + UnityWebRequest.EscapeURL("!\"" + cardName + "\" game:paper");
-            for (int attempt = 0; attempt < 4; attempt++)
+            int busy = 0;
+            // A page holds 175 printings; a basic land has several pages.
+            for (int page = 0; page < MostPrintingPages && url != null;)
             using (var req = UnityWebRequest.Get(url))
             {
                 yield return Send(req);
                 // Scryfall busy ("429 Too Many Requests"): wait and ask again, rather than "no other printings".
-                if (req.responseCode == 429) { yield return new WaitForSecondsRealtime(1f + attempt); continue; }
+                if (req.responseCode == 429 && busy < 3) { yield return new WaitForSecondsRealtime(1f + busy++); continue; }
                 if (req.result == UnityWebRequest.Result.Success)
                 {
                     JObject parsed = null;
@@ -244,6 +286,10 @@ namespace MTGFabric.Cards
                     foreach (var card in rows.OfType<JObject>())
                         if (ReadPrinting(card) is CardInfo printing) results.Add(printing);
                     if (results.Count == 0 && rows.Count > 0) break; // malformed answer: do not memoize it
+                    page++;
+                    url = page < MostPrintingPages && parsed["has_more"]?.Type == JTokenType.Boolean && (bool)parsed["has_more"]
+                        ? NextPage((string)parsed["next_page"]) : null;
+                    if (url != null) continue;
                     if (printKeys.Count >= 64) prints.Remove(printKeys.Dequeue());
                     prints[cardName] = results;
                     printKeys.Enqueue(cardName);

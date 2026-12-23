@@ -53,10 +53,18 @@ handoff. Keep `DEVELOPMENT_STATUS.md` updated.
 - Two Forge preferences are switched on in `HumanGameServer`: `UI_SHOW_ACTIONABLE_HIGHLIGHTS` and
   `UI_SHOW_AUTOTAP_PREVIEW` (without them the `selection` message has no playable/auto-tap info).
 
-## Checking the UI
-Run `.\tools\ui-tour.ps1` instead of driving the game by hand. It photographs the listed screens hidden and silent. Read
-`build\ui-tour\latest\summary.md`, then open only the pictures in `build\ui-tour\latest\changed`. How to approve a run,
-add a screen, and what it does not cover yet: `docs/UI_TOUR.md`. Drive the game by hand only for what the tour can't show.
+## Checking the screens
+- **Menu work** (start screen, mode and setup pages, lobby, invites, Personalize, decks, deck editor, art picker, settings,
+  results, loading and error screens): run `.\tools\menu-tour.ps1`.
+- **Match-screen work** (table, questions, and everything opened over a match, also its settings): run
+  `.\tools\ui-tour.ps1 -Only match`.
+- **Both affected, or before a release:** run the full tour, `.\tools\ui-tour.ps1`. Both are affected when you change a
+  component or style that menus and matches share. A change to one label or button on a menu is menu work.
+- Read `build\ui-tour\latest\summary.md`, then open only the pictures in `build\ui-tour\latest\changed` and the new ones.
+  Fix every `failed`, `missing` or `unreachable` screen, or report it. "Look at these" lists hints to check by eye.
+- A new or renamed screen gets its line in `tools/ui-tour-screens.csv` in the same change.
+- The tours run hidden and silent. Drive the game by hand only for what they can't show: movement, timing, sound, the Esc
+  key, and whether a screen looks good and is clear. How it all works: `docs/UI_TOUR.md`.
 
 ## Updates (friends' copies)
 - Preferred with Unity closed: double-click `Update friends.cmd`, or run `.\tools\release.ps1`

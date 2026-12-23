@@ -41,10 +41,11 @@ namespace MTGFabric.UI
             this.busy = busy;
             this.help = help;
             root = Stage.Layer(Ui.Stretch(Ui.Panel(canvas, "Invitation", new Color(0.02f, 0.025f, 0.022f, 0.86f)).rectTransform), 93);
-            var frame = Flat.Panel(root, "Frame", Flat.Ivory, raycast: true); // it waits for your answer
+            var frame = Flat.Panel(root, "Frame", Flat.Raised, raycast: true);
             frame.anchorMin = frame.anchorMax = frame.pivot = new Vector2(0.5f, 0.5f);
             frame.sizeDelta = new Vector2(Width, Height);
             card = Ui.Stretch(Flat.Panel(frame, "Card", Flat.PanelColor), 3, 3, 3, 3);
+            MenuScreen.Marble(frame);
             Juice.Appear(frame.gameObject);
             root.gameObject.SetActive(false);
         }
@@ -90,7 +91,7 @@ namespace MTGFabric.UI
         void Ask()
         {
             Show();
-            Message("Looking for the table", null);
+            Message("Connecting", null);
             Foot("Cancel");
             asking = TableLook.WithCode(Addresses(null), invite.Port, invite.JoinCode);
         }
@@ -102,8 +103,8 @@ namespace MTGFabric.UI
             var table = asking.Status == TaskStatus.RanToCompletion ? asking.Result : null;
             asking = null;
             Show();
-            if (table == null) Fail("Can't reach this table", "Is the game still open on the other PC?\nIn different homes, you both need Tailscale.");
-            else if (table.Refused != null) Fail("You can't join this table", table.Refused);
+            if (table == null) Fail("Can't reach this game", "Is it still open on the other PC?\nIn different homes? See \"How to connect\".");
+            else if (table.Refused != null) Fail("You can't join this game", table.Refused);
             else ShowHost(table);
         }
 
@@ -121,7 +122,7 @@ namespace MTGFabric.UI
                 nameField = Flat.Input(card, "Your name", MyProfile.MaxName);
                 Flat.Across(nameField, PlayerBanner.HeadHeight - 6, 56, 40, 40);
             }
-            var go = Flat.Main(card, full ? "The table is full" : busy() ? "Leave and join" : "Join", () =>
+            var go = Flat.Main(card, full ? "This game is full" : busy() ? "Leave and join" : "Join", () =>
             {
                 string name = nameField != null ? nameField.text.Trim() : "";
                 if (name.Length > 0) MyProfile.Name = name;
@@ -130,7 +131,7 @@ namespace MTGFabric.UI
                 Sfx.Play("confirm");
                 join(to, invite.Port, invite.JoinCode, MyProfile.Name.Length > 0 ? MyProfile.Name : "Friend");
             }, "Accept invite");
-            Flat.AcrossBottom(go, 72, 92, 40, 40);
+            Flat.AcrossBottom(go, 72, 80, 40, 40);
             Flat.SetUsable(go, !full);
             Foot(full ? "Close" : "Not now");
         }

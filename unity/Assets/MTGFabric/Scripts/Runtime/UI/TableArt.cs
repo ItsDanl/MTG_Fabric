@@ -23,6 +23,14 @@ namespace MTGFabric.UI
         static readonly Dictionary<int, Sprite> mats = new Dictionary<int, Sprite>();
         static readonly Dictionary<int, Texture2D> matSources = new Dictionary<int, Texture2D>();
 
+        /// <summary>The whole picture of a custom mat (its sprite has cut corners).</summary>
+        internal static Texture MatPicture(int seat, Sprite mat)
+        {
+            seat = Mathf.Abs(seat) % MatColours.Length;
+            return mats.TryGetValue(seat, out var own) && own == mat && matSources.TryGetValue(seat, out var source) && source != null
+                ? source : mat != null ? mat.texture : null;
+        }
+
         internal static bool IsStockMat(int seat, Sprite candidate)
         {
             seat = Mathf.Abs(seat) % MatColours.Length;
@@ -162,6 +170,7 @@ namespace MTGFabric.UI
             get
             {
                 if (cardBack != null) return cardBack;
+                if (CommanderSleeveArt.Painted("default") is Sprite painted) return cardBack = painted;
                 const int w = 252, h = 352, radius = 14;
                 // ECLIPSE: obsidian and jade (a chosen or custom sleeve still replaces it).
                 Color border = Theme.Hex("#070908"), fieldIn = Theme.Hex("#1F3A30"), fieldOut = Theme.Hex("#0B1512");

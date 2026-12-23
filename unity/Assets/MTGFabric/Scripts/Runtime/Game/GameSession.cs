@@ -426,6 +426,8 @@ namespace MTGFabric.Game
                     break;
                 case LobbyMessage lobby:
                     Lobby = lobby;
+                    foreach (var seat in lobby.seats)
+                        if (!seat.ai && !string.IsNullOrEmpty(seat.name)) SeatBorders[seat.name] = seat.profile?.border;
                     if (State == null && localLobbyBackdrop != null)
                     {
                         LocalDeckBackdrop = localLobbyBackdrop.Receive(lobby);
@@ -598,6 +600,9 @@ namespace MTGFabric.Game
 
         /// <summary>The lobby before an online game (null otherwise, and once the game has a state).</summary>
         public LobbyMessage Lobby { get; private set; }
+
+        /// <summary>The portrait border each person picked, by name: the match shows it too.</summary>
+        public readonly Dictionary<string, string> SeatBorders = new Dictionary<string, string>();
         public bool Concede() => Send(ProtocolParser.Concede());
         public bool ReorderHand(int cardId, int index) =>
             Send(ProtocolParser.Action("reorderHand", o => { o["cardId"] = cardId; o["index"] = index; }));

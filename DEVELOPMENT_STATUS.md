@@ -6,7 +6,57 @@ _Last updated: 2026-12-22. Newest work first in `docs/CODEX_HANDOFF.md`. The liv
 **Phases 0–1 done; Phase 2 (playable Commander table) mostly done; Campaign mode playable end to end (host +
 AI allies tested; friend join over the network not yet tested).**
 
-## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, in the update described first in `docs/CODEX_HANDOFF.md`)
+## Menu overhaul (branch `claude/project-thread-msiknp`, 2026-12-22, not released)
+- Contains the friends' update `game-2026.12.22.193435`. Hall light is live (`UI/HallLight.cs`): flickering lamps, window beams, dust, sparks.
+- The hall is the menu: first two doors (Singleplayer, Multiplayer); walking through one leads to three (Commander, Overlord, Campaign), and
+  setup opens beside the chosen door. `UI/MenuHall.cs` = pictures and camera moves (any key or click skips them), `UI/MenuScreen.Hall.cs` =
+  left column, both door pages, rejoin and joining by invite link, `.Setup.cs` = match, Overlord, online table, `.Campaign.cs` = campaigns.
+- Wording rule from Dan: clear words before pretty ones ("Host game", "Start match", "Can't reach this game").
+- Shared controls: `UI/Craft.cs`. Jade with cut corners = the ONE main action, ivory = chosen, dark stone = other buttons, red stone = ends
+  something. New screens use `Flat.Main` / `Flat.Quiet` / `Craft.Chosen`, never their own button colours.
+- Settings: five tabs plus search, the same sheet in a match. Results: `UI/ResultScreen.cs`.
+- Pictures: `Resources/Menu` and `Resources/Controls`, made by `tools/art/menu` (see its README); each is one replaceable file.
+- Checked: compiles against Unity's libraries, and the real game under Wine. **Not run yet:** the Unity editor and its EditMode/PlayMode
+  suites on the newest commits (menu tests were rewritten for the new menus).
+- Doors swing on hinges and you travel through them (`MenuHall.Swing`); Reduced motion fades through dark instead. `UiTour` turns Reduced
+  motion on, so switch it off when you film movement.
+- Nothing is ever an empty box: `UI/Standin.cs` shows a turning jade ring while a picture loads, a stone champion for a seat or a player
+  without a picture, and the dark hall with "No picture" when it can't be had (tried again after 30 seconds).
+- Screens show `DeckModel.Title`, never `Name`: that is the file's name and tells decks apart.
+- This branch also holds the deck screens below: it is the one combined branch to build. Run outside Unity, 1,268 EditMode tests pass and 152
+  can't run there; the same 152 fail on cbffcc4 too, so nothing that passed before the overhaul fails now.
+- Standard vs AI now shows two decks like the Commander page (`UI/StandardQuickPlayPage.cs`; the menu draws the decks and the chooser).
+- Cropped card art keeps the face in view: `UI/CardFaces.cs` lists where it is for 40 commanders; other cards are cropped round their middle.
+- Left: drawn mats and badges, boss emblem pictures, and one set of difficulty names for Overlord and Campaign.
+
+- Second critic round (2026-12-23): deck library, deck list, art picker and profile stand on the same stone wall (`DeckParts.Wall`, `Pit`,
+  `ChosenOnStone`); difficulty choices are pictures (`MenuScreen.BigChoice`, art from `tools/art/menu/levels.py`); one marble frame round every
+  message box (`MenuScreen.Marble`); menu pictures and letters are prepared while the menu opens, so the first door does not stutter
+  (**not measured on a real PC yet**). Checked in the released game under Wine; Unity's PlayMode suite was not run on it.
+- Third critic round (2026-12-23): deck, profile and art pages lie on one unrepeated slab of the hall's marble inside its moulding (`DeckParts.Wall`,
+  `tools/art/menu/marble.py`); the lobby's chat is a framed panel; the hall's windows show evening light; the dark pillar on wide screens, the black
+  squares at the columns and the doubled door leaves are gone. Not run on this version yet: PlayMode and the screenshot tour.
+- Round 4 (2026-12-23): no light in the hall's pictures any more. `Fx/Hall.shader` (drawn by `UI/HallSurface.cs`) lights colour + shape pictures live:
+  lanterns, eclipse, open doors, shadows, floor mirror; clouds, crystal and corona move; the view shifts slightly with the mouse. The left side is
+  a woven banner (`UI/WovenBanner.cs`, font Almendra Bold). Doors are damped springs. Pages never fade through each other (`Juice.Page`,
+  `Juice.Uncover`, `MenuHall.LetGo`). `UI/PageAir.cs` = dust and depth on the plainer pages. The lobby's side column is as tall as its chat.
+  Behind the first two doors you see the next room itself, so walking through never swaps a picture. `MenuHall` moves one way at a time
+  (`walk`, `step`, `aside`), and every move can be turned round halfway. The victory emblem's glow is live too (`ResultScreen.Corona`).
+  The view outside is Astra's separate pieces (`tools/art/menu/world.py`), moved and lit in the shader: no painted light is left in the hall.
+  To check on a real graphics card: the shader itself (made with Windows' own compiler, seen only through Wine) and its speed on an ultrawide screen.
+
+## Deck screens (branch `claude/project-thread-fyyln9`, 2026-12-22, contains the menu overhaul, not released)
+- Library `UI/DeckLibraryPage.cs` (wall of commander art, the chosen deck beside it; double click edits), import box `UI/DeckImportBox.cs`.
+- Editor `UI/DeckEditor.*`: `.Table` (stone table, a lane per mana value, card finder in the tray), `.List` (whole deck as rows, big finder),
+  `.Layout` (the controls both views share), `.Finder` (search and filters), `.Personalization` (sleeve, mat, badge on a live preview).
+  Role counts (Ramp, Card draw...) can be clicked: the finder shows more of that role.
+- Choosing art `UI/PrintingPicker.cs`: one tile per picture (`Cards/CardPictures.cs`), for this deck or every deck (`Cards/PreferredPrintings.cs`).
+- Stone, lanes and signs are drawn by `tools/art/deck-table.py` into `Resources/Deck`.
+- Checked: compiles against Unity's libraries, the real game under Wine at 1280, 1920 and 2580 wide, three critic rounds, and the pure
+  tests that run without Unity. **Not run yet:** the Unity editor and its EditMode/PlayMode suites (deck tests were updated).
+- Card sleeves are paintings in `Resources/Sleeves` (`tools/art/sleeves.py`). `CommanderSleeveRow`, `CommanderBackdropRow` and `CommanderHeroIconRow` are now used by tests only.
+
+## Lobby and player profiles (branch `claude/project-thread-0lhnho`, 2026-12-22, not released)
 - Done: the online lobby. Engine side `Lobby.java` / `PlayerProfile.java` (chat, profiles, deck check before Ready, the host
   gives a seat to the computer, closes or reopens it, removes a player); screen `UI/LobbyScreen.cs`, words in
   `CommanderLobbyStyle.cs`, look in `Flat.cs` (on the shared `Surface.cs`), borders and titles in `ProfileLook.cs`.
@@ -26,25 +76,23 @@ AI allies tested; friend join over the network not yet tested).**
   in `site/`, then copy `join.html` and `invite.jpg` to that branch.
 - Next: playmats and sleeves, your own pictures, and staying together after a game.
 
-## Visual overhaul (branch `claude/art-critique`, paused 2026-12-21, not merged)
-Independent critique: 4.5 before, **5.5** after round 1 (target: competes with commercial games). The re-score does not
-include the burning death, which came after it.
-
-Done: stone mats and centred ultrawide table, shader effects (`Resources/Fx/TableFx.shader`, `UI/Fx.cs`), colliding
-cards, one button family, popups that fit their content, new result screen, cards that burn away when they die.
-
-Next, by how much each holds the score down:
-1. While choosing targets at 16:9 the hand and commander sit mid-table (seen in the decision gallery test pictures;
-   first check whether it also happens in the real game).
-2. Too many glowing outlines at once: light only valid cards and nameplates.
-3. Four players: minimum card width, buffs on the power/toughness plate, opponents get the full nameplate.
-4. Combat: impact on the victim instead of the phase bar, no dimmed copy left behind, recoil. The ember that flies to
-   the graveyard shows on the card before it has burned away.
-5. Card-picking popups: cards overlap and hide counts; the number popup is too wide.
-6. Art picker, deck import, campaign and settings lack the stone frame; the result screen has no commander art.
-
-Checks: the build has no errors. After the last popup and death changes only the divide-damage popup test and a short
-film were run, so run the full EditMode suite and the menu tour before merging.
+## Match screen overhaul (branch `claude/art-critique`, 2026-12-22, not in a release yet)
+Based on the live source (`game-2026.12.22.193435`). One stone, one light: everything on the table looks set into it.
+- `UI/Inlay.cs` + `Resources/Fx/Inlay.shader`: places cut into the board (name and life plates, piles, commander, the stack's
+  plates, the turn bar, the turn banner, the lip round each mat).
+- `UI/EdgeLight.cs` + `Resources/Fx/EdgeLight.shader`: the one glow, following the real edge of a card, button or portrait. Its
+  settings live in shared materials, not in vertex channels (a card that moves to another canvas loses those).
+- Combat: attackers step forward, a line of light runs along the lane into the target's portrait; blockers are braided to what they
+  block. Spells and abilities point at their targets with the same line (`UI/Arrows.cs`, `FxShape.Stream`).
+- Stack: a spell stands big at the right (the card being cast already waits there), an ability is read from its plate, what
+  waits shows as slices of card art; Details opens the full list.
+- Choosing cards (`Stage.Column(open: true)`): no panel, big cards on the darkened table, numbered picks, "View table". The opening hand
+  and scry use the same look.
+- Second critic round: opponents' cards fill their mats (`BoardBand.Fit` with `close`, page buttons together at the right), only the
+  current turn step is named, How to play is a page of pictures (`UI/HelpOverlay.cs`), card details, auto-pass and the gear menu stand
+  in the marble frame (`MenuScreen.Marble`), blue is the one sign for "you can choose this", questions show the asking card's picture.
+- Next: secondary buttons take the material from the menu work (`UI/Craft.cs`), victory crest, coin toss, X / divide / kicker with
+  their source card, creature death and spell effects (show the user first).
 
 ## Environment (verified on the dev PC)
 | Tool | Version | Notes |
