@@ -24,8 +24,8 @@ namespace MTGFabric.Tests
             {
                 var trim = MTGFabric.UI.MenuTrim.Add(layer, MTGFabric.UI.MenuTrim.Style.Frame);
                 Assert.IsNotNull(trim.GetComponent<CanvasRenderer>());
-                var leaf = MTGFabric.UI.DoorLeaf.Create(layer, "Test leaf");
-                Assert.IsNotNull(leaf.GetComponent<CanvasRenderer>());
+                new MTGFabric.UI.DoorLeaves(layer, "Test leaves", null);
+                foreach (var leaf in layer.GetComponentsInChildren<MTGFabric.UI.DoorLeaf>(true)) Assert.IsNotNull(leaf.GetComponent<CanvasRenderer>());
                 MTGFabric.UI.SpellPulse.Play(layer, Vector3.zero, Color.white, 40, MTGFabric.UI.SpellPulse.Style.Strike);
                 var pulse = layer.GetComponentInChildren<MTGFabric.UI.FxQuad>();
                 if (MTGFabric.UI.Anim.Reduced) Assert.IsNull(pulse);
