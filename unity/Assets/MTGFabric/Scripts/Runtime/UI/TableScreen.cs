@@ -6836,8 +6836,9 @@ namespace MTGFabric.UI
             box.anchorMin = box.anchorMax = box.pivot = new Vector2(1, 0);
             var rule = Ui.Panel(box, "Rule", Theme.Gold, false).rectTransform;
             Ui.Anchor(rule, 0, 1, 1, 1);
-            rule.offsetMin = new Vector2(0, -2);
-            rule.offsetMax = Vector2.zero;
+            Inlay.On(box.GetComponent<Image>(), Inlay.Floor, 5, 3); // the same stone as its two answers
+            rule.offsetMin = new Vector2(4, -6);
+            rule.offsetMax = new Vector2(-4, -4);
             rule.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             var v = Ui.VCol(box, 8, 14);
             v.childAlignment = TextAnchor.UpperLeft;
